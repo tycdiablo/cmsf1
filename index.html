@@ -1,0 +1,1803 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CM'S F1 - Temporada 3</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        @font-face {
+            font-family: 'Formula1';
+            src: url('https://sisisinick.github.io/PRUEBA1/Formula1-Regular_web_0-_1_.woff') format('woff');
+            font-weight: normal;
+            font-style: normal;
+        }
+        
+        body {
+            font-family: 'Formula1', sans-serif; 
+            background-color: #0c0c0c;
+        }
+        .card {
+            background-color: #1a1a1a;
+            border: 1px solid #333;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5);
+        }
+        .main-tab-button.active {
+            border-color: #dc2626; 
+            color: #dc2626;
+            background-color: #2a0c0c;
+        }
+        .sub-tab-button.active {
+            color: #dc2626; 
+            border-bottom: 2px solid #dc2626;
+            font-weight: 700;
+            background-color: rgba(220, 38, 38, 0.1); 
+        }
+        .standings-table-body tr:nth-child(even) {
+            background-color: #111;
+        }
+        .standings-view table, .standings-view th, .standings-view td {
+            font-family: 'Inter', sans-serif !important;
+        }
+        .fixed-banner {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+        }
+        .race-card {
+            background-color: #1a1a1a;
+            border: 1px solid #333;
+            transition: transform 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+        }
+        .race-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 25px rgba(0, 0, 0, 0.6);
+            border-color: #444;
+        }
+        .next-race-card {
+            border: 2px solid #ef4444; 
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.6);
+            background-color: #221515; 
+            animation: pulse-border 2s infinite;
+        }
+        
+        @keyframes pulse-border {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+            70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        
+        .text-silver-gradient {
+            background: linear-gradient(to bottom, #ffffff 0%, #d1d5db 40%, #9ca3af 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .champion-row {
+            background: linear-gradient(90deg, rgba(234, 179, 8, 0.15) 0%, rgba(0,0,0,0) 100%) !important;
+            border-left: 4px solid #eab308;
+        }
+        .text-gold-gradient {
+            background: linear-gradient(to bottom, #fde047 0%, #eab308 40%, #ca8a04 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 900 !important;
+        }
+
+        .season-dropdown-menu {
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-10px);
+            transition: all 0.2s ease-in-out;
+        }
+        .season-dropdown-menu.open {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+        }
+
+        /* Estilos para elementos clicables (Equipos y Pilotos) */
+        .clickable-row {
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+        .clickable-row:hover {
+            background-color: rgba(220, 38, 38, 0.15) !important; 
+        }
+
+        /* Modal Styles Generales */
+        .modal-overlay {
+            backdrop-filter: blur(5px);
+        }
+        
+        /* Grid del modal Equipos/Pilotos */
+        .stat-box {
+            background: #222;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 10px;
+            text-align: center;
+        }
+        .stat-value {
+            font-family: 'Formula1', sans-serif;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #fff;
+        }
+        .stat-label {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.7rem;
+            color: #999;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        /* ESTILOS ESPECÍFICOS PARA RESULTADOS DE CARRERA (Tabla estilo TV) */
+        .race-result-header {
+            background: linear-gradient(90deg, #990000 0%, #cc0000 40%, #000 100%);
+            border-bottom: 2px solid #ff0000;
+        }
+        .info-strip {
+            background-color: #2a2a2a;
+            border-left: 4px solid #dc2626; /* Rojo por defecto */
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            margin-bottom: 4px;
+        }
+        .info-strip.purple {
+            border-left-color: #a855f7; /* Violeta */
+            background: linear-gradient(90deg, rgba(168, 85, 247, 0.2) 0%, rgba(0,0,0,0) 100%);
+        }
+        .info-strip.green {
+            border-left-color: #22c55e; /* Verde sprint */
+            background: linear-gradient(90deg, rgba(34, 197, 94, 0.2) 0%, rgba(0,0,0,0) 100%);
+        }
+        .info-label {
+            color: #fca5a5; /* Rojo claro texto */
+            font-weight: 900;
+            text-transform: uppercase;
+            font-size: 0.8rem;
+            letter-spacing: 0.05em;
+        }
+        .results-table {
+            width: 100%;
+            border-collapse: separate; 
+            border-spacing: 0 2px;
+        }
+        .results-table th {
+            text-align: left;
+            padding: 8px;
+            color: #999;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            background-color: #111;
+        }
+        .results-table td {
+            padding: 10px 12px;
+            background-color: rgba(30, 30, 30, 0.8);
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+        .results-table tr:nth-child(even) td {
+            background-color: rgba(20, 20, 20, 0.8);
+        }
+        .pos-cell {
+            text-align: center;
+            width: 40px;
+            font-family: 'Formula1', sans-serif;
+        }
+        .pos-1 {
+            background-color: #cc0000 !important;
+            color: white;
+            border-radius: 4px 0 0 4px;
+        }
+        .dnf-text {
+            color: #666;
+            font-style: italic;
+        }
+        .team-indicator {
+            height: 100%;
+            width: 4px;
+            display: inline-block;
+            margin-right: 8px;
+            border-radius: 2px;
+        }
+        
+        /* ESTILOS NOTICIAS */
+        .news-preview-card {
+            background-color: #1a1a1a;
+            border-bottom: 4px solid #dc2626; /* Rojo */
+            border-radius: 8px;
+            padding: 1.5rem;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        .news-preview-card:hover {
+            transform: translateY(-5px);
+            background-color: #222;
+            box-shadow: 0 10px 30px rgba(220, 38, 38, 0.15);
+        }
+        .news-preview-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, #dc2626, transparent);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .news-preview-card:hover::before {
+            opacity: 1;
+        }
+
+        .news-tag {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: #fca5a5;
+            background: rgba(220, 38, 38, 0.1);
+            padding: 2px 8px;
+            border-radius: 4px;
+            display: inline-block;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+        
+        .news-title {
+            font-family: 'Formula1', sans-serif;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 0.5rem;
+            line-height: 1.2;
+        }
+        .news-snippet {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85rem;
+            color: #9ca3af;
+            flex-grow: 1;
+            margin-bottom: 1rem;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .news-date {
+            font-size: 0.7rem;
+            color: #666;
+            font-style: italic;
+        }
+        .read-more-btn {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            font-weight: bold;
+            color: #dc2626;
+            margin-top: auto;
+            display: flex;
+            align-items: center;
+        }
+        .read-more-btn svg {
+            width: 12px;
+            height: 12px;
+            margin-left: 4px;
+            transition: transform 0.2s;
+        }
+        .news-preview-card:hover .read-more-btn svg {
+            transform: translateX(3px);
+        }
+
+        /* Modal Noticia */
+        .news-modal-body {
+            font-family: 'Inter', sans-serif;
+            color: #d1d5db;
+            line-height: 1.8;
+            font-size: 1rem;
+        }
+        .news-modal-body p {
+            margin-bottom: 1.5rem;
+        }
+        .news-modal-body strong {
+            color: #fff;
+            font-weight: 700;
+        }
+
+        /* Modal Piloto Específico */
+        .driver-hero {
+            background-size: cover;
+            background-position: center;
+            height: 120px;
+            position: relative;
+        }
+        .driver-avatar-placeholder {
+            width: 80px;
+            height: 80px;
+            background: #333;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            font-weight: bold;
+            color: #666;
+            position: absolute;
+            bottom: -40px;
+            left: 20px;
+            z-index: 20;
+        }
+
+        /* Tabs Modal Carrera (Sprint/Race) */
+        .race-modal-tab {
+            padding: 8px 16px;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            color: #999;
+            font-weight: bold;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+        }
+        .race-modal-tab.active {
+            border-bottom-color: #dc2626;
+            color: white;
+        }
+
+        @media (max-width: 640px) {
+            #teams-grid {
+                grid-template-columns: repeat(1, minmax(0, 1fr));
+            }
+            #mobile-banner-content {
+                display: flex;
+                align-items: center;
+                white-space: nowrap;
+                overflow: hidden;
+            }
+            .news-title {
+                font-size: 1rem;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-10 text-white" onclick="closeDropdownOnClickOutside(event)">
+
+    <div class="fixed-banner bg-gray-900 border-b-2 sm:border-b-4 border-red-600 shadow-xl">
+        <div class="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 py-1 sm:py-2 flex items-center justify-between">
+            <div id="mobile-banner-content" class="flex items-center w-full justify-start">
+                <span class="font-bold uppercase text-red-400 text-xs sm:text-base mr-1 sm:mr-4 whitespace-nowrap hidden sm:inline">
+                    Próxima Carrera:
+                </span>
+                <div id="next-race-banner-info" class="flex items-center space-x-1 sm:space-x-3 overflow-hidden">
+                    </div>
+            </div>
+            <span class="hidden sm:inline text-xs text-gray-400 ml-auto" id="banner-season-label">Temporada 3</span>
+        </div>
+    </div>
+    
+    <div class="max-w-7xl mx-auto px-2 sm:px-8 pt-2 sm:pt-4">
+        <p class="text-2xl sm:text-3xl font-extrabold text-red-600 mb-4 sm:mb-8 pt-2 sm:pt-4 text-center sm:text-left">CM'S F1</p>
+
+        <div class="mb-4 sm:mb-6 border-b border-gray-700 flex space-x-1 sm:space-x-4 overflow-x-auto">
+            <button id="tab-standings-btn" onclick="switchMainTab('standings')" class="main-tab-button active py-1 sm:py-2 px-2 sm:px-4 font-semibold text-xs sm:text-lg rounded-t-lg transition-colors duration-200 border-b-4 border-transparent hover:border-red-600">Clasificación</button>
+            <button id="tab-results-btn" onclick="switchMainTab('results')" class="main-tab-button py-1 sm:py-2 px-2 sm:px-4 font-semibold text-xs sm:text-lg rounded-t-lg transition-colors duration-200 border-b-4 border-transparent hover:border-red-600">Calendario</button>
+            <button id="tab-teams-btn" onclick="switchMainTab('teams')" class="main-tab-button py-1 sm:py-2 px-2 sm:px-4 font-semibold text-xs sm:text-lg rounded-t-lg transition-colors duration-200 border-b-4 border-transparent hover:border-red-600">Equipos</button>
+            <button id="tab-news-btn" onclick="switchMainTab('news')" class="main-tab-button py-1 sm:py-2 px-2 sm:px-4 font-semibold text-xs sm:text-lg rounded-t-lg transition-colors duration-200 border-b-4 border-transparent hover:border-red-600">Noticias</button>
+        </div>
+
+        <div id="content-standings" class="tab-content">
+            <div class="flex mb-4 space-x-1 sm:space-x-4 border-b border-gray-800 pb-1">
+                <div class="relative flex-1 min-w-0">
+                    <button id="season-selector-btn" onclick="toggleSeasonDropdown(event)" 
+                            class="w-full py-1.5 sm:py-2 text-[10px] sm:text-base font-bold text-white bg-gray-800 hover:bg-gray-700 rounded-t-md transition-colors border-b-2 border-red-600 flex justify-center items-center">
+                        T3
+                        <svg class="w-3 h-3 sm:w-4 sm:h-4 ml-1 sm:ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                    </button>
+                    <div id="season-dropdown" class="season-dropdown-menu absolute z-50 w-full mt-1 bg-gray-900 border border-gray-700 rounded-md shadow-xl max-h-48 overflow-y-auto">
+                        <button onclick="selectSeason(3)" class="w-full text-left px-2 sm:px-4 py-2 sm:py-3 hover:bg-gray-800 border-b border-gray-800 text-xs sm:text-base transition-colors flex justify-between items-center group">
+                            <span>Temporada 3</span> <span class="text-[10px] text-red-500 font-bold opacity-0 group-hover:opacity-100">VER</span>
+                        </button>
+                        <button onclick="selectSeason(2)" class="w-full text-left px-2 sm:px-4 py-2 sm:py-3 hover:bg-gray-800 border-b border-gray-800 text-xs sm:text-base transition-colors flex justify-between items-center group">
+                            <span>Temporada 2</span> <span class="text-[10px] text-yellow-500 font-bold opacity-100">VER</span>
+                        </button>
+                        <button onclick="selectSeason(1)" class="w-full text-left px-2 sm:px-4 py-2 sm:py-3 hover:bg-gray-800 text-xs sm:text-base transition-colors flex justify-between items-center group">
+                            <span>Temporada 1</span> <span class="text-[10px] text-yellow-500 font-bold opacity-100">VER</span>
+                        </button>
+                    </div>
+                </div>
+
+                <button id="sub-tab-drivers-btn" onclick="switchStandingsView('drivers')" class="flex-1 sub-tab-button active py-1.5 sm:py-2 text-[10px] sm:text-base transition-colors duration-150 hover:text-red-400 font-bold">PILOTOS</button>
+                <button id="sub-tab-teams-btn" onclick="switchStandingsView('teams')" class="flex-1 sub-tab-button py-1.5 sm:py-2 text-[10px] sm:text-base transition-colors duration-150 hover:text-red-400 font-bold">CONSTRUCTORES</button>
+            </div>
+
+            <div id="view-drivers" class="standings-view">
+                <div class="card rounded-xl overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-700">
+                        <thead class="bg-gray-800 text-[10px] sm:text-xs uppercase tracking-wider">
+                            <tr>
+                                <th scope="col" class="px-1 sm:px-3 py-2 sm:py-3 text-center">Pos</th>
+                                <th scope="col" class="px-2 sm:px-6 py-2 sm:py-3 text-left">Piloto</th>
+                                <th scope="col" class="px-2 sm:px-6 py-2 sm:py-3 text-left hidden sm:table-cell">Equipo</th>
+                                <th scope="col" class="px-2 sm:px-3 py-2 sm:py-3 text-right">Pts</th>
+                            </tr>
+                        </thead>
+                        <tbody id="drivers-standings" class="standings-table-body divide-y divide-gray-800"></tbody>
+                    </table>
+                </div>
+                <p class="text-[10px] text-gray-500 mt-2 text-right">* Toca un piloto para ver su ficha completa.</p>
+            </div>
+
+            <div id="view-teams" class="standings-view hidden">
+                <div class="card rounded-xl overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-700">
+                        <thead class="bg-gray-800 text-[10px] sm:text-xs uppercase tracking-wider">
+                            <tr>
+                                <th scope="col" class="px-1 sm:px-3 py-2 sm:py-3 text-center w-1/6">Pos</th>
+                                <th scope="col" class="px-2 sm:px-6 py-2 sm:py-3 text-left w-4/6">Constructor</th>
+                                <th scope="col" class="px-2 sm:px-3 py-2 sm:py-3 text-right w-1/6">Pts</th>
+                            </tr>
+                        </thead>
+                        <tbody id="teams-standings" class="standings-table-body divide-y divide-gray-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="content-results" class="tab-content hidden">
+             <div id="races-results-grid" class="grid grid-cols-1 gap-6 pb-8"></div>
+        </div>
+        
+        <div id="content-teams" class="tab-content hidden">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="teams-season-title" class="text-xl font-bold text-red-500">Equipos - Temporada 3</h3>
+            </div>
+            <div id="teams-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"></div>
+        </div>
+
+        <div id="content-news" class="tab-content hidden">
+            <div class="flex justify-between items-end mb-6 border-b border-gray-800 pb-2">
+                 <h3 class="text-2xl font-bold text-red-500 uppercase tracking-tighter">Últimas Noticias</h3>
+                 <span class="text-xs text-gray-500 italic">Paddock Insider</span>
+            </div>
+           
+            <div id="news-grid-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- Noticias se insertan aquí -->
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL EQUIPO -->
+    <div id="team-modal-overlay" class="modal-overlay fixed inset-0 bg-black bg-opacity-80 z-[100] hidden flex items-center justify-center p-4">
+        <div id="team-modal-content" class="bg-[#1a1a1a] border-2 border-gray-700 rounded-xl w-full max-w-lg shadow-2xl transform transition-all scale-95 opacity-0">
+            <div id="modal-header" class="p-6 border-b border-gray-800 relative overflow-hidden">
+                <div id="modal-color-strip" class="absolute top-0 left-0 w-full h-2"></div>
+                <div class="flex justify-between items-start relative z-10">
+                    <div>
+                        <h2 id="modal-team-name" class="text-2xl sm:text-3xl font-black text-white italic uppercase tracking-tighter">NOMBRE EQUIPO</h2>
+                        <p id="modal-team-principal" class="text-gray-400 text-sm mt-1 font-sans">Jefe de Equipo: <span class="text-white font-bold">Nombre</span></p>
+                    </div>
+                    <button onclick="closeTeamModal()" class="text-gray-400 hover:text-white transition-colors">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="p-6 max-h-[70vh] overflow-y-auto">
+                <div class="grid grid-cols-3 gap-3 mb-6">
+                    <div class="stat-box"><div id="modal-pts" class="stat-value text-red-500">0</div><div class="stat-label">Puntos</div></div>
+                    <div class="stat-box"><div id="modal-wins" class="stat-value">0</div><div class="stat-label">Victorias</div></div>
+                    <div class="stat-box"><div id="modal-podiums" class="stat-value">0</div><div class="stat-label">Podios</div></div>
+                    <div class="stat-box"><div id="modal-poles" class="stat-value">0</div><div class="stat-label">Poles</div></div>
+                    <div class="stat-box"><div id="modal-champs" class="stat-value text-yellow-400">0</div><div class="stat-label">Títulos</div></div>
+                    <div class="stat-box"><div id="modal-gps" class="stat-value">0</div><div class="stat-label">GPs</div></div>
+                </div>
+                <div class="space-y-4 font-sans">
+                    <div class="bg-[#111] p-3 rounded border-l-4 border-gray-600" id="modal-drivers-box">
+                        <span class="text-xs text-gray-500 uppercase font-bold block mb-1">Pilotos Históricos/Actuales</span>
+                        <p id="modal-drivers" class="text-sm text-gray-200 leading-relaxed">...</p>
+                    </div>
+                </div>
+            </div>
+            <div class="p-4 border-t border-gray-800 bg-[#111] rounded-b-xl flex justify-center">
+                <button onclick="closeTeamModal()" class="px-6 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded text-sm transition-colors uppercase">
+                    Cerrar Ficha
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL PILOTO (NUEVO) -->
+    <div id="driver-modal-overlay" class="modal-overlay fixed inset-0 bg-black bg-opacity-80 z-[100] hidden flex items-center justify-center p-4">
+        <div id="driver-modal-content" class="bg-[#1a1a1a] border-2 border-gray-700 rounded-xl w-full max-w-lg shadow-2xl transform transition-all scale-95 opacity-0">
+            <div class="driver-hero relative bg-gradient-to-r from-gray-900 to-gray-800" id="driver-modal-hero">
+                <div id="driver-hero-strip" class="absolute top-0 left-0 w-full h-2"></div>
+                <div class="absolute top-4 right-4">
+                     <button onclick="closeDriverModal()" class="text-white hover:text-gray-300 bg-black bg-opacity-30 rounded-full p-1">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+                <div class="absolute bottom-4 left-24 pl-4">
+                    <h2 id="driver-modal-name" class="text-2xl font-black text-white italic uppercase leading-none">DRIVER NAME</h2>
+                    <p id="driver-modal-team" class="text-red-500 font-bold text-sm">TEAM NAME</p>
+                </div>
+                <div class="driver-avatar-placeholder">
+                    <svg class="w-12 h-12" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path></svg>
+                </div>
+            </div>
+            <div class="pt-12 p-6">
+                <div class="grid grid-cols-2 gap-3 mb-6">
+                    <div class="stat-box"><div id="driver-stat-champs" class="stat-value text-yellow-400 text-3xl">0</div><div class="stat-label">Campeonatos</div></div>
+                    <div class="stat-box"><div id="driver-stat-points" class="stat-value text-white text-3xl">0</div><div class="stat-label">Puntos Totales</div></div>
+                </div>
+                <div class="grid grid-cols-3 gap-3 mb-6">
+                    <div class="stat-box"><div id="driver-stat-starts" class="stat-value">0</div><div class="stat-label">GPs</div></div>
+                    <div class="stat-box"><div id="driver-stat-wins" class="stat-value">0</div><div class="stat-label">Victorias</div></div>
+                    <div class="stat-box"><div id="driver-stat-podiums" class="stat-value">0</div><div class="stat-label">Podios</div></div>
+                </div>
+                <div class="bg-[#111] p-3 rounded border border-gray-700">
+                    <span class="text-xs text-gray-500 uppercase font-bold block mb-1">Trayectoria / Equipos</span>
+                    <p id="driver-history" class="text-sm text-gray-300 leading-relaxed"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CARRERA -->
+    <div id="race-modal-overlay" class="modal-overlay fixed inset-0 bg-black bg-opacity-90 z-[100] hidden flex items-center justify-center p-0 sm:p-4 overflow-y-auto">
+        <div id="race-modal-content" class="bg-[#0c0c0c] border border-gray-700 w-full max-w-2xl shadow-2xl transform transition-all scale-95 opacity-0 my-auto sm:rounded-lg overflow-hidden flex flex-col max-h-screen">
+            <div class="race-result-header p-4 flex justify-between items-center relative flex-shrink-0">
+                <div>
+                    <h2 id="race-modal-title" class="text-xl sm:text-2xl font-black text-white uppercase italic tracking-tighter">GP NAME</h2>
+                    <div class="flex items-center space-x-2 mt-1">
+                        <span id="race-modal-flag" class="text-lg"></span>
+                        <span class="text-white text-sm font-bold uppercase tracking-widest">RESULTADOS</span>
+                    </div>
+                </div>
+                <button onclick="closeRaceModal()" class="text-white hover:text-gray-300 bg-black bg-opacity-30 rounded-full p-1 transition-colors">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <!-- Tabs Sprint/Carrera -->
+            <div id="race-tabs-container" class="flex border-b border-gray-800 bg-[#1a1a1a] hidden flex-shrink-0">
+                <div onclick="switchRaceModalTab('sprint')" id="tab-sprint" class="race-modal-tab flex-1 text-center">Sprint</div>
+                <div onclick="switchRaceModalTab('race')" id="tab-race" class="race-modal-tab flex-1 text-center active">Carrera Principal</div>
+            </div>
+
+            <!-- Header Info Carrera -->
+            <div id="race-info-panel" class="bg-[#1a1a1a] flex-shrink-0">
+                <div class="info-strip purple border-b border-gray-800">
+                    <div class="flex flex-col">
+                        <span class="info-label text-[10px] sm:text-xs">VUELTA RÁPIDA</span>
+                        <span id="race-modal-fastlap" class="text-white font-bold text-sm sm:text-base">Driver Name</span>
+                    </div>
+                </div>
+                <div class="info-strip purple">
+                    <div class="flex flex-col">
+                        <span class="info-label text-[10px] sm:text-xs">POLE POSITION</span>
+                        <span id="race-modal-pole" class="text-white font-bold text-sm sm:text-base">Driver Name</span>
+                    </div>
+                </div>
+            </div>
+          
+          <!-- Header Info Sprint (Oculto por defecto) -->
+            <div id="sprint-info-panel" class="bg-[#1a1a1a] hidden flex-shrink-0">
+                 <div class="info-strip green">
+                    <div class="flex flex-col">
+                        <span class="info-label text-[10px] sm:text-xs">GANADOR SPRINT</span>
+                        <span id="sprint-modal-winner" class="text-white font-bold text-sm sm:text-base">-</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-[#111] p-2 sm:p-4 overflow-y-auto flex-grow">
+                <table class="results-table">
+                    <thead>
+                        <tr>
+                            <th class="w-10 text-center">Pos</th>
+                            <th>Piloto</th>
+                            <th class="text-right">Pts</th> </tr>
+                    </thead>
+                    <tbody id="race-modal-tbody">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL NOTICIA (NUEVO) -->
+    <div id="news-modal-overlay" class="modal-overlay fixed inset-0 bg-black bg-opacity-95 z-[100] hidden flex items-center justify-center p-4">
+        <div id="news-modal-content" class="bg-[#111] border border-red-900 w-full max-w-3xl shadow-2xl transform transition-all scale-95 opacity-0 max-h-[90vh] flex flex-col rounded-lg">
+            <div class="p-6 border-b border-gray-800 flex justify-between items-start bg-[#1a1a1a]">
+                <div class="pr-8">
+                    <span id="news-modal-tag" class="news-tag mb-2">CATEGORÍA</span>
+                    <h2 id="news-modal-title" class="text-2xl sm:text-3xl font-bold text-white leading-tight uppercase font-formula1">TITULAR DE LA NOTICIA</h2>
+                    <p id="news-modal-date" class="text-gray-500 text-xs mt-2 italic">Fecha</p>
+                </div>
+                <button onclick="closeNewsModal()" class="text-gray-400 hover:text-white transition-colors bg-gray-800 p-2 rounded-full hover:bg-red-700">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="p-6 overflow-y-auto news-modal-body bg-[#0c0c0c]">
+                <div id="news-modal-body"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        // --- ESTADO DE LA APLICACIÓN ---
+        let activeMainTab = 'standings';
+        let activeStandingsView = 'drivers';
+        let currentSeason = 3; 
+        let generatedNews = []; 
+        let currentRaceModalData = null; // Para manejar tabs en modal
+
+        // ==========================================
+        // BASE DE DATOS DE EQUIPOS Y PUNTOS
+        // ==========================================
+        const allTeamDetails = {
+            "Cheto Legacy": { principal: "TyC Cheto", points: 623, wins: 9, podiums: 21, poles: 3, champs: 1, gps: 27, drivers: "TyC Pancho, Cartero Posting, Nachoklz, Boselli Parodia, TyC Cheto, Millo Edits, Posta Hub", color: "0,97,199" },
+            "Inferno Diablo": { principal: "TyC Diablo", points: 573, wins: 5, podiums: 21, poles: 4, champs: 1, gps: 27, drivers: "TyC Diablo, TyC Careta, TyC Mufasa, Futbolero Cai", color: "213,17,37" },
+            "Real Racing": { principal: "TyC Real", points: 455, wins: 4, podiums: 17, poles: 1, champs: 0, gps: 27, drivers: "TyC Real, Kosticneta, Tito Calderón, Bover, ABC Tembo", color: "0,14,126" },
+            "Speed Pasión": { principal: "Meme Fútbol", points: 160, wins: 1, podiums: 5, poles: 0, champs: 0, gps: 13, drivers: "Meme Fútbol, Medinazo, Duki Galaxy", color: "66,66,66" },
+            "Unión Pouviética": { principal: "Pou Soviético", points: 258, wins: 2, podiums: 6, poles: 1, champs: 0, gps: 27, drivers: "Pou Soviético, Ladrillo7, Shitposting Bloque", color: "233,77,10" },
+            "Gallo Ford X": { principal: "LocosxMorón/Galloneta", points: 1, wins: 0, podiums: 0, poles: 0, champs: 0, gps: 2, drivers: "LocosxMoron/Galloneta, ABC Tembo", color: "255,59,54" },
+            "Micho Speed": { principal: "TyC Micho", points: 56, wins: 1, podiums: 1, poles: 0, champs: 0, gps: 13, drivers: "TyC Micho, Armenioneta", color: "252, 209,19" },
+            "SyA Speed": { principal: "SyA Sports", points: 123, wins: 0, podiums: 1, poles: 0, champs: 0, gps: 26, drivers: "SyA Sports, Zona Bostera", color: "0,222,54" },
+            "Rust-eze Racing": { principal: "Rayo News", points: 0, wins: 0, podiums: 0, poles: 0, champs: 0, gps: 2, drivers: "Rayo News, Merentielismo", color: "105,0,1" },
+            "Turbo Tech": { principal: "Meta AI", points: 0, wins: 0, podiums: 0, poles: 0, champs: 0, gps: 2, drivers: "Gemini, Chat GPT", color: "112,112,112" },
+            "Red Bull Xeneizes (Antes Gagoneta Alfa)": { principal: "Boca Locura Mundial (BLM)", points: 365, wins: 3, podiums: 9, poles: 2, champs: 0, gps: 25, drivers: "Boca Locura Mundial (BLM), Bover, Leoneta, Fútbol Pasión Arg, Millo Edits, Posta Hub", color: "255,174,0" },
+            "Carter Force": { principal: "Cartero Posting", points: 73, wins: 0, podiums: 0, poles: 1, champs: 0, gps: 14, drivers: "Cartero Posting, Mavigoat, Medinazo, LocosxMoron", color: "240,240,240" },
+            "Panaderos Energy": { principal: "Messi Panadero", points: 31, wins: 0, podiums: 0, poles: 0, champs: 0, gps: 11, drivers: "Messi Panadero, El Pibe Rasmus", color: "64,224,208" },
+            "Monumental Motorsport": { principal: "River Plate Monumental", points: 5, wins: 0, podiums: 0, poles: 0, champs: 0, gps: 11, drivers: "River Plate Monumental, Dinastía Millonaria", color: "139,0,0" },
+            "Gagoneta Alfa (Ahora Red Bull Xeneizes)": { principal: "Boca Locura Mundial (BLM)", points: 365, wins: 3, podiums: 9, poles: 2, champs: 0, gps: 25, drivers: "Boca Locura Mundial (BLM), Fútbol Pasión Arg", color: "0,89,79" },
+            "Boedo No Problem": { principal: "Iralaista", points: 60, wins: 0, podiums: 0, poles: 0, champs: 0, gps: 14, drivers: "Iralaista, Insuneta Posting", color: "139,0,0" },
+            "Inde Boy": { principal: "Inde Boy", points: 0, wins: 0, podiums: 0, poles: 0, champs: 0, gps: 3, drivers: "Futbolero CAI, Tito Calderón", color: "200, 0, 0" }
+        };
+
+        const driverPointsDataT2 = { "TyC Pancho": 171, "TyC Mufasa": 149, "TyC Real": 94, "Nachoklz": 92, "Boca Locura Mundial": 88, "Meme Fútbol": 80, "Kosticneta": 69, "TyC Diablo": 69, "Pou Soviético": 65, "Medinazo": 64, "Ladrillo7": 44, "Zona Bostera": 27, "Armenioneta": 25, "El Pibe Rasmus": 20, "Cartero Posting": 19, "SyA Sports": 14, "Bover": 12, "Messi Panadero": 11, "Dinastía Millonaria": 4, "Duki Galaxy": 0, "Leoneta": 2, "River Plate Monumental": 1, "TyC Micho": 0 };
+        const driverPointsDataT1 = { "TyC Real": 213, "TyC Diablo": 173, "Boca Locura Mundial": 158, "TyC Mufasa": 153, "Nachoklz": 149, "TyC Pancho": 109, "Futbol Pasión Arg": 105, "Pou Soviético": 77, "SyA Sports": 64, "Cartero Posting": 54, "Shitposting Bloque": 39, "Insuneta Posting": 36, "Bover": 30, "Iralaista": 24, "Zona Bostera": 18, "Boselli Parodia": 15, "TyC Cheto": 15, "Mavigoat": 11, "Tito Calderón": 8, "Medinazo": 8, "Ladrillo7": 2, "LocosxMoron": 0 };
+        
+        let driverPointsDataT3 = {}; // Calculated Dynamically
+
+        const teamsSeason3 = [
+            { name: "Cheto Legacy", drivers: ["TyC Pancho", "Cartero Posting"], color: "0,97,199" },
+            { name: "Inferno Diablo", drivers: ["TyC Diablo", "TyC Careta"], color: "213,17,37" },
+            { name: "Real Racing", drivers: ["TyC Real", "Kosticneta"], color: "0,14,126" },
+            { name: "Speed Pasión", drivers: ["Meme Fútbol", "Medinazo"], color: "66,66,66" },
+            { name: "Unión Pouviética", drivers: ["Pou Soviético", "Ladrillo7"], color: "233,77,10" },
+            { name: "Gallo Ford X", drivers: ["LocosxMoron", "ABC Tembo"], color: "255,59,54" },
+            { name: "Micho Speed", drivers: ["TyC Micho", "Armenioneta"], color: "252, 209,19" },
+            { name: "SyA Speed", drivers: ["SyA Sports", "Zona Bostera"], color: "0,222,54" },
+            { name: "Rust-eze Racing", drivers: ["Rayo News", "Merentielismo"], color: "105,0,1" },
+            { name: "Turbo Tech", drivers: ["Gemini", "Chat GPT"], color: "112,112,112" },
+            { name: "Inde Boy", drivers: ["Futbolero CAI", "Tito Calderón"], color: "200, 0, 0" }
+        ];
+        const teamsSeason2 = [
+            { name: "Cheto Legacy", drivers: ["TyC Pancho", "Nachoklz", "Cartero Posting"], color: "0,97,199" },
+            { name: "Inferno Diablo", drivers: ["TyC Diablo", "TyC Mufasa"], color: "213,17,37" },
+            { name: "Real Racing", drivers: ["TyC Real", "Kosticneta"], color: "0,14,126" },
+            { name: "Speed Pasión", drivers: ["Meme Fútbol", "Medinazo", "Duki Galaxy"], color: "66,66,66" },
+            { name: "Unión Pouviética", drivers: ["Pou Soviético", "Ladrillo7"], color: "233,77,10" },
+            { name: "SyA Speed", drivers: ["SyA Sports", "Zona Bostera"], color: "0,222,54" },
+            { name: "Micho Speed", drivers: ["TyC Micho", "Armenioneta"], color: "252, 209,19" },
+            { name: "Red Bull Xeneizes (Antes Gagoneta Alfa)", drivers: ["Boca Locura Mundial", "Bover", "Leoneta"], color: "255,174,0" }, 
+            { name: "Panaderos Energy", drivers: ["Messi Panadero", "El Pibe Rasmus"], color: "64,224,208" }, 
+            { name: "Monumental Motorsport", drivers: ["River Plate Monumental", "Dinastía Millonaria"], color: "139,0,0" }, 
+        ];
+        const teamsSeason1 = [
+            { name: "Cheto Legacy", drivers: ["TyC Pancho", "TyC Cheto", "Boselli Parodia", "Nachoklz"], color: "0,97,199" },
+            { name: "Inferno Diablo", drivers: ["TyC Diablo", "TyC Mufasa"], color: "213,17,37" },
+            { name: "Real Racing", drivers: ["TyC Real", "Tito Calderón", "Bover"], color: "0,14,126" },
+            { name: "Gagoneta Alfa (Ahora Red Bull Xeneizes)", drivers: ["Boca Locura Mundial", "Futbol Pasión Arg"], color: "0,89,79" },
+            { name: "SyA Speed", drivers: ["SyA Sports", "Zona Bostera"], color: "0,222,54" },
+            { name: "Unión Pouviética", drivers: ["Pou Soviético", "Shitposting Bloque", "Ladrillo7"], color: "233,77,10" },
+            { name: "Boedo No Problem", drivers: ["Iralaista", "Insuneta Posting"], color: "139,0,0" },
+            { name: "Carter Force", drivers: ["Cartero Posting", "Mavigoat", "Medinazo", "LocosxMoron"], color: "240,240,240" },
+        ];
+
+        let customTeamsData = [...teamsSeason3];
+        let currentPointsData = driverPointsDataT3; 
+        let driversStandings = [];
+        let teamsStandings = [];
+
+        // ==========================================
+        // DATOS DE CARRERAS (CALENDARIOS)
+        // ==========================================
+        
+        // --- T3 (Actual - Actualizado Japón e Imola) ---
+        const racesDataT3 = [
+            { 
+                round: 1, circuit: "GP de Balcarce", track: "Juan Manuel Fangio", country: "Argentina", date: "T3", status: "COMPLETADA", pole: "TyC Pancho", fastLap: "Meme Fútbol", 
+                results: [
+                    {pos:1, driver:"TyC Micho"}, {pos:2, driver:"TyC Pancho"}, {pos:3, driver:"Cartero Posting"},
+                    {pos:4, driver:"Pou Soviético"}, {pos:5, driver:"Medinazo"}, {pos:6, driver:"TyC Diablo"},
+                    {pos:7, driver:"Armenioneta"}, {pos:8, driver:"TyC Real"}, {pos:9, driver:"Kosticneta"},
+                    {pos:10, driver:"TyC Careta"}, {pos:11, driver:"Meme Fútbol"}, {pos:12, driver:"Merentielismo"},
+                    {pos:13, driver:"Futbolero CAI"}, {pos:14, driver:"LocosxMoron"}, {pos:15, driver:"Gemini"},
+                    {pos:16, driver:"Rayo News"}, {pos:17, driver:"Tito Calderón"}, {pos:18, driver:"Chat GPT"},
+                    {pos:19, driver:"ABC Tembo"}, {pos:20, driver:"SyA Sports"}, {pos:"DNF", driver:"Zona Bostera"},
+                    {pos:"DNF", driver:"Ladrillo7"}
+                ]
+            }, 
+  { 
+                round: 2, circuit: "GP de Bahréin", track: "Sakhir", country: "Bahréin", date: "T3", status: "COMPLETADA", pole: "TyC Diablo", fastLap: "Meme Fútbol", 
+                results: [
+                    {pos:1, driver:"TyC Real"}, {pos:2, driver:"TyC Diablo"}, {pos:3, driver:"Ladrillo7"},
+                    {pos:4, driver:"TyC Pancho"}, {pos:5, driver:"Kosticneta"}, {pos:6, driver:"Cartero Posting"},
+                    {pos:7, driver:"Meme Fútbol"}, {pos:8, driver:"Pou Soviético"}, {pos:9, driver:"TyC Careta"},
+                    {pos:10, driver:"ABC Tembo"}, {pos:11, driver:"Merentielismo"}, {pos:12, driver:"Armenioneta"},
+                    {pos:13, driver:"TyC Micho"}, {pos:14, driver:"LocosxMoron"}, {pos:15, driver:"Zona Bostera"},
+                    {pos:16, driver:"SyA Sports"}, {pos:17, driver:"Chat GPT"}, {pos:18, driver:"Gemini"},
+                    {pos:"DNF", driver:"Rayo News"}, {pos:"DNF", driver:"Medinazo"}
+                ]
+            }, 
+            { 
+                round: 3, circuit: "GP de Arabia Saudita", track: "Jeddah Corniche", country: "Arabia Saudita", date: "T3", status: "COMPLETADA", pole: "Cartero Posting", fastLap: "TyC Diablo", 
+                results: [
+                    {pos:1, driver:"TyC Pancho"}, {pos:2, driver:"Medinazo"}, {pos:3, driver:"Ladrillo7"},
+                    {pos:4, driver:"TyC Careta"}, {pos:5, driver:"Cartero Posting"}, {pos:6, driver:"TyC Real"},
+                    {pos:7, driver:"Kosticneta"}, {pos:8, driver:"Pou Soviético"}, {pos:9, driver:"Meme Fútbol"},
+                    {pos:10, driver:"TyC Diablo"}, {pos:11, driver:"LocosxMoron"}, {pos:12, driver:"Gemini"},
+                    {pos:13, driver:"Merentielismo"}, {pos:14, driver:"TyC Micho"}, {pos:15, driver:"Rayo News"},
+                    {pos:16, driver:"Chat GPT"}, {pos:17, driver:"ABC Tembo"}, {pos:18, driver:"Armenioneta"},
+                    {pos:19, driver:"Zona Bostera"}, {pos:"DNF", driver:"SyA Sports"}
+                ]
+            },
+            { 
+                round: 4, circuit: "GP de Japón", track: "Suzuka", country: "Japón", date: "T3", status: "COMPLETADA", pole: "TyC Pancho", fastLap: "Meme Fútbol", 
+                results: [
+                    {pos:1, driver:"Cartero Posting"}, {pos:2, driver:"TyC Pancho"}, {pos:3, driver:"Kosticneta"},
+                    {pos:4, driver:"Meme Fútbol"}, {pos:5, driver:"TyC Diablo"}, {pos:6, driver:"Pou Soviético"},
+                    {pos:7, driver:"TyC Careta"}, {pos:8, driver:"Ladrillo7"}, {pos:9, driver:"TyC Real"},
+                    {pos:10, driver:"Zona Bostera"}, {pos:11, driver:"TyC Micho"}, {pos:12, driver:"ABC Tembo"},
+                    {pos:13, driver:"Rayo News"}, {pos:14, driver:"Merentielismo"}, {pos:15, driver:"LocosxMoron"},
+                    {pos:16, driver:"Gemini"}, {pos:17, driver:"SyA Sports"}, {pos:18, driver:"Chat GPT"},
+                    {pos:"DNF", driver:"Medinazo"}, {pos:"DNF", driver:"Armenioneta"}
+                ]
+            },
+            { 
+                round: 5, circuit: "GP de Emilia Romaña", track: "Imola", country: "Italia", date: "T3", status: "COMPLETADA", pole: "TyC Diablo", fastLap: "Pou Soviético",
+                sprint: true,
+                sprintResults: [
+                    {pos:1, driver:"TyC Real"}, {pos:2, driver:"Cartero Posting"}, {pos:3, driver:"Medinazo"},
+                    {pos:4, driver:"Ladrillo7"}, {pos:5, driver:"TyC Pancho"}, {pos:6, driver:"Pou Soviético"},
+                    {pos:7, driver:"TyC Diablo"}, {pos:8, driver:"Meme Fútbol"}, {pos:9, driver:"TyC Careta"},
+                    {pos:10, driver:"Merentielismo"}, {pos:11, driver:"TyC Micho"}, {pos:12, driver:"Chat GPT"},
+                    {pos:13, driver:"Rayo News"}, {pos:14, driver:"Gemini"}, {pos:15, driver:"ABC Tembo"},
+                    {pos:16, driver:"SyA Sports"}, {pos:17, driver:"Zona Bostera"}, {pos:18, driver:"LocosxMoron"},
+                    {pos:"DNF", driver:"Armenioneta"}, {pos:"DNF", driver:"Kosticneta"}
+                ],
+                results: [
+                    {pos:1, driver:"TyC Diablo"}, {pos:2, driver:"Medinazo"}, {pos:3, driver:"Pou Soviético"},
+                    {pos:4, driver:"Meme Fútbol"}, {pos:5, driver:"Cartero Posting"}, {pos:6, driver:"TyC Real"},
+                    {pos:7, driver:"TyC Careta"}, {pos:8, driver:"Kosticneta"}, {pos:9, driver:"Armenioneta"},
+                    {pos:10, driver:"Ladrillo7"}, {pos:11, driver:"Chat GPT"}, {pos:12, driver:"LocosxMoron"},
+                    {pos:13, driver:"ABC Tembo"}, {pos:14, driver:"Zona Bostera"}, {pos:15, driver:"Merentielismo"},
+                    {pos:16, driver:"Rayo News"}, {pos:17, driver:"Gemini"}, {pos:18, driver:"SyA Sports"},
+                    {pos:"DNF", driver:"TyC Pancho"}, {pos:"DNF", driver:"TyC Micho"}
+                ]
+            },
+            { round: 6, circuit: "GP de Mónaco", track: "Montecarlo", country: "Mónaco", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 7, circuit: "GP de Canadá", track: "Montreal", country: "Canadá", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 8, circuit: "GP de USA", track: "Austin", country: "Estados Unidos", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 9, circuit: "GP de España", track: "Barcelona", country: "España", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 10, circuit: "GP de Portugal", track: "Portimão", country: "Portugal", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 11, circuit: "GP de Francia", track: "Paul Ricard", country: "Francia", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 12, circuit: "GP de Gran Bretaña", track: "Silverstone", country: "Reino Unido", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 13, circuit: "GP de Hungría", track: "Hungaroring", country: "Hungría", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 14, circuit: "GP de Bélgica", track: "Spa-Francorchamps", country: "Bélgica", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 15, circuit: "GP de Países Bajos", track: "Zandvoort", country: "Países Bajos", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 16, circuit: "GP de Alemania", track: "Hockenheim", country: "Alemania", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 17, circuit: "GP de Italia", track: "Monza", country: "Italia", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 18, circuit: "GP de Azerbaiyán", track: "Baku", country: "Azerbaiyán", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 19, circuit: "GP de Singapur", track: "Marina Bay", country: "Singapur", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 20, circuit: "GP de Argentina", track: "Oscar y Juan Gálvez", country: "Argentina", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 21, circuit: "GP de México", track: "Hermanos Rodríguez", country: "México", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 22, circuit: "GP de Brasil", track: "Interlagos", country: "Brasil", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 23, circuit: "GP de Buenos Aires", track: "Circuito Callejero de Buenos Aires", country: "Argentina", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] },
+            { round: 24, circuit: "GP de Abu Dhabi", track: "Yas Marina", country: "Emiratos Árabes Unidos", date: "T3", status: "PENDIENTE", pole: null, fastLap: null, results: [] }
+        ];
+
+        // --- T2 (Completa) ---
+        const racesDataT2 = [
+            { 
+                round: 1, circuit: "GP de Australia", track: "Albert Park", country: "Australia", date: "T2", status: "COMPLETADA", 
+                pole: "TyC Real", fastLap: "TyC Pancho",
+                results: [
+                    {pos:1, driver:"TyC Pancho"}, {pos:2, driver:"TyC Mufasa"}, {pos:3, driver:"Medinazo"},
+                    {pos:4, driver:"Boca Locura Mundial"}, {pos:5, driver:"Zona Bostera"}, {pos:6, driver:"Ladrillo7"},
+                    {pos:7, driver:"Messi Panadero"}, {pos:8, driver:"Duki Galaxy"}, {pos:9, driver:"Pou Soviético"},
+                    {pos:10, driver:"TyC Diablo"}, {pos:11, driver:"SyA Sports"}, {pos:12, driver:"El Pibe Rasmus"},
+                    {pos:13, driver:"Armenioneta"}, {pos:14, driver:"River Plate Monumental"}, {pos:15, driver:"Kosticneta"},
+                    {pos:16, driver:"TyC Micho"}, {pos:"DNF", driver:"Al-Driver"}, {pos:"DNF", driver:"Nachoklz"},
+                    {pos:"DNF", driver:"Dinastia Millonaria"}, {pos:"DNF", driver:"TyC Real"}
+                ]
+            },
+            {
+                round: 2, circuit: "GP de Arabia Saudí", track: "Jeddah", country: "Arabia Saudita", date: "T2", status: "COMPLETADA",
+                pole: "TyC Real", fastLap: "TyC Real",
+                results: [
+                    {pos:1, driver:"TyC Mufasa"}, {pos:2, driver:"TyC Pancho"}, {pos:3, driver:"TyC Real"},
+                    {pos:4, driver:"Medinazo"}, {pos:5, driver:"El Pibe Rasmus"}, {pos:6, driver:"SyA Sports"},
+                    {pos:7, driver:"Ladrillo7"}, {pos:8, driver:"Dinastia Millonaria"}, {pos:"DNF", driver:"Armenioneta"},
+                    {pos:"DNF", driver:"River Plate Monumental"}, {pos:"DNF", driver:"Zona Bostera"}, {pos:"DNF", driver:"Meme Fútbol"},
+                    {pos:"DNF", driver:"TyC Micho"}, {pos:"DNF", driver:"Pou Soviético"}, {pos:"DNF", driver:"Messi Panadero"},
+                    {pos:"DNF", driver:"Al-Driver"}, {pos:"DNF", driver:"Nachoklz"}, {pos:"DNF", driver:"Kosticneta"},
+                    {pos:"DNF", driver:"Bover"}, {pos:"DNF", driver:"Boca Locura Mundial"}
+                ]
+            },
+            {
+                round: 3, circuit: "GP de China", track: "Shanghai", country: "China", date: "T2", status: "COMPLETADA",
+                pole: "TyC Pancho", fastLap: "TyC Pancho",
+                results: [
+                    {pos:1, driver:"TyC Pancho"}, {pos:2, driver:"Kosticneta"}, {pos:3, driver:"Nachoklz"},
+                    {pos:4, driver:"Pou Soviético"}, {pos:5, driver:"TyC Real"}, {pos:6, driver:"TyC Mufasa"},
+                    {pos:7, driver:"Bover"}, {pos:8, driver:"Zona Bostera"}, {pos:9, driver:"SyA Sports"},
+                    {pos:10, driver:"Meme Fútbol"}, {pos:11, driver:"Boca Locura Mundial"}, {pos:12, driver:"Messi Panadero"},
+                    {pos:13, driver:"Medinazo"}, {pos:14, driver:"Ladrillo7"}, {pos:15, driver:"El Pibe Rasmus"},
+                    {pos:16, driver:"Armenioneta"}, {pos:17, driver:"TyC Micho"}, {pos:18, driver:"Dinastia Millonaria"},
+                    {pos:19, driver:"River Plate Monumental"}, {pos:"DNP", driver:"TyC Diablo"}
+                ]
+            },
+            {
+                round: 4, circuit: "GP de Japón", track: "Suzuka", country: "Japón", date: "T2", status: "COMPLETADA",
+                pole: "Pou Soviético", fastLap: "Ladrillo7",
+                results: [
+                    {pos:1, driver:"Meme Fútbol"}, {pos:2, driver:"Pou Soviético"}, {pos:3, driver:"Nachoklz"},
+                    {pos:4, driver:"Ladrillo7"}, {pos:5, driver:"El Pibe Rasmus"}, {pos:6, driver:"Kosticneta"},
+                    {pos:7, driver:"Bover"}, {pos:8, driver:"TyC Real"}, {pos:9, driver:"Messi Panadero"},
+                    {pos:10, driver:"Zona Bostera"}, {pos:11, driver:"Medinazo"}, {pos:12, driver:"SyA Sports"},
+                    {pos:13, driver:"River Plate Monumental"}, {pos:14, driver:"Boca Locura Mundial"}, {pos:15, driver:"Dinastia Millonaria"},
+                    {pos:16, driver:"Armenioneta"}, {pos:"DNF", driver:"TyC Mufasa"}, {pos:"DNF", driver:"TyC Pancho"},
+                    {pos:"DNF", driver:"TyC Diablo"}, {pos:"DNF", driver:"TyC Micho"}
+                ]
+            },
+            {
+                round: 5, circuit: "GP de Bahréin", track: "Sakhir", country: "Bahréin", date: "T2", status: "COMPLETADA",
+                pole: "Kosticneta", fastLap: "TyC Diablo",
+                results: [
+                    {pos:1, driver:"Nachoklz"}, {pos:2, driver:"TyC Diablo"}, {pos:3, driver:"Meme Fútbol"},
+                    {pos:4, driver:"TyC Mufasa"}, {pos:5, driver:"TyC Real"}, {pos:6, driver:"TyC Pancho"},
+                    {pos:7, driver:"Kosticneta"}, {pos:8, driver:"Medinazo"}, {pos:9, driver:"Ladrillo7"},
+                    {pos:10, driver:"Messi Panadero"}, {pos:11, driver:"Bover"}, {pos:12, driver:"Boca Locura Mundial"},
+                    {pos:13, driver:"Zona Bostera"}, {pos:14, driver:"El Pibe Rasmus"}, {pos:15, driver:"Pou Soviético"},
+                    {pos:16, driver:"Armenioneta"}, {pos:17, driver:"SyA Sports"}, {pos:18, driver:"Dinastia Millonaria"},
+                    {pos:19, driver:"River Plate Monumental"}, {pos:20, driver:"TyC Micho"}
+                ]
+            },
+            {
+                round: 6, circuit: "GP de Miami", track: "Miami Autodrome", country: "Estados Unidos", date: "T2", status: "COMPLETADA",
+                pole: "TyC Pancho", fastLap: "TyC Pancho",
+                results: [
+                    {pos:1, driver:"TyC Pancho"}, {pos:2, driver:"TyC Mufasa"}, {pos:3, driver:"Ladrillo7"},
+                    {pos:4, driver:"TyC Real"}, {pos:5, driver:"Boca Locura Mundial"}, {pos:6, driver:"Meme Fútbol"},
+                    {pos:7, driver:"Pou Soviético"}, {pos:8, driver:"TyC Diablo"}, {pos:9, driver:"Kosticneta"},
+                    {pos:10, driver:"Armenioneta"}, {pos:11, driver:"Bover"}, {pos:12, driver:"TyC Micho"},
+                    {pos:13, driver:"El Pibe Rasmus"}, {pos:14, driver:"SyA Sports"}, {pos:15, driver:"Zona Bostera"},
+                    {pos:16, driver:"Medinazo"}, {pos:17, driver:"Dinastia Millonaria"}, {pos:18, driver:"River Plate Monumental"},
+                    {pos:"DNF", driver:"Nachoklz"}, {pos:"DNF", driver:"Messi Panadero"}
+                ]
+            },
+            {
+                round: 7, circuit: "GP de Emilia Romaña", track: "Imola", country: "Italia", date: "T2", status: "COMPLETADA",
+                pole: "TyC Real", fastLap: "TyC Mufasa",
+                results: [
+                    {pos:1, driver:"Pou Soviético"}, {pos:2, driver:"Medinazo"}, {pos:3, driver:"Kosticneta"},
+                    {pos:4, driver:"TyC Mufasa"}, {pos:5, driver:"TyC Pancho"}, {pos:6, driver:"Armenioneta"},
+                    {pos:7, driver:"Boca Locura Mundial"}, {pos:8, driver:"Meme Fútbol"}, {pos:9, driver:"Messi Panadero"},
+                    {pos:10, driver:"River Plate Monumental"}, {pos:11, driver:"TyC Micho"}, {pos:12, driver:"Ladrillo7"},
+                    {pos:13, driver:"TyC Real"}, {pos:"DNF", driver:"Dinastia Millonaria"}, {pos:"DNF", driver:"El Pibe Rasmus"},
+                    {pos:"DNF", driver:"TyC Diablo"}, {pos:"DNF", driver:"Nachoklz"}
+                ]
+            },
+            {
+                round: 8, circuit: "GP de Mónaco", track: "Montecarlo", country: "Mónaco", date: "T2", status: "COMPLETADA",
+                pole: "TyC Pancho", fastLap: "Kosticneta",
+                results: [
+                    {pos:1, driver:"Nachoklz"}, {pos:2, driver:"Kosticneta"}, {pos:3, driver:"TyC Diablo"},
+                    {pos:4, driver:"TyC Mufasa"}, {pos:5, driver:"Boca Locura Mundial"}, {pos:6, driver:"Meme Fútbol"},
+                    {pos:7, driver:"TyC Real"}, {pos:8, driver:"Armenioneta"}, {pos:9, driver:"TyC Pancho"},
+                    {pos:10, driver:"Leoneta"}, {pos:11, driver:"SyA Sports"}, {pos:12, driver:"River Plate Monumental"},
+                    {pos:13, driver:"Dinastia Millonaria"}, {pos:"DNF", driver:"El Pibe Rasmus"}, {pos:"DNF", driver:"Ladrillo7"},
+                    {pos:"DNF", driver:"Medinazo"}, {pos:"DNF", driver:"Messi Panadero"}, {pos:"DNF", driver:"Pou Soviético"},
+                    {pos:"DNF", driver:"Zona Bostera"}, {pos:"DNF", driver:"TyC Micho"}
+                ]
+            },
+            {
+                round: 9, circuit: "GP de España", track: "Barcelona-Catalunya", country: "España", date: "T2", status: "COMPLETADA",
+                pole: "Boca Locura Mundial", fastLap: "Kosticneta",
+                results: [
+                    {pos:1, driver:"Boca Locura Mundial"}, {pos:2, driver:"TyC Pancho"}, {pos:3, driver:"Medinazo"},
+                    {pos:4, driver:"Nachoklz"}, {pos:5, driver:"Zona Bostera"}, {pos:6, driver:"TyC Diablo"},
+                    {pos:7, driver:"TyC Mufasa"}, {pos:8, driver:"SyA Sports"}, {pos:9, driver:"Armenioneta"},
+                    {pos:10, driver:"Meme Fútbol"}, {pos:11, driver:"TyC Real"}, {pos:12, driver:"Pou Soviético"},
+                    {pos:13, driver:"El Pibe Rasmus"}, {pos:14, driver:"River Plate Monumental"}, {pos:15, driver:"Messi Panadero"},
+                    {pos:16, driver:"Leoneta"}, {pos:17, driver:"TyC Micho"}, {pos:18, driver:"Ladrillo7"},
+                    {pos:"DNF", driver:"Dinastia Millonaria"}, {pos:"DNF", driver:"Kosticneta"}
+                ]
+            },
+            {
+                round: 10, circuit: "GP de Gran Bretaña", track: "Silverstone", country: "Reino Unido", date: "T2", status: "COMPLETADA",
+                pole: "Boca Locura Mundial", fastLap: "TyC Diablo",
+                results: [
+                    {pos:1, driver:"TyC Pancho"}, {pos:2, driver:"TyC Real"}, {pos:3, driver:"TyC Diablo"},
+                    {pos:4, driver:"TyC Mufasa"}, {pos:5, driver:"Boca Locura Mundial"}, {pos:6, driver:"Cartero Posting"},
+                    {pos:7, driver:"Meme Fútbol"}, {pos:8, driver:"Armenioneta"}, {pos:9, driver:"Pou Soviético"},
+                    {pos:10, driver:"Kosticneta"}, {pos:11, driver:"Ladrillo7"}, {pos:12, driver:"SyA Sports"},
+                    {pos:13, driver:"Zona Bostera"}, {pos:14, driver:"Leoneta"}, {pos:15, driver:"River Plate Monumental"},
+                    {pos:16, driver:"Messi Panadero"}, {pos:17, driver:"El Pibe Rasmus"}, {pos:18, driver:"Dinastia Millonaria"},
+                    {pos:"DNF", driver:"TyC Micho"}, {pos:"DNF", driver:"Medinazo"}
+                ]
+            },
+            {
+                round: 11, circuit: "GP de Países Bajos", track: "Zandvoort", country: "Países Bajos", date: "T2", status: "COMPLETADA",
+                pole: "TyC Diablo", fastLap: "Cartero Posting",
+                results: [
+                    {pos:1, driver:"TyC Mufasa"}, {pos:2, driver:"TyC Real"}, {pos:3, driver:"Boca Locura Mundial"},
+                    {pos:4, driver:"Meme Fútbol"}, {pos:5, driver:"Cartero Posting"}, {pos:6, driver:"TyC Pancho"},
+                    {pos:7, driver:"TyC Diablo"}, {pos:8, driver:"Armenioneta"}, {pos:9, driver:"Zona Bostera"},
+                    {pos:10, driver:"Leoneta"}, {pos:11, driver:"Ladrillo7"}, {pos:12, driver:"Messi Panadero"},
+                    {pos:13, driver:"Pou Soviético"}, {pos:14, driver:"El Pibe Rasmus"}, {pos:15, driver:"TyC Micho"},
+                    {pos:16, driver:"SyA Sports"}, {pos:17, driver:"River Plate Monumental"}, {pos:18, driver:"Dinastia Millonaria"},
+                    {pos:"DNF", driver:"Kosticneta"}, {pos:"DNF", driver:"Medinazo"}
+                ]
+            }
+        ];
+
+        // --- T1 (Completa) ---
+        const racesDataT1 = [
+            {
+                round: 1, circuit: "GP de Bahréin", track: "Sakhir", country: "Bahréin", date: "T1", status: "COMPLETADA",
+                pole: "Pou Soviético", fastLap: "TyC Real", results: [
+                    {pos:1, driver:"Pou Soviético"}, {pos:2, driver:"TyC Real"}, {pos:3, driver:"TyC Cheto"},
+                    {pos:4, driver:"Shitposting Bloque"}, {pos:5, driver:"Iralaista"}, {pos:6, driver:"Zona Bostera"},
+                    {pos:7, driver:"Meme Fútbol"}, {pos:8, driver:"Tito Calderón"}, {pos:9, driver:"Insuneta Posting"},
+                    {pos:10, driver:"SyA Sports"}, {pos:11, driver:"LocosxMoron"}, {pos:12, driver:"Mavigoat"},
+                    {pos:13, driver:"TyC Mufasa"}, {pos:14, driver:"Boca Locura Mundial"}, {pos:15, driver:"TyC Diablo"},
+                    {pos:16, driver:"TyC Pancho"}
+                ]
+            },
+            {
+                round: 2, circuit: "GP de Arabia Saudí", track: "Jeddah", country: "Arabia Saudita", date: "T1", status: "COMPLETADA",
+                pole: "Boselli Parodia", fastLap: "TyC Real",
+                results: [
+                    {pos:1, driver:"TyC Real"}, {pos:2, driver:"TyC Diablo"}, {pos:3, driver:"TyC Mufasa"},
+                    {pos:4, driver:"Cartero Posting"}, {pos:5, driver:"SyA Sports"}, {pos:6, driver:"Insuneta Posting"},
+                    {pos:7, driver:"Iralaista"}, {pos:8, driver:"TyC Pancho"}, {pos:9, driver:"Boca Locura Mundial"},
+                    {pos:10, driver:"Mavigoat"}, {pos:11, driver:"Pou Soviético"}, {pos:12, driver:"Shitposting Bloque"},
+                    {pos:13, driver:"Tito Calderón"}, {pos:14, driver:"Meme Fútbol"}, {pos:"DNF", driver:"Zona Bostera"},
+                    {pos:"DNF", driver:"Boselli Parodia"}
+                ]
+            },
+            {
+                round: 3, circuit: "GP de Australia", track: "Albert Park", country: "Australia", date: "T1", status: "COMPLETADA",
+                pole: "Boca Locura Mundial", fastLap: "Mavigoat",
+                results: [
+                    {pos:1, driver:"Boca Locura Mundial"}, {pos:2, driver:"TyC Mufasa"}, {pos:3, driver:"TyC Real"},
+                    {pos:4, driver:"Insuneta Posting"}, {pos:5, driver:"Mavigoat"}, {pos:6, driver:"Shitposting Bloque"},
+                    {pos:7, driver:"Pou Soviético"}, {pos:8, driver:"Tito Calderón"}, {pos:9, driver:"TyC Pancho"},
+                    {pos:10, driver:"TyC Diablo"}, {pos:11, driver:"Zona Bostera"}, {pos:12, driver:"SyA Sports"},
+                    {pos:13, driver:"Cartero Posting"}, {pos:14, driver:"Meme Fútbol"}, {pos:"DNF", driver:"Iralaista"},
+                    {pos:"DNF", driver:"Boselli Parodia"}
+                ]
+            },
+            {
+                round: 4, circuit: "GP de Japón", track: "Suzuka", country: "Japón", date: "T1", status: "COMPLETADA",
+                pole: "TyC Pancho", fastLap: "TyC Real",
+                results: [
+                    {pos:1, driver:"TyC Real"}, {pos:2, driver:"SyA Sports"}, {pos:3, driver:"Boselli Parodia"},
+                    {pos:4, driver:"Cartero Posting"}, {pos:5, driver:"TyC Mufasa"}, {pos:6, driver:"Boca Locura Mundial"},
+                    {pos:7, driver:"TyC Diablo"}, {pos:8, driver:"Pou Soviético"}, {pos:9, driver:"Insuneta Posting"},
+                    {pos:10, driver:"Zona Bostera"}, {pos:11, driver:"Shitposting Bloque"}, {pos:12, driver:"Tito Calderón"},
+                    {pos:"DNF", driver:"Iralaista"}, {pos:"DNF", driver:"TyC Pancho"}, {pos:"DNF", driver:"Meme Fútbol"},
+                    {pos:"DNF", driver:"Mavigoat"}
+                ]
+            },
+            {
+                round: 5, circuit: "GP de China", track: "Shanghai", country: "China", date: "T1", status: "COMPLETADA",
+                pole: "TyC Pancho", fastLap: "TyC Pancho",
+                results: [
+                    {pos:1, driver:"TyC Diablo"}, {pos:2, driver:"Pou Soviético"}, {pos:3, driver:"TyC Mufasa"},
+                    {pos:4, driver:"Meme Fútbol"}, {pos:5, driver:"Boca Locura Mundial"}, {pos:6, driver:"SyA Sports"},
+                    {pos:7, driver:"Zona Bostera"}, {pos:8, driver:"Insuneta Posting"}, {pos:9, driver:"Iralaista"},
+                    {pos:10, driver:"Medinazo"}, {pos:"DNF", driver:"TyC Real"}, {pos:"DNF", driver:"TyC Pancho"},
+                    {pos:"DNF", driver:"Cartero Posting"}, {pos:"DNF", driver:"Boselli Parodia"}, {pos:"DNF", driver:"Tito Calderón"},
+                    {pos:"DNF", driver:"Shitposting Bloque"}
+                ]
+            },
+            {
+                round: 6, circuit: "GP de Miami", track: "Miami Autodrome", country: "Estados Unidos", date: "T1", status: "COMPLETADA",
+                pole: "Cartero Posting", fastLap: "Nachoklz",
+                results: [
+                    {pos:1, driver:"Meme Fútbol"}, {pos:2, driver:"TyC Pancho"}, {pos:3, driver:"Boca Locura Mundial"},
+                    {pos:4, driver:"TyC Real"}, {pos:5, driver:"TyC Mufasa"}, {pos:6, driver:"Insuneta Posting"},
+                    {pos:7, driver:"Iralaista"}, {pos:8, driver:"Shitposting Bloque"}, {pos:9, driver:"Zona Bostera"},
+                    {pos:10, driver:"Nachoklz"}, {pos:11, driver:"TyC Diablo"}, {pos:12, driver:"Medinazo"},
+                    {pos:"DNF", driver:"Cartero Posting"}, {pos:"DNF", driver:"Tito Calderón"}, {pos:"DNF", driver:"Pou Soviético"},
+                    {pos:"DNF", driver:"SyA Sports"}
+                ]
+            },
+            {
+                round: 7, circuit: "GP de Emilia Romaña", track: "Imola", country: "Italia", date: "T1", status: "COMPLETADA",
+                pole: "TyC Diablo", fastLap: "TyC Pancho",
+                results: [
+                    {pos:1, driver:"TyC Diablo"}, {pos:2, driver:"TyC Real"}, {pos:3, driver:"Meme Fútbol"},
+                    {pos:4, driver:"Nachoklz"}, {pos:5, driver:"TyC Pancho"}, {pos:6, driver:"Boca Locura Mundial"},
+                    {pos:7, driver:"Shitposting Bloque"}, {pos:8, driver:"Pou Soviético"}, {pos:9, driver:"Medinazo"},
+                    {pos:10, driver:"SyA Sports"}, {pos:11, driver:"Bover"}, {pos:12, driver:"TyC Mufasa"},
+                    {pos:13, driver:"Cartero Posting"}, {pos:14, driver:"Insuneta Posting"}, {pos:15, driver:"Iralaista"},
+                    {pos:16, driver:"Zona Bostera"}
+                ]
+            },
+            {
+                round: 8, circuit: "GP de Mónaco", track: "Montecarlo", country: "Mónaco", date: "T1", status: "COMPLETADA",
+                pole: "Nachoklz", fastLap: "Medinazo",
+                results: [
+                    {pos:1, driver:"Boca Locura Mundial"}, {pos:2, driver:"TyC Mufasa"}, {pos:3, driver:"Nachoklz"},
+                    {pos:4, driver:"TyC Pancho"}, {pos:5, driver:"Cartero Posting"}, {pos:6, driver:"TyC Real"},
+                    {pos:7, driver:"Meme Fútbol"}, {pos:8, driver:"Medinazo"}, {pos:9, driver:"Pou Soviético"},
+                    {pos:10, driver:"Shitposting Bloque"}, {pos:11, driver:"SyA Sports"}, {pos:12, driver:"Iralaista"},
+                    {pos:"DNF", driver:"Insuneta Posting"}, {pos:"DNF", driver:"TyC Diablo"}, {pos:"DNF", driver:"Bover"}
+                ]
+            },
+            {
+                round: 9, circuit: "GP de Canadá", track: "Gilles Villeneuve", country: "Canadá", date: "T1", status: "COMPLETADA",
+                pole: "Meme Fútbol", fastLap: "Nachoklz",
+                results: [
+                    {pos:1, driver:"Meme Fútbol"}, {pos:2, driver:"TyC Real"}, {pos:3, driver:"TyC Diablo"},
+                    {pos:4, driver:"Boca Locura Mundial"}, {pos:5, driver:"TyC Mufasa"}, {pos:6, driver:"TyC Pancho"},
+                    {pos:7, driver:"Nachoklz"}, {pos:8, driver:"Bover"}, {pos:9, driver:"Pou Soviético"},
+                    {pos:10, driver:"SyA Sports"}, {pos:11, driver:"Medinazo"}, {pos:12, driver:"Iralaista"},
+                    {pos:13, driver:"Cartero Posting"}, {pos:14, driver:"Shitposting Bloque"}, {pos:15, driver:"Zona Bostera"},
+                    {pos:16, driver:"Insuneta Posting"}
+                ]
+            },
+            {
+                round: 10, circuit: "GP de Austria", track: "Red Bull Ring", country: "Austria", date: "T1", status: "COMPLETADA",
+                pole: "Nachoklz", fastLap: "Nachoklz",
+                results: [
+                    {pos:1, driver:"Nachoklz"}, {pos:2, driver:"TyC Pancho"}, {pos:3, driver:"TyC Diablo"},
+                    {pos:4, driver:"TyC Mufasa"}, {pos:5, driver:"Pou Soviético"}, {pos:6, driver:"Shitposting Bloque"},
+                    {pos:7, driver:"Boca Locura Mundial"}, {pos:8, driver:"SyA Sports"}, {pos:9, driver:"Bover"},
+                    {pos:10, driver:"TyC Real"}, {pos:11, driver:"Cartero Posting"}, {pos:12, driver:"Meme Fútbol"},
+                    {pos:13, driver:"Zona Bostera"}, {pos:14, driver:"Medinazo"}, {pos:15, driver:"Iralaista"},
+                    {pos:16, driver:"Insuneta Posting"}
+                ]
+            },
+            {
+                round: 11, circuit: "GP de Bélgica", track: "Spa-Francorchamps", country: "Bélgica", date: "T1", status: "COMPLETADA",
+                pole: "Nachoklz", fastLap: "SyA Sports",
+                results: [
+                    {pos:1, driver:"Nachoklz"}, {pos:2, driver:"Bover"}, {pos:3, driver:"TyC Mufasa"},
+                    {pos:4, driver:"TyC Diablo"}, {pos:5, driver:"Boca Locura Mundial"}, {pos:6, driver:"TyC Pancho"},
+                    {pos:7, driver:"Cartero Posting"}, {pos:8, driver:"TyC Real"}, {pos:9, driver:"Meme Fútbol"},
+                    {pos:10, driver:"SyA Sports"}, {pos:11, driver:"Zona Bostera"}, {pos:12, driver:"Ladrillo7"},
+                    {pos:13, driver:"Pou Soviético"}, {pos:14, driver:"Medinazo"}, {pos:15, driver:"Iralaista"},
+                    {pos:16, driver:"Insuneta Posting"}
+                ]
+            },
+            {
+                round: 12, circuit: "GP de Italia", track: "Monza", country: "Italia", date: "T1", status: "COMPLETADA",
+                pole: "TyC Diablo", fastLap: "TyC Real",
+                results: [
+                    {pos:1, driver:"TyC Diablo"}, {pos:2, driver:"TyC Real"}, {pos:3, driver:"Boca Locura Mundial"},
+                    {pos:4, driver:"Nachoklz"}, {pos:5, driver:"Cartero Posting"}, {pos:6, driver:"TyC Pancho"},
+                    {pos:7, driver:"TyC Mufasa"}, {pos:8, driver:"Meme Fútbol"}, {pos:9, driver:"Ladrillo7"},
+                    {pos:10, driver:"SyA Sports"}, {pos:11, driver:"Pou Soviético"}, {pos:12, driver:"Medinazo"},
+                    {pos:13, driver:"Bover"}, {pos:14, driver:"Insuneta Posting"}, {pos:15, driver:"Zona Bostera"},
+                    {pos:16, driver:"Iralaista"}
+                ]
+            },
+            {
+                round: 13, circuit: "GP de Brasil", track: "Interlagos", country: "Brasil", date: "T1", status: "COMPLETADA",
+                pole: "TyC Real", fastLap: "TyC Real",
+                results: [
+                    {pos:1, driver:"TyC Real"}, {pos:2, driver:"Nachoklz"}, {pos:3, driver:"TyC Diablo"},
+                    {pos:4, driver:"SyA Sports"}, {pos:5, driver:"Boca Locura Mundial"}, {pos:6, driver:"TyC Pancho"},
+                    {pos:7, driver:"TyC Mufasa"}, {pos:8, driver:"Pou Soviético"}, {pos:9, driver:"Cartero Posting"},
+                    {pos:10, driver:"Zona Bostera"}, {pos:11, driver:"Medinazo"}, {pos:12, driver:"Insuneta Posting"},
+                    {pos:13, driver:"Bover"}, {pos:14, driver:"Iralaista"}, {pos:15, driver:"Meme Fútbol"},
+                    {pos:16, driver:"Ladrillo7"}
+                ]
+            },
+            {
+                round: 14, circuit: "GP de Argentina", track: "Autódromo Oscar y Juan Gálvez", country: "Argentina", date: "T1", status: "COMPLETADA",
+                pole: "Nachoklz", fastLap: "Nachoklz",
+                results: [
+                    {pos:1, driver:"Nachoklz"}, {pos:2, driver:"TyC Real"}, {pos:3, driver:"TyC Diablo"},
+                    {pos:4, driver:"TyC Mufasa"}, {pos:5, driver:"Meme Fútbol"}, {pos:6, driver:"TyC Pancho"},
+                    {pos:7, driver:"SyA Sports"}, {pos:8, driver:"Boca Locura Mundial"}, {pos:9, driver:"Cartero Posting"},
+                    {pos:10, driver:"Bover"}, {pos:11, driver:"Ladrillo7"}, {pos:12, driver:"Zona Bostera"},
+                    {pos:13, driver:"Pou Soviético"}, {pos:14, driver:"Medinazo"}, {pos:15, driver:"Iralaista"},
+                    {pos:16, driver:"Insuneta Posting"}
+                ]
+            }
+        ];
+
+       let currentRacesData = racesDataT3;
+
+        // --- FUNCIONES DE LÓGICA DE NEGOCIO ---
+
+        // Función para calcular puntos de la temporada actual basado en carreras
+        function calculateSeasonPoints(races) {
+            const pointsMap = {1:25, 2:18, 3:15, 4:12, 5:10, 6:8, 7:6, 8:4, 9:2, 10:1};
+            const sprintPointsMap = {1:8, 2:7, 3:6, 4:5, 5:4, 6:3, 7:2, 8:1}; // Puntos Sprint estándar F1
+            const driverPoints = {};
+
+            races.forEach(race => {
+                if (race.status === "COMPLETADA") {
+                    // Puntos Carrera Principal
+                    if (race.results) {
+                        race.results.forEach(result => {
+                            if (typeof result === 'object' && result.pos !== "DNF" && result.pos !== "DNP") {
+                                if (pointsMap[result.pos]) {
+                                    driverPoints[result.driver] = (driverPoints[result.driver] || 0) + pointsMap[result.pos];
+                                }
+                            }
+                        });
+                    }
+                    // Puntos Sprint
+                    if (race.sprint && race.sprintResults) {
+                         race.sprintResults.forEach(result => {
+                            if (typeof result === 'object' && result.pos !== "DNF" && result.pos !== "DNP") {
+                                if (sprintPointsMap[result.pos]) {
+                                    driverPoints[result.driver] = (driverPoints[result.driver] || 0) + sprintPointsMap[result.pos];
+                                }
+                            }
+                        });
+                    }
+
+                    // Punto por vuelta rápida (si está en top 10)
+                    if (race.fastLap) {
+                        const flDriverResult = race.results.find(r => r.driver === race.fastLap);
+                        if (flDriverResult && typeof flDriverResult.pos === 'number' && flDriverResult.pos <= 10) {
+                             driverPoints[race.fastLap] = (driverPoints[race.fastLap] || 0) + 1;
+                        }
+                    }
+                }
+            });
+            return driverPoints;
+        }
+
+        // Lógica para obtener stats de piloto acumulados
+        function getDriverStats(driverName) {
+            let totalWins = 0;
+            let totalPodiums = 0;
+            let totalPoles = 0;
+            let totalStarts = 0;
+            let totalPoints = 0;
+            let championships = 0;
+
+            const allSeasonsRaces = [racesDataT1, racesDataT2, racesDataT3];
+
+            allSeasonsRaces.forEach(season => {
+                const points = calculateSeasonPoints(season);
+                if (points[driverName]) totalPoints += points[driverName];
+
+                season.forEach(race => {
+                    if (race.status === "COMPLETADA") {
+                        // Check Race
+                        const raceRes = race.results.find(r => r.driver === driverName);
+                        if (raceRes && raceRes.pos !== "DNP") {
+                            totalStarts++;
+                            if (raceRes.pos === 1) totalWins++;
+                            if (raceRes.pos <= 3 && typeof raceRes.pos === 'number') totalPodiums++;
+                        }
+                        // Check Poles
+                        if (race.pole === driverName) totalPoles++;
+                        
+                         // Check Sprint Win (Optional stat, not counting as GP win usually)
+                    }
+                });
+            });
+
+            // Campeonatos manuales (T1: TyC Real, T2: TyC Pancho)
+            if (driverName === 'TyC Real') championships = 1;
+            if (driverName === 'TyC Pancho') championships = 1;
+
+            return { totalWins, totalPodiums, totalPoles, totalStarts, totalPoints, championships };
+        }
+
+        function getFlagHtml(country, isSmallMobile = false) {
+            const countryCodes = { 
+                "Argentina": "ar", "Bahréin": "bh", "Arabia Saudita": "sa", "Japón": "jp", "Italia": "it",
+                "Mónaco": "mc", "Canadá": "ca", "Estados Unidos": "us", "España": "es", "Portugal": "pt",
+                "Francia": "fr", "Reino Unido": "gb", "Hungría": "hu", "Bélgica": "be", "Países Bajos": "nl",
+                "Alemania": "de", "Azerbaiyán": "az", "Singapur": "sg", "México": "mx", "Brasil": "br",
+                "Emiratos Árabes Unidos": "ae", "China": "cn", "Australia": "au", "Austria": "at"
+            }; 
+            const code = countryCodes[country];
+            const sizeClass = isSmallMobile ? "h-3 sm:h-5" : "h-6 sm:h-8";
+            if (!code) return '<span class="text-xl">🏁</span>';
+            return `<img src="https://flagcdn.com/h40/${code}.png" alt="${country}" class="${sizeClass} w-auto object-contain rounded shadow-sm inline-block">`;
+        }
+        
+        // --- LÓGICA DE NOTICIAS ---
+        function generateNewsContent(season, races, driversStandings) {
+            const newsItems = [];
+            const completedRaces = races.filter(r => r.status === "COMPLETADA");
+            const lastRace = completedRaces.length > 0 ? completedRaces[completedRaces.length - 1] : null;
+            const driverLeader = driversStandings.length > 0 ? driversStandings[0] : null;
+            
+            // 1. REPORTE DE LA ÚLTIMA CARRERA
+            if (lastRace) {
+                const winner = lastRace.results.find(r => r.pos === 1)?.driver || "Ganador Desconocido";
+                newsItems.push({
+                    tag: "RESUMEN GP",
+                    title: `¡${winner} conquista el ${lastRace.circuit}!`,
+                    date: "Hace 2 horas",
+                    snippet: `Una actuación dominante sella la victoria para ${winner} en ${lastRace.country}. Descubre cómo se desarrolló la batalla por el podio.`,
+                    body: `La bandera a cuadros cayó en el <strong>${lastRace.circuit}</strong> y fue <strong>${winner}</strong> quien cruzó la línea de meta en primer lugar, asegurando puntos vitales para el campeonato. \n\n"El coche se sintió increíble hoy, el equipo hizo un trabajo fantástico en las paradas", declaró el ganador tras la ceremonia del podio.`
+                });
+            }
+
+            // 2. LÍDER DEL CAMPEONATO
+            if (driverLeader && driverLeader.points > 0) {
+                newsItems.push({
+                    tag: "CAMPEONATO",
+                    title: `El dominio de ${driverLeader.name}: ¿Imparable?`,
+                    date: "Hace 5 horas",
+                    snippet: `Con ${driverLeader.points} puntos, el líder del mundial marca el ritmo. ¿Podrán sus rivales cerrar la brecha?`,
+                    body: `La consistencia es la clave en este deporte, y <strong>${driverLeader.name}</strong> lo sabe mejor que nadie. Liderando la tabla con una ventaja sólida, el piloto de <strong>${driverLeader.team}</strong> parece tener el control total.`
+                });
+            }
+
+            // 3. BOMBAZO INDE BOY (Solicitado)
+            newsItems.push({
+                tag: "ÚLTIMA HORA",
+                title: "BOMBAZO: Inde Boy abandona la CMS F1",
+                date: "Hace 30 minutos",
+                snippet: "El equipo confirma su retiro inmediato de la competición. Pilotos como Lean y Tito Calderón quedan sin asiento.",
+                body: `En un giro dramático de los acontecimientos que ha sacudido el paddock, el equipo <strong>Inde Boy</strong> ha confirmado su retiro inmediato de la CMS F1. \n\nFuentes cercanas confirman una conversación tensa donde el jefe de equipo comunicó a TyC Cheto la decisión final con una frase lapidaria: <strong>"Me bajo"</strong>. \n\nEsta decisión deja a sus pilotos titulares, <strong>Lean</strong> y <strong>Tito Calderón</strong>, así como a su reserva <strong>TyC Boludo</strong>, sin asiento para lo que resta de temporada. El futuro de la plaza vacante es incierto.`
+            });
+
+            // 4. ANÁLISIS TÉCNICO
+            newsItems.push({
+                tag: "TÉCNICA",
+                title: "Las mejoras aerodinámicas que definirán el resto del año",
+                date: "Hace 3 días",
+                snippet: "Los equipos traen paquetes de actualización masivos. Analizamos quién ha dado el salto más grande.",
+                body: `La carrera de desarrollo no se detiene. Varios equipos de la parrilla media han introducido nuevos fondos planos y alerones delanteros revisados.`
+            });
+
+            return newsItems;
+        }
+
+        // --- RENDERIZADO DE NOTICIAS ---
+        function renderNews() {
+            const container = document.getElementById('news-grid-container');
+            if (!container) return;
+            
+            generatedNews = generateNewsContent(currentSeason, currentRacesData, driversStandings);
+            
+            container.innerHTML = '';
+            
+            generatedNews.forEach((news, index) => {
+                const card = `
+                    <div onclick="openNewsModal(${index})" class="news-preview-card">
+                        <div>
+                            <span class="news-tag">${news.tag}</span>
+                            <h4 class="news-title">${news.title}</h4>
+                            <p class="news-date mb-3">${news.date}</p>
+                            <p class="news-snippet">${news.snippet}</p>
+                        </div>
+                        <div class="read-more-btn">
+                            Leer Noticia Completa 
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                            </svg>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += card;
+            });
+        }
+        
+        function openNewsModal(index) {
+            const news = generatedNews[index];
+            if (!news) return;
+            
+            const modal = document.getElementById('news-modal-overlay');
+            const content = document.getElementById('news-modal-content');
+            
+            document.getElementById('news-modal-tag').innerText = news.tag;
+            document.getElementById('news-modal-title').innerText = news.title;
+            document.getElementById('news-modal-date').innerText = news.date;
+            
+            const formattedBody = news.body.split('\n\n').map(p => `<p>${p}</p>`).join('');
+            document.getElementById('news-modal-body').innerHTML = formattedBody;
+            
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                content.classList.remove('scale-95', 'opacity-0');
+                content.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+        
+        function closeNewsModal() {
+            const modal = document.getElementById('news-modal-overlay');
+            const content = document.getElementById('news-modal-content');
+            content.classList.remove('scale-100', 'opacity-100');
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => { modal.classList.add('hidden'); }, 200);
+        }
+
+
+        // --- FUNCIONES MODAL EQUIPOS ---
+        function openTeamModal(teamName) {
+            try {
+                const modal = document.getElementById('team-modal-overlay');
+                const content = document.getElementById('team-modal-content');
+                let data = allTeamDetails[teamName];
+                let displayTeamName = teamName;
+
+                if (!data) {
+                    for (const key in allTeamDetails) {
+                        if (key.includes(teamName) || teamName.includes(key)) {
+                             data = allTeamDetails[key]; 
+                             displayTeamName = key;
+                             break;
+                        }
+                    }
+                }
+                
+                if (!data) return;
+
+                document.getElementById('modal-team-name').innerText = displayTeamName;
+                document.getElementById('modal-team-principal').innerHTML = `Jefe de Equipo: <span class="text-white font-bold">${data.principal}</span>`;
+                document.getElementById('modal-pts').innerText = data.points;
+                document.getElementById('modal-wins').innerText = data.wins;
+                document.getElementById('modal-podiums').innerText = data.podiums;
+                document.getElementById('modal-poles').innerText = data.poles;
+                document.getElementById('modal-champs').innerText = data.champs;
+                document.getElementById('modal-gps').innerText = data.gps;
+                document.getElementById('modal-drivers').innerText = data.drivers;
+                
+                const teamColor = data.color || "255,255,255";
+                document.getElementById('modal-color-strip').style.backgroundColor = `rgb(${teamColor})`;
+                document.getElementById('modal-drivers-box').style.borderColor = `rgb(${teamColor})`;
+
+                modal.classList.remove('hidden');
+                setTimeout(() => {
+                    content.classList.remove('scale-95', 'opacity-0');
+                    content.classList.add('scale-100', 'opacity-100');
+                }, 10);
+            } catch (error) { console.error(error); }
+        }
+
+        function closeTeamModal() {
+            const modal = document.getElementById('team-modal-overlay');
+            const content = document.getElementById('team-modal-content');
+            content.classList.remove('scale-100', 'opacity-100');
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => { modal.classList.add('hidden'); }, 200);
+        }
+
+        // --- FUNCIONES MODAL PILOTOS (NUEVO) ---
+        function openDriverModal(driverName) {
+            const modal = document.getElementById('driver-modal-overlay');
+            const content = document.getElementById('driver-modal-content');
+            
+            // 1. Obtener Stats
+            const stats = getDriverStats(driverName);
+            
+            // 2. Obtener Info Equipo Actual
+            let currentTeam = customTeamsData.find(t => t.drivers.includes(driverName));
+            let teamName = currentTeam ? currentTeam.name : "Agente Libre";
+            let teamColor = currentTeam ? currentTeam.color : "100,100,100";
+            
+            // 3. Obtener Historia de Equipos
+            const history = [];
+            [teamsSeason1, teamsSeason2, teamsSeason3].forEach((seasonTeams, idx) => {
+                const found = seasonTeams.find(t => t.drivers.includes(driverName));
+                if (found) history.push(`T${idx+1}: ${found.name}`);
+            });
+            const historyText = history.length > 0 ? history.join(' • ') : "Sin participación registrada";
+
+            // 4. Llenar UI
+            document.getElementById('driver-modal-name').innerText = driverName;
+            document.getElementById('driver-modal-team').innerText = teamName;
+            document.getElementById('driver-stat-champs').innerText = stats.championships;
+            document.getElementById('driver-stat-points').innerText = stats.totalPoints;
+            document.getElementById('driver-stat-starts').innerText = stats.totalStarts;
+            document.getElementById('driver-stat-wins').innerText = stats.totalWins;
+            document.getElementById('driver-stat-podiums').innerText = stats.totalPodiums;
+            document.getElementById('driver-history').innerText = historyText;
+            
+            // Estilos dinámicos
+            document.getElementById('driver-hero-strip').style.backgroundColor = `rgb(${teamColor})`;
+            document.getElementById('driver-modal-hero').style.background = `linear-gradient(to right, #111 0%, rgba(${teamColor}, 0.2) 100%)`;
+
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                content.classList.remove('scale-95', 'opacity-0');
+                content.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function closeDriverModal() {
+            const modal = document.getElementById('driver-modal-overlay');
+            const content = document.getElementById('driver-modal-content');
+            content.classList.remove('scale-100', 'opacity-100');
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => { modal.classList.add('hidden'); }, 200);
+        }
+
+        // --- FUNCIONES MODAL RESULTADOS CARRERA ---
+        function openRaceModal(raceIndex) {
+            const race = currentRacesData[raceIndex];
+            if (!race || race.status !== "COMPLETADA") return;
+            
+            currentRaceModalData = race; // Guardar referencia para switch de tabs
+            
+            const modal = document.getElementById('race-modal-overlay');
+            const content = document.getElementById('race-modal-content');
+
+            // Header Info
+            document.getElementById('race-modal-title').innerText = race.circuit;
+            document.getElementById('race-modal-flag').innerHTML = getFlagHtml(race.country);
+            document.getElementById('race-modal-fastlap').innerText = race.fastLap || "N/A";
+            document.getElementById('race-modal-pole').innerText = race.pole || "N/A";
+
+            // Manejo de Sprints
+            const tabsContainer = document.getElementById('race-tabs-container');
+            if (race.sprint) {
+                tabsContainer.classList.remove('hidden');
+            } else {
+                tabsContainer.classList.add('hidden');
+            }
+
+            // Cargar vista por defecto (Carrera)
+            switchRaceModalTab('race');
+
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                content.classList.remove('scale-95', 'opacity-0');
+                content.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function switchRaceModalTab(type) {
+            if (!currentRaceModalData) return;
+            
+            const race = currentRaceModalData;
+            const tbody = document.getElementById('race-modal-tbody');
+            const raceInfo = document.getElementById('race-info-panel');
+            const sprintInfo = document.getElementById('sprint-info-panel');
+            const tabRace = document.getElementById('tab-race');
+            const tabSprint = document.getElementById('tab-sprint');
+            
+            tbody.innerHTML = '';
+            
+            let dataToShow = [];
+            
+            if (type === 'race') {
+                dataToShow = race.results;
+                raceInfo.classList.remove('hidden');
+                sprintInfo.classList.add('hidden');
+                tabRace.classList.add('active');
+                tabSprint.classList.remove('active');
+            } else {
+                // SPRINT VIEW
+                dataToShow = race.sprintResults || [];
+                raceInfo.classList.add('hidden');
+                sprintInfo.classList.remove('hidden');
+                tabRace.classList.remove('active');
+                tabSprint.classList.add('active');
+                
+                // Actualizar info ganador sprint
+                const winner = dataToShow.length > 0 ? dataToShow.find(r => r.pos === 1)?.driver : "-";
+                document.getElementById('sprint-modal-winner').innerText = winner || "-";
+            }
+            
+            if (dataToShow.length === 0) {
+                 tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-gray-500">Sin datos registrados.</td></tr>';
+                 return;
+            }
+
+            dataToShow.forEach(res => {
+                    let teamColor = '#666';
+                    let foundTeam = customTeamsData.find(t => t.drivers.includes(res.driver));
+                    if (!foundTeam) {
+                         const allTeams = [...teamsSeason3, ...teamsSeason2, ...teamsSeason1];
+                         foundTeam = allTeams.find(t => t.drivers.includes(res.driver));
+                    }
+                    if (foundTeam) teamColor = `rgb(${foundTeam.color})`;
+
+                    const isWinner = res.pos == 1;
+                    const posClass = isWinner ? 'pos-1' : 'text-gray-400';
+                    const nameClass = isWinner ? 'text-red-500' : 'text-white';
+                    
+                    const row = `
+                        <tr>
+                            <td class="pos-cell"><div class="${isWinner ? 'pos-1' : ''} h-full flex items-center justify-center font-bold">${res.pos}</div></td>
+                            <td>
+                                <div class="flex items-center h-full">
+                                    <span class="team-indicator" style="background-color: ${teamColor}"></span>
+                                    <span class="${nameClass}">${res.driver}</span>
+                                </div>
+                            </td>
+                            <td class="text-right text-gray-500 font-mono text-xs">${res.pos == 'DNF' || res.pos == 'DNP' ? '-' : res.pos}</td>
+                        </tr>
+                    `;
+                    tbody.insertAdjacentHTML('beforeend', row);
+            });
+        }
+
+        function closeRaceModal() {
+            const modal = document.getElementById('race-modal-overlay');
+            const content = document.getElementById('race-modal-content');
+            content.classList.remove('scale-100', 'opacity-100');
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => { modal.classList.add('hidden'); }, 200);
+        }
+
+        function toggleSeasonDropdown(event) {
+            event.stopPropagation();
+            document.getElementById('season-dropdown').classList.toggle('open');
+        }
+
+        function closeDropdownOnClickOutside(event) {
+            const dropdown = document.getElementById('season-dropdown');
+            const button = document.getElementById('season-selector-btn');
+            if (dropdown && button && !button.contains(event.target) && !dropdown.contains(event.target)) {
+                dropdown.classList.remove('open');
+            }
+            if (event.target === document.getElementById('team-modal-overlay')) closeTeamModal();
+            if (event.target === document.getElementById('race-modal-overlay')) closeRaceModal();
+            if (event.target === document.getElementById('news-modal-overlay')) closeNewsModal();
+            if (event.target === document.getElementById('driver-modal-overlay')) closeDriverModal();
+        }
+
+        function selectSeason(seasonNumber) {
+            currentSeason = seasonNumber;
+            const btnHtml = `<span class="hidden sm:inline">Temporada ${seasonNumber}</span><span class="sm:hidden">T${seasonNumber}</span> <svg class="w-3 h-3 sm:w-4 sm:h-4 ml-1 sm:ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>`;
+            document.getElementById('season-selector-btn').innerHTML = btnHtml;
+            document.getElementById('banner-season-label').innerText = `Temporada ${seasonNumber}`;
+            
+            if (seasonNumber === 1) {
+                customTeamsData = [...teamsSeason1]; currentPointsData = driverPointsDataT1; currentRacesData = racesDataT1;
+            } else if (seasonNumber === 2) {
+                customTeamsData = [...teamsSeason2]; currentPointsData = driverPointsDataT2; currentRacesData = racesDataT2;
+            } else {
+                driverPointsDataT3 = calculateSeasonPoints(racesDataT3);
+                customTeamsData = [...teamsSeason3]; currentPointsData = driverPointsDataT3; currentRacesData = racesDataT3;
+            }
+
+            processStandings();
+            renderDrivers();
+            renderTeams();
+            renderRaces();
+            renderTeamsGrid();
+            renderNews(); 
+            
+            document.getElementById('teams-season-title').innerText = `Equipos - Temporada ${seasonNumber}`;
+            document.getElementById('season-dropdown').classList.remove('open');
+        }
+
+        function switchMainTab(tabName) {
+            activeMainTab = tabName;
+            ['standings', 'results', 'teams', 'news'].forEach(tab => { 
+                const content = document.getElementById(`content-${tab}`);
+                const button = document.getElementById(`tab-${tab}-btn`);
+                if (content && button) {
+                    if (tab === tabName) { content.classList.remove('hidden'); button.classList.add('active'); }
+                    else { content.classList.add('hidden'); button.classList.remove('active'); }
+                }
+            });
+            if (tabName === 'standings') switchStandingsView(activeStandingsView);
+        }
+        
+        function switchStandingsView(viewName) {
+            activeStandingsView = viewName;
+            ['drivers', 'teams'].forEach(view => {
+                const content = document.getElementById(`view-${view}`);
+                const button = document.getElementById(`sub-tab-${view}-btn`);
+                if (content && button) {
+                    if (view === viewName) { content.classList.remove('hidden'); button.classList.add('active'); }
+                    else { content.classList.add('hidden'); button.classList.remove('active'); }
+                }
+            });
+        }
+
+        function processStandings() {
+            driversStandings = [];
+            const combinedPointsData = {};
+            for (const driver in currentPointsData) { combinedPointsData[driver] = currentPointsData[driver] || 0; }
+
+            customTeamsData.forEach(team => {
+                if (team.drivers && team.drivers.length > 0) {
+                    team.drivers.forEach(driver => {
+                        const p = combinedPointsData[driver] !== undefined ? combinedPointsData[driver] : 0;
+                        if (!driversStandings.find(d => d.name === driver)) {
+                            driversStandings.push({ name: driver, team: team.name, color: team.color, points: p });
+                        }
+                    });
+                }
+            });
+            
+            for (const driver in currentPointsData) {
+                 if (!driversStandings.find(d => d.name === driver)) {
+                     let teamName = "Agente Libre";
+                     let teamColor = "100,100,100";
+                     const teamFound = customTeamsData.find(t => t.drivers.includes(driver));
+                     if(teamFound) { teamName = teamFound.name; teamColor = teamFound.color; }
+                     
+                     driversStandings.push({ name: driver, team: teamName, color: teamColor, points: currentPointsData[driver] });
+                 }
+            }
+
+            driversStandings.sort((a, b) => b.points - a.points);
+
+            teamsStandings = customTeamsData.map(team => {
+                let teamPoints = 0;
+                if (team.drivers && team.drivers.length > 0) {
+                    teamPoints = team.drivers.reduce((sum, driverName) => sum + (combinedPointsData[driverName] || 0), 0);
+                }
+                return { name: team.name, color: team.color, points: teamPoints };
+            });
+            teamsStandings.sort((a, b) => {
+                if (b.points !== a.points) return b.points - a.points;
+                return a.name.localeCompare(b.name);
+            });
+        }
+
+        function renderDrivers() {
+            const container = document.getElementById('drivers-standings');
+            if (!container) return;
+            container.innerHTML = '';
+            if (driversStandings.length === 0) { container.innerHTML = `<tr><td colspan="4" class="px-6 py-8 text-center text-gray-500 italic">No hay datos.</td></tr>`; return; }
+
+            driversStandings.forEach((driver, index) => {
+                const isChampion = (currentSeason === 1 && driver.name === "TyC Real") || (currentSeason === 2 && driver.name === "TyC Pancho");
+                const isLeader = index === 0 && driver.points > 0 && currentSeason === 3;
+                let nameClass = isLeader ? 'font-black text-white' : 'text-white';
+                let rowClass = isLeader ? 'bg-red-800/20 hover:bg-red-800/40 clickable-row' : 'hover:bg-gray-700/50 clickable-row';
+                if (isChampion) { nameClass = 'text-gold-gradient'; rowClass = 'champion-row hover:bg-yellow-900/20 clickable-row'; }
+
+                container.innerHTML += `
+                    <tr onclick="openDriverModal('${driver.name}')" class="${rowClass} relative text-[10px] sm:text-sm transition-all duration-200">
+                        <td class="px-1 sm:px-3 py-2 sm:py-3 text-center text-gray-400">${index + 1}</td>
+                        <td class="px-2 sm:px-6 py-2 sm:py-3 whitespace-nowrap font-medium flex items-center">
+                            <span class="w-1 h-4 sm:w-1.5 sm:h-6 mr-1.5 sm:mr-3 rounded-sm" style="background-color: rgb(${driver.color});"></span>
+                            <span class="${nameClass}">${driver.name}</span>
+                        </td>
+                        <td class="px-2 sm:px-6 py-2 sm:py-3 whitespace-nowrap text-gray-400 hidden sm:table-cell">${driver.team}</td>
+                        <td class="px-2 sm:px-3 py-2 sm:py-3 whitespace-nowrap text-right ${isChampion ? 'text-yellow-400' : 'text-red-400'} font-semibold">${driver.points}</td>
+                    </tr>`;
+            });
+        }
+
+        function renderTeams() {
+            const container = document.getElementById('teams-standings');
+            if (!container) return;
+            container.innerHTML = '';
+            teamsStandings.forEach((team, index) => {
+                const isChampion = (currentSeason === 1 && team.name === "Inferno Diablo") || (currentSeason === 2 && team.name === "Cheto Legacy");
+                const isLeader = index === 0 && team.points > 0 && currentSeason === 3;
+                let nameClass = isLeader ? 'font-black text-white' : 'text-white';
+                let rowClass = isLeader ? 'bg-red-800/20 hover:bg-red-800/40 clickable-row' : 'hover:bg-gray-700/50 clickable-row';
+                if (isChampion) { nameClass = 'text-gold-gradient'; rowClass = 'champion-row hover:bg-yellow-900/20 clickable-row'; }
+                const displayTeamName = team.name.replace(' (Antes Gagoneta Alfa)', '').replace(' (Ahora Red Bull Xeneizes)', '');
+                
+                container.innerHTML += `
+                    <tr onclick="openTeamModal('${team.name}')" class="${rowClass} relative text-[10px] sm:text-sm transition-all duration-200">
+                        <td class="px-1 sm:px-3 py-2 sm:py-3 text-center text-gray-400">${index + 1}</td>
+                        <td class="px-2 sm:px-6 py-2 sm:py-3 whitespace-nowrap font-medium flex items-center">
+                            <span class="w-1 h-4 sm:w-1.5 sm:h-6 mr-1.5 sm:mr-3 rounded-sm" style="background-color: rgb(${team.color});"></span>
+                            <span class="${nameClass}">${displayTeamName}</span>
+                        </td>
+                        <td class="px-2 sm:px-3 py-2 sm:py-3 whitespace-nowrap text-right ${isChampion ? 'text-yellow-400' : 'text-red-400'} font-semibold">${team.points}</td>
+                    </tr>`;
+            });
+        }
+        
+        function renderRaces() {
+            const container = document.getElementById('races-results-grid');
+            if (!container) return;
+            container.innerHTML = '';
+
+            if (currentRacesData.length === 0) {
+                 container.innerHTML = '<div class="text-center text-gray-500 py-10 col-span-full">No hay datos de calendario para esta temporada.</div>';
+                 return;
+            }
+            
+            const nextRace = currentRacesData.find(r => r.status !== "COMPLETADA");
+            const bannerInfo = document.getElementById('next-race-banner-info');
+            if (nextRace) {
+                bannerInfo.innerHTML = `${getFlagHtml(nextRace.country, true)} <span class="text-white font-bold text-xs sm:text-sm ml-1 sm:ml-2 truncate">${nextRace.circuit}</span> <span class="ml-2 text-[10px] bg-red-600 px-1 rounded text-white animate-pulse">PRÓXIMA</span>`;
+            } else {
+                bannerInfo.innerHTML = '<span class="text-gray-400 text-xs sm:text-sm">Temporada Finalizada</span>';
+            }
+            
+            currentRacesData.forEach((race, index) => {
+                let statusClasses = race.status === "COMPLETADA" ? 'border-l-8 border-green-500 bg-green-900/10' : 'race-card border-l-8 border-gray-600';
+                if(race.status === "PENDIENTE" && index === currentRacesData.findIndex(r => r.status === "PENDIENTE")) {
+                     statusClasses = 'next-race-card border-l-8 border-red-600'; 
+                }
+                
+                const flagHtml = getFlagHtml(race.country); 
+                
+                let resultsInfo = '';
+                if(race.status === "COMPLETADA") {
+                    let podium = [];
+                    if (race.results[0] && typeof race.results[0] === 'object') {
+                         podium = race.results.filter(r => r.pos >= 1 && r.pos <= 3).sort((a,b)=>a.pos-b.pos).map(r => r.driver);
+                    } else {
+                        podium = race.results.slice(0, 3);
+                    }
+
+                    let podiumHtml = podium.map((driverName, i) => {
+                         let teamData = customTeamsData.find(t => t.drivers.includes(driverName));
+                         if(!teamData) {
+                             const allTeams = [...teamsSeason3, ...teamsSeason2, ...teamsSeason1];
+                             teamData = allTeams.find(t => t.drivers.includes(driverName));
+                         }
+
+                         const teamRgb = teamData ? teamData.color : '156, 163, 175'; 
+                         return `<div class="flex items-center text-sm mt-1"><span class="font-bold w-6 text-gray-400">P${i+1}</span><span class="w-1 h-3 mr-2 rounded-sm" style="background-color: rgb(${teamRgb});"></span><span class="text-white truncate">${driverName}</span></div>`;
+                    }).join('');
+                    
+                    const sprintBadge = race.sprint ? '<span class="text-[9px] bg-green-600 text-white px-1 rounded ml-2 uppercase">Sprint</span>' : '';
+
+                    resultsInfo = `<div class="mt-2 border-t border-gray-800 pt-2">${podiumHtml}</div> <div class="mt-2 text-center text-xs text-red-500 font-bold uppercase tracking-widest group-hover:text-white transition-colors">Ver Resultados Completos &rarr;</div>`;
+                } else {
+                    const sprintBadge = race.sprint ? '<span class="text-[9px] bg-gray-700 text-gray-400 px-1 rounded ml-2 uppercase">Formato Sprint</span>' : '';
+                }
+
+                const cardHtml = `
+                    <div onclick="openRaceModal(${index})" class="rounded-xl p-4 sm:p-5 shadow-lg ${statusClasses} group relative overflow-hidden">
+                        <div class="flex justify-between items-center mb-2">
+                            <div class="flex items-center space-x-2 sm:space-x-3">
+                                <span class="text-2xl sm:text-3xl font-bold text-red-600">R${race.round}</span>
+                                ${flagHtml}
+                            </div>
+                            <div class="text-right">
+                                <span class="text-xs sm:text-sm font-bold text-gray-400 block">${race.date}</span>
+                                <span class="text-[10px] sm:text-xs font-bold ${race.status === 'PRÓXIMA CARRERA' || statusClasses.includes('next-race') ? 'text-red-400' : 'text-gray-500'}">${race.status}</span>
+                            </div>
+                        </div>
+                        <h3 class="text-lg sm:text-xl font-bold text-white leading-tight flex items-center">${race.circuit} ${race.sprint ? '<span class="text-[9px] bg-green-600 text-white px-1 rounded ml-2 uppercase h-4 flex items-center">Sprint</span>' : ''}</h3>
+                        <p class="text-xs sm:text-sm text-gray-500">${race.country} - <span class="text-gray-400">${race.track}</span></p>
+                        ${resultsInfo}
+                    </div>`;
+                container.innerHTML += cardHtml;
+            });
+        }
+        
+        function renderTeamsGrid() {
+            const container = document.getElementById('teams-grid');
+            if (!container) return;
+            container.innerHTML = '';
+            customTeamsData.forEach(team => {
+                const driversInSeason = team.drivers.length > 0 ? team.drivers.join(', ') : 'TBA';
+                const driversHtml = driversInSeason.split(', ').map(d => `<span class="text-sm text-gray-300">${d}</span>`).join('<span class="text-xs text-red-500 mx-1">/</span>');
+                const displayTeamName = team.name.replace(' (Antes Gagoneta Alfa)', '').replace(' (Ahora Red Bull Xeneizes)', '');
+                container.innerHTML += `
+                    <div onclick="openTeamModal('${team.name}')" class="rounded-xl p-6 shadow-2xl transition-all hover:scale-[1.02] cursor-pointer" style="background: linear-gradient(to right, #000 0%, rgb(${team.color}) 100%); border: 1px solid rgba(${team.color}, 0.5);">
+                        <h3 class="text-2xl font-black mb-2 uppercase text-shadow">${displayTeamName}</h3>
+                        <p class="text-xs font-bold text-red-200 mb-1">PILOTOS DE LA TEMPORADA</p>
+                        <div class="flex flex-wrap">${driversHtml}</div>
+                    </div>`;
+            });
+        }
+
+        // --- INICIALIZACIÓN ---
+        function initApp() {
+            selectSeason(3); 
+        }
+
+        document.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
+
