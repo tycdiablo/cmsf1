@@ -13,7 +13,7 @@
  * Este archivo se copia tal cual a la Edge Function (supabase/functions/simulate-race).
  */
 
-export const ENGINE_VERSION = 'cmsf1-sim/6';
+export const ENGINE_VERSION = 'cmsf1-sim/7';
 
 // ───────────────────────── Azar con semilla ─────────────────────────
 
@@ -714,9 +714,12 @@ function simulateRace(input, seedHex) {
         } else if (end - prevEnd < 1200) s.stuck += 1;
         else s.stuck = 0;
       } else if (prevPr && (flag === 'SC' || flag === 'VSC')) {
-        // Bajo SC no se adelanta; con SC el pelotón se compacta
-        if (flag === 'SC') end = Math.max(prevEnd + 650, Math.min(end, prevEnd + 650 + (end - prevEnd) * 0.3));
-        else end = Math.max(end, prevEnd + 150);
+        // Bajo SC no se adelanta y el pelotón se junta detrás del Safety Car: 0,1 s entre autos.
+        // Con VSC cada uno mantiene su distancia.
+        if (flag === 'SC') {
+          if (pr.pit) { pr.end = Math.max(end, prevEnd + 100); continue; } // el que entra a boxes queda atrás, fuera de la fila
+          end = prevEnd + 100;
+        } else end = Math.max(end, prevEnd + 150);
       }
       pr.end = end;
       prevEnd = end;
