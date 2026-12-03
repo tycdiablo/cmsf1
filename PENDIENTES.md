@@ -11,9 +11,10 @@ Cosas que la web ya soporta pero que faltan cargar o confirmar.
 - Los totales de T1/T2 recalculados con los resultados no coinciden con los oficiales; se muestran los oficiales. En la T3 se cargaron los totales oficiales de pilotos y constructores de FGC.
 
 ## Contenido a cargar (Admin)
-- Logo de Speed Pasión (hoy muestra las iniciales). Historias, colores definitivos y sponsors de los equipos.
-- Palermo's Bulls: jefe de equipo, colores definitivos y pilotos. Quedó activo en la Temporada 4: confirmar.
-- El logo de Cheto Legacy dice "Cheto Racing": confirmar el nombre del equipo.
+- Logos de Speed Pasión y Redonditos F1 Team: llegaron como imagen en el chat pero no como archivo. Subirlos desde Panel → Equipos (o reenviarlos como archivo). Historias, colores definitivos y sponsors de los equipos.
+- Logo de Cheto Legacy (el de Cheto Racing quedó para la T1).
+- Redonditos F1 Team: jefe de equipo y patrocinador principal (los cinco sponsors están cargados sin logo).
+- SyA Speed: confirmar si corre la T4.
 - Liveries, buzos y fotos de los equipos.
 - Pilotos de la Temporada 4 (número, foto, rating inicial) y sus equipos.
 - Calendario de la Temporada 4 (fechas, horarios, vueltas).
@@ -27,3 +28,12 @@ Cosas que la web ya soporta pero que faltan cargar o confirmar.
 
 ## Sitio anterior
 - `index.html` de la raíz es el sitio viejo; se usó como fuente de datos. No se borró: decidir si se elimina o se mueve a `legacy/`.
+
+## Simulación (etapa 2)
+- Datos de cada circuito para el motor (Panel → Circuitos): vueltas reales, vuelta base, tipo, dificultad de adelantar, pérdida en boxes, curvas con nombre y el SVG del trazado. Sin SVG se usa un trazado provisorio.
+- Pilotos y valoraciones de la T4 (Panel → Pilotos) y la parrilla de cada equipo.
+- Las carreras se sellan con "Simular y sellar" en Panel → Simulación (no se programan solas todavía).
+- Clasificación: se muestra resumida (Q1/Q2/Q3 con tiempos), 5 minutos antes de largar.
+- Atributos de los autos: arrancan todos en 50 hasta que exista el I+D (etapa 3).
+- Supabase → Authentication: activar la protección de contraseñas filtradas (aviso del asesor de seguridad).
+- Bot automático de WhatsApp: sólo investigado (ver informe de la etapa 2).
