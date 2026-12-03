@@ -23,7 +23,7 @@ async function invoke(body) {
 export default function SimAdmin() {
   const base = useBase();
   const s = useSaver();
-  const [test, setTest] = useState({ circuit_id: '', minutes: 3, live_minutes: 10, show_live: true });
+  const [test, setTest] = useState({ circuit_id: '', minutes: 3, laps: 7, show_live: true });
   const [cancel, setCancel] = useState(null);
   const q = useQuery('admin:sims', async () => {
     const [races, sims] = await Promise.all([
@@ -43,7 +43,7 @@ export default function SimAdmin() {
   };
   const runTest = async (e) => {
     e.preventDefault();
-    const r = await s.run(() => invoke({ action: 'test', circuit_id: Number(test.circuit_id), minutes: Number(test.minutes), live_minutes: Number(test.live_minutes), show_live: test.show_live }), 'Carrera de prueba lista.');
+    const r = await s.run(() => invoke({ action: 'test', circuit_id: Number(test.circuit_id), minutes: Number(test.minutes), laps: Number(test.laps), show_live: test.show_live }), 'Carrera de prueba lista.');
     if (r) { q.reload(); window.open(`/vivo?sim=${r.sim_id}`, '_blank', 'noopener'); }
   };
   const doCancel = async (e) => {
@@ -115,7 +115,7 @@ export default function SimAdmin() {
             </select>
           </Field>
           <Field id="tm" label="Larga en (minutos)"><input id="tm" type="number" min="2" max="120" value={test.minutes} onChange={(e) => setTest({ ...test, minutes: e.target.value })} /></Field>
-          <Field id="tl" label="Duración (minutos)"><input id="tl" type="number" min="5" max="60" value={test.live_minutes} onChange={(e) => setTest({ ...test, live_minutes: e.target.value })} /></Field>
+          <Field id="tl" label="Vueltas" hint={`Unos ${Math.round(test.laps * 1.6)} minutos: cada vuelta dura lo mismo que en la realidad.`}><input id="tl" type="number" min="3" max="30" value={test.laps} onChange={(e) => setTest({ ...test, laps: e.target.value })} /></Field>
         </div>
         <label className="check"><input type="checkbox" checked={test.show_live} onChange={(e) => setTest({ ...test, show_live: e.target.checked })} /> Mostrarla en la página (inicio y En vivo) mientras se corre</label>
         <div><button className="btn" disabled={s.busy}>{s.busy ? 'Simulando…' : 'Simular carrera de prueba'}</button></div>

@@ -14,7 +14,7 @@
  * Este archivo se copia tal cual a la Edge Function (supabase/functions/simulate-race).
  */
 
-export const ENGINE_VERSION = 'cmsf1-sim/3';
+export const ENGINE_VERSION = 'cmsf1-sim/4';
 
 // ───────────────────────── Azar con semilla ─────────────────────────
 
@@ -265,7 +265,7 @@ export function simulate(input, seedHex) {
   const teamName = Object.fromEntries((input.teams ?? []).map((t) => [t.id, t.name]));
   const carOf = Object.fromEntries(input.cars.map((c) => [c.team_id, c]));
   const k = {
-    car: circuit.base_lap_ms * 0.00026, // ms por punto de auto
+    car: circuit.base_lap_ms * 0.00032, // ms por punto de auto
     driver: circuit.base_lap_ms * 0.00026, // ms por punto de piloto
     sigma: circuit.base_lap_ms * 0.0048, // dispersión base por vuelta
   };
@@ -273,12 +273,17 @@ export function simulate(input, seedHex) {
   const weather = weatherTimeline(rng, { ...input.weather }, L);
   const ctx = { circuit, laps: L, sprint, k, degScale, weather0: weather[0] };
 
+  // Puesta a punto del fin de semana por equipo y "forma del día" de cada piloto:
+  // separan al pelotón aunque los autos y los pilotos sean parejos.
+  const setup = {};
+  for (const t of [...new Set(input.drivers.map((d) => d.team_id))].sort((a, b) => a - b)) setup[t] = rng.n() * circuit.base_lap_ms * 0.0016;
   const cars = [...input.drivers].sort(byId).map((d) => {
     const car = carOf[d.team_id] ?? { power: 50, drag: 50, downforce: 50, grip: 50, efficiency: 50, tyre_wear: 50, reliability: 50, pit_crew: 50 };
+    const form = rng.n() * circuit.base_lap_ms * 0.0026;
     return {
       id: d.id, name: d.name, team_id: d.team_id, team: teamName[d.team_id] ?? '',
       profile: driverProfile(d.rating), car,
-      carDelta: (carScore(car, circuit.kind) - 50) * k.car,
+      carDelta: (carScore(car, circuit.kind) - 50) * k.car + setup[d.team_id] + form,
       wearF: 1.3 - (car.tyre_wear / 100) * 0.6,
     };
   });
@@ -416,7 +421,7 @@ export function simulate(input, seedHex) {
       if (pr.note.includes('crash')) {
         s.out = true; s.outLap = lap; s.reason = 'accidente';
         ev(s.total + pr.t * 0.55, lap, 'crash', `💥 ¡Accidente de ${s.c.name} en ${corner(rng, circuit)}! Abandona.`, { drivers: [s.c.id] });
-        incident = incident ?? { kind: 'crash', s };
+        incident = incident ?? { kind: 'crash', s, at: s.total + pr.t * 0.55 };
         pr.end = s.total + pr.t * 0.55;
         continue;
       }
@@ -425,7 +430,7 @@ export function simulate(input, seedHex) {
         s.reason = rng.pick(['motor', 'caja de cambios', 'hidráulica', 'frenos', 'suspensión', 'MGU-K']);
         ev(s.total + pr.t * 0.4, lap, 'dnf', `🔧 ${s.c.name} abandona por falla de ${s.reason}.`, { drivers: [s.c.id] });
         radio(s.total + pr.t * 0.4 + 800, lap, s.c, rng.pick(RADIO_FAIL));
-        if (rng.chance(0.35)) incident = incident ?? { kind: 'stopped', s };
+        incident = incident ?? { kind: 'stopped', s, at: s.total + pr.t * 0.4 };
         pr.end = s.total + pr.t * 0.4;
         continue;
       }
@@ -449,7 +454,7 @@ export function simulate(input, seedHex) {
             if (dmg < 0.25) {
               victim.out = true; victim.outLap = lap; victim.reason = 'daños por un toque';
               ev(end + 500, lap, 'dnf', `${victim.c.name} abandona con el auto roto.`, { drivers: [victim.c.id] });
-              incident = incident ?? { kind: 'crash', s: victim };
+              incident = incident ?? { kind: 'crash', s: victim, at: end + 500 };
             } else {
               victim.damage += 250 + Math.round(rng.u() * 600);
               prevPr.end += 2500 + rng.u() * 5000;
@@ -471,7 +476,7 @@ export function simulate(input, seedHex) {
             s.stuck = 0;
             end = Math.min(end, prevEnd - 150);
           } else {
-            end = prevEnd + 180 + rng.u() * 450;
+            end = prevEnd + 300 + rng.u() * 700;
             s.stuck += 1;
           }
         } else if (end - prevEnd < 1200) s.stuck += 1;
@@ -536,22 +541,25 @@ export function simulate(input, seedHex) {
     // 7) Neutralizaciones nuevas o que terminan
     if (sc > 0) { sc -= 1; if (sc === 0) ev((after[0]?.total ?? 0) + 1000, lap, 'green', '🟢 El Safety Car entra esta vuelta. ¡Relargada!'); }
     else if (vsc > 0) { vsc -= 1; if (vsc === 0) ev((after[0]?.total ?? 0) + 1000, lap, 'green', '🟢 Termina el VSC. Bandera verde.'); }
-    if (incident && lap < L) {
-      const t0 = (after[0]?.total ?? 0) - 20000;
+    if (incident) {
+      // Todo abandono neutraliza la carrera: auto detenido → VSC o SC; accidente → SC, VSC o bandera roja
+      const t0 = incident.at + 4000;
       const r = rng.u();
-      if (incident.kind === 'crash' && r < 0.08 + w * 0.15 && !red) {
+      if (lap === L) {
+        ev(t0, lap, 'vsc', `🟡 Bandera amarilla en el sector del abandono de ${incident.s.c.name}. Se termina detrás del VSC.`);
+      } else if (incident.kind === 'crash' && r < 0.1 + w * 0.15 && !red) {
         red = true;
         ev(t0, lap, 'red', '🟥 ¡Bandera roja! La carrera se detiene para reparar las barreras. Todos a boxes.');
         // Se reanuda detrás del SC, con neumáticos nuevos y el pelotón compacto
         for (const s of after) { s.age = 0; s.tyre = bestTyreFor(w) ?? (s.used.size > 1 ? s.tyre : DRY.find((x) => !s.used.has(x)) ?? 'M'); s.used.add(s.tyre); }
         sc = 2; scDeployedLap = lap;
-      } else if (incident.kind === 'crash' && r < 0.75) {
-        sc = rng.int(2, 3); scDeployedLap = lap;
-        ev(t0, lap, 'sc', `🟡 Safety Car en pista por el accidente de ${incident.s.c.name}.`);
+      } else if ((incident.kind === 'crash' && r < 0.82) || (incident.kind === 'stopped' && r < 0.3)) {
+        sc = Math.max(sc, rng.int(2, 3)); scDeployedLap = lap;
+        ev(t0, lap, 'sc', `🟡 Safety Car en pista por ${incident.kind === 'crash' ? 'el accidente' : 'el auto detenido'} de ${incident.s.c.name}.`);
         const s = after[rng.int(0, Math.max(0, after.length - 1))];
         if (s) radio(t0 + 1500, lap, s.c, 'Safety Car, safety car. Mantené la delta.', 'ingeniero');
       } else {
-        vsc = rng.int(1, 2);
+        if (sc === 0) vsc = Math.max(vsc, rng.int(1, 2));
         ev(t0, lap, 'vsc', `🟡 Virtual Safety Car: hay un auto detenido (${incident.s.c.name}).`);
       }
     }

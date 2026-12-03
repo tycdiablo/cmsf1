@@ -70,7 +70,9 @@ Deno.serve(async (req) => {
 
     const realLaps = circuit.laps ?? 57;
     const raceLaps = race.laps ?? Math.max(5, Math.round((realLaps * settings.race_distance_pct) / 100));
-    const laps = session === 'sprint' ? Math.max(3, Math.round(raceLaps / 3)) : raceLaps;
+    // En las carreras de prueba se pueden elegir las vueltas (3 a 30)
+    const testLaps = body.action === 'test' && Number(body.laps) ? Math.min(30, Math.max(3, Math.round(Number(body.laps)))) : null;
+    const laps = testLaps ?? (session === 'sprint' ? Math.max(3, Math.round(raceLaps / 3)) : raceLaps);
     const corners = (Array.isArray(circuit.corners) ? circuit.corners : [])
       .map((c: any) => (typeof c === 'string' ? c : c?.name)).filter(Boolean);
     const air = Math.round((14 + rnd() * 18) * 10) / 10;
@@ -104,10 +106,8 @@ Deno.serve(async (req) => {
     const [inputHash, outHash] = await Promise.all([commitHash(seed, input), outputHash(out)]);
 
     // Reloj de la transmisión
-    // En las carreras de prueba se puede elegir la duración (5 a 60 min)
-    const testMinutes = body.action === 'test' && Number(body.live_minutes) ? Math.min(60, Math.max(5, Number(body.live_minutes))) : null;
-    const liveMs = (testMinutes ?? settings.live_minutes) * 60000 * (session === 'sprint' ? 0.5 : 1);
-    const scale = liveMs / out.duration_ms;
+    // Ritmo real: cada vuelta dura en la transmisión lo mismo que en la pista (~1:30 según el circuito)
+    const scale = 1;
     const at = (ms: number) => new Date(startsAt.getTime() + Math.round(ms * scale)).toISOString();
     const prevTotal = new Map<number, number>();
     const lapRows = out.laps.map((r: any) => {
