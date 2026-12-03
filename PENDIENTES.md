@@ -41,3 +41,24 @@ Cosas que la web ya soporta pero que faltan cargar o confirmar.
 - Montos por defecto (presupuesto inicial 60 M, premios por posición, costo de reparaciones, límite de unidades de potencia): revisarlos en Panel → Reglamento → Economía antes de la T4.
 - Premio de fin de temporada: se paga solo al terminar la última carrera (o desde Panel → Reglamento) y cada equipo lo cobra al abrir la temporada siguiente.
 - Los jefes de equipo necesitan cuenta con rol "jefe" asignada a su equipo (Panel → Invitaciones) para ver Mi equipo.
+
+## Etapa 4 (esta entrega) — para poner en marcha
+- Aplicar la migración `supabase/migrations/20261203000019_motores_sanciones_chat_y_mas.sql` (Supabase → SQL editor o `supabase db push`).
+- Desplegar la función nueva: `supabase functions deploy ai-assist` y volver a desplegar `simulate-race` (ahora usa los atributos de los pilotos).
+- Secrets de Supabase para la IA: `GEMINI_API_KEY` (ya existe) y, para fotos de stock, `PEXELS_API_KEY` (gratis en pexels.com/api) o `UNSPLASH_ACCESS_KEY`.
+- Bucket `chat` (lo crea la migración) para fotos, stickers y audios del chat.
+- Cargar la cuenta de Claude como jefe de Turbo Tech: ver `docs/CLAUDE-JEFE-DE-EQUIPO.md`.
+- Panel → Historia y datos → Opciones: activar/desactivar banderas del calendario y el chat.
+
+## Todavía NO implementado (requiere cambios en el motor de simulación, v8)
+Ver `docs/RECOMENDACIONES-SIMULACION.md` para el diseño de cada punto.
+- Out lap / cooldown lap en prácticas, clasificación y post carrera; mapa 2D en las sesiones que no son carrera.
+- Choques en clasificación que neutralicen la sesión; errores visibles en clasificación; autos más separados en pista.
+- Gravedad de los choques (Safety Car según gravedad y rapidez para retirar el auto), choques múltiples, descripción detallada de cada choque y reparación proporcional al daño.
+- Adelantamientos y simulación más realistas; paradas en boxes realistas (limitador, malas paradas, radios en criollo).
+- Más incidentes con lluvia y en circuitos como Jeddah / Mónaco; más probabilidad e intensidad de lluvia en Interlagos.
+- Órdenes de equipo en vivo; arranque desde el pitlane por romper parc fermé (hoy sólo queda registrado como sanción).
+- Tests de pre y post temporada con circuitos y tiempos personalizados.
+- Aplicar automáticamente al resultado las sanciones de tiempo y de posiciones en carrera (hoy quedan registradas y se aplican a mano).
+- Los atributos del motor (potencia, durabilidad, etc.) se guardan y se muestran, pero todavía no modifican el auto en la simulación.
+- Radios de equipo por IA dentro de la transmisión (el campo `radio_style` y la función `ai-assist` `radio` ya están listos).
