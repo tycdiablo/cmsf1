@@ -1,0 +1,125 @@
+// Lectura de una transmisión: datos fijos de la simulación + lo que el servidor ya reveló.
+import { useEffect, useRef, useState } from 'react';
+import { supabase } from './supabase';
+import { must } from './useQuery';
+
+export const TYRE = {
+  S: { name: 'Blando', short: 'B', color: '#E10600' },
+  M: { name: 'Medio', short: 'M', color: '#F5C400' },
+  H: { name: 'Duro', short: 'D', color: '#EDEDED' },
+  I: { name: 'Intermedio', short: 'I', color: '#2EB82E' },
+  W: { name: 'Lluvia', short: 'Ll', color: '#1E7BE6' },
+};
+
+/** Trazado genérico mientras el circuito no tenga SVG cargado. */
+export const GENERIC_TRACK = {
+  d: 'M160 470 L640 470 C760 470 800 430 830 380 L900 250 C930 190 900 120 830 110 L700 95 C640 88 610 130 580 170 L520 250 C490 290 440 290 410 260 L330 180 C290 140 230 120 180 150 C120 185 100 260 110 330 L120 420 C125 455 140 470 160 470 Z',
+  viewBox: '60 60 900 450',
+};
+
+/** Busca qué simulación mostrar: la pedida, la que está en vivo / por largar, o la última terminada. */
+export async function findSim(simParam) {
+  const cols = '*, races!inner(id, name, round, season_id, circuit_id, sprint, seasons!inner(hidden))';
+  if (simParam) return supabase.from('race_sims').select(cols).eq('id', simParam).maybeSingle().then(must);
+  const open = await supabase.from('race_sims').select(cols).in('status', ['programada', 'en_vivo'])
+    .eq('races.seasons.hidden', false).order('starts_at').limit(1).then(must);
+  if (open.length) return open[0];
+  const last = await supabase.from('race_sims').select(cols).eq('status', 'terminada')
+    .eq('races.seasons.hidden', false).order('ends_at', { ascending: false }).limit(1).then(must);
+  return last[0] ?? null;
+}
+
+/** Va pidiendo al servidor lo que ya se puede ver. Devuelve vueltas, eventos, clima y el desfase de reloj. */
+export function useFeed(sim) {
+  const [feed, setFeed] = useState({ laps: new Map(), events: [], weather: [], offset: 0, loaded: false });
+  const ref = useRef({ maxLap: 0, seq: -1, laps: new Map(), events: [], weather: new Map(), offset: 0 });
+  useEffect(() => {
+    if (!sim) return undefined;
+    ref.current = { maxLap: 0, seq: -1, laps: new Map(), events: [], weather: new Map(), offset: 0 };
+    let alive = true, timer;
+    const tick = async () => {
+      const st = ref.current;
+      const t0 = Date.now();
+      const { data, error } = await supabase.rpc('live_feed', { p_sim: sim.id, p_after_lap: Math.max(0, st.maxLap - 1), p_after_seq: st.seq });
+      if (!alive) return;
+      if (!error && data) {
+        const rtt = Date.now() - t0;
+        st.offset = new Date(data.now).getTime() - (t0 + rtt / 2);
+        for (const r of data.laps) { st.laps.set(`${r.lap}:${r.driver_id}`, r); if (r.lap > st.maxLap) st.maxLap = r.lap; }
+        for (const e of data.events) { st.events.push(e); st.seq = Math.max(st.seq, e.seq); }
+        for (const w of data.weather) st.weather.set(w.lap, w);
+        setFeed({ laps: new Map(st.laps), events: [...st.events], weather: [...st.weather.values()].sort((a, b) => a.lap - b.lap), offset: st.offset, loaded: true });
+      }
+      const now = Date.now() + st.offset;
+      const start = new Date(sim.starts_at).getTime(), end = new Date(sim.ends_at).getTime();
+      // Antes de largar se consulta poco; en vivo, cada 4 s; terminada, nunca más.
+      const wait = now > end + 60000 ? null : now < start - 60000 ? 30000 : 4000;
+      if (wait) timer = setTimeout(tick, wait);
+    };
+    tick();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [sim?.id]);
+  return feed;
+}
+
+/** Vueltas agrupadas por piloto, ordenadas. */
+export function lapsByDriver(laps) {
+  const m = new Map();
+  for (const r of laps.values()) {
+    if (!m.has(r.driver_id)) m.set(r.driver_id, []);
+    m.get(r.driver_id).push(r);
+  }
+  for (const arr of m.values()) arr.sort((a, b) => a.lap - b.lap);
+  return m;
+}
+
+/**
+ * Estado de cada auto en el instante simT (ms de carrera simulada).
+ * progress = vueltas completas + fracción de la vuelta actual.
+ */
+export function carStates(byDriver, simT, gridIds) {
+  const out = [];
+  // Duración típica de una vuelta (para mover a un auto cuya vuelta todavía no se reveló)
+  const lapMs = [];
+  for (const rows of byDriver.values()) for (const r of rows) if (r.lap_ms) lapMs.push(r.lap_ms);
+  lapMs.sort((a, b) => a - b);
+  const typical = lapMs[Math.floor(lapMs.length / 2)] ?? 90000;
+  for (const id of gridIds) {
+    const rows = byDriver.get(id) ?? [];
+    let prevTotal = 0, state = { id, progress: 0, lap: 1, row: null, last: null, status: 'run', open: true };
+    for (const r of rows) {
+      if (r.status === 'dnf') {
+        if (simT >= r.total_ms) { state = { ...state, status: 'dnf', progress: (r.lap - 1) + 0.5, row: r }; break; }
+        state = { ...state, progress: (r.lap - 1) + Math.min(0.5, (simT - prevTotal) / Math.max(1, r.total_ms - prevTotal) * 0.5), lap: r.lap, row: r, open: false };
+        break;
+      }
+      if (simT >= r.total_ms) {
+        state = { ...state, progress: r.lap, lap: r.lap + 1, last: r, row: r };
+        if (r.status === 'fin') { state.status = 'fin'; break; }
+        prevTotal = r.total_ms;
+        continue;
+      }
+      const frac = (simT - prevTotal) / Math.max(1, r.total_ms - prevTotal);
+      state = { ...state, progress: (r.lap - 1) + Math.max(0, Math.min(0.999, frac)), lap: r.lap, row: r, open: false };
+      break;
+    }
+    // Sin la vuelta actual revelada: sigue con su ritmo, sin pasar la línea (no adelanta nada de lo que viene)
+    if (state.open && state.status === 'run' && simT > prevTotal) {
+      const est = (state.last?.lap_ms ?? typical);
+      state.progress = (state.last?.lap ?? 0) + Math.min(0.97, (simT - prevTotal) / est);
+    }
+    out.push(state);
+  }
+  return out;
+}
+
+export function fmtMs(ms) {
+  if (ms == null) return '—';
+  const m = Math.floor(ms / 60000);
+  const s = ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
+  return `${m}:${s}`;
+}
+export function fmtGapS(ms) {
+  if (ms == null) return '';
+  return `+${(ms / 1000).toFixed(1)}`;
+}

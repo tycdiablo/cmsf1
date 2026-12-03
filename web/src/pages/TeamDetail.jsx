@@ -44,6 +44,8 @@ export default function TeamDetail() {
           <div>
             <p className="kicker" style={{ color: '#a3a3b5' }}>{team.active ? `${b.current?.name}` : 'Equipo de temporadas anteriores'}{team.sponsor_title ? ` · Patrocinado por ${team.sponsor_title}` : ''}</p>
             <h1 className="display h1">{team.full_name || team.name}</h1>
+            {team.motto && <p style={{ margin: '10px 0 0', color: '#c9c9d6', fontStyle: 'italic' }}>«{team.motto}»</p>}
+            {(team.aliases ?? []).length > 0 && <p className="kicker" style={{ color: '#a3a3b5', margin: '8px 0 0' }}>Antes: {team.aliases.map((a) => `${a.name} (T${a.seasons.join(', T')})`).join(' · ')}</p>}
           </div>
           {team.logo_url && <LogoPlate team={team} />}
         </div>

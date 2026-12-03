@@ -75,7 +75,7 @@ export default function TeamsAdmin() {
   if (!base.data) return <Loading />;
   const b = base.data;
   const set = (k) => (e) => setEdit({ ...edit, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
-  const FIELDS = ['name', 'full_name', 'principal_name', 'color_primary', 'color_secondary', 'logo_url', 'base', 'founded', 'history', 'livery_url', 'suit_url', 'sponsor_title', 'active'];
+  const FIELDS = ['name', 'full_name', 'principal_name', 'color_primary', 'color_secondary', 'logo_url', 'base', 'founded', 'history', 'livery_url', 'suit_url', 'sponsor_title', 'motto', 'active'];
 
   const save = async (e) => {
     e.preventDefault();
@@ -118,6 +118,7 @@ export default function TeamsAdmin() {
             <Field id="tfo" label="Fundación"><input id="tfo" value={edit.founded ?? ''} onChange={set('founded')} /></Field>
           </div>
           <Field id="ts" label="Patrocinador principal (texto)"><input id="ts" value={edit.sponsor_title ?? ''} onChange={set('sponsor_title')} /></Field>
+          <Field id="tmo" label="Lema"><input id="tmo" value={edit.motto ?? ''} onChange={set('motto')} /></Field>
           <Field id="th" label="Historia" hint="Párrafos separados por una línea en blanco."><textarea id="th" rows={8} value={edit.history ?? ''} onChange={set('history')} /></Field>
           <ImageInput id="tlv" label="Livery" value={edit.livery_url} onChange={set('livery_url')} folder="liveries" />
           <ImageInput id="tsu" label="Traje" value={edit.suit_url} onChange={set('suit_url')} folder="suits" />

@@ -11,6 +11,7 @@ import RacesAdmin from './RacesAdmin';
 import CircuitsAdmin from './CircuitsAdmin';
 import InvitesAdmin from './InvitesAdmin';
 import RulesAdmin from './RulesAdmin';
+import SimAdmin from './SimAdmin';
 
 export default function Admin() {
   const { loading, session, isAdmin, me } = useAuth();
@@ -26,6 +27,7 @@ export default function Admin() {
     ['noticias', 'Noticias'],
     ['pilotos', 'Pilotos'],
     ['equipos', 'Equipos'],
+    ['simulacion', 'Simulación'],
     ['calendario', 'Calendario'],
     ['circuitos', 'Circuitos'],
     ['invitaciones', 'Invitaciones'],
@@ -44,6 +46,7 @@ export default function Admin() {
           <Route path="noticias" element={<NewsAdmin />} />
           <Route path="pilotos" element={<DriversAdmin />} />
           <Route path="equipos" element={<TeamsAdmin />} />
+          <Route path="simulacion" element={<SimAdmin />} />
           <Route path="calendario" element={<RacesAdmin />} />
           <Route path="circuitos" element={<CircuitsAdmin />} />
           <Route path="invitaciones" element={<InvitesAdmin />} />

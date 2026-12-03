@@ -1,21 +1,450 @@
-import { Link } from 'react-router-dom';
-import { PageHead } from '../components/ui';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useBase, useStandings, teamIn } from '../lib/data';
+import { useQuery, must } from '../lib/useQuery';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import { findSim, useFeed, lapsByDriver, carStates, GENERIC_TRACK, TYRE, fmtMs } from '../lib/sim';
+import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
+import { isLight } from '../lib/format';
+import { Loading, ErrorBox, Name } from '../components/ui';
+import Countdown from '../components/Countdown';
 
-// Etapa 2: mapa 2D, torre de tiempos, minuto a minuto y WhatsApp.
-export default function Live() {
+// ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
+function useNow(offset, fps = 30) {
+  const [now, setNow] = useState(() => Date.now() + offset);
+  useEffect(() => {
+    let raf, last = 0;
+    const loop = (t) => {
+      if (t - last > 1000 / fps) { last = t; setNow(Date.now() + offset); }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [offset, fps]);
+  return now;
+}
+
+function useFollow() {
+  const [follow, setFollow] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('cmsf1-follow') ?? '[]'); } catch { return []; }
+  });
+  const toggle = (teamId) => {
+    const next = follow.includes(teamId) ? follow.filter((x) => x !== teamId) : [...follow, teamId];
+    setFollow(next);
+    try { localStorage.setItem('cmsf1-follow', JSON.stringify(next)); } catch { /* sin storage */ }
+  };
+  return [follow, toggle];
+}
+
+// ───────────────── Mapa 2D
+function TrackMap({ circuit, cars, info, highlight }) {
+  const pathRef = useRef(null);
+  const [len, setLen] = useState(0);
+  const track = circuit?.layout_path ? { d: circuit.layout_path, viewBox: circuit.layout_viewbox || '0 0 1000 600' } : GENERIC_TRACK;
+  useEffect(() => { if (pathRef.current) setLen(pathRef.current.getTotalLength()); }, [track.d]);
+  const vb = track.viewBox.split(/[\s,]+/).map(Number);
+  const scale = Math.max(vb[2], vb[3]) / 1000;
+  const dots = len ? cars.filter((c) => c.status !== 'dnf').map((c) => {
+    const p = pathRef.current.getPointAtLength((c.progress % 1) * len);
+    return { ...c, x: p.x, y: p.y };
+  }) : [];
+  // Los resaltados se dibujan arriba
+  dots.sort((a, b) => (highlight.has(info[a.id]?.team_id) ? 1 : 0) - (highlight.has(info[b.id]?.team_id) ? 1 : 0) || b.pos - a.pos);
+  const start = len ? pathRef.current.getPointAtLength(0) : null;
   return (
-    <>
-      <PageHead title="En vivo" />
-      <div className="wrap section" style={{ paddingTop: 16 }}>
-        <div className="soon">
-          <h2 className="display h2">No hay ninguna carrera en pista</h2>
-          <p style={{ color: '#c9c9d6', maxWidth: '58ch' }}>
-            Cuando largue la próxima carrera, acá vas a ver el mapa del circuito con todos los autos, la torre de tiempos,
-            el clima, las estrategias y el minuto a minuto para mandar al grupo. Sin login y para todos al mismo tiempo.
-          </p>
-          <Link className="btn" to="/calendario">Ver el calendario</Link>
+    <div className="track-map">
+      <svg viewBox={track.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`}>
+        <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
+        <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
+        {start && <rect x={start.x - 3 * scale} y={start.y - 14 * scale} width={6 * scale} height={28 * scale} className="track-start" />}
+        {dots.map((c) => {
+          const d = info[c.id];
+          const hl = highlight.has(d?.team_id);
+          return (
+            <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={hl ? 'car hl' : 'car'}>
+              <circle r={(hl ? 15 : 12) * scale} fill={d?.color ?? '#888'} stroke={d?.light ? '#15151e' : '#fff'} strokeWidth={2 * scale} />
+              <text y={4.5 * scale} fontSize={11 * scale} fill={d?.light ? '#15151e' : '#fff'}>{d?.num}</text>
+            </g>
+          );
+        })}
+      </svg>
+      {!circuit?.layout_path && <p className="faint map-note">Trazado provisorio: este circuito todavía no tiene su SVG cargado.</p>}
+    </div>
+  );
+}
+
+// ───────────────── Torre
+function Tower({ rows, info, highlight, mode, setMode, fastestId, collapsed, setCollapsed }) {
+  return (
+    <section className="tower-live" aria-label="Torre de tiempos">
+      <div className="tower-head">
+        <div className="seg">
+          <button className={mode === 'int' ? 'on' : ''} onClick={() => setMode('int')}>Intervalo</button>
+          <button className={mode === 'gap' ? 'on' : ''} onClick={() => setMode('gap')}>Al líder</button>
+        </div>
+        <button className="icon-btn tower-toggle" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? 'Ver toda' : 'Top 5'}</button>
+      </div>
+      <ol className={'tower-rows' + (collapsed ? ' collapsed' : '')}>
+        {rows.map((r, i) => {
+          const d = info[r.id];
+          const hl = highlight.has(d?.team_id);
+          const last = r.last;
+          const gap = r.status === 'dnf' ? 'OUT' : i === 0 ? (r.status === 'fin' ? 'GANADOR' : `V${Math.min(r.lap, r.total)}`) :
+            last?.pos == null ? '' : r.lapsDown > 0 ? `+${r.lapsDown} V` : mode === 'int' ? `+${((last.int_ms ?? 0) / 1000).toFixed(1)}` : `+${((last.gap_ms ?? 0) / 1000).toFixed(1)}`;
+          const tyre = TYRE[r.row?.tyre ?? 'M'];
+          return (
+            <li key={r.id} className={(hl ? 'hl ' : '') + (r.status === 'dnf' ? 'out' : '')} style={{ '--team': d?.color }}>
+              <span className="p">{r.status === 'dnf' ? '' : i + 1}</span>
+              <span className="bar" aria-hidden="true" />
+              <span className="n"><Name name={d?.name} />{r.id === fastestId && <span className="fl" title="Vuelta rápida">VR</span>}{r.pen > 0 && <span className="pen">+{r.pen / 1000}s</span>}</span>
+              <span className="g">{gap}</span>
+              <span className="t" title={`${tyre?.name}, ${r.row?.tyre_age ?? 0} vueltas`}><i style={{ borderColor: tyre?.color }}>{tyre?.short}</i><small>{r.row?.tyre_age ?? 0}</small></span>
+              <span className="s" title="Paradas">{r.row?.pits ?? 0}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+// ───────────────── Condiciones
+function Conditions({ wx, lap, total, flag }) {
+  const flagLabel = { verde: 'Bandera verde', SC: 'Safety Car', VSC: 'Virtual Safety Car', roja: 'Bandera roja', fin: 'Bandera a cuadros' }[flag] ?? flag;
+  const dir = wx ? ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(wx.wind_dir / 45) % 8] : '';
+  return (
+    <section className="cond" aria-label="Condiciones">
+      <div className={'flag f-' + flag}><span>{flagLabel}</span></div>
+      <dl>
+        <div><dt>Vuelta</dt><dd>{Math.min(lap, total)}<small>/{total}</small></dd></div>
+        <div><dt>Aire</dt><dd>{wx?.air_c ?? '—'}°</dd></div>
+        <div><dt>Pista</dt><dd>{wx?.track_c ?? '—'}°</dd></div>
+        <div><dt>Viento</dt><dd>{wx?.wind_kmh ?? '—'}<small> km/h {dir}</small></dd></div>
+        <div><dt>Humedad</dt><dd>{wx?.humidity ?? '—'}%</dd></div>
+        <div><dt>Lluvia</dt><dd>{wx ? (wx.rain > 0 ? 'Llueve' : `${wx.rain_prob}%`) : '—'}</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+// ───────────────── Estrategias (stints)
+function Stints({ byDriver, order, info, total }) {
+  return (
+    <div className="stints" role="img" aria-label="Neumáticos usados por cada piloto, vuelta por vuelta">
+      {order.map((id) => {
+        const rows = (byDriver.get(id) ?? []).filter((r) => r.status !== 'dnf');
+        const stints = [];
+        for (const r of rows) {
+          const cur = stints[stints.length - 1];
+          if (cur && cur.tyre === r.tyre && r.tyre_age > 1) cur.to = r.lap; else stints.push({ tyre: r.tyre, from: r.lap, to: r.lap });
+        }
+        return (
+          <div key={id} className="stint-row">
+            <span className="sn">{info[id]?.code}</span>
+            <span className="st">
+              {stints.map((s, i) => (
+                <i key={i} style={{ left: `${((s.from - 1) / total) * 100}%`, width: `${((s.to - s.from + 1) / total) * 100}%`, background: TYRE[s.tyre]?.color }} title={`${TYRE[s.tyre]?.name}: vueltas ${s.from}–${s.to}`} />
+              ))}
+            </span>
+          </div>
+        );
+      })}
+      <div className="stint-legend">{Object.entries(TYRE).map(([k, t]) => <span key={k}><i style={{ background: t.color }} />{t.name}</span>)}</div>
+    </div>
+  );
+}
+
+// ───────────────── Gráfico de posiciones
+function PositionsChart({ byDriver, info, total, n }) {
+  const W = 800, H = Math.max(260, n * 22), px = (lap) => 30 + (lap / total) * (W - 60), py = (pos) => 12 + ((pos - 1) / Math.max(1, n - 1)) * (H - 24);
+  return (
+    <svg className="pos-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Posición de cada piloto vuelta por vuelta">
+      {[...byDriver.entries()].map(([id, rows]) => {
+        const pts = rows.filter((r) => r.pos).map((r) => `${px(r.lap)},${py(r.pos)}`);
+        if (!pts.length) return null;
+        return <polyline key={id} points={pts.join(' ')} fill="none" stroke={info[id]?.color} strokeWidth="2.5" opacity="0.9"><title>{info[id]?.name}</title></polyline>;
+      })}
+    </svg>
+  );
+}
+
+// ───────────────── Página
+export default function Live() {
+  const [params] = useSearchParams();
+  const base = useBase();
+  const { me, isAdmin } = useAuth();
+  const simQ = useQuery(`sim:${params.get('sim') ?? 'auto'}`, () => findSim(params.get('sim')), [params.get('sim')]);
+  const sim = simQ.data;
+  const feed = useFeed(sim);
+  const now = useNow(feed.offset);
+  const [mode, setMode] = useState('int');
+  const [collapsed, setCollapsed] = useState(true);
+  const [tab, setTab] = useState('2d');
+  const [follow, toggleFollow] = useFollow();
+  const extra = useQuery(sim ? `simextra:${sim.id}` : null, async () => {
+    const [circuit, quali, settings, results] = await Promise.all([
+      supabase.from('circuits').select('*').eq('id', sim.races.circuit_id).single().then(must),
+      supabase.from('qualifying_results').select('*').eq('sim_id', sim.id).order('pos').then(must),
+      supabase.from('settings').select('summary_every_laps').single().then(must),
+      supabase.from('race_results').select('*').eq('race_id', sim.race_id).eq('session', sim.session).then(must),
+    ]);
+    return { circuit, quali, settings, results };
+  }, [sim?.id]);
+  const st = useStandings(sim?.races?.season_id);
+  // Al terminar, los resultados entran a la tabla en menos de un minuto: se vuelven a pedir.
+  const postNoResults = sim && now > new Date(sim.ends_at).getTime() && extra.data && !extra.data.results.length;
+  useEffect(() => {
+    if (!postNoResults) return undefined;
+    const t = setTimeout(() => { extra.reload(); st.reload?.(); }, 20000);
+    return () => clearTimeout(t);
+  }, [postNoResults, extra.data]);
+
+  const b = base.data;
+  const startMs = sim ? new Date(sim.starts_at).getTime() : 0;
+  const endMs = sim ? new Date(sim.ends_at).getTime() : 0;
+  const simT = sim ? Math.max(0, (now - startMs) / Number(sim.live_scale)) : 0;
+  const phase = !sim ? 'none' : sim.status === 'anulada' ? 'anulada' : now < startMs ? 'pre' : now < endMs ? 'live' : 'post';
+
+  const info = useMemo(() => {
+    if (!sim || !b) return {};
+    const season = b.season[sim.races.season_id];
+    return Object.fromEntries(sim.input.drivers.map((d) => {
+      const t = teamIn(b.team[d.team_id], season?.number);
+      const color = t?.color_primary ?? '#888';
+      const words = d.name.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g, '').split(/\s+/);
+      const code = (words.length > 1 ? words[words.length - 1] : words[0]).slice(0, 3).toUpperCase();
+      return [d.id, { ...d, team: t, color, light: isLight(color), num: d.number ?? code.slice(0, 2), code }];
+    }));
+  }, [sim?.id, b]);
+
+  const byDriver = useMemo(() => lapsByDriver(feed.laps), [feed.laps]);
+  const gridIds = useMemo(() => (extra.data?.quali?.length ? extra.data.quali.map((q) => q.driver_id) : sim?.input.drivers.map((d) => d.id) ?? []), [extra.data, sim?.id]);
+  const total = sim?.laps_total ?? 0;
+
+  const highlight = useMemo(() => new Set([...follow, ...(me?.team_id ? [me.team_id] : [])]), [follow, me?.team_id]);
+
+  // Torre: orden por progreso en pista
+  const towerRows = useMemo(() => {
+    if (!sim) return [];
+    const states = carStates(byDriver, phase === 'post' ? Infinity : simT, gridIds);
+    const gridPos = Object.fromEntries(gridIds.map((id, i) => [id, i + 1]));
+    const sorted = states.sort((a, c) => {
+      if ((a.status === 'dnf') !== (c.status === 'dnf')) return a.status === 'dnf' ? 1 : -1;
+      if (a.status === 'fin' && c.status === 'fin') return (c.last?.lap ?? 0) - (a.last?.lap ?? 0) || (a.last.total_ms + a.last.pen_ms) - (c.last.total_ms + c.last.pen_ms);
+      return c.progress - a.progress || gridPos[a.id] - gridPos[c.id];
+    });
+    const leadLap = sorted[0]?.last?.lap ?? 0;
+    return sorted.map((s, i) => ({ ...s, pos: i + 1, total, pen: s.row?.pen_ms ?? 0, lapsDown: s.last ? Math.max(0, leadLap - s.last.lap - (s.status === 'fin' ? 0 : 0)) : 0 }));
+  }, [byDriver, simT, phase, gridIds, total]);
+
+  const leaderLap = towerRows[0] ? Math.max(1, Math.ceil(towerRows[0].progress || 1)) : 1;
+  const wx = feed.weather.filter((w) => w.lap <= leaderLap).at(-1) ?? null;
+  const flag = phase === 'post' ? 'fin' : feed.events.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'sc' ? 'SC'
+    : feed.events.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'vsc' ? 'VSC'
+    : feed.events.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'red' ? 'SC' : 'verde';
+  const fastestId = feed.events.filter((e) => e.kind === 'fastest').at(-1)?.drivers?.[0] ?? null;
+
+  // Minuto a minuto + resúmenes cada N vueltas
+  const every = extra.data?.settings?.summary_every_laps ?? 5;
+  const items = useMemo(() => {
+    const list = feed.events.map((e) => ({ type: 'event', e, lap: e.lap, key: 'e' + e.seq, seq: e.seq }));
+    const driverMap = Object.fromEntries(Object.values(info).map((d) => [d.id, d]));
+    for (let lap = every; lap < total; lap += every) {
+      const rows = [...feed.laps.values()].filter((r) => r.lap === lap);
+      const complete = rows.length && rows.every((r) => r.status === 'dnf' || r.total_ms <= simT) && rows.length >= towerRows.filter((r) => r.status !== 'dnf' || (r.row?.lap ?? 0) >= lap).length - 1;
+      if (complete && phase !== 'pre') {
+        const after = feed.events.filter((e) => e.lap <= lap).at(-1)?.seq ?? -1;
+        list.push({ type: 'summary', lap, key: 's' + lap, seq: after + 0.5, text: lapSummary(lap, rows, driverMap, total) });
+      }
+    }
+    return list.sort((a, c) => a.seq - c.seq);
+  }, [feed.events, feed.laps, info, every, total, simT, phase]);
+
+  const liveStandings = useMemo(() => {
+    if (!st.data || !sim || !b) return [];
+    const season = b.season[sim.races.season_id];
+    const pts = sim.session === 'sprint' ? season?.points_sprint : season?.points_race;
+    const add = {};
+    towerRows.filter((r) => r.status !== 'dnf').forEach((r, i) => { add[r.id] = (pts?.[i] ?? 0) + (r.id === fastestId && i < (season?.fastest_lap_max_pos ?? 10) && season?.fastest_lap_point && sim.session === 'carrera' ? 1 : 0); });
+    const ids = new Set([...st.data.drivers.map((d) => d.driver_id), ...Object.keys(add).map(Number)]);
+    const done = phase === 'post' && extra.data?.results?.length; // ya sumado en la tabla oficial
+    return [...ids].map((id) => {
+      const base0 = Number(st.data.drivers.find((d) => d.driver_id === id)?.points ?? 0);
+      return { driver_id: id, before: done ? base0 - (add[id] ?? 0) : base0, points: done ? base0 : base0 + (add[id] ?? 0), add: add[id] ?? 0 };
+    }).sort((a, c) => c.points - a.points);
+  }, [st.data, towerRows, fastestId, phase, extra.data]);
+
+  const [copied, setCopied] = useState('');
+  const title = sim?.races?.name ?? '';
+  const lastCopyKey = sim ? `cmsf1-copy-${sim.id}` : '';
+  const finalText = phase === 'post' && sim && b && extra.data?.results?.length ? finalSummary({
+    race: sim.races, results: [...extra.data.results].sort((x, y) => (x.position ?? 99) - (y.position ?? 99)),
+    driver: Object.fromEntries(Object.values(info).map((d) => [d.id, d])), team: b.team,
+    fastest: extra.data.results.find((r) => r.fastest_lap), standings: liveStandings, season: b.season[sim.races.season_id],
+  }) : null;
+  const fullText = () => buildText(title, finalText ? [...items, { type: 'summary', text: finalText }] : items);
+  const sinceText = () => {
+    let from = -1;
+    try { from = Number(localStorage.getItem(lastCopyKey) ?? -1); } catch { /* */ }
+    return buildText(title, items.filter((i) => i.seq > from));
+  };
+  const markCopied = () => { try { localStorage.setItem(lastCopyKey, String(items.at(-1)?.seq ?? -1)); } catch { /* */ } };
+  const copy = async (which) => {
+    const text = which === 'all' ? fullText() : sinceText();
+    try { await navigator.clipboard.writeText(text); setCopied(which); markCopied(); setTimeout(() => setCopied(''), 2000); } catch { setCopied('error'); }
+  };
+
+  if (base.error || simQ.error) return <div className="wrap section"><ErrorBox error={base.error || simQ.error} /></div>;
+  if (!b || simQ.loading) return <div className="wrap section"><Loading rows={8} /></div>;
+  if (!sim) {
+    return (
+      <div className="wrap section">
+        <h1 className="h1">En vivo</h1>
+        <div className="empty" style={{ marginTop: 16 }}>
+          <strong>No hay ninguna carrera en pista</strong>
+          Cuando largue la próxima, acá vas a ver el mapa con todos los autos, la torre de tiempos, el clima, las estrategias y el minuto a minuto para mandar al grupo.
+          <p><Link className="btn small" to="/calendario">Ver el calendario</Link></p>
         </div>
       </div>
-    </>
+    );
+  }
+
+  const circuit = extra.data?.circuit;
+  const teamsInRace = [...new Set(sim.input.drivers.map((d) => d.team_id))].map((id) => info[sim.input.drivers.find((d) => d.team_id === id).id]?.team).filter(Boolean);
+
+  return (
+    <div className="live">
+      <header className="live-head">
+        <div className="wrap">
+          <div>
+            <p className="kicker">{b.season[sim.races.season_id]?.name} · Ronda {sim.races.round}{sim.session === 'sprint' ? ' · Sprint' : ''}{circuit ? ` · ${circuit.name}` : ''}</p>
+            <h1 className="h1">{sim.races.name}</h1>
+          </div>
+          {phase === 'live' && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
+          {phase === 'post' && <span className="tag">Terminada</span>}
+          {phase === 'anulada' && <span className="tag red">Anulada</span>}
+        </div>
+      </header>
+
+      {phase === 'anulada' && (
+        <div className="wrap section"><div className="msg err">Esta simulación se anuló antes de largar. Motivo: {sim.cancel_reason}. La semilla quedó publicada en <Link to={`/verificar?sim=${sim.id}`}>Verificar</Link>.</div></div>
+      )}
+
+      {phase === 'pre' && (
+        <div className="wrap section">
+          <div className="grid side">
+            <div>
+              <p className="kicker">Largada en</p>
+              <Countdown to={sim.starts_at} />
+              <p className="muted" style={{ marginTop: 14 }}>La carrera ya está simulada y sellada: este es su hash, publicado antes de largar. Cuando termine se publica la semilla y cualquiera la puede <Link to={`/verificar?sim=${sim.id}`}>verificar</Link>.</p>
+              <p className="code hash">{sim.input_hash}</p>
+              <h2 className="h2" style={{ marginTop: 28 }}>Clasificación</h2>
+              {extra.data?.quali?.length ? <QualiTable quali={extra.data.quali} info={info} /> : <p className="muted">Se publica 5 minutos antes de la largada.</p>}
+            </div>
+            <aside className="panel pad">
+              <h2 className="h3">Pronóstico</h2>
+              <dl className="facts" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 10 }}>
+                <div><dt>Aire</dt><dd>{sim.input.weather.air_c}°</dd></div>
+                <div><dt>Pista</dt><dd>{sim.input.weather.track_c}°</dd></div>
+                <div><dt>Lluvia</dt><dd>{sim.input.weather.rain_prob}%</dd></div>
+                <div><dt>Viento</dt><dd>{sim.input.weather.wind_kmh} km/h</dd></div>
+              </dl>
+              <p className="faint" style={{ fontSize: '0.85rem' }}>{total} vueltas · aprox. {Math.round((endMs - startMs) / 60000)} minutos de transmisión.</p>
+            </aside>
+          </div>
+        </div>
+      )}
+
+      {(phase === 'live' || phase === 'post') && (
+        <div className="wrap live-grid">
+          <div className="live-main">
+            <div className="seg map-tabs" role="tablist">
+              <button role="tab" aria-selected={tab === '2d'} className={tab === '2d' ? 'on' : ''} onClick={() => setTab('2d')}>Mapa 2D</button>
+              <button role="tab" aria-selected={tab === '3d'} className={tab === '3d' ? 'on' : ''} onClick={() => setTab('3d')}>Mapa 3D</button>
+            </div>
+            {tab === '2d' ? <TrackMap circuit={circuit} cars={towerRows} info={info} highlight={highlight} /> : <div className="track-map soon3d"><strong>Próximamente</strong><span className="muted">El mapa 3D llega en una próxima etapa.</span></div>}
+            <Conditions wx={wx} lap={leaderLap} total={total} flag={flag} />
+          </div>
+          <Tower rows={towerRows} info={info} highlight={highlight} mode={mode} setMode={setMode} fastestId={fastestId} collapsed={collapsed} setCollapsed={setCollapsed} />
+
+          <section className="live-feed" aria-labelledby="mam">
+            <div className="section-head" style={{ marginBottom: 8 }}>
+              <h2 id="mam" className="h2">Minuto a minuto</h2>
+            </div>
+            <div className="btn-row wa-tools">
+              <button className="btn small" onClick={() => copy('since')}>{copied === 'since' ? 'Copiado' : 'Copiar lo nuevo'}</button>
+              <button className="btn small ghost" onClick={() => copy('all')}>{copied === 'all' ? 'Copiado' : 'Copiar todo'}</button>
+              <a className="btn small ghost" href={waLink(sinceText())} target="_blank" rel="noreferrer" onClick={markCopied}>Compartir en WhatsApp</a>
+              {copied === 'error' && <span className="msg err">No se pudo copiar. Probá con Compartir.</span>}
+            </div>
+            <ol className="feed">
+              {finalText && <li className="sum"><pre>{finalText}</pre></li>}
+              {[...items].reverse().map((it) => it.type === 'summary' ? (
+                <li key={it.key} className="sum"><pre>{it.text}</pre></li>
+              ) : (
+                <li key={it.key} className={(it.e.radio ? 'radio ' : '') + 'k-' + it.e.kind + (it.e.drivers?.some((id) => highlight.has(info[id]?.team_id)) ? ' hl' : '')}>
+                  <span className="lap">V{it.e.lap}</span>
+                  {it.e.radio ? <span><b>📻 {it.e.radio}:</b> <q>{it.e.text}</q></span> : <span>{it.e.text}</span>}
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <aside className="live-side">
+            <section className="panel pad">
+              <h2 className="h3">Seguir equipos</h2>
+              <p className="faint" style={{ margin: '4px 0 10px', fontSize: '0.85rem' }}>Se resaltan en el mapa, la torre y el minuto a minuto. {me?.team_id ? 'Tu equipo ya está resaltado.' : ''}</p>
+              <div className="follow">
+                {teamsInRace.map((t) => (
+                  <button key={t.id} className={follow.includes(t.id) ? 'on' : ''} style={{ '--team': t.color_primary }} onClick={() => toggleFollow(t.id)} aria-pressed={follow.includes(t.id)}>{t.name}</button>
+                ))}
+              </div>
+            </section>
+            <section className="panel pad">
+              <h2 className="h3">{phase === 'post' ? 'Campeonato' : 'Campeonato si terminara así'}</h2>
+              <ol className="mini-table">
+                {liveStandings.slice(0, 10).map((s, i) => (
+                  <li key={s.driver_id}><span>{i + 1}</span><span><Name name={info[s.driver_id]?.name ?? b.driver[s.driver_id]?.name} /></span><span className="faint">{s.add ? `+${s.add}` : ''}</span><b>{s.points}</b></li>
+                ))}
+              </ol>
+            </section>
+          </aside>
+
+          <section className="live-strats">
+            <h2 className="h2">Estrategias</h2>
+            <Stints byDriver={byDriver} order={towerRows.map((r) => r.id)} info={info} total={total} />
+          </section>
+
+          {phase === 'post' && (
+            <section className="live-strats">
+              <h2 className="h2">Posiciones vuelta a vuelta</h2>
+              <PositionsChart byDriver={byDriver} info={info} total={total} n={gridIds.length} />
+              <p className="muted">¿Querés comprobar que la carrera no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificala acá</Link>.</p>
+            </section>
+          )}
+        </div>
+      )}
+      {isAdmin && <div className="wrap" style={{ marginTop: 24 }}><Link to="/admin/simulacion" className="faint">Panel de simulación</Link></div>}
+    </div>
+  );
+}
+
+function QualiTable({ quali, info }) {
+  return (
+    <div className="table-scroll">
+      <table className="tower">
+        <thead><tr><th scope="col"><span className="sr-only">Posición</span></th><th scope="col">Piloto</th><th className="num">Q1</th><th className="num hide-sm">Q2</th><th className="num">Q3</th></tr></thead>
+        <tbody>
+          {quali.map((q) => (
+            <tr key={q.driver_id}>
+              <td style={{ width: 46 }}><span className={'pos' + (q.pos === 1 ? ' p1' : '')}>{q.pos}</span></td>
+              <td><div className="who"><span className="stripe" style={{ '--team': info[q.driver_id]?.color }} /><span><Name name={info[q.driver_id]?.name} /></span></div></td>
+              <td className="num">{fmtMs(q.q1_ms)}</td><td className="num hide-sm">{q.q2_ms ? fmtMs(q.q2_ms) : ''}</td><td className="num">{q.q3_ms ? fmtMs(q.q3_ms) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

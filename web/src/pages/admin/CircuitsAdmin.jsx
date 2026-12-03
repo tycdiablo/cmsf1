@@ -38,12 +38,14 @@ export default function CircuitsAdmin() {
 
   const save = async (e) => {
     e.preventDefault();
-    let drs, corners;
-    try { drs = JSON.parse(edit.drs_zones || '[]'); corners = JSON.parse(edit.corners || '[]'); } catch { s.setMsg({ err: true, t: 'DRS o curvas no son JSON válido.' }); return; }
+    let drs;
+    try { drs = JSON.parse(edit.drs_zones || '[]'); } catch { s.setMsg({ err: true, t: 'Las zonas de DRS no son JSON válido.' }); return; }
+    const corners = edit.corners.split('\n').map((x) => x.trim()).filter(Boolean);
     const row = clean({
       name: edit.name.trim(), country: edit.country, city: edit.city, kind: edit.kind,
       length_km: edit.length_km ? Number(edit.length_km) : null, laps: edit.laps ? Number(edit.laps) : null,
       overtaking: Number(edit.overtaking), base_lap_s: edit.base_lap_s ? Number(edit.base_lap_s) : null,
+      pit_loss_s: edit.pit_loss_s ? Number(edit.pit_loss_s) : null, turns: edit.turns ? Number(edit.turns) : null,
       layout_path: edit.layout_path, layout_viewbox: edit.layout_viewbox, drs_zones: drs, corners,
     });
     const ok = edit.id ? await s.run(() => supabase.from('circuits').update(row).eq('id', edit.id))
@@ -54,13 +56,13 @@ export default function CircuitsAdmin() {
   return (
     <div className="grid side">
       <div className="grid">
-        <div><button className="btn" onClick={() => setEdit({ name: '', kind: 'mixto', overtaking: 50, drs_zones: '[]', corners: '[]' })}>Nuevo circuito</button></div>
+        <div><button className="btn" onClick={() => setEdit({ name: '', kind: 'mixto', overtaking: 50, drs_zones: '[]', corners: '', pit_loss_s: '', turns: '' })}>Nuevo circuito</button></div>
         {s.msg}
         <div className="list-admin">
           {b.circuits.map((c) => (
             <div key={c.id}>
               <span><strong>{c.name}</strong> <span className="muted">{c.country}</span> {c.layout_path ? <span className="tag">con trazado</span> : <span className="tag red">sin trazado</span>}</span>
-              <button className="btn small dark" onClick={() => setEdit({ ...c, country: c.country ?? '', city: c.city ?? '', length_km: c.length_km ?? '', laps: c.laps ?? '', base_lap_s: c.base_lap_s ?? '', layout_path: c.layout_path ?? '', layout_viewbox: c.layout_viewbox ?? '', drs_zones: JSON.stringify(c.drs_zones), corners: JSON.stringify(c.corners) })}>Editar</button>
+              <button className="btn small dark" onClick={() => setEdit({ ...c, country: c.country ?? '', city: c.city ?? '', length_km: c.length_km ?? '', laps: c.laps ?? '', base_lap_s: c.base_lap_s ?? '', pit_loss_s: c.pit_loss_s ?? '', turns: c.turns ?? '', layout_path: c.layout_path ?? '', layout_viewbox: c.layout_viewbox ?? '', drs_zones: JSON.stringify(c.drs_zones), corners: (c.corners ?? []).map((x) => (typeof x === 'string' ? x : x?.nombre ?? x?.name ?? '')).filter(Boolean).join('\n') })}>Editar</button>
             </div>
           ))}
         </div>
@@ -76,8 +78,13 @@ export default function CircuitsAdmin() {
           <div className="form-row">
             <Field id="clen" label="Longitud (km)"><input id="clen" type="number" step="0.001" value={edit.length_km} onChange={set('length_km')} /></Field>
             <Field id="claps" label="Vueltas reales"><input id="claps" type="number" value={edit.laps} onChange={set('laps')} /></Field>
-            <Field id="cbl" label="Vuelta base (s)"><input id="cbl" type="number" step="0.001" value={edit.base_lap_s} onChange={set('base_lap_s')} /></Field>
+            <Field id="cbl" label="Vuelta base (s)" hint="Una vuelta rápida en seco. 90 si falta."><input id="cbl" type="number" step="0.001" value={edit.base_lap_s} onChange={set('base_lap_s')} /></Field>
           </div>
+          <div className="form-row">
+            <Field id="cpl" label="Pérdida en boxes (s)" hint="Pasar por el pit lane, sin la detención. 21 si falta."><input id="cpl" type="number" step="0.1" min="5" max="60" value={edit.pit_loss_s} onChange={set('pit_loss_s')} /></Field>
+            <Field id="ctu" label="Cantidad de curvas"><input id="ctu" type="number" min="1" max="40" value={edit.turns} onChange={set('turns')} /></Field>
+          </div>
+          <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>La carrera simulada dura el % de vueltas reales que diga el Reglamento (por defecto 28 %).</p>
           <Field id="ck" label="Tipo">
             <select id="ck" value={edit.kind} onChange={set('kind')}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           </Field>
@@ -92,7 +99,7 @@ export default function CircuitsAdmin() {
           <Field id="cp" label="Path SVG (atributo d)" hint="Se completa solo al subir el SVG. Un único trazo cerrado."><textarea id="cp" rows={4} value={edit.layout_path} onChange={set('layout_path')} style={{ fontFamily: 'monospace', fontSize: '0.8rem' }} /></Field>
           <Field id="cvb" label="viewBox"><input id="cvb" value={edit.layout_viewbox} onChange={set('layout_viewbox')} placeholder="0 0 1000 600" /></Field>
           <Field id="cdrs" label="Zonas de DRS (JSON)" hint='Fracciones de vuelta: [{"desde":0.92,"hasta":0.08}]'><input id="cdrs" value={edit.drs_zones} onChange={set('drs_zones')} /></Field>
-          <Field id="ccor" label="Curvas con nombre (JSON)" hint='[{"n":1,"nombre":"Curva 1","en":0.05}]'><textarea id="ccor" rows={3} value={edit.corners} onChange={set('corners')} /></Field>
+          <Field id="ccor" label="Curvas con nombre (para el minuto a minuto)" hint={'Una por línea, como se lee después de "en": la curva 1, la chicana Ascari, la Parabólica. Si no cargás ninguna se usa "la curva N".'}><textarea id="ccor" rows={4} value={edit.corners} onChange={set('corners')} /></Field>
           <div className="btn-row"><button className="btn" disabled={s.busy}>Guardar</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancelar</button></div>
         </form>
       )}

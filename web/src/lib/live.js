@@ -7,7 +7,8 @@ export function useLiveRace() {
   useEffect(() => {
     let alive = true;
     const check = async () => {
-      const { data } = await supabase.from('races').select('id, name, round, circuit_id, laps, season_id').eq('status', 'en_vivo').limit(1);
+      const { data } = await supabase.from('races').select('id, name, round, circuit_id, laps, season_id, seasons!inner(hidden)')
+        .eq('status', 'en_vivo').eq('seasons.hidden', false).limit(1);
       if (alive) setRace(data?.[0] ?? null);
     };
     check();

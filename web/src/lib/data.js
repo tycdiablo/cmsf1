@@ -11,9 +11,10 @@ export function useBase() {
       supabase.from('circuits').select('*').order('name').then(must),
     ]);
     const byId = (arr) => Object.fromEntries(arr.map((x) => [x.id, x]));
-    const current = seasons.find((s) => s.status === 'activa') ?? seasons[seasons.length - 1];
+    const visible = seasons.filter((s) => !s.hidden); // la temporada "Pruebas" no se muestra
+    const current = visible.find((s) => s.status === 'activa') ?? visible[visible.length - 1];
     return {
-      seasons, teams, drivers, circuits, current,
+      seasons: visible, allSeasons: seasons, teams, drivers, circuits, current,
       team: byId(teams), driver: byId(drivers), circuit: byId(circuits),
       season: byId(seasons),
     };
