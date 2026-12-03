@@ -9,6 +9,7 @@ import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import { isLight } from '../lib/format';
 import { Loading, ErrorBox, Name } from '../components/ui';
 import Countdown from '../components/Countdown';
+import SessionLive, { isRaceSession } from './SessionLive';
 
 // ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
 function useNow(offset, fps = 30) {
@@ -186,7 +187,7 @@ function PositionsChart({ byDriver, info, total, n }) {
 }
 
 // ───────────────── Página
-export default function Live() {
+function RaceLive() {
   const [params] = useSearchParams();
   const base = useBase();
   const { me, isAdmin } = useAuth();
@@ -478,4 +479,12 @@ function QualiTable({ quali, info }) {
       </table>
     </div>
   );
+}
+
+/** Elige la pantalla según la sesión: carrera/sprint con mapa, o tabla de tiempos para prácticas y clasificación. */
+export default function Live() {
+  const [params] = useSearchParams();
+  const simQ = useQuery(`sim:${params.get('sim') ?? 'auto'}`, () => findSim(params.get('sim')), [params.get('sim')]);
+  if (simQ.data && !isRaceSession(simQ.data.session)) return <SessionLive sim={simQ.data} />;
+  return <RaceLive />;
 }

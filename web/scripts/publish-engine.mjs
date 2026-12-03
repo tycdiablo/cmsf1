@@ -1,0 +1,13 @@
+// Publica cada versión del motor como archivo estático e inmutable: /sim/cmsf1-sim-N.js
+// La Edge Function importa exactamente ese archivo y cualquiera puede leerlo.
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+const dir = new URL('../src/sim/', import.meta.url);
+const out = new URL('../public/sim/', import.meta.url);
+for (const f of readdirSync(dir).filter((x) => /^engine(-v\d+)?\.js$/.test(x))) {
+  const src = readFileSync(new URL(f, dir), 'utf8');
+  const v = src.match(/ENGINE_VERSION = 'cmsf1-sim\/(\d+)'/)?.[1];
+  if (!v) continue;
+  const target = new URL(`cmsf1-sim-${v}.js`, out);
+  if (f === 'engine.js' || !existsSync(target)) writeFileSync(target, src);
+}
+console.log(readdirSync(out).join(' '));

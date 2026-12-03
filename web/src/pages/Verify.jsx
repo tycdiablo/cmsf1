@@ -8,9 +8,10 @@ import * as current from '../sim/engine';
 import * as v1 from '../sim/engine-v1';
 import * as v2 from '../sim/engine-v2';
 import * as v3 from '../sim/engine-v3';
+import * as v4 from '../sim/engine-v4';
 
 // Cada carrera se verifica con la versión del motor con la que se simuló.
-const ENGINES = { [v1.ENGINE_VERSION]: v1, [v2.ENGINE_VERSION]: v2, [v3.ENGINE_VERSION]: v3, [current.ENGINE_VERSION]: current };
+const ENGINES = { [v1.ENGINE_VERSION]: v1, [v2.ENGINE_VERSION]: v2, [v3.ENGINE_VERSION]: v3, [v4.ENGINE_VERSION]: v4, [current.ENGINE_VERSION]: current };
 const ENGINE_VERSION = current.ENGINE_VERSION;
 
 const STATUS = { programada: 'Programada', en_vivo: 'En vivo', terminada: 'Terminada', anulada: 'Anulada' };
@@ -47,8 +48,11 @@ function SimCheck({ sim }) {
           const mine = new Set(out.laps.map(key));
           r.laps = feed.laps.length === out.laps.length && feed.laps.every((x) => mine.has(key(x)));
           r.lapCount = feed.laps.length;
-          const { data: official } = await supabase.from('race_results').select('driver_id, position, status').eq('race_id', sim.race_id).eq('session', sim.session);
-          const pos = (arr) => arr.filter((x) => x.status === 'fin').sort((a, b) => a.position - b.position).map((x) => x.driver_id).join(',');
+          const raceLike = sim.session === 'carrera' || sim.session === 'sprint';
+          const { data: official } = raceLike
+            ? await supabase.from('race_results').select('driver_id, position, status').eq('race_id', sim.race_id).eq('session', sim.session)
+            : await supabase.from('qualifying_results').select('driver_id, position:pos').eq('sim_id', sim.id);
+          const pos = (arr) => arr.filter((x) => (x.status ?? 'fin') === 'fin').sort((a, b) => a.position - b.position).map((x) => x.driver_id).join(',');
           r.results = official?.length ? pos(official) === pos(out.results) : null;
         }
         r.winner = sim.input.drivers.find((d) => d.id === out.results[0]?.driver_id)?.name;

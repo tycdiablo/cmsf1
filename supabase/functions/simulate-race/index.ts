@@ -22,17 +22,35 @@ Deno.serve(async (req) => {
     const url = Deno.env.get('SUPABASE_URL')!;
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
-    // ¿Quién llama? Tiene que ser admin.
-    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-    const { data: u } = await admin.auth.getUser(token);
-    if (!u?.user) return json({ error: 'Tenés que iniciar sesión.' }, 401);
-    const { data: prof } = await admin.from('profiles').select('role, display_name').eq('id', u.user.id).single();
-    if (prof?.role !== 'admin') return json({ error: 'Sólo los admins pueden programar simulaciones.' }, 403);
-
+    // ¿Quién llama? Un admin con su sesión, o el reloj automático de la base (secreto compartido).
     const body = await req.json();
+    let actor: { id: string | null; name: string };
+    const cronSecret = req.headers.get('x-cron-secret');
+    if (cronSecret) {
+      const { data: ok } = await admin.rpc('check_cron_secret', { p: cronSecret });
+      if (!ok) return json({ error: 'Secreto inválido.' }, 403);
+      actor = { id: null, name: 'Sistema (automático)' };
+    } else {
+      const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+      const { data: u } = await admin.auth.getUser(token);
+      if (!u?.user) return json({ error: 'Tenés que iniciar sesión.' }, 401);
+      const { data: prof } = await admin.from('profiles').select('role, display_name').eq('id', u.user.id).single();
+      if (prof?.role !== 'admin') return json({ error: 'Sólo los admins pueden programar simulaciones.' }, 403);
+      actor = { id: u.user.id, name: prof.display_name };
+    }
+    // Si falla una llamada automática, queda anotado en la sesión para verlo en el panel
+    const fail = async (msg: string, status = 400) => {
+      if (cronSecret && body.race_id && body.session) {
+        await admin.from('race_sessions').update({ last_auto_error: msg }).eq('race_id', body.race_id).eq('session', body.session);
+      }
+      return json({ error: msg }, status);
+    };
+
     const { data: settings } = await admin.from('settings').select('*').single();
     let raceId: number = body.race_id;
-    const session: 'carrera' | 'sprint' = body.session === 'sprint' ? 'sprint' : 'carrera';
+    const SESSIONS = ['practica1', 'practica2', 'practica3', 'clasificacion', 'clasificacion_sprint', 'sprint', 'carrera'];
+    const session: string = SESSIONS.includes(body.session) ? body.session : 'carrera';
+    const isRace = session === 'carrera' || session === 'sprint';
 
     // Carrera de prueba: se crea en la temporada oculta "Pruebas"
     if (body.action === 'test') {
@@ -48,14 +66,38 @@ Deno.serve(async (req) => {
       }).select('id').single();
       if (error) throw error;
       raceId = race.id;
+      // Prueba de una sesión que no es la carrera: se le crea su horario y modo
+      if (body.session && body.session !== 'carrera') {
+        await admin.from('race_sessions').insert({
+          race_id: race.id, session: body.session, starts_at: new Date(Date.now() + mins * 60000).toISOString(),
+          mode: body.mode === 'instantanea' ? 'instantanea' : 'progresiva', duration_min: Number(body.duration_min) || null,
+        });
+      }
     }
 
     const { data: race } = await admin.from('races').select('*').eq('id', raceId).single();
-    if (!race) return json({ error: 'No existe esa carrera.' }, 404);
-    if (race.status !== 'programada') return json({ error: 'La carrera ya se corrió o está en vivo.' }, 400);
-    const startsAt = new Date(session === 'sprint' ? race.sprint_at : race.starts_at);
-    if (isNaN(startsAt.getTime())) return json({ error: `Cargale fecha y hora de ${session === 'sprint' ? 'la sprint' : 'largada'}.` }, 400);
-    if (startsAt.getTime() < Date.now() + 60000) return json({ error: 'La largada tiene que ser al menos 1 minuto en el futuro.' }, 400);
+    if (!race) return fail('No existe esa carrera.', 404);
+    if (race.status === 'terminada') return fail('La carrera ya se corrió.');
+    const { data: sess } = await admin.from('race_sessions').select('*').eq('race_id', race.id).eq('session', session).maybeSingle();
+    const mode: string = isRace ? 'progresiva' : (sess?.mode ?? 'progresiva');
+    const planned = new Date(sess?.starts_at ?? (session === 'sprint' ? race.sprint_at : race.starts_at));
+    if (isNaN(planned.getTime())) return fail('Cargale fecha y hora a la sesión.');
+    let startsAt = planned;
+    if (mode === 'instantanea') startsAt = new Date(Math.max(Date.now() + 5000, planned.getTime()));
+    else if (startsAt.getTime() < Date.now() + 60000) return fail('La sesión tiene que empezar al menos 1 minuto en el futuro.');
+
+    // La carrera larga con la grilla de su clasificación, si hubo sesión de clasificación
+    let grid: number[] | undefined;
+    if (isRace) {
+      const qSession = session === 'sprint' ? 'clasificacion_sprint' : 'clasificacion';
+      const { data: qs } = await admin.from('race_sessions').select('session').eq('race_id', race.id).eq('session', qSession).maybeSingle();
+      if (qs) {
+        const { data: qsim } = await admin.from('race_sims').select('id, status').eq('race_id', race.id).eq('session', qSession).neq('status', 'anulada').maybeSingle();
+        if (!qsim || qsim.status !== 'terminada') return fail('Primero tiene que terminar la clasificación: la grilla sale de ahí.');
+        const { data: qr } = await admin.from('qualifying_results').select('driver_id, pos').eq('sim_id', qsim.id).order('pos');
+        grid = (qr ?? []).map((x: any) => x.driver_id);
+      }
+    }
 
     const [{ data: season }, { data: circuit }, { data: entries }, { data: teams }] = await Promise.all([
       admin.from('seasons').select('*').eq('id', race.season_id).single(),
@@ -63,8 +105,8 @@ Deno.serve(async (req) => {
       admin.from('season_entries').select('driver_id, team_id, drivers(id, name, rating, number)').eq('season_id', race.season_id),
       admin.from('teams').select('id, name'),
     ]);
-    if (!circuit) return json({ error: 'La carrera no tiene circuito.' }, 400);
-    if (!entries?.length) return json({ error: 'La temporada no tiene pilotos inscriptos.' }, 400);
+    if (!circuit) return fail('La carrera no tiene circuito.');
+    if (!entries?.length) return fail('La temporada no tiene pilotos inscriptos.');
     const teamIds = [...new Set(entries.map((e: any) => e.team_id))].sort((a, b) => a - b);
     const { data: cars } = await admin.from('car_attributes').select('*').eq('season_id', race.season_id).in('team_id', teamIds);
 
@@ -78,9 +120,18 @@ Deno.serve(async (req) => {
     const air = Math.round((14 + rnd() * 18) * 10) / 10;
 
     // Entradas congeladas (todo esto entra al hash)
+    // Duración de prácticas y tandas de la clasificación (en tiempo de sesión)
+    const baseLap = Math.round(Number(circuit.base_lap_s ?? 90) * 1000);
+    const dur = (sess?.duration_min ?? (session.startsWith('practica') ? 20 : 18)) * 60000;
+    const avail = Math.max(6 * baseLap, dur - 2 * 60000 - 3 * baseLap);
+    const format = session.startsWith('practica') ? { duration_ms: dur }
+      : session.startsWith('clasificacion') ? { q1_ms: Math.round(avail * 0.4), q2_ms: Math.round(avail * 0.33), q3_ms: Math.round(avail * 0.27), break_ms: 60000 }
+      : undefined;
     const input = {
       engine: ENGINE_VERSION,
-      race: { id: race.id, name: race.name, round: race.round, sprint: session === 'sprint' },
+      race: { id: race.id, name: race.name, round: race.round, sprint: session === 'sprint', session },
+      format,
+      grid,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,
         base_lap_ms: Math.round(Number(circuit.base_lap_s ?? 90) * 1000), kind: circuit.kind,
@@ -106,27 +157,30 @@ Deno.serve(async (req) => {
     const [inputHash, outHash] = await Promise.all([commitHash(seed, input), outputHash(out)]);
 
     // Reloj de la transmisión
-    // Ritmo real: cada vuelta dura en la transmisión lo mismo que en la pista (~1:30 según el circuito)
+    // Reloj de la transmisión. Progresiva: ritmo real (~1:30 por vuelta). Instantánea: todo se ve al empezar.
+    const instant = mode === 'instantanea';
     const scale = 1;
-    const at = (ms: number) => new Date(startsAt.getTime() + Math.round(ms * scale)).toISOString();
+    const at = (ms: number) => new Date(startsAt.getTime() + (instant ? 0 : Math.round(ms * scale))).toISOString();
     const prevTotal = new Map<number, number>();
     const lapRows = out.laps.map((r: any) => {
-      const from = r.status === 'dnf' ? r.total_ms : (prevTotal.get(r.driver_id) ?? 0);
+      // Carrera: cada vuelta se revela cuando empieza (para mover el auto en el mapa). Prácticas y qualy: al completarla.
+      const from = !isRace || r.status === 'dnf' ? r.total_ms : (prevTotal.get(r.driver_id) ?? 0);
       if (r.status !== 'dnf') prevTotal.set(r.driver_id, r.total_ms);
       return { ...r, reveal_at: at(from) };
     });
     const lapStart = new Map<number, string>();
     for (const r of lapRows) if (!lapStart.has(r.lap) || r.reveal_at < lapStart.get(r.lap)!) lapStart.set(r.lap, r.reveal_at);
-    const lastMs = Math.max(...out.laps.map((r: any) => r.total_ms), ...out.events.map((e: any) => e.t));
-    const endsAt = new Date(startsAt.getTime() + Math.round(lastMs * scale) + 15000);
-    const qualiReveal = new Date(Math.max(Date.now(), startsAt.getTime() - 5 * 60000));
+    const lastMs = Math.max(0, out.duration_ms, ...out.laps.map((r: any) => r.total_ms), ...out.events.map((e: any) => e.t));
+    const endsAt = new Date(startsAt.getTime() + (instant ? 10000 : Math.round(lastMs * scale) + 15000));
+    // Resultados de la tabla: en prácticas y qualy al terminar la sesión; la grilla interna de la carrera, 5 min antes
+    const qualiReveal = !isRace ? endsAt : new Date(Math.max(Date.now(), startsAt.getTime() - 5 * 60000));
 
     const { data: simId, error } = await admin.rpc('store_race_sim', {
       p: {
         race_id: race.id, session, engine_version: ENGINE_VERSION, input, input_hash: inputHash, output_hash: outHash,
         seed, laps_total: out.laps_total, starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(),
         live_scale: scale, quali_reveal_at: qualiReveal.toISOString(),
-        created_by: u.user.id, created_by_name: prof.display_name,
+        created_by: actor.id ?? '', created_by_name: actor.name,
         results: out.results, fastest: out.fastest,
         quali: out.quali,
         laps: lapRows,
@@ -134,7 +188,8 @@ Deno.serve(async (req) => {
         weather: out.weather.map((w: any, i: number) => ({ ...w, flag: out.flags[i]?.flag ?? 'verde', reveal_at: lapStart.get(w.lap) ?? at(0) })),
       },
     });
-    if (error) return json({ error: error.message }, 400);
+    if (error) return fail(error.message);
+    if (cronSecret) await admin.from('race_sessions').update({ last_auto_error: null }).eq('race_id', race.id).eq('session', session);
     return json({ sim_id: simId, race_id: race.id, input_hash: inputHash, starts_at: startsAt, ends_at: endsAt });
   } catch (e) {
     return json({ error: (e as Error).message ?? String(e) }, 500);

@@ -1,0 +1,207 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useBase, teamIn } from '../lib/data';
+import { useQuery, must } from '../lib/useQuery';
+import { supabase } from '../lib/supabase';
+import { useFeed, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { buildText, waLink } from '../lib/whatsapp';
+import { isLight } from '../lib/format';
+import { Loading, ErrorBox, Name } from '../components/ui';
+import Countdown from '../components/Countdown';
+
+export const SESSION_LABEL = {
+  practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3',
+  clasificacion: 'Clasificación', clasificacion_sprint: 'Clasificación sprint', sprint: 'Sprint', carrera: 'Carrera',
+};
+export const isRaceSession = (s) => s === 'carrera' || s === 'sprint';
+
+function useClock(offset) {
+  const [now, setNow] = useState(() => Date.now() + offset);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now() + offset), 250); return () => clearInterval(t); }, [offset]);
+  return now;
+}
+const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+/** Tandas de la clasificación en tiempo de sesión (igual que el motor). */
+function segments(sim) {
+  const f = sim.input.format ?? {};
+  const base = sim.input.circuit.base_lap_ms;
+  if (sim.session.startsWith('practica')) return [{ name: 'FP', start: 0, end: f.duration_ms ?? 1800000, keep: 0 }];
+  const n = sim.input.drivers.length;
+  const cut2 = n > 15 ? n - Math.ceil((n - 10) / 2) : n;
+  const list = cut2 === n ? [[1, Math.min(10, n)], [3, 0]] : [[1, cut2], [2, Math.min(10, cut2)], [3, 0]];
+  const durs = [f.q1_ms ?? 360000, f.q2_ms ?? 300000, f.q3_ms ?? 240000];
+  let start = 0;
+  return list.map(([seg, keep]) => {
+    const dur = durs[seg - 1];
+    const s = { name: 'Q' + seg, start, end: start + dur, flag: start + dur + base, keep };
+    start = s.flag + (f.break_ms ?? 60000);
+    return s;
+  });
+}
+
+export default function SessionLive({ sim }) {
+  const base = useBase();
+  const feed = useFeed(sim);
+  const now = useClock(feed.offset);
+  const extra = useQuery(`sessextra:${sim.id}`, async () => ({
+    results: await supabase.from('qualifying_results').select('*').eq('sim_id', sim.id).order('pos').then(must),
+    circuit: await supabase.from('circuits').select('name').eq('id', sim.races.circuit_id).single().then(must),
+  }), [sim.id]);
+  const b = base.data;
+  const startMs = new Date(sim.starts_at).getTime(), endMs = new Date(sim.ends_at).getTime();
+  const instant = endMs - startMs < 30000;
+  const t = instant ? Infinity : now - startMs - BROADCAST_DELAY_MS; // tiempo de sesión
+  const phase = sim.status === 'anulada' ? 'anulada' : now < startMs ? 'pre' : now < endMs + BROADCAST_DELAY_MS && !instant ? 'live' : 'post';
+  const segs = useMemo(() => segments(sim), [sim.id]);
+  const cur = segs.find((s) => t < s.flag) ?? segs[segs.length - 1];
+  const label = SESSION_LABEL[sim.session] ?? sim.session;
+  const [copied, setCopied] = useState('');
+
+  // Volver a pedir los resultados oficiales cuando termina
+  useEffect(() => {
+    if (phase !== 'post' || extra.data?.results?.length) return undefined;
+    const id = setTimeout(() => extra.reload(), 15000);
+    return () => clearTimeout(id);
+  }, [phase, extra.data]);
+
+  const info = useMemo(() => {
+    if (!b) return {};
+    const season = b.season[sim.races.season_id];
+    return Object.fromEntries(sim.input.drivers.map((d) => {
+      const team = teamIn(b.team[d.team_id], season?.number);
+      return [d.id, { ...d, team, color: team?.color_primary ?? '#888' }];
+    }));
+  }, [b, sim.id]);
+
+  const shown = feed.events.filter((e) => phase === 'post' || e.t <= t);
+  const laps = useMemo(() => [...feed.laps.values()].filter((r) => phase === 'post' || r.total_ms <= t), [feed.laps, t, phase]);
+  const eliminated = new Set(shown.filter((e) => e.kind === 'session' && e.drivers?.length).flatMap((e) => e.drivers));
+  const crashed = new Set(shown.filter((e) => e.kind === 'red' || e.kind === 'crash' || e.kind === 'dnf').flatMap((e) => e.drivers ?? []));
+
+  // Tabla de la tanda actual
+  const rows = useMemo(() => {
+    const seg = cur?.name;
+    const by = new Map(sim.input.drivers.map((d) => [d.id, { id: d.id, best: null, last: null, laps: 0, tyre: null }]));
+    for (const r of laps) {
+      if (seg !== 'FP' && r.segment !== seg) continue;
+      const x = by.get(r.driver_id); if (!x) continue;
+      x.laps += 1; x.last = r;
+      if (!r.deleted && r.lap_ms && (x.best === null || r.lap_ms < x.best)) { x.best = r.lap_ms; x.tyre = r.tyre; }
+    }
+    const inSeg = [...by.values()].filter((x) => !(seg !== 'FP' && eliminated.has(x.id) && !laps.some((r) => r.driver_id === x.id && r.segment === seg)));
+    return inSeg.sort((a, c) => (a.best ?? 9e9) - (c.best ?? 9e9) || a.id - c.id);
+  }, [laps, cur?.name, eliminated.size]);
+  const out = [...eliminated].filter((id) => !rows.some((r) => r.id === id));
+  const top = rows[0]?.best;
+
+  if (base.error) return <div className="wrap section"><ErrorBox error={base.error} /></div>;
+  if (!b) return <div className="wrap section"><Loading rows={8} /></div>;
+
+  const official = extra.data?.results ?? [];
+  const items = shown.map((e) => ({ type: 'event', e: { ...e, lap: e.lap || '' }, seq: e.seq, key: 'e' + e.seq }));
+  const resultText = official.length ? `🏁 *Resultado · ${label}*\n` + official.slice(0, 10).map((r) => `${r.pos}. ${info[r.driver_id]?.name} ${fmtMs(r.q3_ms ?? r.q2_ms ?? r.q1_ms ?? r.best_ms)}`).join('\n') : '';
+  const text = () => buildText(`${sim.races.name} · ${label}`, [...items, ...(resultText ? [{ type: 'summary', text: resultText }] : [])]).replace(/\*V\* · /g, '');
+  const copy = async () => { try { await navigator.clipboard.writeText(text()); setCopied('ok'); setTimeout(() => setCopied(''), 2000); } catch { setCopied('error'); } };
+
+  const remaining = phase === 'live' && cur ? (t < cur.start ? cur.start - t : cur.end - t) : 0;
+  const clockLabel = phase !== 'live' || !cur ? '' : t < cur.start ? `Arranca la ${cur.name} en` : t < cur.end ? `${cur.name === 'FP' ? 'Termina en' : `${cur.name} · quedan`}` : 'Bandera a cuadros: últimas vueltas';
+
+  return (
+    <div className="live">
+      <header className="live-head">
+        <div className="wrap">
+          <div>
+            <p className="kicker">{b.season[sim.races.season_id]?.name} · Ronda {sim.races.round}{extra.data?.circuit ? ` · ${extra.data.circuit.name}` : ''}</p>
+            <h1 className="h1">{label}</h1>
+            <p className="kicker" style={{ margin: 0 }}>{sim.races.name}</p>
+          </div>
+          {phase === 'live' && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
+          {phase === 'post' && <span className="tag">Terminada</span>}
+        </div>
+      </header>
+      <div className="wrap section" style={{ paddingTop: 16 }}>
+        {phase === 'anulada' && <div className="msg err">Esta sesión se anuló: {sim.cancel_reason}</div>}
+        {phase === 'pre' && (
+          <div className="panel pad" style={{ marginBottom: 16 }}>
+            <p className="kicker">Empieza en</p>
+            <Countdown to={sim.starts_at} />
+            <p className="muted" style={{ marginTop: 12 }}>Sesión ya simulada y sellada: <span className="code hash">{sim.input_hash}</span></p>
+          </div>
+        )}
+        {phase !== 'pre' && phase !== 'anulada' && (
+          <div className="grid side">
+            <div>
+              {phase === 'live' && (
+                <div className="session-clock">
+                  <span>{clockLabel}</span>
+                  {t < (cur?.end ?? 0) && <b>{mmss(remaining)}</b>}
+                  {segs.length > 1 && <span className="segs">{segs.map((s) => <i key={s.name} className={s.name === cur?.name ? 'on' : t > s.flag ? 'done' : ''}>{s.name}</i>)}</span>}
+                </div>
+              )}
+              {phase === 'post' && official.length ? (
+                <ResultsTable official={official} info={info} quali={sim.session.startsWith('clasificacion')} />
+              ) : (
+                <ol className="timing">
+                  {rows.map((r, i) => {
+                    const danger = cur?.keep && i >= cur.keep;
+                    return (
+                      <li key={r.id} className={(danger ? 'danger ' : '') + (crashed.has(r.id) ? 'out' : '')} style={{ '--team': info[r.id]?.color }}>
+                        <span className="p">{i + 1}</span><span className="bar" />
+                        <span className="n"><Name name={info[r.id]?.name} /><small>{info[r.id]?.team?.name}</small></span>
+                        <span className="tm">{r.best ? fmtMs(r.best) : '—'}</span>
+                        <span className="g">{r.best && top && i > 0 ? `+${((r.best - top) / 1000).toFixed(3)}` : ''}</span>
+                        <span className="l" title="Vueltas">{r.laps}</span>
+                        {r.tyre && <span className="ty" style={{ borderColor: TYRE[r.tyre]?.color }}>{TYRE[r.tyre]?.short}</span>}
+                      </li>
+                    );
+                  })}
+                  {out.map((id) => (
+                    <li key={id} className="elim" style={{ '--team': info[id]?.color }}>
+                      <span className="p" /><span className="bar" /><span className="n"><Name name={info[id]?.name} /><small>Eliminado</small></span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {cur?.keep > 0 && phase === 'live' && <p className="faint" style={{ fontSize: '0.85rem' }}>En rojo: zona de eliminación de la {cur.name}.</p>}
+            </div>
+            <section>
+              <h2 className="h2">Minuto a minuto</h2>
+              <div className="btn-row wa-tools" style={{ margin: '8px 0' }}>
+                <button className="btn small" onClick={copy}>{copied === 'ok' ? 'Copiado' : 'Copiar'}</button>
+                <a className="btn small ghost" href={waLink(text())} target="_blank" rel="noreferrer">Compartir en WhatsApp</a>
+              </div>
+              <ol className="feed">
+                {[...shown].reverse().map((e) => (
+                  <li key={e.seq} className={'k-' + e.kind}><span className="lap">{mmss(e.t)}</span><span>{e.text}</span></li>
+                ))}
+              </ol>
+            </section>
+          </div>
+        )}
+        <p className="faint" style={{ marginTop: 20 }}>¿Querés comprobar que no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificar sesión</Link>.</p>
+      </div>
+    </div>
+  );
+}
+
+function ResultsTable({ official, info, quali }) {
+  return (
+    <div className="table-scroll">
+      <table className="tower">
+        <thead><tr><th scope="col"><span className="sr-only">Posición</span></th><th scope="col">Piloto</th>
+          {quali ? <><th className="num">Q1</th><th className="num hide-sm">Q2</th><th className="num">Q3</th></> : <><th className="num">Mejor vuelta</th><th className="num">Vueltas</th></>}</tr></thead>
+        <tbody>
+          {official.map((q) => (
+            <tr key={q.driver_id}>
+              <td style={{ width: 46 }}><span className={'pos' + (q.pos === 1 ? ' p1' : '')}>{q.pos}</span></td>
+              <td><div className="who"><span className="stripe" style={{ '--team': info[q.driver_id]?.color }} /><span><Name name={info[q.driver_id]?.name} /></span></div></td>
+              {quali ? <><td className="num">{fmtMs(q.q1_ms)}</td><td className="num hide-sm">{q.q2_ms ? fmtMs(q.q2_ms) : ''}</td><td className="num">{q.q3_ms ? fmtMs(q.q3_ms) : ''}</td></>
+                : <><td className="num">{fmtMs(q.best_ms)}</td><td className="num">{q.laps}</td></>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

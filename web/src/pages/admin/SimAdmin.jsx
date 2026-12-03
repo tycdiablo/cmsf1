@@ -7,7 +7,70 @@ import { fmtDateTime } from '../../lib/format';
 import { Loading } from '../../components/ui';
 import { useSaver, Field } from './shared';
 
-const STATUS = { programada: 'Sellada, por largar', en_vivo: 'En vivo', terminada: 'Terminada', anulada: 'Anulada' };
+const STATUS = { programada: 'Sellada, por empezar', en_vivo: 'En vivo', terminada: 'Terminada', anulada: 'Anulada' };
+const LABEL = { practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', clasificacion_sprint: 'Clasificación sprint', sprint: 'Sprint', clasificacion: 'Clasificación', carrera: 'Carrera' };
+const sessionsOf = (r) => (r.sprint ? ['practica1', 'clasificacion_sprint', 'sprint', 'clasificacion', 'carrera'] : ['practica1', 'practica2', 'practica3', 'clasificacion', 'carrera']);
+const isRace = (x) => x === 'carrera' || x === 'sprint';
+// Los inputs datetime-local se interpretan siempre en hora argentina (UTC-3).
+const toArg = (iso) => (iso ? new Date(new Date(iso).getTime() - 3 * 3600000).toISOString().slice(0, 16) : '');
+const fromArg = (v) => (v ? new Date(`${v}:00-03:00`).toISOString() : null);
+
+/** Fila editable de una sesión: horario, modo, duración y si se simula sola. */
+function SessionRow({ race, session, row, sim, onSaved, onSeal, onCancel, busy, saver }) {
+  const raceStart = session === 'carrera' ? race.starts_at : session === 'sprint' ? race.sprint_at : null;
+  const [f, setF] = useState({
+    starts_at: toArg(row?.starts_at ?? raceStart), mode: row?.mode ?? 'progresiva', auto: row?.auto ?? false,
+    lead_minutes: row?.lead_minutes ?? 15, duration_min: row?.duration_min ?? (session.startsWith('practica') ? 20 : session.startsWith('clasificacion') ? 18 : ''),
+  });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const save = async () => {
+    const starts = fromArg(f.starts_at);
+    if (!starts) { saver.setMsg({ err: true, t: 'Poné fecha y hora.' }); return; }
+    const ok = await saver.run(async () => {
+      const r = await supabase.from('race_sessions').upsert({
+        race_id: race.id, session, starts_at: starts, mode: isRace(session) ? 'progresiva' : f.mode, auto: f.auto,
+        lead_minutes: Number(f.lead_minutes) || 15, duration_min: isRace(session) ? null : Number(f.duration_min) || null,
+      });
+      if (r.error) throw r.error;
+      if (isRace(session)) {
+        const u = await supabase.from('races').update(session === 'carrera' ? { starts_at: starts } : { sprint_at: starts }).eq('id', race.id);
+        if (u.error) throw u.error;
+      }
+    }, `${LABEL[session]} guardada.`);
+    if (ok) onSaved();
+  };
+  const sealed = !!sim;
+  return (
+    <tr>
+      <th scope="row">{LABEL[session]}</th>
+      <td><input type="datetime-local" value={f.starts_at} onChange={set('starts_at')} disabled={sealed} aria-label={`Horario de ${LABEL[session]}`} /></td>
+      <td>{isRace(session) ? <span className="faint">En vivo</span> : (
+        <select value={f.mode} onChange={set('mode')} disabled={sealed} aria-label="Modo">
+          <option value="progresiva">En vivo (progresiva)</option><option value="instantanea">De una (instantánea)</option>
+        </select>)}</td>
+      <td>{!isRace(session) && <input type="number" min="5" max="120" value={f.duration_min} onChange={set('duration_min')} disabled={sealed} style={{ width: 70 }} aria-label="Duración en minutos" />}</td>
+      <td>
+        <label className="check"><input type="checkbox" checked={f.auto} onChange={set('auto')} disabled={sealed} /> Sola</label>
+        {f.auto && f.mode === 'progresiva' && <span className="faint" style={{ fontSize: '0.8rem' }}><input type="number" min="2" max="1440" value={f.lead_minutes} onChange={set('lead_minutes')} disabled={sealed} style={{ width: 60 }} aria-label="Minutos antes" /> min antes</span>}
+        {row?.last_auto_error && !sim && <div className="msg err" style={{ fontSize: '0.8rem', padding: '4px 6px' }}>{row.last_auto_error}</div>}
+      </td>
+      <td className="btn-row" style={{ flexWrap: 'nowrap' }}>
+        {sim ? (
+          <>
+            <span className="tag">{STATUS[sim.status]}</span>
+            <Link className="btn small ghost" to={`/vivo?sim=${sim.id}`}>Ver</Link>
+            {sim.status === 'programada' && <button className="btn small ghost" onClick={() => onCancel(sim, `${race.name} · ${LABEL[session]}`)}>Anular</button>}
+          </>
+        ) : (
+          <>
+            <button className="btn small ghost" disabled={busy} onClick={save}>Guardar</button>
+            <button className="btn small" disabled={busy || !row} title={row ? '' : 'Guardá el horario primero'} onClick={() => onSeal(race, session)}>{f.mode === 'instantanea' && !isRace(session) ? 'Simular' : 'Simular y sellar'}</button>
+          </>
+        )}
+      </td>
+    </tr>
+  );
+}
 
 async function invoke(body) {
   const { data, error } = await supabase.functions.invoke('simulate-race', { body });
@@ -23,27 +86,28 @@ async function invoke(body) {
 export default function SimAdmin() {
   const base = useBase();
   const s = useSaver();
-  const [test, setTest] = useState({ circuit_id: '', minutes: 3, laps: 7, show_live: true });
+  const [test, setTest] = useState({ circuit_id: '', minutes: 3, laps: 7, show_live: true, session: 'carrera', mode: 'progresiva', duration_min: 10 });
   const [cancel, setCancel] = useState(null);
   const q = useQuery('admin:sims', async () => {
-    const [races, sims] = await Promise.all([
+    const [races, sims, sessions] = await Promise.all([
       supabase.from('races').select('*').eq('season_id', base.data.current.id).order('round').then(must),
+      supabase.from('race_sessions').select('*').then(must),
       supabase.from('race_sims').select('id, race_id, session, status, starts_at, ends_at, input_hash, created_by_name, cancel_reason, races!inner(name, season_id, seasons!inner(hidden))')
         .order('created_at', { ascending: false }).limit(30).then(must),
     ]);
-    return { races, sims };
+    return { races, sims, sessions };
   }, [base.data?.current?.id]);
   if (!base.data || !q.data) return <Loading />;
   const b = base.data;
   const active = (raceId, session) => q.data.sims.find((x) => x.race_id === raceId && x.session === session && x.status !== 'anulada');
 
   const seal = async (race, session) => {
-    const r = await s.run(() => invoke({ race_id: race.id, session }), 'Carrera simulada y sellada. El hash ya es público.');
+    const r = await s.run(() => invoke({ race_id: race.id, session }), `${LABEL[session]} simulada y sellada. El hash ya es público.`);
     if (r) q.reload();
   };
   const runTest = async (e) => {
     e.preventDefault();
-    const r = await s.run(() => invoke({ action: 'test', circuit_id: Number(test.circuit_id), minutes: Number(test.minutes), laps: Number(test.laps), show_live: test.show_live }), 'Carrera de prueba lista.');
+    const r = await s.run(() => invoke({ action: 'test', circuit_id: Number(test.circuit_id), minutes: Number(test.minutes), laps: Number(test.laps), show_live: test.show_live, session: test.session, mode: test.mode, duration_min: Number(test.duration_min) }), 'Sesión de prueba lista.');
     if (r) { q.reload(); window.open(`/vivo?sim=${r.sim_id}`, '_blank', 'noopener'); }
   };
   const doCancel = async (e) => {
@@ -52,48 +116,35 @@ export default function SimAdmin() {
     if (ok) { setCancel(null); q.reload(); }
   };
 
-  const sessions = (r) => (r.sprint ? ['sprint', 'carrera'] : ['carrera']);
-
+  
   return (
     <div className="grid">
       {s.msg}
       <section className="panel pad">
         <h2 className="h3">Carreras de la {b.current.name}</h2>
         <p className="faint" style={{ margin: '4px 0 12px' }}>
-          "Simular y sellar" congela pilotos, valoraciones, autos y clima, simula la carrera completa y publica el hash. Nadie (tampoco vos) puede ver el resultado antes de la transmisión.
-          Conviene hacerlo después del parc fermé. Se puede anular hasta 5 minutos antes de largar, con motivo, y queda registrado.
+          Cada sesión tiene horario y modo. <b>En vivo</b>: se sella antes y se transmite a ritmo real. <b>De una</b>: a la hora indicada se simula y el resultado sale al instante.
+          Con "Sola" el servidor la simula automáticamente (las en vivo, los minutos antes que digas; las de una, a la hora). La carrera larga con la grilla de la clasificación, así que se sella después de que termina la qualy.
+          Nadie, tampoco los admins, ve el resultado antes de tiempo. Se puede anular hasta 5 minutos antes, con motivo público.
         </p>
-        {!q.data.races.length ? <p className="muted">No hay carreras cargadas en el calendario.</p> : (
-          <div className="list-admin">
-            {q.data.races.map((r) => sessions(r).map((session) => {
-              const sim = active(r.id, session);
-              const when = session === 'sprint' ? r.sprint_at : r.starts_at;
-              const ready = r.circuit_id && when && new Date(when) > Date.now() + 60000 && r.status === 'programada';
-              return (
-                <div key={r.id + session}>
-                  <span>
-                    <strong>{r.round}. {r.name}{session === 'sprint' ? ' · Sprint' : ''}</strong>
-                    <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>
-                      {when ? fmtDateTime(when) : 'Sin horario'} · {b.circuit[r.circuit_id]?.name ?? 'sin circuito'}
-                      {sim ? ` · ${STATUS[sim.status]}` : ''}
-                    </span>
-                  </span>
-                  <span className="btn-row">
-                    {sim ? (
-                      <>
-                        <Link className="btn small ghost" to={`/vivo?sim=${sim.id}`}>{sim.status === 'terminada' ? 'Minuto a minuto' : 'Transmisión'}</Link>
-                        <Link className="btn small ghost" to={`/verificar?sim=${sim.id}`}>Hash</Link>
-                        {sim.status === 'programada' && <button className="btn small ghost" onClick={() => setCancel({ id: sim.id, name: r.name, reason: '' })}>Anular</button>}
-                      </>
-                    ) : (
-                      <button className="btn small" disabled={!ready || s.busy} onClick={() => seal(r, session)} title={ready ? '' : 'Necesita circuito y horario futuro'}>Simular y sellar</button>
-                    )}
-                  </span>
-                </div>
-              );
-            }))}
-          </div>
-        )}
+        {!q.data.races.length ? <p className="muted">No hay carreras cargadas en el calendario.</p> : q.data.races.map((r) => (
+          <details key={r.id} className="race-sessions" open={r.status !== 'terminada' && r === q.data.races.find((x) => x.status !== 'terminada')}>
+            <summary><strong>{r.round}. {r.name}</strong> <span className="faint">{b.circuit[r.circuit_id]?.name ?? 'sin circuito'} · {r.starts_at ? fmtDateTime(r.starts_at) : 'sin horario'}</span></summary>
+            <div className="table-scroll">
+              <table className="sessions-table">
+                <thead><tr><th>Sesión</th><th>Horario (ARG)</th><th>Modo</th><th>Min.</th><th>Simulación automática</th><th /></tr></thead>
+                <tbody>
+                  {sessionsOf(r).map((session) => (
+                    <SessionRow key={session} race={r} session={session} saver={s} busy={s.busy}
+                      row={q.data.sessions.find((x) => x.race_id === r.id && x.session === session)}
+                      sim={active(r.id, session)} onSaved={q.reload} onSeal={seal}
+                      onCancel={(sim, name) => setCancel({ id: sim.id, name, reason: '' })} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        ))}
       </section>
 
       {cancel && (
@@ -105,7 +156,7 @@ export default function SimAdmin() {
       )}
 
       <form className="panel pad form" onSubmit={runTest}>
-        <h2 className="h3">Carrera de prueba</h2>
+        <h2 className="h3">Sesión de prueba</h2>
         <p className="faint" style={{ margin: 0 }}>Se corre en la temporada oculta "Pruebas" con la parrilla de la Temporada 3. No suma puntos ni aparece en tablas ni calendario. Sirve para ver cómo se ve una transmisión.</p>
         <div className="form-row">
           <Field id="tc" label="Circuito">
@@ -114,11 +165,21 @@ export default function SimAdmin() {
               {b.circuits.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </Field>
-          <Field id="tm" label="Larga en (minutos)"><input id="tm" type="number" min="2" max="120" value={test.minutes} onChange={(e) => setTest({ ...test, minutes: e.target.value })} /></Field>
-          <Field id="tl" label="Vueltas" hint={`Unos ${Math.round(test.laps * 1.6)} minutos: cada vuelta dura lo mismo que en la realidad.`}><input id="tl" type="number" min="3" max="30" value={test.laps} onChange={(e) => setTest({ ...test, laps: e.target.value })} /></Field>
+          <Field id="ts" label="Sesión">
+            <select id="ts" value={test.session} onChange={(e) => setTest({ ...test, session: e.target.value })}>
+              {['carrera', 'clasificacion', 'practica1'].map((x) => <option key={x} value={x}>{LABEL[x]}</option>)}
+            </select>
+          </Field>
+          {test.session !== 'carrera' && (
+            <Field id="tmo" label="Modo"><select id="tmo" value={test.mode} onChange={(e) => setTest({ ...test, mode: e.target.value })}><option value="progresiva">En vivo</option><option value="instantanea">De una</option></select></Field>
+          )}
+          <Field id="tm" label="Empieza en (minutos)"><input id="tm" type="number" min="2" max="120" value={test.minutes} onChange={(e) => setTest({ ...test, minutes: e.target.value })} /></Field>
+          {test.session !== 'carrera' ? (
+            <Field id="td" label="Duración (min)"><input id="td" type="number" min="5" max="60" value={test.duration_min} onChange={(e) => setTest({ ...test, duration_min: e.target.value })} /></Field>
+          ) : <Field id="tl" label="Vueltas" hint={`Unos ${Math.round(test.laps * 1.6)} minutos: cada vuelta dura lo mismo que en la realidad.`}><input id="tl" type="number" min="3" max="30" value={test.laps} onChange={(e) => setTest({ ...test, laps: e.target.value })} /></Field>}
         </div>
         <label className="check"><input type="checkbox" checked={test.show_live} onChange={(e) => setTest({ ...test, show_live: e.target.checked })} /> Mostrarla en la página (inicio y En vivo) mientras se corre</label>
-        <div><button className="btn" disabled={s.busy}>{s.busy ? 'Simulando…' : 'Simular carrera de prueba'}</button></div>
+        <div><button className="btn" disabled={s.busy}>{s.busy ? 'Simulando…' : 'Simular sesión de prueba'}</button></div>
       </form>
 
       <section>
@@ -126,7 +187,7 @@ export default function SimAdmin() {
         <div className="list-admin">
           {q.data.sims.map((x) => (
             <div key={x.id}>
-              <span><strong>{x.races.name}</strong>{x.races.seasons.hidden && <span className="tag" style={{ marginLeft: 6 }}>prueba</span>}
+              <span><strong>{x.races.name} · {LABEL[x.session] ?? x.session}</strong>{x.races.seasons.hidden && <span className="tag" style={{ marginLeft: 6 }}>prueba</span>}
                 <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>{STATUS[x.status]} · {fmtDateTime(x.starts_at)} · por {x.created_by_name ?? '—'}{x.cancel_reason ? ` · ${x.cancel_reason}` : ''}</span>
               </span>
               <span className="btn-row">

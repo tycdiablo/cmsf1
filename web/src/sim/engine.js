@@ -13,7 +13,7 @@
  * Este archivo se copia tal cual a la Edge Function (supabase/functions/simulate-race).
  */
 
-export const ENGINE_VERSION = 'cmsf1-sim/4';
+export const ENGINE_VERSION = 'cmsf1-sim/5';
 
 // ───────────────────────── Azar con semilla ─────────────────────────
 
@@ -256,7 +256,210 @@ function planStrategy(rng, c, ctx) {
  *   teams: [{ id, name }],
  * }
  */
+/** Punto de entrada: según la sesión, simula prácticas, clasificación o carrera. */
 export function simulate(input, seedHex) {
+  const session = input.race?.session ?? (input.race?.sprint ? 'sprint' : 'carrera');
+  if (session === 'clasificacion' || session === 'clasificacion_sprint') return simulateQualifying(input, seedHex);
+  if (session.startsWith('practica')) return simulatePractice(input, seedHex);
+  return simulateRace(input, seedHex);
+}
+
+/** Constantes de ritmo, puesta a punto del finde y forma del día: comunes a todas las sesiones. */
+function prepare(input, rng) {
+  const circuit = input.circuit;
+  const L = Math.max(3, circuit.laps);
+  const teamName = Object.fromEntries((input.teams ?? []).map((t) => [t.id, t.name]));
+  const carOf = Object.fromEntries(input.cars.map((c) => [c.team_id, c]));
+  const k = {
+    car: circuit.base_lap_ms * 0.00032,
+    driver: circuit.base_lap_ms * 0.00026,
+    sigma: circuit.base_lap_ms * 0.0048,
+  };
+  const setup = {};
+  for (const t of [...new Set(input.drivers.map((d) => d.team_id))].sort((a, b) => a - b)) setup[t] = rng.n() * circuit.base_lap_ms * 0.0016;
+  const cars = [...input.drivers].sort(byId).map((d) => {
+    const car = carOf[d.team_id] ?? { power: 50, drag: 50, downforce: 50, grip: 50, efficiency: 50, tyre_wear: 50, reliability: 50, pit_crew: 50 };
+    const form = rng.n() * circuit.base_lap_ms * 0.0026;
+    return {
+      id: d.id, name: d.name, team_id: d.team_id, team: teamName[d.team_id] ?? '',
+      profile: driverProfile(d.rating), car,
+      carDelta: (carScore(car, circuit.kind) - 50) * k.car + setup[d.team_id] + form,
+      wearF: 1.3 - (car.tyre_wear / 100) * 0.6,
+    };
+  });
+  return { circuit, L, k, cars };
+}
+
+/** Una vuelta lanzada (clasificación / prácticas). */
+function flyingLap(rng, c, circuit, k, tyre, w, extraMs) {
+  const p = c.profile;
+  let t = circuit.base_lap_ms - c.carDelta - (p.pace - 70) * k.driver + TYRES[tyre].offset + wetPenalty(tyre, w) + w * 6500
+    + rng.n() * k.sigma * (1.5 - p.consistency / 100) * 0.7 + extraMs;
+  let note = null;
+  if (rng.chance(p.errorRate * 6 * (1 + 2 * w))) { t += 900 + rng.u() * 2500; note = rng.chance(0.45) ? 'deleted' : 'error'; }
+  else if (rng.chance(0.03 + w * 0.03)) note = 'deleted'; // límites de pista
+  if (rng.chance(p.errorRate * 0.35 * (1 + 2 * w))) note = 'crash';
+  return { t: Math.round(t), note };
+}
+
+// ───────────────────────── Clasificación (sesión propia) ─────────────────────────
+
+export function simulateQualifying(input, seedHex) {
+  const rng = makeRng(seedHex);
+  const { circuit, k, cars } = prepare(input, rng);
+  const f = input.format ?? {};
+  const SEG = [f.q1_ms ?? 360000, f.q2_ms ?? 300000, f.q3_ms ?? 240000];
+  const BREAK = f.break_ms ?? 60000;
+  const w0 = (input.weather?.rain_prob ?? 0) > 60 && rng.chance(input.weather.rain_prob / 100) ? 0.45 + rng.u() * 0.4 : 0;
+  const tyre = bestTyreFor(w0) ?? 'S';
+  const n = cars.length;
+  const cut2 = n > 15 ? n - Math.ceil((n - 10) / 2) : n;
+  const segs = cut2 === n ? [[1, Math.min(10, n)], [3, 0]] : [[1, cut2], [2, Math.min(10, cut2)], [3, 0]];
+  const laps = [], events = [];
+  const ev = (t, kind, text, drivers = []) => events.push({ t: Math.max(0, Math.round(t)), lap: 0, kind, text, drivers });
+  const res = new Map(cars.map((c) => [c.id, { driver_id: c.id, team_id: c.team_id, q1: null, q2: null, q3: null, laps: 0 }]));
+  const attempt = new Map(cars.map((c) => [c.id, 0]));
+  const out = new Set(); // chocaron: no marcan más tiempos
+  let field = [...cars], start = 0, order = [];
+  const eliminated = [];
+  segs.forEach(([seg, keep], si) => {
+    const dur = SEG[seg - 1];
+    const name = 'Q' + seg;
+    ev(start, 'session', `🟢 Arranca la ${name}.`);
+    let best = Infinity;
+    const runs = [];
+    for (const c of field) {
+      if (out.has(c.id)) continue;
+      const nRuns = seg === 3 ? 2 : rng.chance(0.75) ? 2 : 1;
+      for (let r = 0; r < nRuns; r++) {
+        const leave = start + (r === 0 ? rng.u() * dur * 0.35 : dur * 0.55 + rng.u() * dur * 0.25);
+        runs.push({ c, leave, r });
+      }
+    }
+    runs.sort((a, b) => a.leave - b.leave || a.c.id - b.c.id);
+    for (const run of runs) {
+      const c = run.c;
+      if (out.has(c.id)) continue;
+      const outLap = circuit.base_lap_ms * 1.25;
+      const lap = flyingLap(rng, c, circuit, k, tyre, w0, -seg * 140 - run.r * 90 - 1200);
+      const at = Math.round(run.leave + outLap + lap.t);
+      if (at > start + dur + circuit.base_lap_ms) continue; // no llegó a abrir vuelta antes de la bandera
+      const a = attempt.get(c.id) + 1; attempt.set(c.id, a);
+      const rr = res.get(c.id); rr.laps += 1;
+      if (lap.note === 'crash') {
+        out.add(c.id);
+        laps.push({ lap: a, driver_id: c.id, lap_ms: null, total_ms: at, tyre, tyre_age: 1, pits: 0, status: name, pen_ms: 0, segment: name, deleted: true });
+        ev(at, 'red', `🟥 ¡Bandera roja en la ${name}! ${c.name} se va contra las barreras.`, [c.id]);
+        continue;
+      }
+      const deleted = lap.note === 'deleted';
+      laps.push({ lap: a, driver_id: c.id, lap_ms: lap.t, total_ms: at, tyre, tyre_age: 1, pits: 0, status: name, pen_ms: 0, segment: name, deleted });
+      if (deleted) { ev(at + 3000, 'limits', `🏳️ Le borran la vuelta a ${c.name} (${fmtLap(lap.t)}) por límites de pista.`, [c.id]); continue; }
+      const key = 'q' + seg;
+      if (rr[key] === null || lap.t < rr[key]) rr[key] = lap.t;
+      if (lap.t < best) {
+        best = lap.t;
+        ev(at, 'fastest', `⏱️ ${c.name} se pone primero en la ${name}: ${fmtLap(lap.t)}.`, [c.id]);
+      }
+    }
+    const key = 'q' + seg;
+    const ranked = field.map((c) => ({ c, t: res.get(c.id)[key] })).sort((x, y) => (x.t ?? 9e9) - (y.t ?? 9e9) || x.c.id - y.c.id);
+    const end = start + dur + circuit.base_lap_ms;
+    if (keep) {
+      const gone = ranked.slice(keep).map((x) => x.c);
+      eliminated.unshift(...gone.map((c) => c.id));
+      ev(end, 'session', `🏁 Termina la ${name}. Eliminados: ${gone.map((c) => c.name).join(', ')}.`, gone.map((c) => c.id));
+      field = ranked.slice(0, keep).map((x) => x.c);
+    } else {
+      order = ranked.map((x) => x.c.id);
+      const pole = ranked[0];
+      ev(end, 'finish', `🏆 ¡${pole.c.name} se queda con la pole position! ${fmtLap(pole.t ?? 0)}.`, [pole.c.id]);
+    }
+    start = end + BREAK;
+  });
+  // Orden final: Q3, luego eliminados de Q2 y de Q1 (cada grupo ya ordenado por tiempo)
+  const elimRanked = [];
+  for (let i = segs.length - 2; i >= 0; i--) {
+    const key = 'q' + segs[i][0];
+    const ids = eliminated.filter((id) => !elimRanked.includes(id) && res.get(id)[key] !== undefined);
+    const group = ids.filter((id) => !order.includes(id));
+    group.sort((a, b) => (res.get(a)[key] ?? 9e9) - (res.get(b)[key] ?? 9e9) || a - b);
+    for (const id of group) if (!elimRanked.includes(id)) elimRanked.push(id);
+  }
+  const full = [...order, ...elimRanked.filter((id) => !order.includes(id))];
+  for (const c of cars) if (!full.includes(c.id)) full.push(c.id);
+  const results = full.map((id, i) => {
+    const r = res.get(id);
+    const best = [r.q3, r.q2, r.q1].find((x) => x !== null) ?? null;
+    return { ...r, position: i + 1, pos: i + 1, status: 'fin', time_ms: best, best_ms: best };
+  });
+  laps.sort((a, b) => a.total_ms - b.total_ms || a.driver_id - b.driver_id);
+  const sortedEvents = events.map((e, i) => ({ ...e, i })).sort((a, b) => a.t - b.t || a.i - b.i).map(({ i, ...e }) => e);
+  return {
+    engine: ENGINE_VERSION, session: input.race.session, laps_total: 0, grid: full, quali: results.map((r) => ({ pos: r.pos, driver_id: r.driver_id, q1: r.q1, q2: r.q2, q3: r.q3, best: r.best_ms, laps: r.laps })),
+    laps, events: sortedEvents, weather: [], flags: [], results, fastest: null, strategies: [], duration_ms: start - BREAK,
+  };
+}
+
+// ───────────────────────── Prácticas ─────────────────────────
+
+export function simulatePractice(input, seedHex) {
+  const rng = makeRng(seedHex);
+  const { circuit, k, cars } = prepare(input, rng);
+  const dur = input.format?.duration_ms ?? 1800000;
+  const w0 = (input.weather?.rain_prob ?? 0) > 60 && rng.chance(input.weather.rain_prob / 100) ? 0.4 + rng.u() * 0.4 : 0;
+  const laps = [], events = [];
+  const ev = (t, kind, text, drivers = []) => events.push({ t: Math.max(0, Math.round(t)), lap: 0, kind, text, drivers });
+  ev(0, 'session', `🟢 Arranca la ${input.race.session === 'practica1' ? 'Práctica 1' : input.race.session === 'practica2' ? 'Práctica 2' : 'Práctica 3'}. Pista abierta.`);
+  const res = new Map(cars.map((c) => [c.id, { driver_id: c.id, team_id: c.team_id, best: null, laps: 0 }]));
+  const stints = [];
+  for (const c of cars) {
+    const nRuns = rng.int(3, 5);
+    for (let r = 0; r < nRuns; r++) {
+      stints.push({ c, leave: Math.round(((r + rng.u() * 0.8) / nRuns) * dur * 0.9), n: rng.int(2, 7), tyre: bestTyreFor(w0) ?? rng.pick(['S', 'M', 'H']), fuel: rng.u() });
+    }
+  }
+  stints.sort((a, b) => a.leave - b.leave || a.c.id - b.c.id);
+  const stopped = new Set();
+  let best = Infinity;
+  const attempt = new Map(cars.map((c) => [c.id, 0]));
+  for (const st of stints) {
+    const c = st.c;
+    if (stopped.has(c.id)) continue;
+    let t = st.leave + circuit.base_lap_ms * 1.25;
+    for (let i = 0; i < st.n && t < dur; i++) {
+      const lap = flyingLap(rng, c, circuit, k, st.tyre, w0, st.fuel * 2200 + i * TYRES[st.tyre].deg * 3);
+      t += lap.t;
+      const a = attempt.get(c.id) + 1; attempt.set(c.id, a);
+      const r = res.get(c.id); r.laps += 1;
+      if (lap.note === 'crash' || rng.chance(0.0015)) {
+        stopped.add(c.id);
+        laps.push({ lap: a, driver_id: c.id, lap_ms: null, total_ms: Math.round(t), tyre: st.tyre, tyre_age: i + 1, pits: 0, status: 'FP', pen_ms: 0, segment: 'FP', deleted: true });
+        ev(t, lap.note === 'crash' ? 'crash' : 'dnf', lap.note === 'crash' ? `💥 ${c.name} pierde el auto y termina contra las barreras. Se le termina la práctica.` : `🔧 ${c.name} se para en la pista con un problema técnico.`, [c.id]);
+        ev(t + 4000, 'red', '🟥 Bandera roja mientras retiran el auto.');
+        break;
+      }
+      const deleted = lap.note === 'deleted';
+      laps.push({ lap: a, driver_id: c.id, lap_ms: lap.t, total_ms: Math.round(t), tyre: st.tyre, tyre_age: i + 1, pits: 0, status: 'FP', pen_ms: 0, segment: 'FP', deleted });
+      if (!deleted && (r.best === null || lap.t < r.best)) r.best = lap.t;
+      if (!deleted && lap.t < best) { best = lap.t; ev(t, 'fastest', `⏱️ ${c.name} marca el mejor tiempo: ${fmtLap(lap.t)} (${TYRES[st.tyre].name}).`, [c.id]); }
+      if (lap.note === 'error') ev(t - lap.t / 2, 'spin', `🌀 ${c.name} hace un trompo en ${corner(rng, circuit)}.`, [c.id]);
+    }
+  }
+  ev(dur, 'finish', '🏁 Bandera a cuadros: termina la práctica.');
+  const ranked = [...res.values()].sort((a, b) => (a.best ?? 9e9) - (b.best ?? 9e9) || a.driver_id - b.driver_id);
+  const results = ranked.map((r, i) => ({ ...r, position: i + 1, pos: i + 1, status: 'fin', time_ms: r.best, best_ms: r.best }));
+  laps.sort((a, b) => a.total_ms - b.total_ms || a.driver_id - b.driver_id);
+  const sortedEvents = events.map((e, i) => ({ ...e, i })).sort((a, b) => a.t - b.t || a.i - b.i).map(({ i, ...e }) => e);
+  return {
+    engine: ENGINE_VERSION, session: input.race.session, laps_total: 0, grid: [], quali: results.map((r) => ({ pos: r.pos, driver_id: r.driver_id, q1: null, q2: null, q3: null, best: r.best_ms, laps: r.laps })),
+    laps, events: sortedEvents, weather: [], flags: [], results, fastest: null, strategies: [], duration_ms: dur,
+  };
+}
+
+// ───────────────────────── Carrera ─────────────────────────
+
+function simulateRace(input, seedHex) {
   const rng = makeRng(seedHex);
   const circuit = input.circuit;
   const L = Math.max(3, circuit.laps);
@@ -292,7 +495,9 @@ export function simulate(input, seedHex) {
   const radio = (t, lap, c, text, from = 'piloto') => ev(t, lap, 'radio', text, { drivers: [c.id], radio: from === 'piloto' ? c.name : `Ingeniero de ${c.name}` });
 
   // Clasificación
-  const quali = qualify(rng, ctx, cars);
+  // Si hubo sesión de clasificación, la grilla viene en las entradas; si no, se clasifica acá mismo.
+  const given = (input.grid ?? []).filter((id) => cars.some((c) => c.id === id));
+  const quali = given.length ? { order: [...given, ...cars.map((c) => c.id).filter((id) => !given.includes(id))], rows: [], tyre: null } : qualify(rng, ctx, cars);
   const grid = quali.order;
   const state = new Map();
   grid.forEach((id, i) => {

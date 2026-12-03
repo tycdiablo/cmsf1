@@ -696,3 +696,28 @@ select.inline {
 .light-col span.on { background: #ff1a10; box-shadow: 0 0 14px #ff1a10; }
 .lights p { margin: 0; font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
 .flag.f-roja { background: var(--red); color: #fff; }
+
+/* Prácticas y clasificación */
+.session-clock { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #15151e; color: #fff; padding: 10px 14px; border-radius: 0 var(--radius) 0 0; margin-bottom: 8px; }
+.session-clock b { font-family: 'F1 Pos', var(--display); font-size: 1.6rem; }
+.session-clock .segs { margin-left: auto; display: flex; gap: 4px; }
+.session-clock .segs i { font-style: normal; font-size: 0.8rem; padding: 2px 8px; border-radius: 4px; background: #23232f; color: #8a8a9e; }
+.session-clock .segs i.on { background: var(--red); color: #fff; }
+.session-clock .segs i.done { color: #c9c9d6; }
+.timing { list-style: none; margin: 0; padding: 0; background: #15151e; color: #f4f4f7; border-radius: 0 0 0 0; }
+.timing li { display: grid; grid-template-columns: 26px 4px 1fr auto 64px 26px 24px; gap: 8px; align-items: center; padding: 6px 10px; border-top: 1px solid #23232f; font-size: 0.92rem; }
+.timing .p { font-family: 'F1 Pos', var(--display); text-align: right; }
+.timing .bar { width: 4px; height: 20px; background: var(--team); border-radius: 2px; }
+.timing .n small { display: block; color: #8a8a9e; font-size: 0.75rem; }
+.timing .tm { font-variant-numeric: tabular-nums; font-weight: 700; }
+.timing .g { font-variant-numeric: tabular-nums; color: #c9c9d6; text-align: right; font-size: 0.85rem; }
+.timing .l { color: #8a8a9e; text-align: right; font-size: 0.8rem; }
+.timing .ty { font-size: 0.65rem; font-weight: 700; width: 20px; height: 20px; border-radius: 50%; border: 3px solid; display: grid; place-items: center; }
+.timing li.danger { background: color-mix(in srgb, var(--red) 18%, transparent); }
+.timing li.out { opacity: 0.5; }
+.timing li.elim { opacity: 0.45; grid-template-columns: 26px 4px 1fr; }
+.race-sessions { background: var(--panel); border-top: 1px solid var(--line); padding: 10px 12px; margin-top: 8px; }
+.race-sessions summary { cursor: pointer; }
+.sessions-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+.sessions-table th, .sessions-table td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.sessions-table input, .sessions-table select { background: var(--bg); border: 1px solid var(--line); padding: 6px; }

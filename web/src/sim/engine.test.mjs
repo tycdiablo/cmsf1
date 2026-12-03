@@ -75,3 +75,20 @@ if (!process.argv.includes('--rapido')) {
   }
   console.log(`✓ abandonos conservan sus vueltas (${checked} casos)`);
 }
+
+// 4) Clasificación y prácticas como sesiones propias; la carrera usa la grilla
+{
+  const base = sampleInput();
+  const q = simulate({ ...base, race: { ...base.race, session: 'clasificacion' } }, seed);
+  const q2 = simulate(structuredClone({ ...base, race: { ...base.race, session: 'clasificacion' } }), seed);
+  assert.equal(canonical(q), canonical(q2), 'qualy determinista');
+  assert.equal(q.results.length, 20);
+  assert.equal(new Set(q.grid).size, 20);
+  assert.ok(q.events.some((e) => e.kind === 'finish'), 'anuncia la pole');
+  const r = simulate({ ...base, grid: q.grid }, seed);
+  assert.deepEqual(r.results.map((x) => x.grid).sort((a, b) => a - b), Array.from({ length: 20 }, (_, i) => i + 1));
+  assert.equal(r.results.find((x) => x.grid === 1).driver_id, q.grid[0], 'larga primero el que hizo la pole');
+  const fp = simulate({ ...base, race: { ...base.race, session: 'practica1' }, format: { duration_ms: 600000 } }, seed);
+  assert.ok(fp.laps.length > 40 && fp.results[0].best_ms > 60000);
+  console.log(`✓ clasificación (${q.laps.length} vueltas lanzadas, pole ${q.grid[0]}) y práctica (${fp.laps.length} vueltas)`);
+}
