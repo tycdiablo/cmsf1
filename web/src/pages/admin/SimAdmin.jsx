@@ -107,8 +107,9 @@ export default function SimAdmin() {
   };
   const runTest = async (e) => {
     e.preventDefault();
-    const r = await s.run(() => invoke({ action: 'test', circuit_id: Number(test.circuit_id), minutes: Number(test.minutes), laps: Number(test.laps), show_live: test.show_live, session: test.session, mode: test.mode, duration_min: Number(test.duration_min) }), 'Sesión de prueba lista.');
-    if (r) { q.reload(); window.open(`/vivo?sim=${r.sim_id}`, '_blank', 'noopener'); }
+    let res = null;
+    const r = await s.run(async () => { res = await invoke({ action: 'test', circuit_id: Number(test.circuit_id), minutes: Number(test.minutes), laps: Number(test.laps), show_live: test.show_live, session: test.session, mode: test.mode, duration_min: Number(test.duration_min) }); }, 'Sesión de prueba lista.');
+    if (r && res?.sim_id) { q.reload(); window.open(`/vivo?sim=${res.sim_id}`, '_blank', 'noopener'); }
   };
   const doCancel = async (e) => {
     e.preventDefault();
