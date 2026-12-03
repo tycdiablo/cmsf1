@@ -88,8 +88,8 @@ export default function SimAdmin() {
   const s = useSaver();
   const [test, setTest] = useState({ circuit_id: '', minutes: 3, laps: 7, show_live: true, session: 'carrera', mode: 'progresiva', duration_min: 10 });
   const [cancel, setCancel] = useState(null);
-  const q = useQuery('admin:sims', async () => {
-    const [races, sims, sessions] = await Promise.all([
+  const q = useQuery(base.data ? `admin:sims:${base.data.current.id}` : null, async () => {
+    const [races, sessions, sims] = await Promise.all([
       supabase.from('races').select('*').eq('season_id', base.data.current.id).order('round').then(must),
       supabase.from('race_sessions').select('*').then(must),
       supabase.from('race_sims').select('id, race_id, session, status, starts_at, ends_at, input_hash, created_by_name, cancel_reason, races!inner(name, season_id, seasons!inner(hidden))')

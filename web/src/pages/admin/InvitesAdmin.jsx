@@ -24,7 +24,7 @@ export default function InvitesAdmin() {
     if (code) { setLast({ code, name: f.name }); setF({ ...f, name: '', driver: '', note: '' }); list.reload(); }
   };
   const del = async (code) => { if (confirm('¿Anular esta invitación?') && await s.run(() => supabase.from('invites').delete().eq('code', code), 'Anulada.')) list.reload(); };
-  const msgFor = (inv) => `Hola ${inv.name}! Tu código para crear la cuenta en CM'S F1 es *${inv.code}*. Entrá a ${location.origin}/cuenta → Crear cuenta. Es de un solo uso.`;
+  const msgFor = (inv) => `Hola ${inv.name}! Tu código de CM'S F1 es *${inv.code}*. Entrá a ${location.origin}/cuenta: si no tenés cuenta, tocá *Crear cuenta* y ponelo ahí; si ya tenés, ingresá y ponelo en *Soy jefe de equipo*. Es de un solo uso: no lo compartas.`;
   const copy = (t) => navigator.clipboard?.writeText(t).then(() => s.setMsg({ t: 'Copiado.' }));
 
   return (
@@ -45,7 +45,7 @@ export default function InvitesAdmin() {
           {list.data.map((i) => (
             <div key={i.code}>
               <span>
-                <strong>{i.display_name}</strong> <span className="tag">{roleLabel[i.role]}</span> {b.team[i.team_id] && <span className="muted">{b.team[i.team_id].name}</span>}
+                <strong>{i.display_name}</strong> <span className="tag">{roleLabel[i.role]}</span> {b.team[i.team_id] ? <span className="muted">{b.team[i.team_id].name}</span> : i.role === 'jefe' && !i.used_at && <span className="muted">equipo a elegir</span>}
                 <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>
                   {i.used_at ? `Usada el ${fmtStamp(i.used_at)}` : new Date(i.expires_at) < new Date() ? 'Vencida' : <>Código <span className="code">{i.code}</span> · vence {fmtStamp(i.expires_at)}</>}
                 </span>
@@ -57,7 +57,7 @@ export default function InvitesAdmin() {
       </div>
       <form className="panel pad form" onSubmit={create}>
         <h2 className="h3">Nueva invitación</h2>
-        <p className="muted" style={{ margin: 0 }}>Un código de un solo uso que define rol y equipo. Vence a los 30 días.</p>
+        <p className="muted" style={{ margin: 0 }}>Un código de un solo uso que define rol y equipo (o deja que el jefe elija su equipo entre los que no tienen jefe). Sirve para crear la cuenta o, si ya la tiene, en Mi cuenta → Soy jefe de equipo. Vence a los 30 días.</p>
         <Field id="ir" label="Rol">
           <select id="ir" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
             <option value="jefe">Jefe de equipo</option>
@@ -66,8 +66,8 @@ export default function InvitesAdmin() {
         </Field>
         <Field id="in" label="Nombre visible"><input id="in" required minLength={2} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field id="it" label="Equipo">
-          <select id="it" required={f.role === 'jefe'} value={f.team} onChange={(e) => setF({ ...f, team: e.target.value })}>
-            <option value="">Elegir…</option>
+          <select id="it" value={f.team} onChange={(e) => setF({ ...f, team: e.target.value })}>
+            <option value="">{f.role === 'jefe' ? 'Lo elige el jefe al canjear el código' : 'Elegir…'}</option>
             {b.teams.filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </Field>

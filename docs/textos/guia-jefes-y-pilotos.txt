@@ -2,8 +2,10 @@
 
 *1. Creá tu cuenta*
 Entrá a la página → *Ingresar* → *Crear cuenta*. Poné tu nombre, mail, una contraseña y el *código de invitación* que te pasó un admin.
-El código define tu rol (piloto o jefe de equipo) y tu equipo. Sin código, la cuenta queda como fan (podés jugar al prode y votar igual).
+El código define tu rol (piloto o jefe de equipo) y tu equipo. Si el código no trae equipo, elegís de qué equipo sos jefe. Sin código, la cuenta queda como fan (podés jugar al prode y votar igual).
 Te llega un mail para confirmar la cuenta.
+¿Ya tenías cuenta? Ingresá, andá a *Mi cuenta* y poné el código en *Soy jefe de equipo*.
+El código es de *un solo uso*: apenas lo canjeás deja de servir, así que no lo pases.
 
 *2. Seguir las carreras* 📺
 Cada sesión (prácticas, clasificación y carrera) se transmite en vivo en *En vivo*, para todos al mismo tiempo. Vas a ver:

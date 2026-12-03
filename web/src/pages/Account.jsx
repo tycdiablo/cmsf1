@@ -6,9 +6,77 @@ import { useBase } from '../lib/data';
 import { roleLabel } from '../lib/format';
 import { PageHead, Loading } from '../components/ui';
 
+/** Revisa un código de invitación y, si es de jefe sin equipo, deja elegir el equipo. */
+function useInvite(code) {
+  const [info, setInfo] = useState(null);
+  const check = async () => {
+    const c = code.trim();
+    if (c.length < 8) { setInfo(null); return null; }
+    const { data } = await supabase.rpc('invite_info', { p_code: c });
+    const i = data?.[0] ?? null;
+    setInfo(i);
+    return i;
+  };
+  return { info, check, reset: () => setInfo(null) };
+}
+
+function InviteHint({ info, team, setTeam, id }) {
+  if (!info) return null;
+  if (!info.valid) return <div className="msg err" role="status">Ese código no existe, ya se usó o venció.</div>;
+  if (info.needs_team) {
+    return (
+      <div className="field">
+        <label htmlFor={id}>¿De qué equipo sos jefe?</label>
+        <select id={id} required value={team} onChange={(e) => setTeam(e.target.value)}>
+          <option value="">Elegí tu equipo</option>
+          {(info.free_teams ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        <span className="hint">Sólo aparecen los equipos que todavía no tienen jefe.</span>
+      </div>
+    );
+  }
+  return <div className="msg ok" role="status">Código válido: {info.role === 'jefe' ? `jefe de ${info.team_name}` : info.role === 'piloto' ? `piloto${info.team_name ? ` de ${info.team_name}` : ''}` : info.role}.</div>;
+}
+
+/** Para cuentas ya creadas: canjear el código de jefe de equipo (o de piloto). */
+function SoyJefe() {
+  const { refreshMe } = useAuth();
+  const [code, setCode] = useState('');
+  const [team, setTeam] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const inv = useInvite(code);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    const i = inv.info ?? await inv.check();
+    if (i?.valid && (!i.needs_team || team)) {
+      const { data, error } = await supabase.rpc('redeem_invite', { p_code: code.trim(), p_team: i.needs_team ? Number(team) : null });
+      if (error) setMsg({ err: true, t: error.message });
+      else { setMsg({ t: data ? `Listo: ya sos jefe de ${data}. Entrá a Mi equipo.` : 'Listo: código canjeado.' }); setCode(''); inv.reset(); refreshMe(); }
+    }
+    setBusy(false);
+  };
+  return (
+    <form className="panel pad form" onSubmit={submit} aria-labelledby="sj-h">
+      <h2 id="sj-h" className="h3" style={{ marginTop: 0 }}>Soy jefe de equipo</h2>
+      <p className="muted" style={{ margin: 0 }}>Poné el código que te pasó un admin. Es de un solo uso: una vez canjeado no sirve para nadie más.</p>
+      <div className="field">
+        <label htmlFor="sj-code">Código de invitación</label>
+        <input id="sj-code" required minLength={8} value={code} onChange={(e) => { setCode(e.target.value); inv.reset(); setTeam(''); }} onBlur={inv.check}
+          autoCapitalize="characters" style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }} />
+      </div>
+      <InviteHint info={inv.info} team={team} setTeam={setTeam} id="sj-team" />
+      {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
+      <div><button className="btn" disabled={busy}>{busy ? 'Verificando…' : 'Canjear código'}</button></div>
+    </form>
+  );
+}
+
 function AuthForms() {
   const [mode, setMode] = useState('login');
-  const [f, setF] = useState({ email: '', password: '', name: '', code: '' });
+  const [f, setF] = useState({ email: '', password: '', name: '', code: '', team: '' });
+  const inv = useInvite(f.code);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -20,9 +88,12 @@ function AuthForms() {
       const { error } = await supabase.auth.signInWithPassword({ email: f.email, password: f.password });
       if (error) setMsg({ err: true, t: error.message === 'Invalid login credentials' ? 'Email o contraseña incorrectos.' : error.message });
     } else if (mode === 'signup') {
+      const i = f.code.trim() ? (inv.info ?? await inv.check()) : null;
+      if (i && !i.valid) { setMsg({ err: true, t: 'Ese código no existe, ya se usó o venció. Corregilo o dejalo vacío para crear una cuenta de fan.' }); setBusy(false); return; }
+      if (i?.needs_team && !f.team) { setMsg({ err: true, t: 'Elegí de qué equipo sos jefe.' }); setBusy(false); return; }
       const { data, error } = await supabase.auth.signUp({
         email: f.email, password: f.password,
-        options: { data: { display_name: f.name.trim(), invite_code: f.code.trim().toUpperCase() }, emailRedirectTo: `${location.origin}/cuenta` },
+        options: { data: { display_name: f.name.trim(), invite_code: f.code.trim().toUpperCase(), team_id: i?.needs_team ? String(f.team) : '' }, emailRedirectTo: `${location.origin}/cuenta` },
       });
       if (error) setMsg({ err: true, t: error.message });
       else if (!data.session) setMsg({ t: 'Listo. Te mandamos un mail para confirmar la cuenta: abrilo y volvé a ingresar.' });
@@ -50,10 +121,11 @@ function AuthForms() {
         {mode === 'signup' && (
           <div className="field">
             <label htmlFor="code">Código de invitación</label>
-            <input id="code" value={f.code} onChange={set('code')} autoCapitalize="characters" style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }} />
-            <span className="hint">Te lo pasa un admin y define tu rol (piloto, jefe de equipo). Sin código, la cuenta queda como fan.</span>
+            <input id="code" value={f.code} onChange={(e) => { setF({ ...f, code: e.target.value, team: '' }); inv.reset(); }} onBlur={inv.check} autoCapitalize="characters" style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }} />
+            <span className="hint">Si sos jefe de equipo o piloto, poné el código que te pasó un admin (es de un solo uso). Sin código, la cuenta queda como fan.</span>
           </div>
         )}
+        {mode === 'signup' && <InviteHint info={inv.info} team={f.team} setTeam={(v) => setF({ ...f, team: v })} id="su-team" />}
         {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
         <div className="btn-row">
           <button className="btn" disabled={busy}>{mode === 'login' ? 'Ingresar' : mode === 'signup' ? 'Crear cuenta' : 'Enviar enlace'}</button>
@@ -92,7 +164,8 @@ function Profile() {
         <h2 className="display h2">{me.display_name}</h2>
         <p className="muted" style={{ fontWeight: 700 }}>{roleLabel[me.role]}{team ? ` · ${team.name}` : ''}</p>
         <p className="faint">{session.user.email}</p>
-        {me.role === 'fan' && <p className="muted">Si sos piloto o jefe de equipo, pedile a un admin un código y escribinos: te asignamos el rol.</p>}
+        {me.role === 'fan' && <p className="muted">¿Sos jefe de equipo o piloto? Canjeá el código que te pasó un admin acá abajo.</p>}
+        {me.team_id && ['jefe', 'admin'].includes(me.role) && <p><Link to="/mi-equipo">Ir a Mi equipo</Link> para manejar el I+D, el presupuesto y la estrategia.</p>}
         <div className="btn-row">
           {me.role === 'admin' && <Link className="btn" to="/admin">Ir al panel</Link>}
           <button className="btn ghost" onClick={() => supabase.auth.signOut()}>Cerrar sesión</button>
@@ -110,6 +183,7 @@ function Profile() {
         </form>
         {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status" style={{ marginTop: 12 }}>{msg.t}</div>}
       </div>
+      {me.role !== 'jefe' && <SoyJefe />}
     </div>
   );
 }

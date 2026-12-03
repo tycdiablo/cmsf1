@@ -54,8 +54,10 @@ No te pedimos que confíes en nosotros: te damos las herramientas para comprobar
 
 *1. Creá tu cuenta*
 Entrá a la página → *Ingresar* → *Crear cuenta*. Poné tu nombre, mail, una contraseña y el *código de invitación* que te pasó un admin.
-El código define tu rol (piloto o jefe de equipo) y tu equipo. Sin código, la cuenta queda como fan (podés jugar al prode y votar igual).
+El código define tu rol (piloto o jefe de equipo) y tu equipo. Si el código no trae equipo, elegís de qué equipo sos jefe. Sin código, la cuenta queda como fan (podés jugar al prode y votar igual).
 Te llega un mail para confirmar la cuenta.
+¿Ya tenías cuenta? Ingresá, andá a *Mi cuenta* y poné el código en *Soy jefe de equipo*.
+El código es de *un solo uso*: apenas lo canjeás deja de servir, así que no lo pases.
 
 *2. Seguir las carreras* 📺
 Cada sesión (prácticas, clasificación y carrera) se transmite en vivo en *En vivo*, para todos al mismo tiempo. Vas a ver:
@@ -136,7 +138,8 @@ Para cada carrera se ven sus sesiones (prácticas, clasificación, sprint, carre
 • *Sesión de prueba*: corre una sesión en la temporada oculta "Pruebas" para ver cómo se ve todo. No suma puntos ni plata.
 
 *6. Invitaciones* ✉️
-Generá un código por persona con su rol (piloto, jefe o admin) y su equipo o piloto. Pasáselo por privado. Cada código se usa una sola vez y vence a los 30 días.
+Generá un código por persona con su rol (jefe de equipo o piloto). Para un jefe podés fijar el equipo o dejar que lo elija él al canjearlo (sólo ve los equipos que todavía no tienen jefe).
+Pasáselo por privado con *Copiar* o *Mandar por WhatsApp*. Sirve para crear la cuenta o, si ya la tiene, en *Mi cuenta → Soy jefe de equipo*. Cada código se usa una sola vez y vence a los 30 días.
 
 *7. Reglamento* 📘
 • Sistema de puntos, horas de parc fermé, porcentaje de distancia de carrera.
