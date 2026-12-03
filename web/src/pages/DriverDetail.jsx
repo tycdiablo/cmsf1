@@ -3,7 +3,7 @@ import { useBase } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { teamVars, isLight, paragraphs, fmtPts, fmtStamp } from '../lib/format';
-import { Loading, ErrorBox, Empty, Pos, Stripe } from '../components/ui';
+import { Loading, ErrorBox, Empty, Pos, Stripe, Name } from '../components/ui';
 import { useReveal } from '../lib/reveal';
 import NotFound from './NotFound';
 
@@ -67,7 +67,6 @@ export default function DriverDetail() {
   if (!driver) return <NotFound />;
   const b = base.data;
   const team = b.team[driver.team_id] ?? (q.data && b.team[q.data.entries.filter((e) => e.driver_id === driver.id).sort((a, c) => c.season_id - a.season_id)[0]?.team_id]);
-  const light = team && isLight(team.color_secondary);
 
   const seasons = q.data ? b.seasons.map((s) => {
     const table = q.data.standings.filter((x) => x.season_id === s.id).sort((a, c) => c.points - a.points);
@@ -79,11 +78,11 @@ export default function DriverDetail() {
 
   return (
     <>
-      <section className={'team-hero' + (light ? ' light-team' : '') + (team && isLight(team.color_primary) ? ' lt' : '')} style={teamVars(team)}>
+      <section className={'team-hero' + (team && isLight(team.color_primary) ? ' lt' : '')} style={teamVars(team)}>
         <div className="wrap" style={{ display: 'grid', gap: 18, gridTemplateColumns: driver.photo_url ? '1fr auto' : '1fr', alignItems: 'end' }}>
           <div>
-            <p className="muted-on" style={{ fontWeight: 700, margin: 0 }}>{team?.name ?? 'Sin equipo'}{driver.nationality ? ` · ${driver.nationality}` : ''}</p>
-            <h1 className="display h1">{driver.number != null && <span style={{ opacity: 0.55 }}>{driver.number} </span>}{driver.name}</h1>
+            <p className="kicker" style={{ color: '#a3a3b5' }}>{team?.name ?? 'Sin equipo'}{driver.nationality ? ` · ${driver.nationality}` : ''}</p>
+            <h1 className="display h1">{driver.number != null && <span style={{ opacity: 0.55 }}>{driver.number} </span>}<Name name={driver.name} /></h1>
             {driver.code && <p className="display" style={{ fontSize: '1.6rem', margin: '6px 0 0' }}>{driver.code}</p>}
           </div>
           {driver.photo_url && <img src={driver.photo_url} alt={`Foto de ${driver.name}`} style={{ maxHeight: 220, width: 'auto' }} />}

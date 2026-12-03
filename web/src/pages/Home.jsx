@@ -2,10 +2,11 @@ import { Link } from 'react-router-dom';
 import { useBase, useRaces, useStandings, championsOf } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { fmtDateTime, fmtDate, teamVars, isLight } from '../lib/format';
+import { fmtDateTime, fmtDate, teamVars } from '../lib/format';
 import Countdown from '../components/Countdown';
 import { DriverTable, TeamTable } from '../components/StandingsTables';
-import { Loading, ErrorBox } from '../components/ui';
+import { Loading, ErrorBox, DriverLink } from '../components/ui';
+import TeamCard from '../components/TeamCard';
 import { useReveal } from '../lib/reveal';
 
 function Hero({ base, races }) {
@@ -20,10 +21,9 @@ function Hero({ base, races }) {
     <section className="hero" aria-labelledby="hero-title">
       <div className="wrap">
         <div>
-          <p className="hero-kicker">{base.current?.name ?? 'Temporada'}{race ? ` · Ronda ${race.round}` : ''}</p>
           {race ? (
             <>
-              <h1 id="hero-title" className="display">{race.name}</h1>
+              <h1 id="hero-title"><span className="thin">{base.current?.name} · Ronda {race.round}</span>{race.name}</h1>
               <div className="meta">
                 {circuit && <span>{circuit.name}{circuit.country ? `, ${circuit.country}` : ''}</span>}
                 <span>{fmtDateTime(race.starts_at)}</span>
@@ -32,7 +32,7 @@ function Hero({ base, races }) {
             </>
           ) : (
             <>
-              <h1 id="hero-title" className="display">Se viene la {base.current?.name ?? 'nueva temporada'}</h1>
+              <h1 id="hero-title"><span className="thin">Community Managers F1</span>{base.current?.name ?? 'Nueva temporada'}</h1>
               <div className="meta"><span>Calendario en preparación. Las carreras se simulan acá y se miran en vivo, todos al mismo tiempo.</span></div>
             </>
           )}
@@ -49,8 +49,8 @@ function Hero({ base, races }) {
             </>
           ) : (
             <div className="btn-row">
+              <Link className="btn" to="/reglamento">Reglamento</Link>
               <Link className="btn dark" to="/historia">Temporadas anteriores</Link>
-              <Link className="btn dark" to="/equipos">Los equipos</Link>
             </div>
           )}
         </div>
@@ -71,19 +71,22 @@ function Champions({ base }) {
   });
   if (!data?.length) return null;
   return (
-    <section className="section wrap reveal" aria-labelledby="champs">
-      <div className="section-head"><h2 id="champs" className="display h2">Campeones</h2><Link className="more" to="/historia">Historia completa</Link></div>
-      <div className="grid two">
-        {data.map((c) => (
-          <Link key={c.season.id} to={`/clasificacion?temporada=${c.season.id}`} className="panel pad" style={{ textDecoration: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-            <div>
-              <div className="muted" style={{ fontWeight: 700 }}>{c.season.name}{c.season.suspended && (c.decreed ? ' · suspendida' : ' · suspendida, líder al cortarse')}</div>
-              <div className="display" style={{ fontSize: '1.8rem' }}>{base.driver[c.driver.driver_id]?.name}</div>
-              {c.team && <div className="muted">Constructores: <strong>{base.team[c.team.team_id]?.name}</strong>{c.decreed && <span className="faint"> · campeones decretados</span>}</div>}
-            </div>
-            <div className="display tnum" style={{ fontSize: '2rem', color: 'var(--red-ink)' }}>{Math.round(c.driver.points ?? 0)}<small className="faint" style={{ fontSize: '0.8rem', fontStyle: 'normal' }}> pts</small></div>
-          </Link>
-        ))}
+    <section className="section wrap" aria-labelledby="champs">
+      <div className="section-head"><h2 id="champs" className="h2">Campeones</h2><Link className="more" to="/historia">Historia</Link></div>
+      <div className="table-scroll">
+        <table className="tower">
+          <thead><tr><th scope="col">Temporada</th><th scope="col">Pilotos</th><th scope="col" className="hide-sm">Constructores</th><th scope="col" className="num">Puntos</th></tr></thead>
+          <tbody>
+            {data.map((c) => (
+              <tr key={c.season.id}>
+                <td><Link to={`/clasificacion?temporada=${c.season.id}`} style={{ textDecoration: 'none' }}>{c.season.name}</Link>{c.season.suspended && <span className="faint show-md"> · {c.decreed ? 'decretado' : 'suspendida'}</span>}</td>
+                <td><DriverLink driver={base.driver[c.driver.driver_id]} /></td>
+                <td className="hide-sm">{c.team ? base.team[c.team.team_id]?.name : '—'}</td>
+                <td className="pts">{Math.round(c.driver.points ?? 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );
@@ -96,13 +99,13 @@ function LatestNews({ base }) {
   const [lead, ...rest] = data;
   return (
     <section className="section wrap" aria-labelledby="news-h">
-      <div className="section-head"><h2 id="news-h" className="display h2">Noticias</h2><Link className="more" to="/noticias">Todas</Link></div>
+      <div className="section-head"><h2 id="news-h" className="h2">Noticias</h2><Link className="more" to="/noticias">Todas</Link></div>
       <div className="grid side">
-        <Link to={`/noticias/${lead.slug}`} className="news-lead reveal" style={teamVars(base.team[lead.team_id])}>
+        <Link to={`/noticias/${lead.slug}`} className="news-lead" style={teamVars(base.team[lead.team_id])}>
           <div className="img">{lead.image_url ? <img src={lead.image_url} alt="" /> : <div className="ph-img">CM&#8217;S F1</div>}</div>
           <div className="txt"><h3>{lead.title}</h3>{lead.dek && <p className="muted">{lead.dek}</p>}<div className="news-meta">{fmtDate(lead.published_at)}</div></div>
         </Link>
-        <div className="reveal">
+        <div>
           {rest.map((n) => (
             <Link key={n.id} to={`/noticias/${n.slug}`} className="news-item"><h4>{n.title}</h4><div className="news-meta">{fmtDate(n.published_at)}</div></Link>
           ))}
@@ -129,27 +132,19 @@ export default function Home() {
       <Hero base={b} races={races.data} />
 
       <section className="section wrap" aria-labelledby="tablas">
-        <div className="section-head"><h2 id="tablas" className="display h2">Campeonato</h2><Link className="more" to="/clasificacion">Tablas completas</Link></div>
+        <div className="section-head"><h2 id="tablas" className="h2">Campeonato</h2><Link className="more" to="/clasificacion">Tablas completas</Link></div>
         {st.data ? (
           <div className="grid two">
-            <div className="reveal"><h3 className="h3" style={{ marginBottom: 8 }}>Pilotos</h3><DriverTable base={b} standings={st.data} limit={5} seasonId={sid} /></div>
-            <div className="reveal"><h3 className="h3" style={{ marginBottom: 8 }}>Constructores</h3><TeamTable base={b} standings={st.data} limit={5} seasonId={sid} /></div>
+            <div><h3 className="h3" style={{ marginBottom: 8 }}>Pilotos</h3><DriverTable base={b} standings={st.data} limit={5} seasonId={sid} /></div>
+            <div><h3 className="h3" style={{ marginBottom: 8 }}>Constructores</h3><TeamTable base={b} standings={st.data} limit={5} seasonId={sid} /></div>
           </div>
         ) : <Loading />}
       </section>
 
       <section className="section wrap" aria-labelledby="eq">
-        <div className="section-head"><h2 id="eq" className="display h2">La parrilla</h2><Link className="more" to="/equipos">Equipos</Link></div>
-        <div className="grid three stagger">
-          {active.map((t, i) => (
-            <Link key={t.id} to={`/equipos/${t.slug}`} className={`team-band reveal-x${isLight(t.color_primary) ? " lt" : ""}`} style={{ ...teamVars(t), '--i': i }}>
-              <div>
-                <h3 className="display">{t.name}</h3>
-                <div className="tp">Jefe de equipo: {t.principal_name ?? 'a confirmar'}</div>
-              </div>
-              {t.logo_url && <img className="logo" src={t.logo_url} alt={`Logo de ${t.name}`} />}
-            </Link>
-          ))}
+        <div className="section-head"><h2 id="eq" className="h2">Equipos</h2><Link className="more" to="/equipos">Ver todos</Link></div>
+        <div className="grid two">
+          {active.map((t) => <TeamCard key={t.id} base={b} team={t} />)}
         </div>
       </section>
 

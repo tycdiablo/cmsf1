@@ -4,17 +4,19 @@ import { useBase } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
 import { Loading } from '../../components/ui';
 import { useSaver, Field } from './shared';
+import { RulesText } from '../Rules';
 
 export default function RulesAdmin() {
   const base = useBase();
   const st = useQuery('settings', async () => supabase.from('settings').select('*').single().then(must));
   const s = useSaver();
   const [f, setF] = useState(null);
+  const [preview, setPreview] = useState(false);
   const season = base.data?.current;
 
   useEffect(() => {
     if (st.data && season && !f) {
-      setF({ ...st.data, season_name: season.name, points_race: season.points_race.join(', '), points_sprint: season.points_sprint.join(', '), fastest_lap_point: season.fastest_lap_point });
+      setF({ ...st.data, season_name: season.name, points_race: season.points_race.join(', '), points_sprint: season.points_sprint.join(', '), fastest_lap_point: season.fastest_lap_point, rules: season.rules ?? '' });
     }
   }, [st.data, season, f]);
   if (!f) return <Loading />;
@@ -31,7 +33,7 @@ export default function RulesAdmin() {
         budget_cap: Number(f.budget_cap), summary_every_laps: Number(f.summary_every_laps), updated_at: new Date().toISOString(),
       }).eq('id', true);
       if (a.error) throw a.error;
-      const b = await supabase.from('seasons').update({ name: f.season_name.trim(), points_race: pr, points_sprint: ps, fastest_lap_point: f.fastest_lap_point }).eq('id', season.id);
+      const b = await supabase.from('seasons').update({ name: f.season_name.trim(), points_race: pr, points_sprint: ps, fastest_lap_point: f.fastest_lap_point, rules: f.rules.trim() || null }).eq('id', season.id);
       if (b.error) throw b.error;
     }, 'Reglamento guardado. Queda en el registro público.');
     base.reload(); st.reload();
@@ -46,6 +48,17 @@ export default function RulesAdmin() {
         <Field id="pr" label="Puntos de carrera (1.º, 2.º, …)"><input id="pr" value={f.points_race} onChange={set('points_race')} /></Field>
         <Field id="ps" label="Puntos de sprint"><input id="ps" value={f.points_sprint} onChange={set('points_sprint')} /></Field>
         <label className="check"><input type="checkbox" checked={f.fastest_lap_point} onChange={set('fastest_lap_point')} /> Punto extra por vuelta rápida (si termina en el top 10)</label>
+      </section>
+      <section className="panel pad form">
+        <h2 className="h3">Texto del reglamento</h2>
+        <p className="faint" style={{ margin: 0 }}>Se publica en la sección Reglamento. Usá <span className="code">## Título</span> para cada sección, <span className="code">- </span> al principio de cada punto y <span className="code">**texto**</span> para negrita.</p>
+        <div className="seg" role="tablist" style={{ justifySelf: 'start' }}>
+          <button type="button" role="tab" aria-selected={!preview} className={!preview ? 'on' : ''} onClick={() => setPreview(false)}>Editar</button>
+          <button type="button" role="tab" aria-selected={preview} className={preview ? 'on' : ''} onClick={() => setPreview(true)}>Vista previa</button>
+        </div>
+        {preview ? <RulesText text={f.rules} /> : (
+          <Field id="rt" label="Reglamento"><textarea id="rt" value={f.rules} onChange={set('rules')} style={{ minHeight: 420, fontSize: '0.92rem' }} /></Field>
+        )}
       </section>
       <section className="panel pad form">
         <h2 className="h3">Carreras</h2>

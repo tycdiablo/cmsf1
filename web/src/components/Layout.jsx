@@ -12,6 +12,7 @@ const LINKS = [
   ['/pilotos', 'Pilotos'],
   ['/noticias', 'Noticias'],
   ['/historia', 'Historia'],
+  ['/reglamento', 'Reglamento'],
   ['/transparencia', 'Transparencia'],
 ];
 
@@ -79,7 +80,7 @@ export default function Layout() {
       <footer className="foot">
         <div className="wrap">
           <div>
-            <div style={{ color: '#fff', width: 160 }}><Logo /></div>
+            <div style={{ width: 120 }}><Logo full /></div>
             <p style={{ maxWidth: '52ch' }}>
               CM&#8217;S F1 es un campeonato simulado de la comunidad. No tiene relación con la Fórmula 1 ni con la FIA.
               Todo cambio queda en el <Link to="/transparencia">registro público</Link> y cada carrera se puede <Link to="/verificar">verificar</Link>.
@@ -89,6 +90,7 @@ export default function Layout() {
             <Link to="/calendario">Calendario</Link>
             <Link to="/clasificacion">Tablas</Link>
             <Link to="/historia">Temporadas anteriores</Link>
+            <Link to="/reglamento">Reglamento</Link>
             <Link to="/cuenta">Mi cuenta</Link>
           </div>
         </div>

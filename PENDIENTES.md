@@ -11,13 +11,13 @@ Cosas que la web ya soporta pero que faltan cargar o confirmar.
 - Los totales de T1/T2 recalculados con los resultados no coinciden con los oficiales; se muestran los oficiales. En la T3 se cargaron los totales oficiales de pilotos y constructores de FGC.
 
 ## Contenido a cargar (Admin)
-- Logos, historias, colores definitivos y sponsors de Speed Pasión, Cheto Legacy e Inferno Diablo.
+- Logo de Speed Pasión (hoy muestra las iniciales). Historias, colores definitivos y sponsors de los equipos.
+- Palermo's Bulls: jefe de equipo, colores definitivos y pilotos. Quedó activo en la Temporada 4: confirmar.
+- El logo de Cheto Legacy dice "Cheto Racing": confirmar el nombre del equipo.
 - Liveries, buzos y fotos de los equipos.
 - Pilotos de la Temporada 4 (número, foto, rating inicial) y sus equipos.
 - Calendario de la Temporada 4 (fechas, horarios, vueltas).
 - SVG de los circuitos (trazado, DRS, curvas, pits) — hoy no hay ninguno.
-- Logo oficial de CM'S F1 (el actual es provisorio).
-- Tipografía F1 (.ttf) — por ahora se usa Titillium Web.
 
 ## Configuración
 - Supabase → Authentication → URL Configuration: poner la URL de Netlify como Site URL y en Redirect URLs (para los mails de confirmación y de reset de contraseña).

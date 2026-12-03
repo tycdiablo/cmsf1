@@ -13,6 +13,7 @@ import News from './pages/News';
 import NewsDetail from './pages/NewsDetail';
 import Transparency from './pages/Transparency';
 import History from './pages/History';
+import Rules from './pages/Rules';
 import Live from './pages/Live';
 import Verify from './pages/Verify';
 import Account from './pages/Account';
@@ -37,6 +38,7 @@ export default function App() {
         <Route path="noticias" element={<News />} />
         <Route path="noticias/:slug" element={<NewsDetail />} />
         <Route path="transparencia" element={<Transparency />} />
+        <Route path="reglamento" element={<Rules />} />
         <Route path="historia" element={<History />} />
         <Route path="verificar" element={<Verify />} />
         <Route path="cuenta" element={<Account />} />

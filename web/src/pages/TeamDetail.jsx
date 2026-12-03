@@ -4,7 +4,7 @@ import { useBase } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { teamVars, isLight, paragraphs, fmtPts } from '../lib/format';
-import { Loading, ErrorBox, Empty, Pos } from '../components/ui';
+import { Loading, ErrorBox, Empty, Pos, LogoPlate } from '../components/ui';
 import { useReveal } from '../lib/reveal';
 import NotFound from './NotFound';
 
@@ -29,7 +29,6 @@ export default function TeamDetail() {
   if (!team) return <NotFound />;
   const b = base.data;
   const drivers = b.drivers.filter((d) => d.active && d.team_id === team.id);
-  const light = isLight(team.color_secondary);
 
   const seasonRows = q.data ? b.seasons.map((s) => {
     const table = q.data.standings.filter((x) => x.season_id === s.id).sort((a, c) => c.points - a.points);
@@ -40,13 +39,13 @@ export default function TeamDetail() {
 
   return (
     <>
-      <section className={'team-hero' + (light ? ' light-team' : '') + (isLight(team.color_primary) ? ' lt' : '')} style={teamVars(team)}>
+      <section className={'team-hero' + (isLight(team.color_primary) ? ' lt' : '')} style={teamVars(team)}>
         <div className="wrap">
-          {team.logo_url && <img src={team.logo_url} alt={`Logo de ${team.name}`} style={{ height: 72, width: 'auto', marginBottom: 14 }} />}
-          <h1 className="display h1">{team.full_name || team.name}</h1>
-          <p className="muted-on" style={{ fontWeight: 700, fontSize: '1.1rem', margin: '8px 0 0' }}>
-            {team.active ? `${b.current?.name}` : 'Equipo de temporadas anteriores'}{team.sponsor_title ? ` · Patrocinado por ${team.sponsor_title}` : ''}
-          </p>
+          <div>
+            <p className="kicker" style={{ color: '#a3a3b5' }}>{team.active ? `${b.current?.name}` : 'Equipo de temporadas anteriores'}{team.sponsor_title ? ` · Patrocinado por ${team.sponsor_title}` : ''}</p>
+            <h1 className="display h1">{team.full_name || team.name}</h1>
+          </div>
+          {team.logo_url && <LogoPlate team={team} />}
         </div>
       </section>
 
