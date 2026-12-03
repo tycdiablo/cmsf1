@@ -1,0 +1,64 @@
+import { Link } from 'react-router-dom';
+import { useBase, championsOf } from '../lib/data';
+import { useQuery, must } from '../lib/useQuery';
+import { supabase } from '../lib/supabase';
+import { fmtPts } from '../lib/format';
+import { Loading, ErrorBox, PageHead, Pos } from '../components/ui';
+
+export default function History() {
+  const base = useBase();
+  const q = useQuery('history', async () => {
+    const [ds, cs, races] = await Promise.all([
+      supabase.from('driver_standings').select('*').then(must),
+      supabase.from('constructor_standings').select('*').then(must),
+      supabase.from('races').select('id, season_id, status').then(must),
+    ]);
+    return { ds, cs, races };
+  });
+  if (base.error || q.error) return <div className="wrap section"><ErrorBox error={base.error || q.error} /></div>;
+  if (!base.data || !q.data) return <div className="wrap section"><Loading rows={6} /></div>;
+  const b = base.data;
+  const seasons = b.seasons.filter((s) => s.status === 'historica').reverse();
+
+  return (
+    <>
+      <PageHead title="Historia"><p className="lede">Las temporadas que se corrieron en Formula Game Companion, antes de que CM&#8217;S F1 simulara sus propias carreras.</p></PageHead>
+      <div className="wrap section" style={{ paddingTop: 16 }}>
+        <div className="grid">
+          {seasons.map((s) => {
+            const d = q.data.ds.filter((x) => x.season_id === s.id).sort((a, c) => c.points - a.points).slice(0, 3);
+            const champ = championsOf(s, q.data.ds, q.data.cs);
+            const c = champ.team;
+            const cRow = q.data.cs.find((x) => x.season_id === s.id && x.team_id === c?.team_id);
+            const n = q.data.races.filter((r) => r.season_id === s.id && r.status === 'terminada').length;
+            return (
+              <section key={s.id} className="panel pad reveal" aria-labelledby={`s${s.id}`}>
+                <div className="section-head" style={{ marginBottom: 8 }}>
+                  <h2 id={`s${s.id}`} className="display h2">{s.name}</h2>
+                  <span className="muted">{n} grandes premios{s.suspended && <> · <span className="tag">Suspendida</span></>}</span>
+                </div>
+                {s.notes && <p className="muted" style={{ marginTop: 0 }}>{s.notes}</p>}
+                <table className="tower">
+                  <tbody>
+                    {d.map((r, i) => (
+                      <tr key={r.driver_id}>
+                        <td style={{ width: 46 }}><Pos n={i + 1} /></td>
+                        <td><Link to={`/pilotos/${b.driver[r.driver_id].slug}`} style={{ fontWeight: 700 }}>{b.driver[r.driver_id].name}</Link>{r.driver_id === champ.driver?.driver_id && <span className="tag red" style={{ marginLeft: 8 }}>{s.champion_driver_id ? 'Campeón decretado' : s.suspended ? 'Líder al suspenderse' : 'Campeón'}</span>}</td>
+                        <td className="pts">{fmtPts(r.points)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {c && <p style={{ margin: '12px 0' }}>Constructores: <Link to={`/equipos/${b.team[c.team_id].slug}`} style={{ fontWeight: 700 }}>{b.team[c.team_id].name}</Link> <span className="muted">{s.champion_team_id ? '(campeón decretado' : '('}{cRow?.official_total ? `${s.champion_team_id ? ', ' : ''}${fmtPts(cRow.points)} pts oficiales)` : `${s.champion_team_id ? ', ' : ''}recalculado con los resultados)`}</span></p>}
+                <div className="btn-row">
+                  <Link className="btn small" to={`/clasificacion?temporada=${s.id}`}>Tabla completa</Link>
+                  <Link className="btn small ghost" to={`/calendario?temporada=${s.id}`}>Carrera por carrera</Link>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+}

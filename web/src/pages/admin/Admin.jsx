@@ -1,0 +1,55 @@
+import { NavLink, Routes, Route, Navigate } from 'react-router-dom';
+import { useAuth } from '../../lib/auth';
+import { useQuery, must } from '../../lib/useQuery';
+import { supabase } from '../../lib/supabase';
+import { PageHead, Loading } from '../../components/ui';
+import Adjustments from './Adjustments';
+import NewsAdmin from './NewsAdmin';
+import DriversAdmin from './DriversAdmin';
+import TeamsAdmin from './TeamsAdmin';
+import RacesAdmin from './RacesAdmin';
+import CircuitsAdmin from './CircuitsAdmin';
+import InvitesAdmin from './InvitesAdmin';
+import RulesAdmin from './RulesAdmin';
+
+export default function Admin() {
+  const { loading, session, isAdmin, me } = useAuth();
+  const pending = useQuery(isAdmin ? 'adj:pending' : null, async () =>
+    supabase.from('points_adjustments').select('id, proposed_by').eq('status', 'pendiente').then(must));
+  if (loading) return <div className="wrap section"><Loading /></div>;
+  if (!session) return <Navigate to="/cuenta" replace />;
+  if (!isAdmin) return <div className="wrap section"><h1 className="display h2">Sólo para admins</h1><p className="muted">Tu cuenta no tiene permisos de administración.</p></div>;
+  const toReview = (pending.data ?? []).filter((p) => p.proposed_by !== me.id).length;
+
+  const tabs = [
+    ['ajustes', 'Ajustes de puntos', toReview],
+    ['noticias', 'Noticias'],
+    ['pilotos', 'Pilotos'],
+    ['equipos', 'Equipos'],
+    ['calendario', 'Calendario'],
+    ['circuitos', 'Circuitos'],
+    ['invitaciones', 'Invitaciones'],
+    ['reglamento', 'Reglamento'],
+  ];
+  return (
+    <>
+      <PageHead title="Panel" ><p className="lede">Hola, {me.display_name}. Todo lo que hagas acá queda en el registro público.</p></PageHead>
+      <div className="wrap admin">
+        <nav className="admin-nav" aria-label="Secciones del panel">
+          {tabs.map(([to, label, n]) => <NavLink key={to} to={`/admin/${to}`}>{label}{n ? <span className="badge" aria-label={`${n} pendientes`}>{n}</span> : null}</NavLink>)}
+        </nav>
+        <Routes>
+          <Route index element={<Navigate to="ajustes" replace />} />
+          <Route path="ajustes" element={<Adjustments onChange={pending.reload} />} />
+          <Route path="noticias" element={<NewsAdmin />} />
+          <Route path="pilotos" element={<DriversAdmin />} />
+          <Route path="equipos" element={<TeamsAdmin />} />
+          <Route path="calendario" element={<RacesAdmin />} />
+          <Route path="circuitos" element={<CircuitsAdmin />} />
+          <Route path="invitaciones" element={<InvitesAdmin />} />
+          <Route path="reglamento" element={<RulesAdmin />} />
+        </Routes>
+      </div>
+    </>
+  );
+}

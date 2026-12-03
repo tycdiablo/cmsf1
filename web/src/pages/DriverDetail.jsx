@@ -1,0 +1,167 @@
+import { Link, useParams } from 'react-router-dom';
+import { useBase } from '../lib/data';
+import { useQuery, must } from '../lib/useQuery';
+import { supabase } from '../lib/supabase';
+import { teamVars, isLight, paragraphs, fmtPts, fmtStamp } from '../lib/format';
+import { Loading, ErrorBox, Empty, Pos, Stripe } from '../components/ui';
+import { useReveal } from '../lib/reveal';
+import NotFound from './NotFound';
+
+function HeadToHead({ b, driver, entries, results }) {
+  // Por temporada: compañero(s) y cuántas veces terminó adelante en carrera.
+  const rows = [];
+  for (const e of entries.filter((x) => x.driver_id === driver.id)) {
+    const mates = entries.filter((x) => x.season_id === e.season_id && x.team_id === e.team_id && x.driver_id !== driver.id);
+    for (const m of mates) {
+      let me = 0, them = 0;
+      const races = new Set(results.filter((r) => r.session === 'carrera').map((r) => r.race_id));
+      for (const raceId of races) {
+        const a = results.find((r) => r.race_id === raceId && r.driver_id === driver.id && r.session === 'carrera');
+        const c = results.find((r) => r.race_id === raceId && r.driver_id === m.driver_id && r.session === 'carrera');
+        if (!a || !c || a.season_id !== e.season_id) continue;
+        const pa = a.position ?? 999, pc = c.position ?? 999;
+        if (pa === pc) continue;
+        if (pa < pc) me++; else them++;
+      }
+      if (me + them) rows.push({ season: b.season[e.season_id], mate: b.driver[m.driver_id], me, them });
+    }
+  }
+  if (!rows.length) return <Empty title="Sin duelos todavía">Se calcula cuando comparte equipo y carreras con un compañero.</Empty>;
+  return (
+    <div className="list-admin">
+      {rows.map((r) => (
+        <div key={r.season.id + '-' + r.mate.id}>
+          <span><strong>{r.season.name}</strong> <span className="muted">vs. <Link to={`/pilotos/${r.mate.slug}`}>{r.mate.name}</Link></span></span>
+          <span className="display tnum" style={{ fontSize: '1.4rem' }}>{r.me}<span className="faint"> – </span>{r.them}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function DriverDetail() {
+  const { slug } = useParams();
+  const base = useBase();
+  const driver = base.data?.drivers.find((d) => d.slug === slug);
+  const q = useQuery(driver ? `driver:${driver.id}` : null, async () => {
+    const [history, standings, entries, myResults, races] = await Promise.all([
+      supabase.from('driver_rating_history').select('*').eq('driver_id', driver.id).order('changed_at', { ascending: false }).then(must),
+      supabase.from('driver_standings').select('*').then(must),
+      supabase.from('season_entries').select('*').then(must),
+      supabase.from('race_results').select('*').eq('driver_id', driver.id).then(must),
+      supabase.from('races').select('id, season_id, round, name').then(must),
+    ]);
+    const raceById = Object.fromEntries(races.map((r) => [r.id, r]));
+    const myEntries = entries.filter((e) => e.driver_id === driver.id);
+    const mateIds = entries.filter((e) => myEntries.some((m) => m.season_id === e.season_id && m.team_id === e.team_id)).map((e) => e.driver_id);
+    const mateResults = mateIds.length
+      ? await supabase.from('race_results').select('*').in('driver_id', [...new Set(mateIds)]).eq('session', 'carrera').then(must)
+      : [];
+    const tag = (r) => ({ ...r, season_id: raceById[r.race_id]?.season_id });
+    return { history, standings, entries, results: myResults.map(tag), h2h: [...mateResults.map(tag)], raceById };
+  }, [driver?.id]);
+  useReveal(!!q.data);
+
+  if (base.error || q.error) return <div className="wrap section"><ErrorBox error={base.error || q.error} /></div>;
+  if (!base.data) return <div className="wrap section"><Loading rows={6} /></div>;
+  if (!driver) return <NotFound />;
+  const b = base.data;
+  const team = b.team[driver.team_id] ?? (q.data && b.team[q.data.entries.filter((e) => e.driver_id === driver.id).sort((a, c) => c.season_id - a.season_id)[0]?.team_id]);
+  const light = team && isLight(team.color_secondary);
+
+  const seasons = q.data ? b.seasons.map((s) => {
+    const table = q.data.standings.filter((x) => x.season_id === s.id).sort((a, c) => c.points - a.points);
+    const idx = table.findIndex((x) => x.driver_id === driver.id);
+    if (idx < 0) return null;
+    const e = q.data.entries.find((x) => x.season_id === s.id && x.driver_id === driver.id);
+    return { s, row: table[idx], pos: idx + 1, team: b.team[e?.team_id] };
+  }).filter(Boolean).reverse() : [];
+
+  return (
+    <>
+      <section className={'team-hero' + (light ? ' light-team' : '') + (team && isLight(team.color_primary) ? ' lt' : '')} style={teamVars(team)}>
+        <div className="wrap" style={{ display: 'grid', gap: 18, gridTemplateColumns: driver.photo_url ? '1fr auto' : '1fr', alignItems: 'end' }}>
+          <div>
+            <p className="muted-on" style={{ fontWeight: 700, margin: 0 }}>{team?.name ?? 'Sin equipo'}{driver.nationality ? ` · ${driver.nationality}` : ''}</p>
+            <h1 className="display h1">{driver.number != null && <span style={{ opacity: 0.55 }}>{driver.number} </span>}{driver.name}</h1>
+            {driver.code && <p className="display" style={{ fontSize: '1.6rem', margin: '6px 0 0' }}>{driver.code}</p>}
+          </div>
+          {driver.photo_url && <img src={driver.photo_url} alt={`Foto de ${driver.name}`} style={{ maxHeight: 220, width: 'auto' }} />}
+        </div>
+      </section>
+
+      <div className="wrap section" style={{ paddingTop: 24 }}>
+        <div className="grid side">
+          <div>
+            {driver.bio && <div className="prose reveal" style={{ marginBottom: 32 }}>{paragraphs(driver.bio).map((p, i) => <p key={i}>{p}</p>)}</div>}
+
+            <h2 className="display h2 reveal" style={{ marginBottom: 12 }}>Temporadas</h2>
+            {!q.data ? <Loading /> : !seasons.length ? <Empty title="Todavía no corrió" /> : (
+              <div className="table-scroll reveal">
+                <table className="tower">
+                  <thead><tr><th scope="col">Temporada</th><th scope="col">Pos.</th><th scope="col" className="hide-sm">Equipo</th><th scope="col" className="num">Vict.</th><th scope="col" className="num">Podios</th><th scope="col" className="num">Puntos</th></tr></thead>
+                  <tbody>
+                    {seasons.map(({ s, row, pos, team: t }) => (
+                      <tr key={s.id}>
+                        <td><Link to={`/clasificacion?temporada=${s.id}`}>{s.name}</Link></td>
+                        <td><Pos n={pos} /></td>
+                        <td className="hide-sm"><div className="who"><Stripe team={t} />{t?.name ?? '—'}</div></td>
+                        <td className="num">{row.wins}</td>
+                        <td className="num">{row.podiums}</td>
+                        <td className="pts">{fmtPts(row.points)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <h2 className="display h2 reveal" style={{ margin: '40px 0 12px' }}>Carrera por carrera</h2>
+            {q.data && (q.data.results.length ? (
+              <div className="table-scroll reveal">
+                <table className="tower">
+                  <thead><tr><th scope="col">Carrera</th><th scope="col">Resultado</th><th scope="col" className="num">Puntos</th></tr></thead>
+                  <tbody>
+                    {q.data.results.map((r) => ({ ...r, race: q.data.raceById[r.race_id] }))
+                      .sort((a, c) => c.race.season_id - a.race.season_id || c.race.round - a.race.round || (a.session === 'sprint' ? 1 : -1))
+                      .map((r) => (
+                        <tr key={r.id}>
+                          <td><Link to={`/carreras/${r.race_id}`}>{r.race.name}</Link> <span className="faint">{b.season[r.race.season_id]?.name.replace('Temporada ', 'T')}{r.session === 'sprint' ? ' · Sprint' : ''}</span></td>
+                          <td>{r.position ? <Pos n={r.position} /> : <span className="tag">{r.status.toUpperCase()}</span>}{r.fastest_lap && <span className="tag red" style={{ marginLeft: 6 }}>VR</span>}</td>
+                          <td className="pts">{fmtPts(r.points)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <Empty title="Sin resultados" />)}
+          </div>
+
+          <aside className="grid">
+            {driver.active && (
+              <div className="panel pad reveal">
+                <h2 className="h3">Valoración pública</h2>
+                <div className="display tnum" style={{ fontSize: '3.4rem', lineHeight: 1 }}>{driver.rating}<small className="faint" style={{ fontSize: '1rem' }}>/100</small></div>
+                <div className="bar" style={{ margin: '10px 0 14px' }}><i style={{ width: `${driver.rating}%` }} /></div>
+                <h3 className="faint" style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: 4 }}>Historial de cambios</h3>
+                <ul className="log">
+                  {(q.data?.history ?? []).map((h) => (
+                    <li key={h.id} style={{ gridTemplateColumns: '1fr', padding: '8px 0' }}>
+                      <span><b className="tnum">{h.old_rating ?? '—'} → {h.new_rating}</b> <span className="muted">por {h.changed_by_name}</span></span>
+                      <time dateTime={h.changed_at}>{fmtStamp(h.changed_at)}</time>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {driver.helmet_url && <figure className="panel pad reveal" style={{ margin: 0 }}><img src={driver.helmet_url} alt={`Casco de ${driver.name}`} /><figcaption className="faint">Casco</figcaption></figure>}
+            <div className="panel pad reveal">
+              <h2 className="h3" style={{ marginBottom: 10 }}>Contra el compañero</h2>
+              {q.data ? <HeadToHead b={b} driver={driver} entries={q.data.entries} results={[...q.data.results, ...q.data.h2h]} /> : <Loading rows={2} />}
+            </div>
+          </aside>
+        </div>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,101 @@
+import { useState } from 'react';
+import { supabase } from '../../lib/supabase';
+import { useBase } from '../../lib/data';
+import { slugify } from '../../lib/format';
+import { Loading } from '../../components/ui';
+import { useSaver, Field, clean } from './shared';
+
+function TrackPreview({ path, viewBox }) {
+  if (!path) return <div className="track-preview slot" style={{ minHeight: 0 }}>Sin trazado cargado</div>;
+  return (
+    <div className="track-preview">
+      <svg viewBox={viewBox || '0 0 1000 600'} role="img" aria-label="Vista previa del trazado" preserveAspectRatio="xMidYMid meet"><path d={path} /></svg>
+    </div>
+  );
+}
+
+const KIND = { velocidad: 'Velocidad (premia poco drag y potencia)', mixto: 'Mixto', lento: 'Lento (premia carga y grip)' };
+
+export default function CircuitsAdmin() {
+  const base = useBase();
+  const [edit, setEdit] = useState(null);
+  const s = useSaver();
+  if (!base.data) return <Loading />;
+  const b = base.data;
+  const set = (k) => (e) => setEdit({ ...edit, [k]: e.target.value });
+
+  const fromSvg = async (file) => {
+    const text = await file.text();
+    const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+    const svg = doc.querySelector('svg');
+    const paths = [...doc.querySelectorAll('path')].map((p) => p.getAttribute('d')).filter(Boolean);
+    if (!paths.length) { s.setMsg({ err: true, t: 'El SVG no tiene ningún <path>. Exportalo como trazo.' }); return; }
+    const longest = paths.sort((a, c) => c.length - a.length)[0];
+    let vb = svg?.getAttribute('viewBox');
+    if (!vb && svg?.getAttribute('width')) vb = `0 0 ${parseFloat(svg.getAttribute('width'))} ${parseFloat(svg.getAttribute('height'))}`;
+    setEdit({ ...edit, layout_path: longest, layout_viewbox: vb ?? '' });
+  };
+
+  const save = async (e) => {
+    e.preventDefault();
+    let drs, corners;
+    try { drs = JSON.parse(edit.drs_zones || '[]'); corners = JSON.parse(edit.corners || '[]'); } catch { s.setMsg({ err: true, t: 'DRS o curvas no son JSON válido.' }); return; }
+    const row = clean({
+      name: edit.name.trim(), country: edit.country, city: edit.city, kind: edit.kind,
+      length_km: edit.length_km ? Number(edit.length_km) : null, laps: edit.laps ? Number(edit.laps) : null,
+      overtaking: Number(edit.overtaking), base_lap_s: edit.base_lap_s ? Number(edit.base_lap_s) : null,
+      layout_path: edit.layout_path, layout_viewbox: edit.layout_viewbox, drs_zones: drs, corners,
+    });
+    const ok = edit.id ? await s.run(() => supabase.from('circuits').update(row).eq('id', edit.id))
+      : await s.run(() => supabase.from('circuits').insert({ ...row, slug: slugify(row.name) }));
+    if (ok) { base.reload(); setEdit(null); }
+  };
+
+  return (
+    <div className="grid side">
+      <div className="grid">
+        <div><button className="btn" onClick={() => setEdit({ name: '', kind: 'mixto', overtaking: 50, drs_zones: '[]', corners: '[]' })}>Nuevo circuito</button></div>
+        {s.msg}
+        <div className="list-admin">
+          {b.circuits.map((c) => (
+            <div key={c.id}>
+              <span><strong>{c.name}</strong> <span className="muted">{c.country}</span> {c.layout_path ? <span className="tag">con trazado</span> : <span className="tag red">sin trazado</span>}</span>
+              <button className="btn small dark" onClick={() => setEdit({ ...c, country: c.country ?? '', city: c.city ?? '', length_km: c.length_km ?? '', laps: c.laps ?? '', base_lap_s: c.base_lap_s ?? '', layout_path: c.layout_path ?? '', layout_viewbox: c.layout_viewbox ?? '', drs_zones: JSON.stringify(c.drs_zones), corners: JSON.stringify(c.corners) })}>Editar</button>
+            </div>
+          ))}
+        </div>
+      </div>
+      {edit && (
+        <form className="panel pad form" onSubmit={save}>
+          <h2 className="h3">{edit.id ? `Editar ${edit.name}` : 'Nuevo circuito'}</h2>
+          <Field id="cn" label="Nombre"><input id="cn" required value={edit.name} onChange={set('name')} /></Field>
+          <div className="form-row">
+            <Field id="cc" label="País"><input id="cc" value={edit.country} onChange={set('country')} /></Field>
+            <Field id="cci" label="Ciudad"><input id="cci" value={edit.city} onChange={set('city')} /></Field>
+          </div>
+          <div className="form-row">
+            <Field id="clen" label="Longitud (km)"><input id="clen" type="number" step="0.001" value={edit.length_km} onChange={set('length_km')} /></Field>
+            <Field id="claps" label="Vueltas reales"><input id="claps" type="number" value={edit.laps} onChange={set('laps')} /></Field>
+            <Field id="cbl" label="Vuelta base (s)"><input id="cbl" type="number" step="0.001" value={edit.base_lap_s} onChange={set('base_lap_s')} /></Field>
+          </div>
+          <Field id="ck" label="Tipo">
+            <select id="ck" value={edit.kind} onChange={set('kind')}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          </Field>
+          <Field id="cov" label={`Dificultad de adelantar: ${edit.overtaking}`} hint="0 = muy fácil, 100 = Mónaco."><input id="cov" type="range" min="0" max="100" value={edit.overtaking} onChange={set('overtaking')} /></Field>
+          <div className="field">
+            <span className="lbl">Trazado 2D</span>
+            <TrackPreview path={edit.layout_path} viewBox={edit.layout_viewbox} />
+            <label className="btn small dark" style={{ cursor: 'pointer', justifySelf: 'start', marginTop: 8 }}>
+              Subir SVG<input type="file" accept=".svg,image/svg+xml" className="sr-only" onChange={(e) => e.target.files[0] && fromSvg(e.target.files[0])} />
+            </label>
+          </div>
+          <Field id="cp" label="Path SVG (atributo d)" hint="Se completa solo al subir el SVG. Un único trazo cerrado."><textarea id="cp" rows={4} value={edit.layout_path} onChange={set('layout_path')} style={{ fontFamily: 'monospace', fontSize: '0.8rem' }} /></Field>
+          <Field id="cvb" label="viewBox"><input id="cvb" value={edit.layout_viewbox} onChange={set('layout_viewbox')} placeholder="0 0 1000 600" /></Field>
+          <Field id="cdrs" label="Zonas de DRS (JSON)" hint='Fracciones de vuelta: [{"desde":0.92,"hasta":0.08}]'><input id="cdrs" value={edit.drs_zones} onChange={set('drs_zones')} /></Field>
+          <Field id="ccor" label="Curvas con nombre (JSON)" hint='[{"n":1,"nombre":"Curva 1","en":0.05}]'><textarea id="ccor" rows={3} value={edit.corners} onChange={set('corners')} /></Field>
+          <div className="btn-row"><button className="btn" disabled={s.busy}>Guardar</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancelar</button></div>
+        </form>
+      )}
+    </div>
+  );
+}

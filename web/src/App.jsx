@@ -1,0 +1,48 @@
+import { lazy, Suspense } from 'react';
+import { Routes, Route } from 'react-router-dom';
+import Layout from './components/Layout';
+import Home from './pages/Home';
+import Calendar from './pages/Calendar';
+import RaceDetail from './pages/RaceDetail';
+import Standings from './pages/Standings';
+import Teams from './pages/Teams';
+import TeamDetail from './pages/TeamDetail';
+import Drivers from './pages/Drivers';
+import DriverDetail from './pages/DriverDetail';
+import News from './pages/News';
+import NewsDetail from './pages/NewsDetail';
+import Transparency from './pages/Transparency';
+import History from './pages/History';
+import Live from './pages/Live';
+import Verify from './pages/Verify';
+import Account from './pages/Account';
+import NotFound from './pages/NotFound';
+import { Loading } from './components/ui';
+
+const Admin = lazy(() => import('./pages/admin/Admin'));
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<Home />} />
+        <Route path="vivo" element={<Live />} />
+        <Route path="calendario" element={<Calendar />} />
+        <Route path="carreras/:id" element={<RaceDetail />} />
+        <Route path="clasificacion" element={<Standings />} />
+        <Route path="equipos" element={<Teams />} />
+        <Route path="equipos/:slug" element={<TeamDetail />} />
+        <Route path="pilotos" element={<Drivers />} />
+        <Route path="pilotos/:slug" element={<DriverDetail />} />
+        <Route path="noticias" element={<News />} />
+        <Route path="noticias/:slug" element={<NewsDetail />} />
+        <Route path="transparencia" element={<Transparency />} />
+        <Route path="historia" element={<History />} />
+        <Route path="verificar" element={<Verify />} />
+        <Route path="cuenta" element={<Account />} />
+        <Route path="admin/*" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Admin /></Suspense>} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  );
+}

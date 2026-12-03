@@ -1,0 +1,40 @@
+import { Link } from 'react-router-dom';
+import { useBase } from '../lib/data';
+import { useQuery, must } from '../lib/useQuery';
+import { supabase } from '../lib/supabase';
+import { fmtDate, teamVars } from '../lib/format';
+import { Loading, ErrorBox, Empty, PageHead } from '../components/ui';
+
+export default function News() {
+  const base = useBase();
+  const q = useQuery('news:list', async () =>
+    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at, ai_generated').eq('status', 'publicada').order('published_at', { ascending: false }).limit(60).then(must));
+  const b = base.data;
+  return (
+    <>
+      <PageHead title="Noticias" />
+      <div className="wrap section" style={{ paddingTop: 16 }}>
+        <ErrorBox error={q.error} />
+        {!q.data || !b ? <Loading rows={6} /> : !q.data.length ? (
+          <Empty title="Todavía no hay noticias">Las publican los admins. Las que se redactan con IA pasan siempre por su revisión.</Empty>
+        ) : (
+          <div className="grid side">
+            <Link to={`/noticias/${q.data[0].slug}`} className="news-lead reveal" style={teamVars(b.team[q.data[0].team_id])}>
+              <div className="img">{q.data[0].image_url ? <img src={q.data[0].image_url} alt="" /> : <div className="ph-img">CM&#8217;S F1</div>}</div>
+              <div className="txt"><h2 className="display" style={{ fontSize: 'clamp(1.5rem,4vw,2.2rem)' }}>{q.data[0].title}</h2>{q.data[0].dek && <p className="muted">{q.data[0].dek}</p>}<div className="news-meta">{fmtDate(q.data[0].published_at)}</div></div>
+            </Link>
+            <div>
+              {q.data.slice(1).map((n) => (
+                <Link key={n.id} to={`/noticias/${n.slug}`} className="news-item reveal">
+                  <h3 className="h3">{n.title}</h3>
+                  {n.dek && <p className="muted" style={{ margin: 0 }}>{n.dek}</p>}
+                  <div className="news-meta">{fmtDate(n.published_at)}{b.team[n.team_id] ? ` · ${b.team[n.team_id].name}` : ''}</div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

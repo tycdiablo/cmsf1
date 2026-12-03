@@ -1,0 +1,168 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { useBase } from '../lib/data';
+import { useQuery, must } from '../lib/useQuery';
+import { supabase } from '../lib/supabase';
+import { teamVars, isLight, paragraphs, fmtPts } from '../lib/format';
+import { Loading, ErrorBox, Empty, Pos } from '../components/ui';
+import { useReveal } from '../lib/reveal';
+import NotFound from './NotFound';
+
+export default function TeamDetail() {
+  const { slug } = useParams();
+  const base = useBase();
+  const team = base.data?.teams.find((t) => t.slug === slug);
+  const q = useQuery(team ? `team:${team.id}` : null, async () => {
+    const [sponsors, photos, standings, entries] = await Promise.all([
+      supabase.from('sponsors').select('*').eq('team_id', team.id).order('sort').then(must),
+      supabase.from('team_photos').select('*').eq('team_id', team.id).order('sort').then(must),
+      supabase.from('constructor_standings').select('*').then(must),
+      supabase.from('season_entries').select('*').eq('team_id', team.id).then(must),
+    ]);
+    return { sponsors, photos, standings, entries };
+  }, [team?.id]);
+  const [zoom, setZoom] = useState(null);
+  useReveal(!!q.data);
+
+  if (base.error) return <div className="wrap section"><ErrorBox error={base.error} /></div>;
+  if (!base.data) return <div className="wrap section"><Loading rows={6} /></div>;
+  if (!team) return <NotFound />;
+  const b = base.data;
+  const drivers = b.drivers.filter((d) => d.active && d.team_id === team.id);
+  const light = isLight(team.color_secondary);
+
+  const seasonRows = q.data ? b.seasons.map((s) => {
+    const table = q.data.standings.filter((x) => x.season_id === s.id).sort((a, c) => c.points - a.points);
+    const idx = table.findIndex((x) => x.team_id === team.id);
+    const names = q.data.entries.filter((e) => e.season_id === s.id).map((e) => b.driver[e.driver_id]?.name);
+    return idx < 0 && !names.length ? null : { s, row: table[idx], pos: idx + 1, names };
+  }).filter(Boolean).reverse() : [];
+
+  return (
+    <>
+      <section className={'team-hero' + (light ? ' light-team' : '') + (isLight(team.color_primary) ? ' lt' : '')} style={teamVars(team)}>
+        <div className="wrap">
+          {team.logo_url && <img src={team.logo_url} alt={`Logo de ${team.name}`} style={{ height: 72, width: 'auto', marginBottom: 14 }} />}
+          <h1 className="display h1">{team.full_name || team.name}</h1>
+          <p className="muted-on" style={{ fontWeight: 700, fontSize: '1.1rem', margin: '8px 0 0' }}>
+            {team.active ? `${b.current?.name}` : 'Equipo de temporadas anteriores'}{team.sponsor_title ? ` · Patrocinado por ${team.sponsor_title}` : ''}
+          </p>
+        </div>
+      </section>
+
+      <div className="wrap section" style={{ paddingTop: 24 }}>
+        <dl className="facts reveal">
+          <div><dt>Jefe de equipo</dt><dd>{team.principal_name ?? '—'}</dd></div>
+          <div><dt>Base</dt><dd>{team.base ?? 'A confirmar'}</dd></div>
+          <div><dt>Fundación</dt><dd>{team.founded ?? 'A confirmar'}</dd></div>
+          <div><dt>Colores</dt><dd><span className="swatch" style={{ background: team.color_primary }} /> <span className="swatch" style={{ background: team.color_secondary }} /></dd></div>
+        </dl>
+
+        <div className="grid side section" style={{ paddingTop: 32 }}>
+          <div className="reveal">
+            <h2 className="display h2" style={{ marginBottom: 12 }}>Historia</h2>
+            {team.history ? <div className="prose">{paragraphs(team.history).map((p, i) => <p key={i}>{p}</p>)}</div>
+              : <p className="muted">La historia del equipo se carga desde el panel.</p>}
+          </div>
+          <div className="reveal">
+            <h2 className="h3" style={{ marginBottom: 8 }}>Pilotos {b.current?.name}</h2>
+            {drivers.length ? (
+              <div className="driver-list" style={teamVars(team)}>
+                {drivers.map((d) => (
+                  <Link key={d.id} to={`/pilotos/${d.slug}`} className="driver-row">
+                    <span className="driver-num">{d.number ?? '–'}</span>
+                    <strong>{d.name}</strong>
+                    <span className="rating">{d.rating}<small>/100</small></span>
+                  </Link>
+                ))}
+              </div>
+            ) : <Empty title="Pilotos a confirmar" />}
+          </div>
+        </div>
+
+        {q.data?.sponsors.length > 0 && (
+          <div className="sponsor-row stagger" style={{ marginTop: 40 }} aria-label="Sponsors">
+            {q.data.sponsors.map((s, i) => {
+              const inner = s.logo_url ? <img src={s.logo_url} alt={s.name} /> : <span className="name">{s.name}</span>;
+              return (
+                <span key={s.id} className="reveal" style={{ '--i': i }}>
+                  {s.url ? <a href={s.url} target="_blank" rel="noreferrer noopener">{inner}</a> : inner}
+                </span>
+              );
+            })}
+          </div>
+        )}
+
+        <section className="section" aria-labelledby="look">
+          <h2 id="look" className="display h2" style={{ marginBottom: 12 }}>Auto, cascos y traje</h2>
+          <div className="grid three">
+            <figure className="reveal" style={{ margin: 0 }}>
+              {team.livery_url ? <img src={team.livery_url} alt={`Livery de ${team.name}`} /> : <div className="slot">Livery del auto<br />(pendiente)</div>}
+              <figcaption className="faint" style={{ marginTop: 6 }}>Livery</figcaption>
+            </figure>
+            <figure className="reveal" style={{ margin: 0 }}>
+              {team.suit_url ? <img src={team.suit_url} alt={`Traje de ${team.name}`} /> : <div className="slot">Traje del equipo<br />(pendiente)</div>}
+              <figcaption className="faint" style={{ marginTop: 6 }}>Traje</figcaption>
+            </figure>
+            <div className="reveal">
+              <div className="slot" aria-label="Visor 3D próximamente">Visor 3D del auto<br />Próximamente</div>
+            </div>
+          </div>
+          {drivers.some((d) => d.helmet_url) && (
+            <div className="grid three" style={{ marginTop: 16 }}>
+              {drivers.filter((d) => d.helmet_url).map((d) => (
+                <figure key={d.id} className="reveal" style={{ margin: 0 }}><img src={d.helmet_url} alt={`Casco de ${d.name}`} /><figcaption className="faint">Casco de {d.name}</figcaption></figure>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {q.data?.photos.length > 0 && (
+          <section className="section" aria-labelledby="fotos">
+            <h2 id="fotos" className="display h2" style={{ marginBottom: 12 }}>Fotos</h2>
+            <div className="gallery">
+              {q.data.photos.map((p) => (
+                <button key={p.id} onClick={() => setZoom(p)} aria-label={`Ampliar foto${p.caption ? `: ${p.caption}` : ''}`}>
+                  <img src={p.url} alt={p.caption ?? ''} loading="lazy" />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="section" aria-labelledby="temps">
+          <h2 id="temps" className="display h2" style={{ marginBottom: 12 }}>Temporada por temporada</h2>
+          {!q.data ? <Loading /> : !seasonRows.length ? <Empty title="Todavía sin historial" /> : (
+            <div className="table-scroll reveal">
+              <table className="tower">
+                <thead><tr><th scope="col">Temporada</th><th scope="col">Pos.</th><th scope="col" className="hide-sm">Pilotos</th><th scope="col" className="num">Victorias</th><th scope="col" className="num">Puntos</th></tr></thead>
+                <tbody>
+                  {seasonRows.map(({ s, row, pos, names }) => (
+                    <tr key={s.id}>
+                      <td><Link to={`/clasificacion?temporada=${s.id}`}>{s.name}</Link></td>
+                      <td>{row ? <Pos n={pos} /> : '—'}</td>
+                      <td className="hide-sm muted">{names.join(', ')}</td>
+                      <td className="num">{row?.wins ?? 0}</td>
+                      <td className="pts">{fmtPts(row?.points ?? 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="faint" style={{ fontSize: '0.85rem' }}>En temporadas importadas, los puntos de constructores se recalculan con los resultados carrera por carrera.</p>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {zoom && (
+        <div className="lightbox" role="dialog" aria-modal="true" aria-label="Foto ampliada" onClick={() => setZoom(null)} onKeyDown={(e) => e.key === 'Escape' && setZoom(null)}>
+          <button className="icon-btn close" autoFocus onClick={() => setZoom(null)}>Cerrar</button>
+          <figure style={{ margin: 0 }}>
+            <img src={zoom.url} alt={zoom.caption ?? ''} />
+            {zoom.caption && <figcaption style={{ color: '#ddd', marginTop: 8 }}>{zoom.caption}</figcaption>}
+          </figure>
+        </div>
+      )}
+    </>
+  );
+}

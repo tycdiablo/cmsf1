@@ -1,0 +1,51 @@
+import { Link } from 'react-router-dom';
+import { useBase, useRaces } from '../lib/data';
+import { fmtDateTime, statusLabel } from '../lib/format';
+import { Loading, ErrorBox, Empty, PageHead } from '../components/ui';
+import SeasonPicker, { useSeasonParam } from '../components/SeasonPicker';
+
+export default function Calendar() {
+  const base = useBase();
+  const [sid, setSid] = useSeasonParam(base.data);
+  const races = useRaces(sid);
+  const b = base.data;
+  const now = Date.now();
+  const nextId = races.data?.find((r) => r.status === 'programada' && r.starts_at && new Date(r.starts_at) > now)?.id;
+
+  return (
+    <>
+      <PageHead title="Calendario">
+        <p className="lede">Todos los horarios en hora de Argentina (UTC−3).</p>
+        {b && <SeasonPicker base={b} value={sid} onChange={setSid} />}
+      </PageHead>
+      <div className="wrap section" style={{ paddingTop: 20 }}>
+        <ErrorBox error={base.error || races.error} />
+        {!races.data ? <Loading rows={8} /> : !races.data.length ? (
+          <Empty title="El calendario todavía no está cargado">Apenas los admins carguen las fechas, aparecen acá con su cuenta regresiva.</Empty>
+        ) : (
+          <ol className="cal" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {races.data.map((r) => {
+              const c = b.circuit[r.circuit_id];
+              return (
+                <li key={r.id} className="reveal">
+                  <Link to={`/carreras/${r.id}`} className="cal-row">
+                    <span className={'rnd' + (r.id === nextId ? ' next' : '')}>{String(r.round).padStart(2, '0')}</span>
+                    <span>
+                      <span className="t">{r.name}</span>{' '}
+                      {r.sprint && <span className="tag red">Sprint</span>}
+                      <span className="muted" style={{ display: 'block', fontSize: '0.92rem' }}>
+                        {c ? `${c.name}${c.country ? ` · ${c.country}` : ''}` : 'Circuito a confirmar'}
+                        {b.season[sid]?.source !== 'fgc' && <> · {fmtDateTime(r.starts_at)}</>}
+                      </span>
+                    </span>
+                    <span className={'status ' + r.status}>{statusLabel[r.status]}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+    </>
+  );
+}

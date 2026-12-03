@@ -1,0 +1,25 @@
+import { useEffect, useState } from 'react';
+
+export default function Countdown({ to }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const diff = Math.max(0, new Date(to).getTime() - now);
+  const d = Math.floor(diff / 86400000);
+  const h = Math.floor((diff % 86400000) / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const s = Math.floor((diff % 60000) / 1000);
+  const cells = [[d, 'días'], [h, 'horas'], [m, 'min'], [s, 'seg']];
+  return (
+    <div className="countdown" role="timer" aria-label={`Faltan ${d} días, ${h} horas y ${m} minutos`}>
+      {cells.map(([v, l]) => (
+        <div className="cell" key={l}>
+          <div className="num" aria-hidden="true">{String(v).padStart(2, '0')}</div>
+          <div className="lbl" aria-hidden="true">{l}</div>
+        </div>
+      ))}
+    </div>
+  );
+}

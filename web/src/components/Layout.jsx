@@ -1,0 +1,98 @@
+import { useEffect, useState } from 'react';
+import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
+import Logo from './Logo';
+import { useAuth } from '../lib/auth';
+import { useReveal } from '../lib/reveal';
+
+const LINKS = [
+  ['/vivo', 'En vivo'],
+  ['/calendario', 'Calendario'],
+  ['/clasificacion', 'Tablas'],
+  ['/equipos', 'Equipos'],
+  ['/pilotos', 'Pilotos'],
+  ['/noticias', 'Noticias'],
+  ['/historia', 'Historia'],
+  ['/transparencia', 'Transparencia'],
+];
+
+function useTheme() {
+  const [theme, setTheme] = useState(() => {
+    try { return localStorage.getItem('cmsf1-theme'); } catch { return null; }
+  });
+  useEffect(() => {
+    if (theme) document.documentElement.dataset.theme = theme;
+    try { if (theme) localStorage.setItem('cmsf1-theme', theme); } catch { /* sin storage */ }
+  }, [theme]);
+  const effective = theme ?? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  return [effective, () => setTheme(effective === 'dark' ? 'light' : 'dark')];
+}
+
+function ThemeIcon({ theme }) {
+  return theme === 'dark' ? (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 100 10 5 5 0 000-10zm0-5h0v3h0zM12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" stroke="currentColor" strokeWidth="2" /></svg>
+  ) : (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 14.5A9 9 0 019.5 3a9 9 0 1011.5 11.5z" /></svg>
+  );
+}
+
+export default function Layout() {
+  const [theme, toggle] = useTheme();
+  const [open, setOpen] = useState(false);
+  const { session, me, isAdmin } = useAuth();
+  const loc = useLocation();
+  useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [loc.pathname]);
+  useReveal(loc.pathname);
+
+  return (
+    <>
+      <a className="skip" href="#main">Saltar al contenido</a>
+      <header className="top">
+        <div className="wrap">
+          <Link to="/" className="brand" aria-label="CM'S F1, inicio"><Logo /></Link>
+          <nav className="nav" aria-label="Principal">
+            {LINKS.map(([to, label]) => (
+              <NavLink key={to} to={to} className={to === '/vivo' ? 'live' : undefined}>
+                {to === '/vivo' && <span className="live-dot" aria-hidden="true" />}{label}
+              </NavLink>
+            ))}
+          </nav>
+          <button className="icon-btn" onClick={toggle} aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}>
+            <ThemeIcon theme={theme} />
+          </button>
+          {isAdmin && <Link className="icon-btn" to="/admin">Panel</Link>}
+          <Link className="icon-btn" to="/cuenta">{session ? (me?.display_name?.split(' ')[0] ?? 'Cuenta') : 'Ingresar'}</Link>
+          <button className="icon-btn burger" aria-expanded={open} aria-controls="drawer" aria-label="Menú" onClick={() => setOpen(!open)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+              {open ? <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="2.5" /> : <path d="M3 6h18M3 12h18M3 18h12" stroke="currentColor" strokeWidth="2.5" />}
+            </svg>
+          </button>
+        </div>
+      </header>
+      <nav id="drawer" className={'drawer' + (open ? ' open' : '')} aria-label="Menú móvil" hidden={!open}>
+        <NavLink to="/" end>Inicio</NavLink>
+        {LINKS.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
+        {isAdmin && <NavLink to="/admin">Panel admin</NavLink>}
+      </nav>
+      <main id="main">
+        <Outlet />
+      </main>
+      <footer className="foot">
+        <div className="wrap">
+          <div>
+            <div style={{ color: '#fff', width: 160 }}><Logo /></div>
+            <p style={{ maxWidth: '52ch' }}>
+              CM&#8217;S F1 es un campeonato simulado de la comunidad. No tiene relación con la Fórmula 1 ni con la FIA.
+              Todo cambio queda en el <Link to="/transparencia">registro público</Link> y cada carrera se puede <Link to="/verificar">verificar</Link>.
+            </p>
+          </div>
+          <div className="foot-links">
+            <Link to="/calendario">Calendario</Link>
+            <Link to="/clasificacion">Tablas</Link>
+            <Link to="/historia">Temporadas anteriores</Link>
+            <Link to="/cuenta">Mi cuenta</Link>
+          </div>
+        </div>
+      </footer>
+    </>
+  );
+}

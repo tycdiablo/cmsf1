@@ -1,0 +1,22 @@
+[build]
+  base = "web"
+  command = "npm ci && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+  # Clave publicable: es pública por diseño (la protección real es RLS).
+  VITE_SUPABASE_URL = "https://ksbhhczhjxorextqynjc.supabase.co"
+  VITE_SUPABASE_KEY = "sb_publishable_RgHF1O1bF8y4jCyQ1-Yvng_pUOAS5P_"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
