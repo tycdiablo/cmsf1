@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+
+const hhmm = (iso) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' });
+
+/** Redimensiona una imagen en el navegador. square=true devuelve un cuadrado (stickers). */
+async function shrink(file, max, { square = false, type = 'image/jpeg', quality = 0.82 } = {}) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const w = square ? max : Math.round(bmp.width * scale);
+  const h = square ? max : Math.round(bmp.height * scale);
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  if (square) {
+    const s = Math.min(max / bmp.width, max / bmp.height);
+    const dw = bmp.width * s, dh = bmp.height * s;
+    ctx.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  } else ctx.drawImage(bmp, 0, 0, w, h);
+  return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('No se pudo procesar la imagen.'))), type, quality));
+}
+
+async function uploadChat(uid, blob, ext, contentType) {
+  const path = `${uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from('chat').upload(path, blob, { contentType, upsert: false });
+  if (error) throw error;
+  return supabase.storage.from('chat').getPublicUrl(path).data.publicUrl;
+}
+
+function Bubble({ m, mine, canDelete, onDelete }) {
+  return (
+    <li className={'chat-msg' + (mine ? ' mine' : '')}>
+      <div className="chat-meta"><strong>{m.user_name}</strong><span className="faint"> · {hhmm(m.created_at)}</span>
+        {canDelete && <button className="chat-del" onClick={() => onDelete(m)} aria-label="Borrar mensaje">×</button>}</div>
+      {m.kind === 'texto' && <p>{m.body}</p>}
+      {m.kind === 'imagen' && <a href={m.media_url} target="_blank" rel="noreferrer"><img className="chat-img" src={m.media_url} alt="Foto del chat" loading="lazy" /></a>}
+      {m.kind === 'sticker' && <img className="chat-sticker" src={m.media_url} alt="Sticker" loading="lazy" />}
+      {m.kind === 'audio' && <audio controls preload="none" src={m.media_url} />}
+      {m.kind !== 'texto' && m.body && <p>{m.body}</p>}
+    </li>
+  );
+}
+
+export default function SessionChat({ raceId, session }) {
+  const { session: auth, me, isAdmin } = useAuth();
+  const [msgs, setMsgs] = useState([]);
+  const [text, setText] = useState('');
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [panel, setPanel] = useState(false);
+  const [stickers, setStickers] = useState([]);
+  const [rec, setRec] = useState(null);
+  const lastId = useRef(0);
+  const list = useRef(null);
+  const recorder = useRef(null);
+
+  const load = useCallback(async () => {
+    if (!raceId || !session) return;
+    const q = supabase.from('session_chat').select('*').eq('race_id', raceId).eq('session', session);
+    const { data } = lastId.current
+      ? await q.gt('id', lastId.current).order('id').limit(100)
+      : await q.order('id', { ascending: false }).limit(80).then((r) => ({ data: (r.data ?? []).reverse() }));
+    if (data?.length) {
+      lastId.current = data[data.length - 1].id;
+      setMsgs((old) => [...old, ...data].slice(-300));
+    }
+  }, [raceId, session]);
+
+  useEffect(() => {
+    lastId.current = 0; setMsgs([]);
+    load();
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  useEffect(() => { const el = list.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length]);
+
+  const loadStickers = useCallback(async () => {
+    const { data } = await supabase.from('chat_stickers').select('*').order('id', { ascending: false }).limit(60);
+    setStickers(data ?? []);
+  }, []);
+  useEffect(() => { if (panel) loadStickers(); }, [panel, loadStickers]);
+
+  const send = async (row) => {
+    setBusy(true); setErr(null);
+    const { error } = await supabase.from('session_chat').insert({ race_id: raceId, session, user_id: me?.id ?? auth?.user?.id, ...row });
+    setBusy(false);
+    if (error) { setErr(error.message); return false; }
+    await load();
+    return true;
+  };
+  const sendText = async (e) => {
+    e.preventDefault();
+    const body = text.trim();
+    if (!body) return;
+    if (await send({ kind: 'texto', body })) setText('');
+  };
+  const sendImage = async (file) => {
+    if (!file) return;
+    try {
+      setBusy(true);
+      const blob = await shrink(file, 1280);
+      const url = await uploadChat(auth.user.id, blob, 'jpg', 'image/jpeg');
+      await send({ kind: 'imagen', media_url: url });
+    } catch (x) { setErr(x.message); setBusy(false); }
+  };
+  const makeSticker = async (file) => {
+    if (!file) return;
+    try {
+      setBusy(true);
+      const blob = await shrink(file, 512, { square: true, type: 'image/webp', quality: 0.9 });
+      const url = await uploadChat(auth.user.id, blob, 'webp', 'image/webp');
+      const { error } = await supabase.from('chat_stickers').insert({ url, name: file.name.replace(/\.[^.]+$/, '').slice(0, 30) || 'Sticker', created_by: auth.user.id });
+      if (error) throw error;
+      await loadStickers();
+    } catch (x) { setErr(x.message); }
+    setBusy(false);
+  };
+  const toggleRec = async () => {
+    if (rec) { recorder.current?.stop(); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = ['audio/webm', 'audio/mp4', 'audio/ogg'].find((m) => window.MediaRecorder?.isTypeSupported?.(m)) ?? '';
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks = [];
+      mr.ondataavailable = (ev) => chunks.push(ev.data);
+      mr.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        clearTimeout(recorder.current?.timer);
+        setRec(null);
+        const type = (mr.mimeType || 'audio/webm').split(';')[0];
+        const blob = new Blob(chunks, { type });
+        if (blob.size < 800) return;
+        try {
+          setBusy(true);
+          const url = await uploadChat(auth.user.id, blob, type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm', type);
+          await send({ kind: 'audio', media_url: url });
+        } catch (x) { setErr(x.message); setBusy(false); }
+      };
+      mr.start();
+      mr.timer = setTimeout(() => mr.state === 'recording' && mr.stop(), 60000);
+      recorder.current = mr;
+      setRec(true);
+    } catch { setErr('No se pudo acceder al micrófono.'); }
+  };
+  const del = async (m) => {
+    const { error } = await supabase.from('session_chat').delete().eq('id', m.id);
+    if (!error) setMsgs((old) => old.filter((x) => x.id !== m.id));
+  };
+  const delSticker = async (s) => {
+    if (!confirm('¿Borrar este sticker?')) return;
+    const { error } = await supabase.from('chat_stickers').delete().eq('id', s.id);
+    if (!error) setStickers((old) => old.filter((x) => x.id !== s.id));
+  };
+
+  if (!raceId || !session) return null;
+  return (
+    <section className="chat panel" aria-label="Chat de la sesión">
+      <h2 className="h3 chat-title">Chat</h2>
+      <ul className="chat-list" ref={list} aria-live="polite">
+        {!msgs.length && <li className="faint chat-empty">Todavía no escribió nadie. Rompé el hielo.</li>}
+        {msgs.map((m) => <Bubble key={m.id} m={m} mine={m.user_id === auth?.user?.id} canDelete={isAdmin || m.user_id === auth?.user?.id} onDelete={del} />)}
+      </ul>
+      {err && <div className="msg err" role="alert">{err}</div>}
+      {!auth ? (
+        <p className="chat-login"><Link to="/cuenta">Iniciá sesión</Link> para chatear.</p>
+      ) : (
+        <>
+          {panel && (
+            <div className="chat-stickers" role="group" aria-label="Stickers">
+              <label className="btn small dark" style={{ cursor: 'pointer' }}>
+                Crear sticker<input type="file" accept="image/*" className="sr-only" onChange={(e) => { makeSticker(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+              {stickers.map((s) => (
+                <span key={s.id} className="st">
+                  <button type="button" onClick={async () => { if (await send({ kind: 'sticker', media_url: s.url })) setPanel(false); }} aria-label={`Enviar sticker ${s.name}`}><img src={s.url} alt={s.name} loading="lazy" /></button>
+                  {(isAdmin || s.created_by === auth.user.id) && <button type="button" className="x" onClick={() => delSticker(s)} aria-label="Borrar sticker">×</button>}
+                </span>
+              ))}
+              {!stickers.length && <span className="faint">Todavía no hay stickers: subí una imagen y queda para todos.</span>}
+            </div>
+          )}
+          <form className="chat-form" onSubmit={sendText}>
+            <label className="chat-btn" title="Foto" aria-label="Enviar foto">📷<input type="file" accept="image/*" className="sr-only" onChange={(e) => { sendImage(e.target.files?.[0]); e.target.value = ''; }} /></label>
+            <button type="button" className="chat-btn" onClick={() => setPanel(!panel)} aria-expanded={panel} aria-label="Stickers">🙂</button>
+            <button type="button" className={'chat-btn' + (rec ? ' rec' : '')} onClick={toggleRec} aria-label={rec ? 'Detener y enviar audio' : 'Grabar audio'}>{rec ? '■' : '🎤'}</button>
+            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Escribí un mensaje…" aria-label="Mensaje" />
+            <button className="btn small" disabled={busy || !text.trim()}>Enviar</button>
+          </form>
+        </>
+      )}
+    </section>
+  );
+}

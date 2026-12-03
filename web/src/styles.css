@@ -765,3 +765,53 @@ select.inline {
 .list-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .guide h3 { margin: 1.4em 0 0.35em; } .guide h2 { margin-bottom: 0.6em; } .guide ul { padding-left: 1.2em; }
+
+/* ───────── Etapa 4: widget de cuenta regresiva, chat, motores, sanciones, herramientas ───────── */
+.top-countdown { background: var(--red); color: #fff; font-size: 0.85rem; }
+.top-countdown a { display: flex; justify-content: center; align-items: center; gap: 14px; flex-wrap: wrap; padding: 6px var(--gutter); color: #fff; text-decoration: none; }
+.top-countdown .tc-label strong { font-family: var(--display); font-weight: 900; text-transform: uppercase; letter-spacing: 0.02em; }
+.top-countdown [role='timer'] { font-weight: 700; }
+
+.chat { margin-top: 24px; padding: 14px; }
+.chat-title { margin: 0 0 8px; }
+.chat-list { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-y: auto; display: grid; gap: 8px; align-content: start; }
+.chat-msg { background: var(--panel-2); padding: 8px 10px; border-radius: 8px; max-width: 92%; justify-self: start; }
+.chat-msg.mine { justify-self: end; border-left: 3px solid var(--red); }
+.chat-msg p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.chat-meta { font-size: 0.78rem; display: flex; gap: 4px; align-items: center; }
+.chat-del { margin-left: auto; background: none; border: 0; color: var(--faint); cursor: pointer; font-size: 1rem; line-height: 1; }
+.chat-img { max-width: 100%; max-height: 260px; border-radius: 6px; display: block; margin-top: 4px; }
+.chat-sticker { width: 120px; height: 120px; object-fit: contain; display: block; margin-top: 4px; }
+.chat-msg audio { width: 100%; max-width: 280px; margin-top: 4px; }
+.chat-empty, .chat-login { padding: 8px 0; }
+.chat-form { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
+.chat-form input[type='text'], .chat-form > input:not([type]) { flex: 1; min-width: 0; min-height: 40px; padding: 0 10px; background: var(--panel-2); border: 0; border-bottom: 2px solid var(--line); color: var(--text); font: inherit; }
+.chat-form > input:focus { outline: none; border-bottom-color: var(--red); }
+.chat-btn { min-width: 40px; min-height: 40px; display: inline-grid; place-items: center; background: var(--panel-2); border: 0; border-radius: 8px; cursor: pointer; font-size: 1.1rem; color: var(--text); }
+.chat-btn.rec { background: var(--red); color: #fff; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: 0.6; } }
+.chat-stickers { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; padding: 8px; background: var(--panel-2); border-radius: 8px; max-height: 190px; overflow-y: auto; }
+.chat-stickers .st { position: relative; }
+.chat-stickers .st > button:first-child { padding: 0; border: 0; background: none; cursor: pointer; }
+.chat-stickers img { width: 64px; height: 64px; object-fit: contain; }
+.chat-stickers .x { position: absolute; top: -4px; right: -4px; border: 0; border-radius: 50%; width: 18px; height: 18px; background: var(--red); color: #fff; cursor: pointer; font-size: 0.8rem; line-height: 1; }
+
+.attr-bars { display: grid; gap: 8px; }
+.attr-bar { display: grid; grid-template-columns: 150px 1fr 36px; gap: 10px; align-items: center; font-size: 0.9rem; }
+.attr-bar .track { height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
+.attr-bar .fill { display: block; height: 100%; background: var(--team, var(--red)); }
+.attr-bar b { font-weight: 700; text-align: right; }
+@media (max-width: 520px) { .attr-bar { grid-template-columns: 110px 1fr 32px; } }
+
+.engine-card { display: grid; gap: 10px; }
+.engine-card header { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.engine-card h3 { margin: 0; }
+.news-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin: 20px 0; }
+.news-gallery img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
+.timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.timeline li { border-left: 3px solid var(--line); padding-left: 10px; font-size: 0.92rem; }
+.timeline img { height: 36px; vertical-align: middle; background: var(--panel-2); margin: 0 4px; }
+.cmp-grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 800px) { .cmp-grid { grid-template-columns: 1fr 1fr; } }
+.ai-box { border-left: 3px solid var(--red); }
+.ai-box p { margin: 6px 0; }

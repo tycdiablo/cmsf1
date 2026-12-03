@@ -43,7 +43,7 @@ export default function RaceDetail() {
         <h1 className="display h1">{race.name}</h1>
         <p className="lede">
           {c ? `${c.name}${c.country ? `, ${c.country}` : ''}` : 'Circuito a confirmar'}
-          {season.source !== 'fgc' && <> · {fmtDateTime(race.starts_at)}</>}
+          {race.starts_at && <> · {fmtDateTime(race.starts_at)}</>}
           {' '}<span className={'status ' + race.status}>{statusLabel[race.status]}</span>
         </p>
       </header>
@@ -102,7 +102,6 @@ export default function RaceDetail() {
                 {race.driver_of_day_id && <div><dt className="faint" style={{ fontWeight: 700, fontSize: '0.85rem' }}>Piloto del día</dt><dd style={{ margin: 0, fontWeight: 700 }}><DriverLink driver={b.driver[race.driver_of_day_id]} /></dd></div>}
                 <div><dt className="faint" style={{ fontWeight: 700, fontSize: '0.85rem' }}>Ganador</dt><dd style={{ margin: 0, fontWeight: 700 }}><DriverLink driver={b.driver[results.find((r) => r.session === 'carrera' && r.position === 1)?.driver_id]} /></dd></div>
               </dl>
-              {season.source === 'fgc' && <p className="faint" style={{ fontSize: '0.85rem', marginBottom: 0 }}>Resultado importado de Formula Game Companion.</p>}
             </aside>
           </div>
         )}

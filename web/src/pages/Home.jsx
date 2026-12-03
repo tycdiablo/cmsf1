@@ -10,6 +10,7 @@ import TeamCard from '../components/TeamCard';
 import NewsImage from '../components/NewsImage';
 import { useLiveRace } from '../lib/live';
 import { useReveal } from '../lib/reveal';
+import { useUpcoming, nextEvent, SESSION_NAME } from '../lib/upcoming';
 
 function LiveHero({ base, race }) {
   const c = base.circuit[race.circuit_id];
@@ -26,18 +27,18 @@ function LiveHero({ base, race }) {
 }
 
 function SeasonStrip({ base, races }) {
-  const now = Date.now();
-  const next = races?.filter((r) => r.status === 'programada' && r.starts_at && new Date(r.starts_at).getTime() > now)
-    .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))[0];
+  const ups = useUpcoming();
+  const ev = nextEvent(ups.data);
+  // Carreras sin fecha: no se muestra nada, ni "a confirmar".
   return (
-    <section className="strip" aria-label="Próxima carrera">
+    <section className="strip" aria-label="Próxima sesión">
       <div className="wrap">
         <div>
-          <p className="kicker">{base.current?.name}{next ? ` · Ronda ${next.round}` : ''}</p>
-          <p className="strip-title">{next ? next.name : 'Calendario en preparación'}</p>
-          {next && <p className="muted" style={{ margin: 0 }}>{fmtDateTime(next.starts_at)}</p>}
+          <p className="kicker">{base.current?.name}{ev ? ` · Ronda ${ev.round} · ${SESSION_NAME[ev.session] ?? ev.session}` : ''}</p>
+          <p className="strip-title">{ev ? ev.raceName : 'Calendario en preparación'}</p>
+          {ev && <p className="muted" style={{ margin: 0 }}>{fmtDateTime(ev.at)}</p>}
         </div>
-        {next ? <Countdown to={next.starts_at} /> : <Link className="btn ghost" to="/reglamento">Ver el reglamento</Link>}
+        {ev ? <Countdown to={ev.at} /> : <Link className="btn ghost" to="/reglamento">Ver el reglamento</Link>}
       </div>
     </section>
   );
@@ -78,7 +79,7 @@ function Champions({ base }) {
 
 function LatestNews({ base }) {
   const { data } = useQuery('news:home', async () =>
-    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at').eq('status', 'publicada').order('published_at', { ascending: false }).limit(5).then(must));
+    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at, featured').eq('status', 'publicada').order('featured', { ascending: false }).order('published_at', { ascending: false }).limit(5).then(must));
   if (!data) return <div className="wrap section"><Loading rows={4} /></div>;
   if (!data.length) return null;
   const [lead, ...rest] = data;

@@ -3,11 +3,16 @@ import { useBase, useRaces } from '../lib/data';
 import { fmtDateTime, statusLabel } from '../lib/format';
 import { Loading, ErrorBox, Empty, PageHead } from '../components/ui';
 import SeasonPicker, { useSeasonParam } from '../components/SeasonPicker';
+import { useQuery, must } from '../lib/useQuery';
+import { supabase } from '../lib/supabase';
+import { flagOf } from '../lib/flags';
 
 export default function Calendar() {
   const base = useBase();
   const [sid, setSid] = useSeasonParam(base.data);
   const races = useRaces(sid);
+  const st = useQuery('settings:flags', async () => supabase.from('settings').select('show_flags').single().then(must));
+  const showFlags = st.data?.show_flags !== false;
   const b = base.data;
   const now = Date.now();
   const nextId = races.data?.find((r) => r.status === 'programada' && r.starts_at && new Date(r.starts_at) > now)?.id;
@@ -34,8 +39,9 @@ export default function Calendar() {
                       <span className="t">{r.name}</span>{' '}
                       {r.sprint && <span className="tag red">Sprint</span>}
                       <span className="muted" style={{ display: 'block', fontSize: '0.92rem' }}>
+                        {showFlags && flagOf(c?.country) && <span aria-hidden="true">{flagOf(c?.country)} </span>}
                         {c ? `${c.name}${c.country ? ` · ${c.country}` : ''}` : 'Circuito a confirmar'}
-                        {b.season[sid]?.source !== 'fgc' && <> · {fmtDateTime(r.starts_at)}</>}
+                        {r.starts_at && <> · {fmtDateTime(r.starts_at)}</>}
                       </span>
                     </span>
                     <span className={'status ' + r.status}>{statusLabel[r.status]}</span>

@@ -9,7 +9,7 @@ import NewsImage from '../components/NewsImage';
 export default function News() {
   const base = useBase();
   const q = useQuery('news:list', async () =>
-    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at, ai_generated').eq('status', 'publicada').order('published_at', { ascending: false }).limit(60).then(must));
+    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at, ai_generated').eq('status', 'publicada').order('featured', { ascending: false }).order('published_at', { ascending: false }).limit(60).then(must));
   const b = base.data;
   return (
     <>

@@ -19,7 +19,7 @@ export default function Prode() {
   if (base.error || races.error) return <div className="wrap section"><ErrorBox error={base.error || races.error} /></div>;
   if (!base.data || !races.data) return <div className="wrap section"><Loading rows={6} /></div>;
   const b = base.data;
-  const next = races.data.filter((r) => r.status === 'programada' && r.starts_at).sort((x, y) => new Date(x.starts_at) - new Date(y.starts_at))[0];
+  const next = races.data.filter((r) => r.status === 'programada').sort((x, y) => (x.starts_at ? new Date(x.starts_at) : Infinity) - (y.starts_at ? new Date(y.starts_at) : Infinity) || x.round - y.round)[0];
   const raceName = Object.fromEntries(races.data.map((r) => [r.id, `F${r.round} · ${r.name}`]));
 
   return (

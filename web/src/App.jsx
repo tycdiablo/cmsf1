@@ -20,6 +20,9 @@ import Verify from './pages/Verify';
 import Prode from './pages/Prode';
 import Guides from './pages/Guides';
 import Account from './pages/Account';
+import Engines from './pages/Engines';
+import Sanctions from './pages/Sanctions';
+import Tools from './pages/Tools';
 import NotFound from './pages/NotFound';
 import { Loading } from './components/ui';
 
@@ -48,6 +51,9 @@ export default function App() {
         <Route path="prode" element={<Prode />} />
         <Route path="guias" element={<Guides />} />
         <Route path="guias/:slug" element={<Guides />} />
+        <Route path="motores" element={<Engines />} />
+        <Route path="sanciones" element={<Sanctions />} />
+        <Route path="herramientas" element={<Tools />} />
         <Route path="cuenta" element={<Account />} />
         <Route path="admin/*" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Admin /></Suspense>} />
         <Route path="*" element={<NotFound />} />

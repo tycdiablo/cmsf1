@@ -27,6 +27,11 @@ export default function NewsDetail() {
       {n.dek && <p className="lede" style={{ fontSize: '1.25rem' }}>{n.dek}</p>}
       <div className="news-hero-img"><NewsImage news={n} team={team} /></div>
       <div className="body prose">{paragraphs(n.body).map((p, i) => <p key={i}>{p}</p>)}</div>
+      {(n.images ?? []).filter((u) => u !== n.image_url).length > 0 && (
+        <div className="news-gallery" aria-label="Más imágenes de la nota">
+          {n.images.filter((u) => u !== n.image_url).map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="" loading="lazy" /></a>)}
+        </div>
+      )}
       {n.ai_generated && <p className="ai-note">Redactada con IA y revisada por los admins antes de publicarse.</p>}
       {n.author_name && !n.ai_generated && <p className="faint">Por {n.author_name}</p>}
     </article>

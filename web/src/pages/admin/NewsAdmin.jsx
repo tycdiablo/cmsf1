@@ -5,7 +5,8 @@ import { useBase } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
 import { slugify, fmtStamp } from '../../lib/format';
 import { Loading } from '../../components/ui';
-import { useSaver, Field, ImageInput, clean } from './shared';
+import { useSaver, Field, clean } from './shared';
+import { ImagesInput, TopicGenerator } from './NewsExtras';
 
 const KINDS = {
   cronica: 'Crónica de la carrera', figura: 'Figura de la fecha', estrategia: 'Análisis de estrategia',
@@ -73,7 +74,7 @@ function Generator({ base, onDone }) {
   );
 }
 
-const EMPTY = { title: '', dek: '', body: '', image_url: null, team_id: '', status: 'borrador', publish_at: '' };
+const EMPTY = { title: '', dek: '', body: '', image_url: null, images: [], featured: false, team_id: '', status: 'borrador', publish_at: '' };
 const STATUS = { borrador: 'Borrador', pendiente: 'Pendiente de revisión', publicada: 'Publicada', descartada: 'Descartada' };
 
 export default function NewsAdmin() {
@@ -89,7 +90,7 @@ export default function NewsAdmin() {
   const save = async (e) => {
     e.preventDefault();
     const row = clean({
-      title: edit.title.trim(), dek: edit.dek, body: edit.body, image_url: edit.image_url,
+      title: edit.title.trim(), dek: edit.dek, body: edit.body, image_url: (edit.images ?? [])[0] ?? edit.image_url, images: edit.images ?? [], featured: !!edit.featured,
       team_id: edit.team_id ? Number(edit.team_id) : null, status: edit.status,
       publish_at: edit.publish_at ? new Date(edit.publish_at).toISOString() : null,
     });
@@ -111,7 +112,8 @@ export default function NewsAdmin() {
           <Field id="nt" label="Título"><input id="nt" required value={edit.title} onChange={set('title')} /></Field>
           <Field id="nd" label="Bajada"><input id="nd" value={edit.dek ?? ''} onChange={set('dek')} /></Field>
           <Field id="nb" label="Cuerpo" hint="Separá los párrafos con una línea en blanco."><textarea id="nb" rows={12} value={edit.body} onChange={set('body')} /></Field>
-          <ImageInput id="ni" label="Imagen (opcional)" value={edit.image_url} onChange={set('image_url')} folder="news" />
+          <ImagesInput value={edit.images?.length ? edit.images : (edit.image_url ? [edit.image_url] : [])} onChange={(v) => setEdit({ ...edit, images: v, image_url: v[0] ?? null })} query={edit.title} />
+          <label className="check"><input type="checkbox" checked={!!edit.featured} onChange={(e) => setEdit({ ...edit, featured: e.target.checked })} /> Noticia destacada (la grande de Inicio y Noticias; reemplaza a la anterior)</label>
           <div className="form-row">
             <Field id="nteam" label="Equipo relacionado">
               <select id="nteam" value={edit.team_id ?? ''} onChange={set('team_id')}>
@@ -132,6 +134,7 @@ export default function NewsAdmin() {
         <>
           <div><button className="btn" onClick={() => setEdit({ ...EMPTY })}>Nueva noticia</button></div>
           <Generator base={b} onDone={list.reload} />
+          <TopicGenerator base={b} onDone={list.reload} />
         </>
       )}
 
@@ -145,12 +148,14 @@ export default function NewsAdmin() {
         {list.data.map((n) => (
           <div key={n.id}>
             <span style={{ minWidth: 0 }}>
-              <strong>{n.title}</strong> <span className="tag">{STATUS[n.status]}</span> {n.ai_generated && <span className="tag red">IA</span>} {n.kind && n.kind !== 'manual' && <span className="tag">{KINDS[n.kind]}</span>}
+              <strong>{n.title}</strong> <span className="tag">{STATUS[n.status]}</span> {n.featured && <span className="tag red">Destacada</span>} {n.ai_generated && <span className="tag red">IA</span>} {n.kind && n.kind !== 'manual' && <span className="tag">{KINDS[n.kind]}</span>}
               <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>{fmtStamp(n.created_at)}{n.author_name ? ` · ${n.author_name}` : ''}{n.reviewed_by_name ? ` · revisó ${n.reviewed_by_name}` : ''}</span>
             </span>
             <span className="btn-row">
               <a className="btn small ghost" href={`/noticias/${n.slug}`} target="_blank" rel="noreferrer">Ver</a>
               <button className="btn small dark" onClick={() => setEdit({ ...n, team_id: n.team_id ?? '', publish_at: toLocal(n.publish_at) })}>Editar</button>
+              {n.status === 'publicada' && !n.featured && <button className="btn small ghost" onClick={async () => { if (await s.run(() => supabase.from('news').update({ featured: true }).eq('id', n.id), 'Quedó como destacada.')) list.reload(); }}>Destacar</button>}
+              {n.featured && <button className="btn small ghost" onClick={async () => { if (await s.run(() => supabase.from('news').update({ featured: false }).eq('id', n.id), 'Ya no es destacada.')) list.reload(); }}>Quitar destacada</button>}
               {n.status !== 'publicada' && n.status !== 'descartada' && <button className="btn small" onClick={() => quick(n, 'publicada')}>Publicar</button>}
               {n.status === 'publicada' && <button className="btn small ghost" onClick={() => quick(n, 'borrador')}>Despublicar</button>}
               {n.status === 'pendiente' && <button className="btn small ghost" onClick={() => quick(n, 'descartada')}>Descartar</button>}

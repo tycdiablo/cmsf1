@@ -17,6 +17,15 @@ const json = (body: unknown, status = 200) =>
 const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 
+// Los atributos detallados del piloto (drivers.attrs) mueven la valoración que usa el motor.
+// Misma fórmula que web/src/lib/attrs.js → effectiveRating. Sin atributos cargados, queda la valoración pública.
+function effectiveRating(rating: number, attrs: Record<string, number> | null) {
+  if (!attrs || !Object.keys(attrs).length) return rating;
+  const g = (k: string) => (Number.isFinite(Number(attrs[k])) && attrs[k] != null ? Number(attrs[k]) : 50);
+  const delta = (g('pace') - 50) * 0.35 + (g('qualy') - 50) * 0.1 + (g('consistency') - 50) * 0.1 + (g('overtaking') - 50) * 0.05;
+  return Math.max(1, Math.min(100, Math.round(rating + delta)));
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
@@ -103,7 +112,7 @@ Deno.serve(async (req) => {
 
     const [{ data: circuit }, { data: entries }, { data: teams }] = await Promise.all([
       admin.from('circuits').select('*').eq('id', race.circuit_id).single(),
-      admin.from('season_entries').select('driver_id, team_id, drivers(id, name, rating, number)').eq('season_id', race.season_id),
+      admin.from('season_entries').select('driver_id, team_id, drivers(id, name, rating, number, attrs)').eq('season_id', race.season_id),
       admin.from('teams').select('id, name'),
     ]);
     if (!circuit) return fail('La carrera no tiene circuito.');
@@ -152,7 +161,7 @@ Deno.serve(async (req) => {
         wind_dir: Math.floor(rnd() * 360), humidity: Math.round(30 + rnd() * 55), rain_prob: Math.round(rnd() < 0.25 ? 20 + rnd() * 60 : rnd() * 15),
       },
       teams: (teams ?? []).filter((t: any) => teamIds.includes(t.id)).map((t: any) => ({ id: t.id, name: t.name })).sort((a: any, b: any) => a.id - b.id),
-      drivers: entries.map((e: any) => ({ id: e.drivers.id, name: e.drivers.name, team_id: e.team_id, rating: e.drivers.rating, number: e.drivers.number ?? null }))
+      drivers: entries.map((e: any) => ({ id: e.drivers.id, name: e.drivers.name, team_id: e.team_id, rating: effectiveRating(e.drivers.rating, e.drivers.attrs), number: e.drivers.number ?? null }))
         .sort((a: any, b: any) => a.id - b.id),
       cars: teamIds.map((id) => {
         const c: any = cars?.find((x: any) => x.team_id === id) ?? {};

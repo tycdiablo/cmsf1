@@ -7,6 +7,8 @@ import { teamVars, isLight, paragraphs, fmtPts } from '../lib/format';
 import { Loading, ErrorBox, Empty, Pos, LogoPlate } from '../components/ui';
 import { useReveal } from '../lib/reveal';
 import NotFound from './NotFound';
+import { TeamExtras } from '../components/ProfileExtras';
+import BrandingHistory from '../components/BrandingHistory';
 import { ATTRS } from './MyTeam';
 
 const BAND = { alto: 'Alto', medio: 'Medio', bajo: 'Bajo', parejo: 'Parejo' };
@@ -145,10 +147,12 @@ export default function TeamDetail() {
               {team.livery_url ? <img src={team.livery_url} alt={`Livery de ${team.name}`} /> : <div className="slot">Livery del auto<br />(pendiente)</div>}
               <figcaption className="faint" style={{ marginTop: 6 }}>Livery</figcaption>
             </figure>
-            <figure className="reveal" style={{ margin: 0 }}>
-              {team.suit_url ? <img src={team.suit_url} alt={`Traje de ${team.name}`} /> : <div className="slot">Traje del equipo<br />(pendiente)</div>}
-              <figcaption className="faint" style={{ marginTop: 6 }}>Traje</figcaption>
-            </figure>
+            {team.suit_url && (
+              <figure className="reveal" style={{ margin: 0 }}>
+                <img src={team.suit_url} alt={`Traje de ${team.name}`} />
+                <figcaption className="faint" style={{ marginTop: 6 }}>Traje</figcaption>
+              </figure>
+            )}
             <div className="reveal">
               <div className="slot" aria-label="Visor 3D próximamente">Visor 3D del auto<br />Próximamente</div>
             </div>
@@ -174,6 +178,9 @@ export default function TeamDetail() {
             </div>
           </section>
         )}
+
+        <TeamExtras team={team} base={b} />
+        <BrandingHistory teamId={team.id} />
 
         {team.active && b.current && <TeamPerformance team={team} season={b.current} />}
 

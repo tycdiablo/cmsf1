@@ -3,6 +3,7 @@ import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import Logo from './Logo';
 import { useAuth } from '../lib/auth';
 import { useLiveRace } from '../lib/live';
+import TopCountdown from './TopCountdown';
 
 // Menú de arriba corto; el resto va en el menú del celular y en el pie.
 const LINKS = [
@@ -18,6 +19,9 @@ const MORE = [
   ['/guias', 'Guías'],
   ['/historia', 'Historia'],
   ['/transparencia', 'Transparencia'],
+  ['/motores', 'Motores'],
+  ['/sanciones', 'Sanciones'],
+  ['/herramientas', 'Herramientas'],
 ];
 
 function useTheme() {
@@ -51,6 +55,7 @@ export default function Layout() {
   return (
     <>
       <a className="skip" href="#main">Saltar al contenido</a>
+      <TopCountdown />
       <header className="top">
         <div className="wrap">
           <Link to="/" className="brand" aria-label="CM'S F1, inicio"><Logo /></Link>
@@ -99,6 +104,9 @@ export default function Layout() {
             <Link to="/guias">Guías</Link>
             <Link to="/guias/por-que-no-se-puede-amanar">¿Se puede amañar?</Link>
             <Link to="/transparencia">Transparencia</Link>
+            <Link to="/motores">Motores</Link>
+            <Link to="/sanciones">Sanciones</Link>
+            <Link to="/herramientas">Herramientas</Link>
             <Link to="/cuenta">Mi cuenta</Link>
           </div>
         </div>

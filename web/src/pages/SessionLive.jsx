@@ -8,6 +8,7 @@ import { buildText, waLink } from '../lib/whatsapp';
 import { isLight } from '../lib/format';
 import { Loading, ErrorBox, Name } from '../components/ui';
 import Countdown from '../components/Countdown';
+import SessionChat from '../components/SessionChat';
 
 export const SESSION_LABEL = {
   practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3',
@@ -180,6 +181,7 @@ export default function SessionLive({ sim }) {
           </div>
         )}
         <p className="faint" style={{ marginTop: 20 }}>¿Querés comprobar que no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificar sesión</Link>.</p>
+        <SessionChat raceId={sim.race_id} session={sim.session} />
       </div>
     </div>
   );

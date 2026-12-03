@@ -4,8 +4,10 @@ import { useBase } from '../../lib/data';
 import { slugify } from '../../lib/format';
 import { Loading, Stripe } from '../../components/ui';
 import { useSaver, Field, ImageInput, clean } from './shared';
+import { ATTRS, computeAttrs } from '../../lib/attrs';
+import { ai } from '../../lib/ai';
 
-const EMPTY = { name: '', number: '', code: '', nationality: '', team_id: '', rating: 70, photo_url: null, helmet_url: null, bio: '', active: true };
+const EMPTY = { name: '', number: '', code: '', nationality: '', team_id: '', rating: 70, photo_url: null, helmet_url: null, bio: '', active: true, role_kind: 'titular', confirm_status: 'confirmado', car_slot: '', radio_style: '', principal_team_id: '', attrs: {}, superlicense_points: 0 };
 
 export default function DriversAdmin() {
   const base = useBase();
@@ -22,6 +24,9 @@ export default function DriversAdmin() {
       name: edit.name.trim(), number: edit.number === '' ? null : Number(edit.number), code: edit.code ? edit.code.toUpperCase() : null,
       nationality: edit.nationality, team_id: edit.team_id ? Number(edit.team_id) : null, rating: Number(edit.rating),
       photo_url: edit.photo_url, helmet_url: edit.helmet_url, bio: edit.bio, active: edit.active,
+      role_kind: edit.role_kind, confirm_status: edit.confirm_status, car_slot: edit.car_slot ? Number(edit.car_slot) : null, radio_style: edit.radio_style,
+      principal_team_id: edit.principal_team_id ? Number(edit.principal_team_id) : null,
+      attrs: Object.fromEntries(Object.entries(edit.attrs ?? {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, Number(v)])),
     });
     const ok = edit.id
       ? await s.run(() => supabase.from('drivers').update(row).eq('id', edit.id))
@@ -29,6 +34,19 @@ export default function DriversAdmin() {
     if (ok) { setEdit(null); base.reload(); }
   };
 
+  const calc = async () => {
+    await s.run(async () => {
+      const [rs, poles] = await Promise.all([
+        supabase.from('race_results').select('position, grid, status, session').eq('driver_id', edit.id),
+        supabase.from('races').select('id', { count: 'exact', head: true }).eq('pole_driver_id', edit.id),
+      ]);
+      if (rs.error) throw rs.error;
+      const a = computeAttrs(edit, rs.data, poles.count ?? 0, Math.max(8, b.drivers.filter((d) => d.active).length));
+      if (!a) throw new Error('Este piloto todavía no tiene resultados cargados.');
+      setEdit({ ...edit, attrs: a });
+    }, 'Atributos calculados con sus resultados (FGC + la página). Revisalos y guardá.');
+  };
+  const bio = async () => { const r = await s.run(() => ai({ kind: 'bio_driver', driver_id: edit.id }).then((data) => ({ data })), 'Biografía generada: revisala y guardá.'); if (r?.text) setEdit({ ...edit, bio: r.text }); };
   const list = b.drivers.filter((d) => showOld || d.active);
   return (
     <div className="grid side">
@@ -41,10 +59,10 @@ export default function DriversAdmin() {
         <div className="list-admin">
           {list.map((d) => (
             <div key={d.id}>
-              <span className="who"><Stripe team={b.team[d.team_id]} /><strong>{d.number != null ? `#${d.number} ` : ''}{d.name}</strong> {!d.active && <span className="tag">histórico</span>}</span>
+              <span className="who"><Stripe team={b.team[d.team_id]} /><strong>{d.number != null ? `#${d.number} ` : ''}{d.name}</strong> {!d.active && <span className="tag">histórico</span>}{d.role_kind === 'reserva' && <span className="tag">reserva</span>}{d.confirm_status === 'a_confirmar' && <span className="tag red">a confirmar</span>}</span>
               <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <span className="rating">{d.rating}</span>
-                <button className="btn small dark" onClick={() => setEdit({ ...d, number: d.number ?? '', code: d.code ?? '', nationality: d.nationality ?? '', team_id: d.team_id ?? '', bio: d.bio ?? '' })}>Editar</button>
+                <button className="btn small dark" onClick={() => setEdit({ ...d, number: d.number ?? '', code: d.code ?? '', nationality: d.nationality ?? '', team_id: d.team_id ?? '', bio: d.bio ?? '', car_slot: d.car_slot ?? '', radio_style: d.radio_style ?? '', principal_team_id: d.principal_team_id ?? '', attrs: d.attrs ?? {} })}>Editar</button>
               </span>
             </div>
           ))}
@@ -72,6 +90,28 @@ export default function DriversAdmin() {
           <ImageInput id="dph" label="Foto" value={edit.photo_url} onChange={set('photo_url')} folder="drivers" />
           <ImageInput id="dhel" label="Casco" value={edit.helmet_url} onChange={set('helmet_url')} folder="helmets" />
           <Field id="dbio" label="Biografía"><textarea id="dbio" value={edit.bio} onChange={set('bio')} /></Field>
+          {edit.id && <div className="btn-row"><button type="button" className="btn small dark" onClick={bio} disabled={s.busy}>Generar biografía con IA</button></div>}
+          <div className="form-row">
+            <Field id="drk" label="Rol en el equipo"><select id="drk" value={edit.role_kind} onChange={set('role_kind')}><option value="titular">Titular</option><option value="reserva">Piloto reserva</option></select></Field>
+            <Field id="dcs" label="Piloto 1 / 2 (opcional)"><select id="dcs" value={edit.car_slot} onChange={set('car_slot')}><option value="">Sin definir</option><option value="1">Piloto 1</option><option value="2">Piloto 2</option></select></Field>
+            <Field id="dcf" label="Estado"><select id="dcf" value={edit.confirm_status} onChange={set('confirm_status')}><option value="confirmado">Confirmado</option><option value="a_confirmar">A confirmar</option></select></Field>
+          </div>
+          <Field id="dpt" label="También es jefe de equipo de" hint="Se muestra en su perfil."><select id="dpt" value={edit.principal_team_id} onChange={set('principal_team_id')}><option value="">No</option>{b.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+          <Field id="drs" label="Estilo de radio" hint="La IA escribe sus radios con este estilo. Ej.: GEM: datos duros, deltas, tráfico, rivales directos. GPT: breve, calmo, sólo ante cambios de balance, desgaste, tráfico o estrategia."><textarea id="drs" rows={3} value={edit.radio_style} onChange={set('radio_style')} /></Field>
+          <fieldset className="form" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="h3">Atributos (afectan la carrera)</legend>
+            <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>Se mezclan con la valoración pública en la simulación. Sin cargar, usa sólo la valoración.</p>
+            {ATTRS.map(([k, l, h]) => (
+              <Field key={k} id={`da${k}`} label={`${l}: ${edit.attrs?.[k] ?? 'sin cargar'}`} hint={h}>
+                <input id={`da${k}`} type="range" min="1" max="99" value={edit.attrs?.[k] ?? 50} onChange={(e) => setEdit({ ...edit, attrs: { ...(edit.attrs ?? {}), [k]: Number(e.target.value) } })} />
+              </Field>
+            ))}
+            <div className="btn-row">
+              {edit.id && <button type="button" className="btn small dark" onClick={calc} disabled={s.busy}>Calcular con sus resultados</button>}
+              <button type="button" className="btn small ghost" onClick={() => setEdit({ ...edit, attrs: {} })}>Borrar atributos</button>
+            </div>
+          </fieldset>
+          {edit.id && <p className="faint" style={{ margin: 0 }}>Puntos de penalización en la superlicencia: <strong>{edit.superlicense_points ?? 0}</strong> (se cambian aplicando sanciones).</p>}
           <label className="check"><input type="checkbox" checked={edit.active} onChange={set('active')} /> Corre en la temporada actual</label>
           <div className="btn-row"><button className="btn" disabled={s.busy}>Guardar</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancelar</button></div>
         </form>

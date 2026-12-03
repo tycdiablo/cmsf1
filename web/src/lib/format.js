@@ -35,3 +35,5 @@ export const roleLabel = { fan: 'Fan', piloto: 'Piloto', jefe: 'Jefe de equipo',
 export function paragraphs(text) {
   return (text ?? '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 }
+
+export const money = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;

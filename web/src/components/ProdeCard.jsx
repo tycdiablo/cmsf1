@@ -20,11 +20,11 @@ export default function ProdeCard({ race }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (mine.data) setPick([mine.data.p1, mine.data.p2, mine.data.p3].map(String)); }, [mine.data]);
 
-  if (!base.data || !settings.data || !entries.data || !race.starts_at) return null;
+  if (!base.data || !settings.data || !entries.data ) return null;
   const b = base.data;
   const season = b.season[race.season_id];
-  const deadline = new Date(new Date(race.starts_at).getTime() - settings.data.parc_ferme_hours * 3600000);
-  const open = race.status === 'programada' && Date.now() < deadline.getTime();
+  const deadline = race.starts_at ? new Date(new Date(race.starts_at).getTime() - settings.data.parc_ferme_hours * 3600000) : null;
+  const open = race.status === 'programada' && (!deadline || Date.now() < deadline.getTime());
   const drivers = entries.data.map((e) => ({ ...b.driver[e.driver_id], team: teamIn(b.team[e.team_id], season?.number) }))
     .filter((d) => d.id).sort((x, y) => x.name.localeCompare(y.name));
 
@@ -42,7 +42,7 @@ export default function ProdeCard({ race }) {
     <section className="panel pad" aria-labelledby={`prode-${race.id}`}>
       <h2 id={`prode-${race.id}`} className="h3" style={{ marginTop: 0 }}>Prode · {race.name}</h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        {open ? <>Pronosticá el podio. Cierra el {fmtDateTime(deadline)}, cuando empieza el parc fermé.</> : <>El prode de esta carrera cerró el {fmtDateTime(deadline)}.</>}
+        {open ? (deadline ? <>Pronosticá el podio. Cierra el {fmtDateTime(deadline)}, cuando empieza el parc fermé.</> : <>Pronosticá el podio. Cierra cuando se confirme la fecha, al empezar el parc fermé.</>) : <>El prode de esta carrera cerró el {fmtDateTime(deadline)}.</>}
         {' '}<Link to="/prode">Ranking y reglas</Link>
       </p>
       {!me ? <p><Link to="/cuenta">Iniciá sesión</Link> para jugar.</p> : open ? (

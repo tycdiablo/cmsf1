@@ -6,6 +6,8 @@ import { teamVars, isLight, paragraphs, fmtPts, fmtStamp } from '../lib/format';
 import { Loading, ErrorBox, Empty, Pos, Stripe, Name } from '../components/ui';
 import { useReveal } from '../lib/reveal';
 import NotFound from './NotFound';
+import { DriverExtras } from '../components/ProfileExtras';
+import BrandingHistory from '../components/BrandingHistory';
 
 function HeadToHead({ b, driver, entries, results }) {
   // Por temporada: compañero(s) y cuántas veces terminó adelante en carrera.
@@ -93,6 +95,8 @@ export default function DriverDetail() {
         <div className="grid side">
           <div>
             {driver.bio && <div className="prose reveal" style={{ marginBottom: 32 }}>{paragraphs(driver.bio).map((p, i) => <p key={i}>{p}</p>)}</div>}
+            <DriverExtras driver={driver} base={b} color={undefined} />
+            <BrandingHistory driverId={driver.id} />
 
             <h2 className="display h2 reveal" style={{ marginBottom: 12 }}>Temporadas</h2>
             {!q.data ? <Loading /> : !seasons.length ? <Empty title="Todavía no corrió" /> : (

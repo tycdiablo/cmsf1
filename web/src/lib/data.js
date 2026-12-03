@@ -4,13 +4,14 @@ import { useQuery, must } from './useQuery';
 /** Datos chicos que usa casi toda la app: temporadas, equipos, pilotos, circuitos. */
 export function useBase() {
   return useQuery('base', async () => {
-    const [seasons, teams, drivers, circuits] = await Promise.all([
+    let [seasons, teams, drivers, circuits] = await Promise.all([
       supabase.from('seasons').select('*').order('number').then(must),
       supabase.from('teams').select('*').order('name').then(must),
       supabase.from('drivers').select('*').order('name').then(must),
       supabase.from('circuits').select('*').order('name').then(must),
     ]);
     const byId = (arr) => Object.fromEntries(arr.map((x) => [x.id, x]));
+    teams = teams.filter((t) => !t.merged_into); // los equipos fusionados viven como nombre anterior del nuevo
     const visible = seasons.filter((s) => !s.hidden); // la temporada "Pruebas" no se muestra
     const current = visible.find((s) => s.status === 'activa') ?? visible[visible.length - 1];
     return {
@@ -29,7 +30,24 @@ export function useStandings(seasonId) {
       supabase.from('season_entries').select('driver_id, team_id').eq('season_id', seasonId).then(must),
     ]);
     const sortFn = (a, b) => b.points - a.points || b.wins - a.wins || b.podiums - a.podiums;
-    return { drivers: drivers.sort(sortFn), teams: teams.sort(sortFn), entries };
+    // Sin carreras todavía: todos con 0 puntos, en orden alfabético.
+    const zero = { points: 0, wins: 0, podiums: 0, poles: 0, starts: 0, dnfs: 0, fastest_laps: 0 };
+    let ds = drivers, ts = teams;
+    if (!ds.length && !ts.length) {
+      const season = await supabase.from('seasons').select('status, hidden').eq('id', seasonId).maybeSingle().then(must);
+      if (!season || season.status === 'historica') return { drivers: ds, teams: ts, entries };
+      const byEntries = entries.length > 0;
+      const [dn, tn] = await Promise.all([
+        (byEntries ? supabase.from('drivers').select('id, name').in('id', [...new Set(entries.map((e) => e.driver_id))])
+          : supabase.from('drivers').select('id, name').eq('active', true).eq('role_kind', 'titular')).then(must),
+        (byEntries ? supabase.from('teams').select('id, name').in('id', [...new Set(entries.map((e) => e.team_id))])
+          : supabase.from('teams').select('id, name').eq('active', true).is('merged_into', null)).then(must),
+      ]);
+      ds = dn.sort((a, b) => a.name.localeCompare(b.name, 'es')).map((d) => ({ season_id: seasonId, driver_id: d.id, ...zero }));
+      ts = tn.sort((a, b) => a.name.localeCompare(b.name, 'es')).map((t) => ({ season_id: seasonId, team_id: t.id, ...zero }));
+      return { drivers: ds, teams: ts, entries };
+    }
+    return { drivers: ds.sort(sortFn), teams: ts.sort(sortFn), entries };
   }, [seasonId]);
 }
 
@@ -68,4 +86,11 @@ export function teamIn(team, seasonNumber) {
   if (!team || seasonNumber == null) return team;
   const a = (team.aliases ?? []).find((x) => x.seasons?.includes(seasonNumber));
   return a ? { ...team, name: a.name, logo_url: a.logo_url ?? team.logo_url } : team;
+}
+
+/** El piloto como se llamaba en esa temporada (cambio de nombre). */
+export function driverIn(driver, seasonNumber) {
+  if (!driver || seasonNumber == null) return driver;
+  const a = (driver.aliases ?? []).find((x) => x.seasons?.includes(seasonNumber));
+  return a ? { ...driver, name: a.name } : driver;
 }

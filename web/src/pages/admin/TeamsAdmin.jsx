@@ -5,6 +5,7 @@ import { useQuery, must } from '../../lib/useQuery';
 import { slugify } from '../../lib/format';
 import { Loading, Stripe } from '../../components/ui';
 import { useSaver, Field, ImageInput, clean, upload } from './shared';
+import { ai } from '../../lib/ai';
 
 function Extras({ team }) {
   const q = useQuery(`teamx:${team.id}`, async () => {
@@ -75,7 +76,7 @@ export default function TeamsAdmin() {
   if (!base.data) return <Loading />;
   const b = base.data;
   const set = (k) => (e) => setEdit({ ...edit, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
-  const FIELDS = ['name', 'full_name', 'principal_name', 'color_primary', 'color_secondary', 'logo_url', 'base', 'founded', 'history', 'livery_url', 'suit_url', 'sponsor_title', 'motto', 'active'];
+  const FIELDS = ['name', 'full_name', 'principal_name', 'color_primary', 'color_secondary', 'logo_url', 'base', 'founded', 'history', 'livery_url', 'suit_url', 'sponsor_title', 'motto', 'active', 'confirm_status'];
 
   const save = async (e) => {
     e.preventDefault();
@@ -121,7 +122,8 @@ export default function TeamsAdmin() {
           <Field id="tmo" label="Lema"><input id="tmo" value={edit.motto ?? ''} onChange={set('motto')} /></Field>
           <Field id="th" label="Historia" hint="Párrafos separados por una línea en blanco."><textarea id="th" rows={8} value={edit.history ?? ''} onChange={set('history')} /></Field>
           <ImageInput id="tlv" label="Livery" value={edit.livery_url} onChange={set('livery_url')} folder="liveries" />
-          <ImageInput id="tsu" label="Traje" value={edit.suit_url} onChange={set('suit_url')} folder="suits" />
+          {edit.id && <div className="btn-row"><button type="button" className="btn small dark" disabled={s.busy} onClick={async () => { const r = await s.run(() => ai({ kind: 'bio_team', team_id: edit.id }).then((data) => ({ data })), 'Historia generada: revisala y guardá.'); if (r?.text) setEdit({ ...edit, history: r.text }); }}>Generar historia con IA</button></div>}
+          <Field id="tcs" label="Estado para la próxima temporada"><select id="tcs" value={edit.confirm_status ?? 'confirmado'} onChange={set('confirm_status')}><option value="confirmado">Confirmado</option><option value="a_confirmar">A confirmar</option></select></Field>
           <label className="check"><input type="checkbox" checked={!!edit.active} onChange={set('active')} /> Corre en la temporada actual</label>
           <div className="btn-row"><button className="btn" disabled={s.busy}>Guardar</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cerrar</button></div>
         </form>

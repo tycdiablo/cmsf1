@@ -11,6 +11,7 @@ import DriverOfDay from '../components/DriverOfDay';
 import { Loading, ErrorBox, Name } from '../components/ui';
 import Countdown from '../components/Countdown';
 import SessionLive, { isRaceSession } from './SessionLive';
+import SessionChat from '../components/SessionChat';
 
 // ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
 function useNow(offset, fps = 30) {
@@ -459,6 +460,7 @@ function RaceLive() {
           )}
         </div>
       )}
+      {sim && <div className="wrap"><SessionChat raceId={sim.race_id} session={sim.session} /></div>}
       {isAdmin && <div className="wrap" style={{ marginTop: 24 }}><Link to="/admin/simulacion" className="faint">Panel de simulación</Link></div>}
     </div>
   );

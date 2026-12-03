@@ -1,3 +1,4 @@
+import TeamAssistant from '../components/TeamAssistant';
 import { useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
@@ -260,6 +261,8 @@ export default function MyTeam() {
           </div>
           <p className="faint" style={{ fontSize: '0.85rem' }}>Todo queda en el <Link to="/transparencia">registro público</Link>, pero los montos de tu equipo sólo los ves vos hasta que termina la temporada.</p>
         </section>
+
+        {b.team[me.team_id] && <TeamAssistant team={b.team[me.team_id]} />}
       </div>
     </div>
   );
