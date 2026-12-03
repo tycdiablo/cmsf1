@@ -1,7 +1,8 @@
 // Edge Function: simulate-race
-// Congela las entradas de una carrera, genera la semilla, publica el hash (commit) y
-// guarda la carrera completa con la hora a la que se revela cada vuelta y cada evento.
-// Sólo para admins. La semilla queda privada hasta que termina la transmisión.
+// Congela las entradas de una sesión, genera la semilla, publica el hash (commit) y
+// guarda la sesión completa con la hora a la que se revela cada vuelta y cada evento.
+// La llaman los admins (con su sesión) o el reloj automático de la base (con un secreto compartido).
+// La autenticación la hace la propia función (verify_jwt desactivado para aceptar al reloj).
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { simulate, commitHash, outputHash, ENGINE_VERSION } from './engine.js';
 
@@ -52,8 +53,9 @@ Deno.serve(async (req) => {
     const session: string = SESSIONS.includes(body.session) ? body.session : 'carrera';
     const isRace = session === 'carrera' || session === 'sprint';
 
-    // Carrera de prueba: se crea en la temporada oculta "Pruebas"
+    // Sesión de prueba: se crea en la temporada oculta "Pruebas"
     if (body.action === 'test') {
+      if (cronSecret) return json({ error: 'No.' }, 403);
       const { data: season } = await admin.from('seasons').select('id').eq('number', 99).single();
       const mins = Math.min(120, Math.max(2, Number(body.minutes) || 3));
       const { data: last } = await admin.from('races').select('round').eq('season_id', season!.id).order('round', { ascending: false }).limit(1);
@@ -99,8 +101,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    const [{ data: season }, { data: circuit }, { data: entries }, { data: teams }] = await Promise.all([
-      admin.from('seasons').select('*').eq('id', race.season_id).single(),
+    const [{ data: circuit }, { data: entries }, { data: teams }] = await Promise.all([
       admin.from('circuits').select('*').eq('id', race.circuit_id).single(),
       admin.from('season_entries').select('driver_id, team_id, drivers(id, name, rating, number)').eq('season_id', race.season_id),
       admin.from('teams').select('id, name'),
@@ -119,7 +120,6 @@ Deno.serve(async (req) => {
       .map((c: any) => (typeof c === 'string' ? c : c?.name)).filter(Boolean);
     const air = Math.round((14 + rnd() * 18) * 10) / 10;
 
-    // Entradas congeladas (todo esto entra al hash)
     // Duración de prácticas y tandas de la clasificación (en tiempo de sesión)
     const baseLap = Math.round(Number(circuit.base_lap_s ?? 90) * 1000);
     const dur = (sess?.duration_min ?? (session.startsWith('practica') ? 20 : 18)) * 60000;
@@ -127,6 +127,8 @@ Deno.serve(async (req) => {
     const format = session.startsWith('practica') ? { duration_ms: dur }
       : session.startsWith('clasificacion') ? { q1_ms: Math.round(avail * 0.4), q2_ms: Math.round(avail * 0.33), q3_ms: Math.round(avail * 0.27), break_ms: 60000 }
       : undefined;
+
+    // Entradas congeladas (todo esto entra al hash)
     const input = {
       engine: ENGINE_VERSION,
       race: { id: race.id, name: race.name, round: race.round, sprint: session === 'sprint', session },
@@ -134,7 +136,7 @@ Deno.serve(async (req) => {
       grid,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,
-        base_lap_ms: Math.round(Number(circuit.base_lap_s ?? 90) * 1000), kind: circuit.kind,
+        base_lap_ms: baseLap, kind: circuit.kind,
         overtaking: circuit.overtaking, pit_loss_ms: Math.round(Number(circuit.pit_loss_s ?? 21) * 1000),
         corners, turns: circuit.turns ?? 14,
       },
@@ -156,7 +158,6 @@ Deno.serve(async (req) => {
     const out = simulate(input, seed);
     const [inputHash, outHash] = await Promise.all([commitHash(seed, input), outputHash(out)]);
 
-    // Reloj de la transmisión
     // Reloj de la transmisión. Progresiva: ritmo real (~1:30 por vuelta). Instantánea: todo se ve al empezar.
     const instant = mode === 'instantanea';
     const scale = 1;

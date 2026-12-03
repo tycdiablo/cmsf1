@@ -1,0 +1,2 @@
+[functions.simulate-race]
+verify_jwt = false # la función valida al admin o al reloj automático por su cuenta
