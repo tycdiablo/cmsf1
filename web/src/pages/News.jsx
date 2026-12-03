@@ -4,6 +4,7 @@ import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { fmtDate, teamVars } from '../lib/format';
 import { Loading, ErrorBox, Empty, PageHead } from '../components/ui';
+import NewsImage from '../components/NewsImage';
 
 export default function News() {
   const base = useBase();
@@ -20,8 +21,8 @@ export default function News() {
         ) : (
           <div className="grid side">
             <Link to={`/noticias/${q.data[0].slug}`} className="news-lead reveal" style={teamVars(b.team[q.data[0].team_id])}>
-              <div className="img">{q.data[0].image_url ? <img src={q.data[0].image_url} alt="" /> : <div className="ph-img">CM&#8217;S F1</div>}</div>
-              <div className="txt"><h2 className="display" style={{ fontSize: 'clamp(1.5rem,4vw,2.2rem)' }}>{q.data[0].title}</h2>{q.data[0].dek && <p className="muted">{q.data[0].dek}</p>}<div className="news-meta">{fmtDate(q.data[0].published_at)}</div></div>
+              <div className="img"><NewsImage news={q.data[0]} team={b.team[q.data[0].team_id]} /></div>
+              <div className="txt"><h2>{q.data[0].title}</h2>{q.data[0].dek && <p className="muted">{q.data[0].dek}</p>}<div className="news-meta">{fmtDate(q.data[0].published_at)}</div></div>
             </Link>
             <div>
               {q.data.slice(1).map((n) => (

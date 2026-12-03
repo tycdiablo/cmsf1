@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useBase } from '../lib/data';
+import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { fmtDateTime, fmtPts, statusLabel } from '../lib/format';
@@ -70,7 +70,7 @@ export default function RaceDetail() {
                   <thead><tr><th scope="col"><span className="sr-only">Posición</span></th><th scope="col">Piloto</th>{hasGrid && <th scope="col" className="num hide-sm">Largó</th>}<th scope="col" className="num">Puntos</th></tr></thead>
                   <tbody>
                     {rows.map((r) => {
-                      const t = b.team[r.team_id];
+                      const t = teamIn(b.team[r.team_id], season.number);
                       return (
                         <tr key={r.id}>
                           <td style={{ width: 46 }}>{r.position ? <Pos n={r.position} /> : <span className={'tag' + (r.status === 'dsq' ? ' red' : '')}>{r.status.toUpperCase()}</span>}</td>

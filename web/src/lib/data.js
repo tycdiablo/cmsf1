@@ -61,3 +61,10 @@ export function championsOf(season, ds, cs) {
     decreed: !!(season.champion_driver_id || season.champion_team_id),
   };
 }
+
+/** El equipo como se llamaba en esa temporada (por ejemplo Cheto Racing en la T1). */
+export function teamIn(team, seasonNumber) {
+  if (!team || seasonNumber == null) return team;
+  const a = (team.aliases ?? []).find((x) => x.seasons?.includes(seasonNumber));
+  return a ? { ...team, name: a.name, logo_url: a.logo_url ?? team.logo_url } : team;
+}

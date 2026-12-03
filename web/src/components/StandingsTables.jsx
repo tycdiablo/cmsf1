@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Pos, Stripe, DriverLink, TeamLink, Empty } from './ui';
 import { fmtPts } from '../lib/format';
-import { teamOfDriver } from '../lib/data';
+import { teamOfDriver, teamIn } from '../lib/data';
 
 export function DriverTable({ base, standings, limit, seasonId }) {
   const rows = limit ? standings.drivers.slice(0, limit) : standings.drivers;
@@ -23,7 +23,7 @@ export function DriverTable({ base, standings, limit, seasonId }) {
         <tbody>
           {rows.map((r, i) => {
             const d = base.driver[r.driver_id];
-            const t = teamOfDriver(base, r.driver_id, standings.entries);
+            const t = teamIn(teamOfDriver(base, r.driver_id, standings.entries), base.season[seasonId]?.number);
             return (
               <tr key={r.driver_id}>
                 <td style={{ width: 46 }}><Pos n={i + 1} /></td>
@@ -78,7 +78,7 @@ export function TeamTable({ base, standings, limit, seasonId }) {
         </thead>
         <tbody>
           {rows.map((r, i) => {
-            const t = base.team[r.team_id];
+            const t = teamIn(base.team[r.team_id], base.season[seasonId]?.number);
             return (
               <tr key={r.team_id}>
                 <td style={{ width: 46 }}><Pos n={i + 1} /></td>

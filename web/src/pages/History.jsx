@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useBase, championsOf } from '../lib/data';
+import { useBase, championsOf, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { fmtPts } from '../lib/format';
@@ -49,7 +49,7 @@ export default function History() {
                     ))}
                   </tbody>
                 </table>
-                {c && <p style={{ margin: '12px 0' }}>Constructores: <Link to={`/equipos/${b.team[c.team_id].slug}`} style={{ fontWeight: 700 }}>{b.team[c.team_id].name}</Link> <span className="muted">{s.champion_team_id ? '(campeón decretado' : '('}{cRow?.official_total ? `${s.champion_team_id ? ', ' : ''}${fmtPts(cRow.points)} pts oficiales)` : `${s.champion_team_id ? ', ' : ''}recalculado con los resultados)`}</span></p>}
+                {c && <p style={{ margin: '12px 0' }}>Constructores: <Link to={`/equipos/${b.team[c.team_id].slug}`} style={{ fontWeight: 700 }}>{teamIn(b.team[c.team_id], s.number).name}</Link> <span className="muted">{s.champion_team_id ? '(campeón decretado' : '('}{cRow?.official_total ? `${s.champion_team_id ? ', ' : ''}${fmtPts(cRow.points)} pts oficiales)` : `${s.champion_team_id ? ', ' : ''}recalculado con los resultados)`}</span></p>}
                 <div className="btn-row">
                   <Link className="btn small" to={`/clasificacion?temporada=${s.id}`}>Tabla completa</Link>
                   <Link className="btn small ghost" to={`/calendario?temporada=${s.id}`}>Carrera por carrera</Link>

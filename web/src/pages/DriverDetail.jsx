@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { useBase } from '../lib/data';
+import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { teamVars, isLight, paragraphs, fmtPts, fmtStamp } from '../lib/format';
@@ -73,7 +73,7 @@ export default function DriverDetail() {
     const idx = table.findIndex((x) => x.driver_id === driver.id);
     if (idx < 0) return null;
     const e = q.data.entries.find((x) => x.season_id === s.id && x.driver_id === driver.id);
-    return { s, row: table[idx], pos: idx + 1, team: b.team[e?.team_id] };
+    return { s, row: table[idx], pos: idx + 1, team: teamIn(b.team[e?.team_id], s.number) };
   }).filter(Boolean).reverse() : [];
 
   return (

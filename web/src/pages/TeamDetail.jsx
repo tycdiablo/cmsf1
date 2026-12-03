@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useBase } from '../lib/data';
+import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { teamVars, isLight, paragraphs, fmtPts } from '../lib/format';
@@ -138,7 +138,7 @@ export default function TeamDetail() {
                 <tbody>
                   {seasonRows.map(({ s, row, pos, names }) => (
                     <tr key={s.id}>
-                      <td><Link to={`/clasificacion?temporada=${s.id}`}>{s.name}</Link></td>
+                      <td><Link to={`/clasificacion?temporada=${s.id}`}>{s.name}</Link>{teamIn(team, s.number).name !== team.name && <span className="faint"> · como {teamIn(team, s.number).name}</span>}</td>
                       <td>{row ? <Pos n={pos} /> : '—'}</td>
                       <td className="hide-sm muted">{names.join(', ')}</td>
                       <td className="num">{row?.wins ?? 0}</td>

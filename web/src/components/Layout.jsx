@@ -2,17 +2,19 @@ import { useEffect, useState } from 'react';
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import Logo from './Logo';
 import { useAuth } from '../lib/auth';
-import { useReveal } from '../lib/reveal';
+import { useLiveRace } from '../lib/live';
 
+// Menú de arriba corto; el resto va en el menú del celular y en el pie.
 const LINKS = [
-  ['/vivo', 'En vivo'],
+  ['/noticias', 'Noticias'],
   ['/calendario', 'Calendario'],
   ['/clasificacion', 'Tablas'],
   ['/equipos', 'Equipos'],
   ['/pilotos', 'Pilotos'],
-  ['/noticias', 'Noticias'],
-  ['/historia', 'Historia'],
   ['/reglamento', 'Reglamento'],
+];
+const MORE = [
+  ['/historia', 'Historia'],
   ['/transparencia', 'Transparencia'],
 ];
 
@@ -42,7 +44,7 @@ export default function Layout() {
   const { session, me, isAdmin } = useAuth();
   const loc = useLocation();
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [loc.pathname]);
-  useReveal(loc.pathname);
+  const live = useLiveRace();
 
   return (
     <>
@@ -51,12 +53,9 @@ export default function Layout() {
         <div className="wrap">
           <Link to="/" className="brand" aria-label="CM'S F1, inicio"><Logo /></Link>
           <nav className="nav" aria-label="Principal">
-            {LINKS.map(([to, label]) => (
-              <NavLink key={to} to={to} className={to === '/vivo' ? 'live' : undefined}>
-                {to === '/vivo' && <span className="live-dot" aria-hidden="true" />}{label}
-              </NavLink>
-            ))}
+            {LINKS.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
           </nav>
+          {live && <Link className="live-pill top-live" to="/vivo"><span className="live-dot on" aria-hidden="true" />En vivo</Link>}
           <button className="icon-btn" onClick={toggle} aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}>
             <ThemeIcon theme={theme} />
           </button>
@@ -71,7 +70,8 @@ export default function Layout() {
       </header>
       <nav id="drawer" className={'drawer' + (open ? ' open' : '')} aria-label="Menú móvil" hidden={!open}>
         <NavLink to="/" end>Inicio</NavLink>
-        {LINKS.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
+        {live && <NavLink to="/vivo">En vivo</NavLink>}
+        {[...LINKS, ...MORE].map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
         {isAdmin && <NavLink to="/admin">Panel admin</NavLink>}
       </nav>
       <main id="main">
@@ -91,6 +91,7 @@ export default function Layout() {
             <Link to="/clasificacion">Tablas</Link>
             <Link to="/historia">Temporadas anteriores</Link>
             <Link to="/reglamento">Reglamento</Link>
+            <Link to="/transparencia">Transparencia</Link>
             <Link to="/cuenta">Mi cuenta</Link>
           </div>
         </div>

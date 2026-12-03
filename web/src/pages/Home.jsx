@@ -1,59 +1,42 @@
 import { Link } from 'react-router-dom';
-import { useBase, useRaces, useStandings, championsOf } from '../lib/data';
+import { useBase, useRaces, useStandings, championsOf, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { fmtDateTime, fmtDate, teamVars } from '../lib/format';
+import { fmtDateTime, fmtDate } from '../lib/format';
 import Countdown from '../components/Countdown';
 import { DriverTable, TeamTable } from '../components/StandingsTables';
 import { Loading, ErrorBox, DriverLink } from '../components/ui';
 import TeamCard from '../components/TeamCard';
+import NewsImage from '../components/NewsImage';
 import { useReveal } from '../lib/reveal';
 
-function Hero({ base, races }) {
+function LiveHero({ base, race }) {
+  const c = base.circuit[race.circuit_id];
+  return (
+    <section className="live-hero" aria-labelledby="live-title">
+      <div className="wrap">
+        <p className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</p>
+        <h1 id="live-title">{race.name}</h1>
+        <p className="meta">{base.current?.name} · Ronda {race.round}{c ? ` · ${c.name}` : ''}</p>
+        <Link className="btn big" to="/vivo">Mirar la carrera</Link>
+      </div>
+    </section>
+  );
+}
+
+function SeasonStrip({ base, races }) {
   const now = Date.now();
-  const live = races?.find((r) => r.status === 'en_vivo');
   const next = races?.filter((r) => r.status === 'programada' && r.starts_at && new Date(r.starts_at).getTime() > now)
     .sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at))[0];
-  const race = live ?? next;
-  const circuit = race && base.circuit[race.circuit_id];
-
   return (
-    <section className="hero" aria-labelledby="hero-title">
+    <section className="strip" aria-label="Próxima carrera">
       <div className="wrap">
         <div>
-          {race ? (
-            <>
-              <h1 id="hero-title"><span className="thin">{base.current?.name} · Ronda {race.round}</span>{race.name}</h1>
-              <div className="meta">
-                {circuit && <span>{circuit.name}{circuit.country ? `, ${circuit.country}` : ''}</span>}
-                <span>{fmtDateTime(race.starts_at)}</span>
-                {race.sprint && <span>Fin de semana sprint</span>}
-              </div>
-            </>
-          ) : (
-            <>
-              <h1 id="hero-title"><span className="thin">Community Managers F1</span>{base.current?.name ?? 'Nueva temporada'}</h1>
-              <div className="meta"><span>Calendario en preparación. Las carreras se simulan acá y se miran en vivo, todos al mismo tiempo.</span></div>
-            </>
-          )}
+          <p className="kicker">{base.current?.name}{next ? ` · Ronda ${next.round}` : ''}</p>
+          <p className="strip-title">{next ? next.name : 'Calendario en preparación'}</p>
+          {next && <p className="muted" style={{ margin: 0 }}>{fmtDateTime(next.starts_at)}</p>}
         </div>
-        <div>
-          {live ? (
-            <Link className="btn" to="/vivo"><span className="live-dot on" aria-hidden="true" />Ver la carrera en vivo</Link>
-          ) : race ? (
-            <>
-              <Countdown to={race.starts_at} />
-              <div className="btn-row" style={{ marginTop: 14 }}>
-                <Link className="btn dark" to={`/carreras/${race.id}`}>Previa de la carrera</Link>
-              </div>
-            </>
-          ) : (
-            <div className="btn-row">
-              <Link className="btn" to="/reglamento">Reglamento</Link>
-              <Link className="btn dark" to="/historia">Temporadas anteriores</Link>
-            </div>
-          )}
-        </div>
+        {next ? <Countdown to={next.starts_at} /> : <Link className="btn ghost" to="/reglamento">Ver el reglamento</Link>}
       </div>
     </section>
   );
@@ -81,7 +64,7 @@ function Champions({ base }) {
               <tr key={c.season.id}>
                 <td><Link to={`/clasificacion?temporada=${c.season.id}`} style={{ textDecoration: 'none' }}>{c.season.name}</Link>{c.season.suspended && <span className="faint show-md"> · {c.decreed ? 'decretado' : 'suspendida'}</span>}</td>
                 <td><DriverLink driver={base.driver[c.driver.driver_id]} /></td>
-                <td className="hide-sm">{c.team ? base.team[c.team.team_id]?.name : '—'}</td>
+                <td className="hide-sm">{c.team ? teamIn(base.team[c.team.team_id], c.season.number)?.name : '—'}</td>
                 <td className="pts">{Math.round(c.driver.points ?? 0)}</td>
               </tr>
             ))}
@@ -94,22 +77,29 @@ function Champions({ base }) {
 
 function LatestNews({ base }) {
   const { data } = useQuery('news:home', async () =>
-    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at').eq('status', 'publicada').order('published_at', { ascending: false }).limit(4).then(must));
-  if (!data?.length) return null;
+    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at').eq('status', 'publicada').order('published_at', { ascending: false }).limit(5).then(must));
+  if (!data) return <div className="wrap section"><Loading rows={4} /></div>;
+  if (!data.length) return null;
   const [lead, ...rest] = data;
   return (
-    <section className="section wrap" aria-labelledby="news-h">
-      <div className="section-head"><h2 id="news-h" className="h2">Noticias</h2><Link className="more" to="/noticias">Todas</Link></div>
-      <div className="grid side">
-        <Link to={`/noticias/${lead.slug}`} className="news-lead" style={teamVars(base.team[lead.team_id])}>
-          <div className="img">{lead.image_url ? <img src={lead.image_url} alt="" /> : <div className="ph-img">CM&#8217;S F1</div>}</div>
-          <div className="txt"><h3>{lead.title}</h3>{lead.dek && <p className="muted">{lead.dek}</p>}<div className="news-meta">{fmtDate(lead.published_at)}</div></div>
-        </Link>
-        <div>
-          {rest.map((n) => (
-            <Link key={n.id} to={`/noticias/${n.slug}`} className="news-item"><h4>{n.title}</h4><div className="news-meta">{fmtDate(n.published_at)}</div></Link>
-          ))}
+    <section className="wrap news-top" aria-labelledby="news-h">
+      <h2 id="news-h" className="sr-only">Noticias</h2>
+      <Link to={`/noticias/${lead.slug}`} className="news-lead">
+        <div className="img"><NewsImage news={lead} team={base.team[lead.team_id]} /></div>
+        <div className="txt">
+          <h3>{lead.title}</h3>
+          {lead.dek && <p className="muted">{lead.dek}</p>}
+          <div className="news-meta">{fmtDate(lead.published_at)}</div>
         </div>
+      </Link>
+      <div className="news-side">
+        {rest.map((n) => (
+          <Link key={n.id} to={`/noticias/${n.slug}`} className="news-card">
+            <div className="img"><NewsImage news={n} team={base.team[n.team_id]} /></div>
+            <div><h4>{n.title}</h4><div className="news-meta">{fmtDate(n.published_at)}</div></div>
+          </Link>
+        ))}
+        <Link className="more" to="/noticias">Todas las noticias</Link>
       </div>
     </section>
   );
@@ -126,10 +116,13 @@ export default function Home() {
   if (!base.data) return <div className="wrap section"><Loading rows={6} /></div>;
   const b = base.data;
   const active = b.teams.filter((t) => t.active);
+  const live = races.data?.find((r) => r.status === 'en_vivo');
 
   return (
     <>
-      <Hero base={b} races={races.data} />
+      {live ? <LiveHero base={b} race={live} /> : null}
+      <LatestNews base={b} />
+      {!live && <SeasonStrip base={b} races={races.data} />}
 
       <section className="section wrap" aria-labelledby="tablas">
         <div className="section-head"><h2 id="tablas" className="h2">Campeonato</h2><Link className="more" to="/clasificacion">Tablas completas</Link></div>
@@ -148,7 +141,6 @@ export default function Home() {
         </div>
       </section>
 
-      <LatestNews base={b} />
       <Champions base={b} />
     </>
   );

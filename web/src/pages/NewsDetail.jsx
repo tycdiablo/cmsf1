@@ -1,3 +1,4 @@
+import NewsImage from '../components/NewsImage';
 import { Link, useParams } from 'react-router-dom';
 import { useBase } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
@@ -22,10 +23,9 @@ export default function NewsDetail() {
         {team && <> · <Link to={`/equipos/${team.slug}`}>{team.name}</Link></>}
         {n.status !== 'publicada' && <span className="tag red" style={{ marginLeft: 8 }}>{n.status}</span>}
       </p>
-      <h1 className="display h2" style={{ fontSize: 'clamp(2rem,6vw,3.4rem)' }}>{n.title}</h1>
+      <h1 className="h1" style={{ fontSize: 'clamp(1.8rem,5vw,3rem)' }}>{n.title}</h1>
       {n.dek && <p className="lede" style={{ fontSize: '1.25rem' }}>{n.dek}</p>}
-      {n.image_url ? <img src={n.image_url} alt="" style={{ margin: '20px 0', width: '100%' }} />
-        : <div style={{ ...teamVars(team), aspectRatio: '16/6', margin: '20px 0' }}><div className="ph-img" /></div>}
+      <div className="news-hero-img"><NewsImage news={n} team={team} /></div>
       <div className="body prose">{paragraphs(n.body).map((p, i) => <p key={i}>{p}</p>)}</div>
       {n.ai_generated && <p className="ai-note">Redactada con IA y revisada por los admins antes de publicarse.</p>}
       {n.author_name && !n.ai_generated && <p className="faint">Por {n.author_name}</p>}

@@ -94,9 +94,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ── Tipografía ─────────────────────────────── */
 h1, h2, h3, h4 { font-family: var(--display); font-weight: 700; line-height: 1.1; margin: 0; }
-.display { font-weight: 700; letter-spacing: -0.01em; }
-.h1 { font-size: clamp(2rem, 6vw, 3.6rem); font-weight: 900; }
-.h2 { font-size: clamp(1.4rem, 3.4vw, 2rem); }
+.display { font-weight: 700; }
+/* Títulos grandes: Display Black en mayúscula, apenas abiertos */
+.h1, .h2, h1 { font-weight: 900; text-transform: uppercase; letter-spacing: 0.01em; }
+.h1 { font-size: clamp(2rem, 6.4vw, 4rem); }
+.h2 { font-size: clamp(1.35rem, 3.2vw, 1.9rem); }
 .h3 { font-size: 1.1rem; font-weight: 700; }
 .lede { font-size: 1.05rem; color: var(--muted); max-width: 60ch; font-weight: 400; }
 .kicker { font-family: var(--font); font-weight: 400; font-size: 0.95rem; color: var(--muted); margin: 0 0 6px; }
@@ -116,8 +118,9 @@ h1, h2, h3, h4 { font-family: var(--display); font-weight: 700; line-height: 1.1
 .top .wrap { display: flex; align-items: center; gap: 12px; height: 60px; }
 .brand { display: flex; align-items: center; text-decoration: none; margin-right: auto; }
 .brand img { height: 30px; width: auto; }
-.nav { display: none; gap: 2px; }
+.nav { display: none; gap: 0; }
 .nav a {
+  white-space: nowrap;
   text-decoration: none;
   font-weight: 400;
   font-size: 0.95rem;
@@ -178,7 +181,7 @@ h1, h2, h3, h4 { font-family: var(--display); font-weight: 700; line-height: 1.1
   text-decoration: none;
 }
 .drawer a.active { color: var(--red-ink); }
-@media (min-width: 960px) {
+@media (min-width: 900px) {
   .nav { display: flex; }
   .burger, .drawer { display: none; }
 }
@@ -211,21 +214,47 @@ h1, h2, h3, h4 { font-family: var(--display); font-weight: 700; line-height: 1.1
 .panel.pad { padding: 18px; }
 .rule { height: 1px; background: var(--line); border: 0; margin: 24px 0; }
 
-/* ── Hero ───────────────────────────────────── */
-.hero { background: #15151e; color: #f4f4f7; border-bottom: 1px solid #2a2a3a; }
-.hero .wrap { padding-top: 44px; padding-bottom: 48px; display: grid; gap: 28px; }
-.hero .kicker { color: #a3a3b5; }
-.hero h1 { font-size: clamp(2.2rem, 7.5vw, 4.4rem); font-weight: 900; margin: 0 0 12px; }
-.hero h1 .thin { display: block; font-family: var(--font); font-weight: 400; font-size: 0.42em; color: #c9c9d6; margin-bottom: 6px; }
-.hero .meta { display: flex; flex-wrap: wrap; gap: 6px 18px; color: #c9c9d6; }
-@media (min-width: 900px) {
-  .hero .wrap { grid-template-columns: 1.4fr 1fr; align-items: end; padding-top: 64px; padding-bottom: 64px; }
+/* ── Inicio ─────────────────────────────────── */
+.live-pill {
+  display: inline-flex; align-items: center; gap: 2px; white-space: nowrap;
+  background: var(--red); color: #fff; font-weight: 700; text-transform: uppercase;
+  font-size: 0.8rem; letter-spacing: 0.06em; padding: 5px 10px; border-radius: 4px; text-decoration: none; margin: 0;
 }
+.live-pill .live-dot { background: #fff; }
+.top-live { margin-left: 8px; }
+.live-hero { background: #15151e; color: #fff; border-bottom: 4px solid var(--red); }
+.live-hero .wrap { padding-top: 48px; padding-bottom: 52px; display: grid; gap: 14px; justify-items: start; }
+.live-hero h1 { font-size: clamp(2.6rem, 10vw, 6.5rem); line-height: 0.95; }
+.live-hero .meta { color: #c9c9d6; margin: 0; font-size: 1.1rem; }
+.btn.big { min-height: 56px; padding: 0 28px; font-size: 1.1rem; }
+
+.news-top { display: grid; gap: 20px; padding-top: 24px; }
+.news-top .news-lead h3 { font-size: clamp(1.6rem, 4.4vw, 2.8rem); font-weight: 900; text-transform: uppercase; line-height: 1.02; }
+.news-side { display: grid; gap: 14px; align-content: start; }
+.news-card { display: grid; grid-template-columns: 120px 1fr; gap: 12px; text-decoration: none; align-items: start; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.news-card .img { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px; }
+.news-card .img > img { width: 100%; height: 100%; object-fit: cover; }
+.news-card h4 { font-size: 1rem; line-height: 1.25; }
+.news-card:hover h4 { text-decoration: underline; }
+.news-side .more { font-weight: 700; text-decoration: none; border-bottom: 2px solid var(--red); justify-self: start; padding-bottom: 2px; }
+@media (min-width: 900px) { .news-top { grid-template-columns: 1.7fr 1fr; padding-top: 32px; } }
+.news-top .news-lead .img { aspect-ratio: 16 / 8; }
+.news-ph { width: 100%; height: 100%; background: #15151e; display: grid; place-items: center; border-bottom: 3px solid var(--team, var(--red)); }
+.news-ph img { width: 46%; height: 60%; object-fit: contain; }
+.news-hero-img { aspect-ratio: 16 / 7; margin: 20px 0; overflow: hidden; }
+.news-hero-img > img { width: 100%; height: 100%; object-fit: cover; }
+
+.strip { margin-top: 40px; background: var(--panel); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.strip .wrap { display: grid; gap: 16px; padding-top: 20px; padding-bottom: 20px; align-items: center; }
+.strip .kicker { margin: 0; }
+.strip-title { font-family: var(--display); font-weight: 900; text-transform: uppercase; font-size: clamp(1.3rem, 3.6vw, 2rem); margin: 2px 0; }
+@media (min-width: 760px) { .strip .wrap { grid-template-columns: 1fr auto; } }
 
 .countdown { display: flex; gap: 6px; }
 .countdown .cell {
   background: #15151e;
   color: #fff;
+  border-radius: 0 8px 0 0;
   min-width: 68px;
   padding: 10px 10px 6px;
   text-align: center;
@@ -443,7 +472,7 @@ select.inline {
 /* ── Noticias ───────────────────────────────── */
 .news-lead { display: grid; gap: 0; text-decoration: none; background: var(--panel); }
 .news-lead .img { aspect-ratio: 16/9; background: var(--panel-2); overflow: hidden; }
-.news-lead .img img { width: 100%; height: 100%; object-fit: cover; }
+.news-lead .img > img { width: 100%; height: 100%; object-fit: cover; }
 .news-lead .txt { padding: 18px; }
 .news-lead h3 { font-size: clamp(1.3rem, 3vw, 1.8rem); }
 .news-item { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 14px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
