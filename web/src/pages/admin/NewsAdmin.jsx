@@ -7,8 +7,74 @@ import { slugify, fmtStamp } from '../../lib/format';
 import { Loading } from '../../components/ui';
 import { useSaver, Field, ImageInput, clean } from './shared';
 
+const KINDS = {
+  cronica: 'Crónica de la carrera', figura: 'Figura de la fecha', estrategia: 'Análisis de estrategia',
+  previa: 'Previa del próximo GP', auge: 'Equipo en auge / en baja', silly: 'Silly season',
+};
+const NEEDS_RACE = ['cronica', 'figura', 'estrategia', 'previa'];
+
+async function generate(body) {
+  const { data, error } = await supabase.functions.invoke('generate-news', { body });
+  if (error) {
+    let msg = error.message;
+    try { msg = (await error.context.json()).error ?? msg; } catch { /* */ }
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+/** Pide una nota a la IA con datos reales. Queda en la cola, nunca se publica sola. */
+function Generator({ base, onDone }) {
+  const [kind, setKind] = useState('cronica');
+  const [raceId, setRaceId] = useState('');
+  const [teamId, setTeamId] = useState('');
+  const s = useSaver();
+  const season = base.current;
+  const races = useQuery(season ? `races:${season.id}` : null, async () =>
+    supabase.from('races').select('id, round, name, status').eq('season_id', season.id).order('round').then(must), [season?.id]);
+  const options = (races.data ?? []).filter((r) => (kind === 'previa' ? r.status === 'programada' : r.status === 'terminada'));
+  const go = async (e) => {
+    e.preventDefault();
+    const r = await s.run(() => generate({ kind, season_id: season.id, race_id: raceId ? Number(raceId) : undefined, team_id: teamId ? Number(teamId) : undefined }),
+      'Listo: la nota quedó en la cola para revisar.');
+    if (r) onDone();
+  };
+  return (
+    <form className="panel pad form" onSubmit={go}>
+      <h2 className="h3">Generar nota con IA</h2>
+      <p className="muted" style={{ marginTop: 0 }}>Se escribe con datos reales de {season?.name ?? 'la temporada actual'} (resultados, transmisión, estrategias, campeonato). Queda pendiente hasta que la apruebes.</p>
+      <div className="form-row">
+        <Field id="gk" label="Tipo">
+          <select id="gk" value={kind} onChange={(e) => { setKind(e.target.value); setRaceId(''); }}>
+            {Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </Field>
+        {NEEDS_RACE.includes(kind) && (
+          <Field id="gr" label="Carrera" hint={kind === 'previa' ? 'Por defecto, la próxima.' : 'Por defecto, la última corrida.'}>
+            <select id="gr" value={raceId} onChange={(e) => setRaceId(e.target.value)}>
+              <option value="">Automática</option>
+              {options.map((r) => <option key={r.id} value={r.id}>F{r.round} · {r.name}</option>)}
+            </select>
+          </Field>
+        )}
+        {(kind === 'auge' || kind === 'silly') && (
+          <Field id="gt" label="Equipo (opcional)">
+            <select id="gt" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+              <option value="">Ninguno en particular</option>
+              {base.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </Field>
+        )}
+      </div>
+      <div className="btn-row"><button className="btn" disabled={s.busy}>{s.busy ? 'Redactando… (puede tardar un minuto)' : 'Generar'}</button></div>
+      {s.msg}
+    </form>
+  );
+}
+
 const EMPTY = { title: '', dek: '', body: '', image_url: null, team_id: '', status: 'borrador', publish_at: '' };
-const STATUS = { borrador: 'Borrador', pendiente: 'Pendiente (IA)', publicada: 'Publicada', descartada: 'Descartada' };
+const STATUS = { borrador: 'Borrador', pendiente: 'Pendiente de revisión', publicada: 'Publicada', descartada: 'Descartada' };
 
 export default function NewsAdmin() {
   const { me } = useAuth();
@@ -62,7 +128,12 @@ export default function NewsAdmin() {
           </div>
           <div className="btn-row"><button className="btn" disabled={s.busy}>Guardar</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancelar</button></div>
         </form>
-      ) : <div><button className="btn" onClick={() => setEdit({ ...EMPTY })}>Nueva noticia</button></div>}
+      ) : (
+        <>
+          <div><button className="btn" onClick={() => setEdit({ ...EMPTY })}>Nueva noticia</button></div>
+          <Generator base={b} onDone={list.reload} />
+        </>
+      )}
 
       {queue.length > 0 && (
         <section>
@@ -74,10 +145,11 @@ export default function NewsAdmin() {
         {list.data.map((n) => (
           <div key={n.id}>
             <span style={{ minWidth: 0 }}>
-              <strong>{n.title}</strong> <span className="tag">{STATUS[n.status]}</span> {n.ai_generated && <span className="tag red">IA</span>}
-              <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>{fmtStamp(n.created_at)}{n.author_name ? ` · ${n.author_name}` : ''}</span>
+              <strong>{n.title}</strong> <span className="tag">{STATUS[n.status]}</span> {n.ai_generated && <span className="tag red">IA</span>} {n.kind && n.kind !== 'manual' && <span className="tag">{KINDS[n.kind]}</span>}
+              <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>{fmtStamp(n.created_at)}{n.author_name ? ` · ${n.author_name}` : ''}{n.reviewed_by_name ? ` · revisó ${n.reviewed_by_name}` : ''}</span>
             </span>
             <span className="btn-row">
+              <a className="btn small ghost" href={`/noticias/${n.slug}`} target="_blank" rel="noreferrer">Ver</a>
               <button className="btn small dark" onClick={() => setEdit({ ...n, team_id: n.team_id ?? '', publish_at: toLocal(n.publish_at) })}>Editar</button>
               {n.status !== 'publicada' && n.status !== 'descartada' && <button className="btn small" onClick={() => quick(n, 'publicada')}>Publicar</button>}
               {n.status === 'publicada' && <button className="btn small ghost" onClick={() => quick(n, 'borrador')}>Despublicar</button>}

@@ -6,6 +6,8 @@ import { supabase } from '../lib/supabase';
 import { fmtDateTime, fmtPts, statusLabel } from '../lib/format';
 import { Loading, ErrorBox, Empty, Pos, Stripe, DriverLink } from '../components/ui';
 import Countdown from '../components/Countdown';
+import DriverOfDay from '../components/DriverOfDay';
+import ProdeCard from '../components/ProdeCard';
 
 const ST = { dnf: 'Abandono', dns: 'No largó', dsq: 'Descalificado' };
 
@@ -104,6 +106,8 @@ export default function RaceDetail() {
             </aside>
           </div>
         )}
+        {race.status === 'programada' && season.source !== 'fgc' && <div style={{ marginTop: 24 }}><ProdeCard race={race} /></div>}
+        {season.source !== 'fgc' && <div style={{ marginTop: 24 }}><DriverOfDay race={race} /></div>}
         {race.notes && <p className="muted" style={{ marginTop: 0 }}>{race.notes}</p>}
         {!results.length && race.status === 'terminada' && <Empty title="Sin resultados cargados" />}
       </div>

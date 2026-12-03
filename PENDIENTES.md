@@ -22,7 +22,7 @@ Cosas que la web ya soporta pero que faltan cargar o confirmar.
 
 ## Configuración
 - Supabase → Authentication → URL Configuration: poner la URL de Netlify como Site URL y en Redirect URLs (para los mails de confirmación y de reset de contraseña).
-- Proveedor de IA para las noticias (la key va como secret de Supabase, nunca en el frontend).
+- Noticias con IA: la función ya está lista con Claude (Anthropic). Falta cargar la clave como secret de Supabase (`ANTHROPIC_API_KEY`, en Edge Functions → Secrets). Sin clave, al terminar cada carrera se arma un borrador de crónica sin IA. Si preferís otro proveedor, avisá.
 - Plantillas de placas para redes (después de definir las plantillas).
 - Bot de WhatsApp: sólo investigado, no implementado hasta tener el OK.
 
@@ -32,8 +32,12 @@ Cosas que la web ya soporta pero que faltan cargar o confirmar.
 ## Simulación (etapa 2)
 - Datos de cada circuito para el motor (Panel → Circuitos): vueltas reales, vuelta base, tipo, dificultad de adelantar, pérdida en boxes, curvas con nombre y el SVG del trazado. Sin SVG se usa un trazado provisorio.
 - Pilotos y valoraciones de la T4 (Panel → Pilotos) y la parrilla de cada equipo.
-- Las carreras se sellan con "Simular y sellar" en Panel → Simulación (no se programan solas todavía).
+- Cada sesión se puede programar sola (Panel → Simulación → "Sola"): se sella unos minutos antes de su horario.
 - Clasificación: se muestra resumida (Q1/Q2/Q3 con tiempos), 5 minutos antes de largar.
-- Atributos de los autos: arrancan todos en 50 hasta que exista el I+D (etapa 3).
 - Supabase → Authentication: activar la protección de contraseñas filtradas (aviso del asesor de seguridad).
 - Bot automático de WhatsApp: sólo investigado (ver informe de la etapa 2).
+
+## I+D y presupuesto (etapa 3)
+- Montos por defecto (presupuesto inicial 60 M, premios por posición, costo de reparaciones, límite de unidades de potencia): revisarlos en Panel → Reglamento → Economía antes de la T4.
+- Premio de fin de temporada (por posición en constructores): todavía no se paga solo; se carga a mano desde el panel hasta que esté la acción.
+- Los jefes de equipo necesitan cuenta con rol "jefe" asignada a su equipo (Panel → Invitaciones) para ver Mi equipo.

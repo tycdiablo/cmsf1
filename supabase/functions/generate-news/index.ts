@@ -1,0 +1,223 @@
+// Edge Function: generate-news
+// Arma una nota a partir de datos reales de la base (resultados, eventos de la transmisión,
+// estrategias, campeonato y tendencia de los autos) y la deja PENDIENTE de aprobación.
+// Ninguna nota se publica sola: la revisa y la publica un admin desde el panel.
+// La llaman los admins (con su sesión) o el reloj de carrera (secreto compartido).
+// La clave de IA vive como secret de Supabase (ANTHROPIC_API_KEY). Si no está, se arma
+// un borrador con plantilla, sin IA, para que los admins lo completen.
+import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
+import Anthropic from 'npm:@anthropic-ai/sdk@1.9.0';
+
+const MODEL = 'claude-opus-5-5';
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+const KINDS: Record<string, string> = {
+  cronica: 'Crónica de la carrera: cómo se dio, de la largada a la bandera a cuadros, con los momentos clave.',
+  figura: 'La figura de la fecha: el piloto (o equipo) que más se destacó y por qué, con datos.',
+  estrategia: 'Análisis de estrategia: paradas, neumáticos, undercuts, Safety Car y quién ganó o perdió con sus decisiones.',
+  previa: 'Previa del próximo Gran Premio: el circuito, cómo llega cada uno, qué está en juego en el campeonato.',
+  auge: 'Nota de tendencia: qué equipo está en auge (o en baja) y por qué, según resultados y la evolución pública del auto.',
+  silly: 'Silly season: rumores y especulación de mercado de pases para la próxima temporada, en tono de rumor (sin afirmar hechos que no están en los datos).',
+};
+
+const SYSTEM = `Sos redactor de la sección de noticias de CM'S F1, un campeonato simulado de Fórmula 1 entre community managers argentinos.
+Escribís en español rioplatense (vos, tenés), con tono periodístico deportivo, claro y con ritmo, sin exagerar.
+No uses "che" ni "boludo". No inventes hechos: usá sólo los datos que te paso. Si algo no está en los datos, no lo afirmes.
+Las cifras de rendimiento de los autos son secretas: nunca des valores numéricos de atributos; como mucho hablá de tendencias.
+Título corto y con gancho (máx. 90 caracteres), bajada de una o dos oraciones, y entre 4 y 8 párrafos de cuerpo.
+Nada de listas ni markdown en el cuerpo: párrafos de texto corrido.`;
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    dek: { type: 'string' },
+    paragraphs: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['title', 'dek', 'paragraphs'],
+  additionalProperties: false,
+};
+
+const slugify = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'nota';
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  try {
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+    const body = await req.json();
+    const cronSecret = req.headers.get('x-cron-secret');
+    if (cronSecret) {
+      const { data: ok } = await admin.rpc('check_cron_secret', { p: cronSecret });
+      if (!ok) return json({ error: 'Secreto inválido.' }, 403);
+    } else {
+      const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+      const { data: u } = await admin.auth.getUser(token);
+      if (!u?.user) return json({ error: 'Tenés que iniciar sesión.' }, 401);
+      const { data: prof } = await admin.from('profiles').select('role').eq('id', u.user.id).single();
+      if (prof?.role !== 'admin') return json({ error: 'Sólo los admins pueden generar notas.' }, 403);
+    }
+
+    const kind: string = KINDS[body.kind] ? body.kind : 'cronica';
+    const { data: season } = body.season_id
+      ? await admin.from('seasons').select('id, number, name').eq('id', body.season_id).single()
+      : body.race_id
+        ? await admin.from('races').select('seasons(id, number, name)').eq('id', body.race_id).single().then((r: any) => ({ data: r.data?.seasons }))
+        : await admin.from('seasons').select('id, number, name').eq('status', 'activa').eq('hidden', false).order('number', { ascending: false }).limit(1).single();
+    if (!season) return json({ error: 'No encontré la temporada.' }, 400);
+
+    // Las notas que dependen de una carrera necesitan una carrera
+    let raceId: number | null = body.race_id ?? null;
+    const needsDone = ['cronica', 'figura', 'estrategia'].includes(kind);
+    if (!raceId && needsDone) {
+      const { data: last } = await admin.from('races').select('id').eq('season_id', season.id).eq('status', 'terminada').order('round', { ascending: false }).limit(1);
+      raceId = last?.[0]?.id ?? null;
+    }
+    if (!raceId && kind === 'previa') {
+      const { data: next } = await admin.from('races').select('id').eq('season_id', season.id).eq('status', 'programada').order('round').limit(1);
+      raceId = next?.[0]?.id ?? null;
+    }
+    if (!raceId && kind !== 'auge' && kind !== 'silly') return json({ error: 'No hay una carrera para esta nota.' }, 400);
+
+    // Una sola crónica automática por carrera
+    if (cronSecret && raceId) {
+      const { data: dup } = await admin.from('news').select('id').eq('race_id', raceId).eq('kind', kind).limit(1);
+      if (dup?.length) return json({ skipped: 'Ya existe.' });
+    }
+
+    const facts = await gatherFacts(admin, season, raceId, kind, body.team_id ?? null);
+    const key = Deno.env.get('ANTHROPIC_API_KEY');
+    let title: string, dek: string, paragraphs: string[], ai = false, model: string | null = null;
+    if (key) {
+      const client = new Anthropic({ apiKey: key });
+      const response: any = await (client.beta.messages as any).create({
+        model: MODEL,
+        max_tokens: 16000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
+        system: SYSTEM,
+        messages: [{
+          role: 'user',
+          content: `Tipo de nota: ${KINDS[kind]}\n\nDatos (JSON):\n${JSON.stringify(facts)}\n\nEscribí la nota.`,
+        }],
+      });
+      if (response.stop_reason === 'refusal') return json({ error: 'El modelo no quiso redactar esta nota.' }, 502);
+      if (response.stop_reason === 'max_tokens') return json({ error: 'La nota quedó cortada; probá de nuevo.' }, 502);
+      const text = response.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+      const parsed = JSON.parse(text);
+      title = String(parsed.title).slice(0, 140);
+      dek = String(parsed.dek);
+      paragraphs = (parsed.paragraphs as string[]).map(String).filter(Boolean);
+      ai = true;
+      model = response.model ?? MODEL;
+    } else {
+      if (kind !== 'cronica') return json({ error: 'Falta configurar la clave de IA (secret ANTHROPIC_API_KEY en Supabase).' }, 400);
+      ({ title, dek, paragraphs } = templateCronica(facts));
+    }
+
+    const suffix = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).slice(0, 5);
+    const { data: news, error } = await admin.from('news').insert({
+      slug: `${slugify(title)}-${suffix}`,
+      title, dek, body: paragraphs.join('\n\n'),
+      race_id: raceId, team_id: body.team_id ?? null,
+      status: 'pendiente', kind, ai_generated: ai, ai_model: model, source: facts,
+      author_name: ai ? 'Redacción CM\'S F1 (IA)' : 'Borrador automático',
+    }).select('id, slug').single();
+    if (error) throw error;
+    return json({ news_id: news.id, slug: news.slug, ai });
+  } catch (e) {
+    return json({ error: (e as Error).message ?? String(e) }, 500);
+  }
+});
+
+// ─────────────────────────── Datos para la nota
+async function gatherFacts(admin: any, season: any, raceId: number | null, kind: string, teamId: number | null) {
+  const [{ data: teams }, { data: drivers }, { data: ds }, { data: cs }] = await Promise.all([
+    admin.from('teams').select('id, name, principal_name, motto'),
+    admin.from('season_entries').select('driver_id, team_id, drivers(name, number)').eq('season_id', season.id),
+    admin.from('driver_standings').select('driver_id, points, wins, podiums, dnfs').eq('season_id', season.id).order('points', { ascending: false }).limit(12),
+    admin.from('constructor_standings').select('team_id, points, wins').eq('season_id', season.id).order('points', { ascending: false }),
+  ]);
+  const tName = (id: number) => teams?.find((t: any) => t.id === id)?.name ?? '—';
+  const dName = (id: number) => drivers?.find((d: any) => d.driver_id === id)?.drivers?.name ?? `#${id}`;
+  const facts: any = {
+    temporada: season.name ?? `Temporada ${season.number}`,
+    equipos: (teams ?? []).filter((t: any) => drivers?.some((d: any) => d.team_id === t.id))
+      .map((t: any) => ({ equipo: t.name, jefe: t.principal_name, lema: t.motto, pilotos: drivers.filter((d: any) => d.team_id === t.id).map((d: any) => d.drivers?.name) })),
+    campeonato_pilotos: (ds ?? []).map((x: any, i: number) => ({ pos: i + 1, piloto: dName(x.driver_id), puntos: Number(x.points), victorias: x.wins, podios: x.podiums, abandonos: x.dnfs })),
+    campeonato_constructores: (cs ?? []).map((x: any, i: number) => ({ pos: i + 1, equipo: tName(x.team_id), puntos: Number(x.points), victorias: x.wins })),
+  };
+  // Resultados recientes (forma)
+  const { data: recent } = await admin.from('races').select('id, round, name, circuits(name), race_results(driver_id, position, status, session)')
+    .eq('season_id', season.id).eq('status', 'terminada').order('round', { ascending: false }).limit(4);
+  facts.ultimas_carreras = (recent ?? []).map((r: any) => ({
+    fecha: r.round, gp: r.name, podio: (r.race_results ?? []).filter((x: any) => x.session === 'carrera' && x.position && x.position <= 3)
+      .sort((a: any, b: any) => a.position - b.position).map((x: any) => dName(x.driver_id)),
+  }));
+  if (kind === 'auge' || kind === 'silly') {
+    const { data: trend } = await admin.rpc('car_trend', { p_season: season.id });
+    const byTeam: Record<string, number[]> = {};
+    for (const t of trend ?? []) (byTeam[tName(t.team_id)] ??= []).push(Number(t.rank));
+    facts.ranking_del_auto_por_fecha = byTeam; // 1 = mejor auto de la grilla en esa fecha (sin valores)
+    if (teamId) facts.equipo_foco = tName(teamId);
+  }
+  if (!raceId) return facts;
+
+  const { data: race } = await admin.from('races').select('id, round, name, status, starts_at, laps, sprint, circuits(name, country, kind, laps, overtaking)').eq('id', raceId).single();
+  facts.carrera = { fecha: race.round, gp: race.name, circuito: race.circuits?.name, pais: race.circuits?.country, tipo_de_circuito: race.circuits?.kind, dificultad_adelantar: race.circuits?.overtaking, estado: race.status };
+  if (kind === 'previa') return facts;
+
+  const { data: results } = await admin.from('race_results').select('driver_id, team_id, position, status, grid, fastest_lap, time_text').eq('race_id', raceId).eq('session', 'carrera');
+  facts.resultado = (results ?? []).sort((a: any, b: any) => (a.position ?? 99) - (b.position ?? 99)).map((r: any) => ({
+    pos: r.position, piloto: dName(r.driver_id), equipo: tName(r.team_id), largo: r.grid, tiempo: r.time_text, vuelta_rapida: r.fastest_lap || undefined,
+  }));
+  // Transmisión: eventos y estrategias (ya públicos porque la carrera terminó)
+  const { data: sim } = await admin.from('race_sims').select('id, input, laps_total').eq('race_id', raceId).eq('session', 'carrera').eq('status', 'terminada').order('id', { ascending: false }).limit(1).maybeSingle();
+  if (sim) {
+    const { data: feed } = await admin.rpc('live_feed', { p_sim: sim.id, p_after_lap: 0, p_after_seq: -1 });
+    const keep = ['start', 'crash', 'dnf', 'collision', 'sc', 'vsc', 'red', 'green', 'penalty', 'weather', 'fastest', 'finish', 'overtake', 'pit', 'spin'];
+    const evs = (feed?.events ?? []).filter((e: any) => keep.includes(e.kind));
+    const overtakes = evs.filter((e: any) => e.kind === 'overtake');
+    facts.vueltas = sim.laps_total;
+    facts.clima = sim.input?.weather;
+    facts.adelantamientos_totales = overtakes.length;
+    // Lo más importante entero; adelantamientos y paradas, resumidos
+    facts.momentos = evs.filter((e: any) => !['overtake', 'pit'].includes(e.kind)).slice(0, 50).map((e: any) => `V${e.lap}: ${e.text}`);
+    facts.adelantamientos_destacados = overtakes.filter((e: any, i: number) => i % Math.max(1, Math.ceil(overtakes.length / 15)) === 0).map((e: any) => `V${e.lap}: ${e.text}`);
+    // Stints por piloto desde las vueltas
+    const stints: Record<string, string[]> = {};
+    let last: Record<number, string> = {};
+    for (const l of (feed?.laps ?? []).sort((a: any, b: any) => a.lap - b.lap)) {
+      if (last[l.driver_id] !== l.tyre) { (stints[dName(l.driver_id)] ??= []).push(`${l.tyre} desde V${l.lap}`); last[l.driver_id] = l.tyre; }
+    }
+    facts.estrategias = stints;
+    facts.planes_elegidos_por_jefes = (sim.input?.strategies ?? []).map((s: any) => ({ piloto: dName(s.driver_id), plan: s.plan }));
+  }
+  const { data: r2 } = await admin.from('races').select('driver_of_day_id').eq('id', raceId).single();
+  if (r2?.driver_of_day_id) facts.piloto_del_dia = dName(r2.driver_of_day_id);
+  return facts;
+}
+
+// Borrador sin IA (sólo crónica): datos ordenados para que un admin lo complete
+function templateCronica(f: any) {
+  const res = f.resultado ?? [];
+  const [w, s, t] = res;
+  const title = w ? `${w.piloto} gana el ${f.carrera?.gp}` : `Así terminó el ${f.carrera?.gp}`;
+  const dek = w ? `${w.piloto} (${w.equipo}) se quedó con la fecha ${f.carrera?.fecha} en ${f.carrera?.circuito}.${s ? ` Completaron el podio ${s.piloto}${t ? ` y ${t.piloto}` : ''}.` : ''}` : '';
+  const dnfs = res.filter((r: any) => !r.pos);
+  const paragraphs = [
+    w ? `${w.piloto} largó ${w.largo ? `desde el puesto ${w.largo}` : ''} y cruzó primero la meta tras ${f.vueltas ?? ''} vueltas.` : '',
+    (f.momentos ?? []).slice(0, 8).join(' '),
+    dnfs.length ? `Abandonaron: ${dnfs.map((r: any) => `${r.piloto} (${r.tiempo})`).join(', ')}.` : 'No hubo abandonos.',
+    `Campeonato: ${(f.campeonato_pilotos ?? []).slice(0, 3).map((x: any) => `${x.piloto} ${x.puntos}`).join(', ')}.`,
+    '[Borrador automático sin IA: completar y revisar antes de publicar.]',
+  ].filter((p) => p.trim());
+  return { title, dek, paragraphs };
+}

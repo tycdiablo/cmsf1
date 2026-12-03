@@ -11,9 +11,10 @@ const LINKS = [
   ['/clasificacion', 'Tablas'],
   ['/equipos', 'Equipos'],
   ['/pilotos', 'Pilotos'],
-  ['/reglamento', 'Reglamento'],
+  ['/prode', 'Prode'],
 ];
 const MORE = [
+  ['/reglamento', 'Reglamento'],
   ['/historia', 'Historia'],
   ['/transparencia', 'Transparencia'],
 ];
@@ -93,6 +94,7 @@ export default function Layout() {
             <Link to="/clasificacion">Tablas</Link>
             <Link to="/historia">Temporadas anteriores</Link>
             <Link to="/reglamento">Reglamento</Link>
+            <Link to="/prode">Prode</Link>
             <Link to="/transparencia">Transparencia</Link>
             <Link to="/cuenta">Mi cuenta</Link>
           </div>

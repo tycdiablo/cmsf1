@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth';
 import { findSim, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import { isLight } from '../lib/format';
+import DriverOfDay from '../components/DriverOfDay';
 import { Loading, ErrorBox, Name } from '../components/ui';
 import Countdown from '../components/Countdown';
 import SessionLive, { isRaceSession } from './SessionLive';
@@ -441,6 +442,7 @@ function RaceLive() {
                 ))}
               </ol>
             </section>
+            {sim.session === 'carrera' && <DriverOfDay race={{ id: sim.race_id, season_id: sim.races.season_id, status: sim.status === 'programada' ? 'programada' : 'en_vivo' }} />}
           </aside>
 
           <section className="live-strats">

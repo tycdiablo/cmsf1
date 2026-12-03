@@ -747,3 +747,20 @@ select.inline {
 .band { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 0.78rem; background: var(--panel-2); }
 .band.alto { background: color-mix(in srgb, #12823b 30%, transparent); }
 .band.bajo { background: color-mix(in srgb, var(--red) 25%, transparent); }
+
+/* ── Comunidad: Piloto del Día y Prode ── */
+.dotd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
+.dotd-btn { display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; border-radius: 4px; min-height: 44px; }
+.dotd-btn:hover { border-color: var(--text); }
+.dotd-btn.on { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+.dotd-btn:disabled { opacity: 0.6; cursor: wait; }
+.dotd-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.dotd-results li { display: grid; grid-template-columns: minmax(0, 10rem) 1fr 3.5rem; align-items: center; gap: 10px; font-weight: 700; }
+.dotd-results .bar { height: 10px; background: var(--panel-2); border-radius: 5px; overflow: hidden; }
+.dotd-results .bar span { display: block; height: 100%; background: var(--red); }
+.dotd-results strong { text-align: right; font-variant-numeric: tabular-nums; }
+.prode-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.prode-form .btn-row { grid-column: 1 / -1; }
+@media (max-width: 640px) { .prode-form { grid-template-columns: 1fr; } }
+.list-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
