@@ -22,7 +22,7 @@ Cosas que la web ya soporta pero que faltan cargar o confirmar.
 
 ## Configuración
 - Supabase → Authentication → URL Configuration: poner la URL de Netlify como Site URL y en Redirect URLs (para los mails de confirmación y de reset de contraseña).
-- Noticias con IA: la función ya está lista con Claude (Anthropic). Falta cargar la clave como secret de Supabase (`ANTHROPIC_API_KEY`, en Edge Functions → Secrets). Sin clave, al terminar cada carrera se arma un borrador de crónica sin IA. Si preferís otro proveedor, avisá.
+- Noticias con IA (Gemini): cargar la clave como secret de Supabase con el nombre `GEMINI_API_KEY` (Edge Functions → Secrets). Opcional: `GEMINI_MODEL` para elegir otro modelo (por defecto `gemini-flash-latest`). Sin clave, al terminar cada carrera se arma un borrador de crónica sin IA.
 - Plantillas de placas para redes (después de definir las plantillas).
 - Bot de WhatsApp: sólo investigado, no implementado hasta tener el OK.
 
@@ -39,5 +39,5 @@ Cosas que la web ya soporta pero que faltan cargar o confirmar.
 
 ## I+D y presupuesto (etapa 3)
 - Montos por defecto (presupuesto inicial 60 M, premios por posición, costo de reparaciones, límite de unidades de potencia): revisarlos en Panel → Reglamento → Economía antes de la T4.
-- Premio de fin de temporada (por posición en constructores): todavía no se paga solo; se carga a mano desde el panel hasta que esté la acción.
+- Premio de fin de temporada: se paga solo al terminar la última carrera (o desde Panel → Reglamento) y cada equipo lo cobra al abrir la temporada siguiente.
 - Los jefes de equipo necesitan cuenta con rol "jefe" asignada a su equipo (Panel → Invitaciones) para ver Mi equipo.

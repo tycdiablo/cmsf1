@@ -89,7 +89,7 @@ Elegí una pieza del árbol (aerodinámica, chasis, unidad de potencia, fiabilid
 • Un diseño puede salir mejor o peor de lo esperado. Lo resuelve el servidor por sorteo y queda registrado.
 • Cuando está lista, tocá *Instalar*. Recién ahí el auto cambia.
 • Ojo con la unidad de potencia: hay un límite de componentes por temporada. Si te pasás, penalización en la grilla.
-La plata entra sólo por resultados: premio por posición en cada carrera y al final de la temporada. Los choques cuestan reparaciones.
+La plata entra sólo por resultados: premio por posición en cada carrera, y el premio de fin de temporada según el puesto en constructores, que se cobra al arrancar la temporada siguiente. Los choques cuestan reparaciones.
 
 *6. Estrategia* 🛞
 Antes del parc fermé elegí la estrategia de cada piloto para la próxima carrera (por ejemplo medio → duro, o blando → medio → blando). Si no elegís, los ingenieros calculan la mejor.
@@ -142,6 +142,7 @@ Generá un código por persona con su rol (piloto, jefe o admin) y su equipo o p
 • Sistema de puntos, horas de parc fermé, porcentaje de distancia de carrera.
 • *Economía*: presupuesto inicial, tope, premios por posición, costo de reparaciones y límite de unidades de potencia.
 • El texto del reglamento que se ve en la página, con vista previa.
+• *Premio de fin de temporada*: se paga solo cuando termina la última carrera, según la tabla de constructores. Desde acá ves cuánto cobró cada equipo (o lo pagás a mano si hace falta). Cada equipo lo cobra como fondo extra al arrancar la temporada siguiente.
 
 *Lo que el panel NO tiene (a propósito)*
 • No hay forma de cambiar el rendimiento de un auto.

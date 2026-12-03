@@ -3,12 +3,12 @@
 // estrategias, campeonato y tendencia de los autos) y la deja PENDIENTE de aprobación.
 // Ninguna nota se publica sola: la revisa y la publica un admin desde el panel.
 // La llaman los admins (con su sesión) o el reloj de carrera (secreto compartido).
-// La clave de IA vive como secret de Supabase (ANTHROPIC_API_KEY). Si no está, se arma
-// un borrador con plantilla, sin IA, para que los admins lo completen.
+// La IA es Gemini (Google). La clave vive como secret de Supabase (GEMINI_API_KEY) y el modelo
+// se puede cambiar con el secret GEMINI_MODEL. Si no hay clave, se arma un borrador con plantilla,
+// sin IA, para que los admins lo completen.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
-import Anthropic from 'npm:@anthropic-ai/sdk@1.9.0';
 
-const MODEL = 'claude-opus-5-5';
+const DEFAULT_MODEL = 'gemini-flash-latest';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -33,18 +33,41 @@ Las cifras de rendimiento de los autos son secretas: nunca des valores numérico
 Título corto y con gancho (máx. 90 caracteres), bajada de una o dos oraciones, y entre 4 y 8 párrafos de cuerpo.
 Nada de listas ni markdown en el cuerpo: párrafos de texto corrido.`;
 
+// Esquema de respuesta (formato de Gemini): título, bajada y párrafos
 const SCHEMA = {
-  type: 'object',
+  type: 'OBJECT',
   properties: {
-    title: { type: 'string' },
-    dek: { type: 'string' },
-    paragraphs: { type: 'array', items: { type: 'string' } },
+    title: { type: 'STRING' },
+    dek: { type: 'STRING' },
+    paragraphs: { type: 'ARRAY', items: { type: 'STRING' } },
   },
   required: ['title', 'dek', 'paragraphs'],
-  additionalProperties: false,
+  propertyOrdering: ['title', 'dek', 'paragraphs'],
 };
 
-const slugify = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+async function writeWithGemini(key: string, model: string, prompt: string) {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.8, maxOutputTokens: 8192 },
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Gemini respondió ${res.status}: ${data?.error?.message ?? 'error desconocido'}`);
+  if (data?.promptFeedback?.blockReason) throw new Error(`Gemini bloqueó el pedido (${data.promptFeedback.blockReason}).`);
+  const cand = data?.candidates?.[0];
+  if (!cand) throw new Error('Gemini no devolvió ninguna nota.');
+  if (cand.finishReason === 'MAX_TOKENS') throw new Error('La nota quedó cortada; probá de nuevo.');
+  if (cand.finishReason && !['STOP', 'FINISH_REASON_UNSPECIFIED'].includes(cand.finishReason)) throw new Error(`Gemini cortó la nota (${cand.finishReason}).`);
+  const text = (cand.content?.parts ?? []).map((p: any) => p.text ?? '').join('');
+  const parsed = JSON.parse(text);
+  return { parsed, model: data.modelVersion ?? model };
+}
+
+const slugify = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'nota';
 
 Deno.serve(async (req) => {
@@ -92,33 +115,19 @@ Deno.serve(async (req) => {
     }
 
     const facts = await gatherFacts(admin, season, raceId, kind, body.team_id ?? null);
-    const key = Deno.env.get('ANTHROPIC_API_KEY');
+    const key = Deno.env.get('GEMINI_API_KEY');
     let title: string, dek: string, paragraphs: string[], ai = false, model: string | null = null;
     if (key) {
-      const client = new Anthropic({ apiKey: key });
-      const response: any = await (client.beta.messages as any).create({
-        model: MODEL,
-        max_tokens: 16000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
-        system: SYSTEM,
-        messages: [{
-          role: 'user',
-          content: `Tipo de nota: ${KINDS[kind]}\n\nDatos (JSON):\n${JSON.stringify(facts)}\n\nEscribí la nota.`,
-        }],
-      });
-      if (response.stop_reason === 'refusal') return json({ error: 'El modelo no quiso redactar esta nota.' }, 502);
-      if (response.stop_reason === 'max_tokens') return json({ error: 'La nota quedó cortada; probá de nuevo.' }, 502);
-      const text = response.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
-      const parsed = JSON.parse(text);
-      title = String(parsed.title).slice(0, 140);
-      dek = String(parsed.dek);
-      paragraphs = (parsed.paragraphs as string[]).map(String).filter(Boolean);
+      const r = await writeWithGemini(key, Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL,
+        `Tipo de nota: ${KINDS[kind]}\n\nDatos (JSON):\n${JSON.stringify(facts)}\n\nEscribí la nota.`);
+      title = String(r.parsed.title ?? '').slice(0, 140);
+      dek = String(r.parsed.dek ?? '');
+      paragraphs = (Array.isArray(r.parsed.paragraphs) ? r.parsed.paragraphs : []).map(String).filter(Boolean);
+      if (!title || !paragraphs.length) throw new Error('Gemini devolvió una nota vacía; probá de nuevo.');
       ai = true;
-      model = response.model ?? MODEL;
+      model = r.model;
     } else {
-      if (kind !== 'cronica') return json({ error: 'Falta configurar la clave de IA (secret ANTHROPIC_API_KEY en Supabase).' }, 400);
+      if (kind !== 'cronica') return json({ error: 'Falta configurar la clave de Gemini (secret GEMINI_API_KEY en Supabase).' }, 400);
       ({ title, dek, paragraphs } = templateCronica(facts));
     }
 

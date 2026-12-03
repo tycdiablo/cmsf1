@@ -47,6 +47,7 @@ export default function RulesAdmin() {
   };
 
   return (
+    <>
     <form className="form" onSubmit={save} style={{ maxWidth: 720 }}>
       {s.msg}
       <section className="panel pad form">
@@ -95,5 +96,56 @@ export default function RulesAdmin() {
       <div><button className="btn" disabled={s.busy}>Guardar reglamento</button></div>
       <p className="faint">No existe ninguna pantalla para cambiar el rendimiento de un auto: sale sólo de las mejoras de I+D.</p>
     </form>
+    <SeasonPrize base={base.data} />
+    </>
+  );
+}
+
+const money = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 })} M`;
+
+/** Premio de fin de temporada: se paga solo al terminar la última carrera; acá se ve y se puede pagar a mano. */
+function SeasonPrize({ base }) {
+  const seasons = base.seasons.filter((x) => x.source !== 'fgc');
+  const [sid, setSid] = useState(base.current?.id ?? seasons.at(-1)?.id);
+  const s = useSaver();
+  const paid = useQuery(sid ? `season_prizes:${sid}` : null, async () =>
+    supabase.from('season_prizes').select('*').eq('season_id', sid).order('position').then(must), [sid]);
+  const pending = useQuery(sid ? `races_pending:${sid}` : null, async () =>
+    supabase.from('races').select('id', { count: 'exact', head: true }).eq('season_id', sid).neq('status', 'terminada').then((r) => { if (r.error) throw r.error; return r.count; }), [sid]);
+  const pay = async (force) => {
+    const msg = force ? 'Quedan carreras sin correr. ¿Pagar igual el premio con la tabla actual? No se puede deshacer.' : '¿Pagar el premio de fin de temporada? No se puede deshacer.';
+    if (!window.confirm(msg)) return;
+    if (await s.run(() => supabase.rpc('pay_season_prizes', { p_season: sid, p_force: force }), 'Premio pagado.')) paid.reload();
+  };
+  if (!seasons.length) return null;
+  return (
+    <section className="panel pad form" style={{ marginTop: 24 }} aria-labelledby="sp-h">
+      <h2 id="sp-h" className="h3">Premio de fin de temporada</h2>
+      <p className="muted" style={{ marginTop: 0 }}>Se paga solo cuando termina la última carrera de la temporada, según la tabla de constructores. Queda en el historial de esa temporada y cada equipo lo cobra como fondo extra al abrir la temporada siguiente.</p>
+      <Field id="sp-s" label="Temporada">
+        <select id="sp-s" value={sid ?? ''} onChange={(e) => setSid(Number(e.target.value))}>
+          {seasons.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+      </Field>
+      {s.msg}
+      {!paid.data ? <Loading rows={2} /> : paid.data.length ? (
+        <>
+          <p>Pagado el {new Date(paid.data[0].paid_at).toLocaleString('es-AR')} · {paid.data[0].paid_by_name}</p>
+          <ol className="list-plain">
+            {paid.data.map((p) => (
+              <li key={p.team_id}>P{p.position} · {base.team[p.team_id]?.name} · {Number(p.points)} pts · <strong>{money(p.amount)}</strong>{p.credited_season_id ? ` · cobrado en ${base.season[p.credited_season_id]?.name ?? 'la temporada siguiente'}` : ''}</li>
+            ))}
+          </ol>
+        </>
+      ) : (
+        <>
+          <p>{pending.data ? `Todavía no se pagó. Quedan ${pending.data} carreras sin correr.` : 'Todavía no se pagó.'}</p>
+          <div className="btn-row">
+            {pending.data ? <button type="button" className="btn ghost" disabled={s.busy} onClick={() => pay(true)}>Pagar igual con la tabla actual</button>
+              : <button type="button" className="btn" disabled={s.busy} onClick={() => pay(false)}>Pagar ahora</button>}
+          </div>
+        </>
+      )}
+    </section>
   );
 }

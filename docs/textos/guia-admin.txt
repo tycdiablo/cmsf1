@@ -37,6 +37,7 @@ Generá un código por persona con su rol (piloto, jefe o admin) y su equipo o p
 • Sistema de puntos, horas de parc fermé, porcentaje de distancia de carrera.
 • *Economía*: presupuesto inicial, tope, premios por posición, costo de reparaciones y límite de unidades de potencia.
 • El texto del reglamento que se ve en la página, con vista previa.
+• *Premio de fin de temporada*: se paga solo cuando termina la última carrera, según la tabla de constructores. Desde acá ves cuánto cobró cada equipo (o lo pagás a mano si hace falta). Cada equipo lo cobra como fondo extra al arrancar la temporada siguiente.
 
 *Lo que el panel NO tiene (a propósito)*
 • No hay forma de cambiar el rendimiento de un auto.
