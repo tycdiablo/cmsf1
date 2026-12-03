@@ -764,3 +764,4 @@ select.inline {
 @media (max-width: 640px) { .prode-form { grid-template-columns: 1fr; } }
 .list-plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
+.guide h3 { margin: 1.4em 0 0.35em; } .guide h2 { margin-bottom: 0.6em; } .guide ul { padding-left: 1.2em; }

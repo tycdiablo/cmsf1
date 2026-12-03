@@ -18,6 +18,7 @@ import MyTeam from './pages/MyTeam';
 import Live from './pages/Live';
 import Verify from './pages/Verify';
 import Prode from './pages/Prode';
+import Guides from './pages/Guides';
 import Account from './pages/Account';
 import NotFound from './pages/NotFound';
 import { Loading } from './components/ui';
@@ -45,6 +46,8 @@ export default function App() {
         <Route path="historia" element={<History />} />
         <Route path="verificar" element={<Verify />} />
         <Route path="prode" element={<Prode />} />
+        <Route path="guias" element={<Guides />} />
+        <Route path="guias/:slug" element={<Guides />} />
         <Route path="cuenta" element={<Account />} />
         <Route path="admin/*" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Admin /></Suspense>} />
         <Route path="*" element={<NotFound />} />

@@ -15,6 +15,7 @@ const LINKS = [
 ];
 const MORE = [
   ['/reglamento', 'Reglamento'],
+  ['/guias', 'Guías'],
   ['/historia', 'Historia'],
   ['/transparencia', 'Transparencia'],
 ];
@@ -95,6 +96,8 @@ export default function Layout() {
             <Link to="/historia">Temporadas anteriores</Link>
             <Link to="/reglamento">Reglamento</Link>
             <Link to="/prode">Prode</Link>
+            <Link to="/guias">Guías</Link>
+            <Link to="/guias/por-que-no-se-puede-amanar">¿Se puede amañar?</Link>
             <Link to="/transparencia">Transparencia</Link>
             <Link to="/cuenta">Mi cuenta</Link>
           </div>

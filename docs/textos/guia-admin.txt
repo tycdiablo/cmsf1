@@ -1,0 +1,45 @@
+*Guía del panel admin de CM'S F1* 🛠️
+
+Entrás con tu cuenta y tocás *Panel* arriba a la derecha. Todo lo que cambies queda en el registro público (*Transparencia*).
+
+*1. Ajustes de puntos*
+Para sumar o restar puntos (sanciones, correcciones): elegí temporada, piloto o equipo, la cantidad y el motivo, y tocá *Proponer*.
+El ajuste no cuenta hasta que *el otro admin* lo apruebe. Vos no podés aprobar los tuyos. Los pendientes aparecen con un número rojo en la pestaña.
+
+*2. Noticias* 📰
+• *Nueva noticia*: título, bajada, cuerpo (párrafos separados por una línea en blanco), imagen opcional y equipo relacionado. Podés dejarla en borrador o programar la hora de publicación.
+• *Generar nota con IA*: elegí el tipo (crónica, figura de la fecha, estrategia, previa, equipo en auge, silly season) y la carrera. Se escribe con datos reales de la base.
+• Al terminar cada carrera se genera sola una crónica.
+• Todo lo que hace la IA entra como *Pendiente de revisión*. Leelo, editalo si hace falta y tocá *Publicar*, o *Descartar*. Nunca se publica solo. Queda registrado quién la aprobó y en la nota sale "Redactada con IA y revisada por los admins".
+
+*3. Pilotos y equipos* 👥
+Alta y edición de pilotos (nombre, número, foto, valoración) y equipos (colores, logo, jefe, lema, sponsors, fotos). La parrilla de cada temporada se arma desde *Pilotos*.
+Ojo: la valoración de un piloto entra en las carreras que se sellen después del cambio, nunca en una ya sellada.
+
+*4. Calendario y circuitos* 📅
+• *Calendario*: cada fecha con su circuito, día y hora (hora de Argentina) y si tiene sprint.
+• *Circuitos*: vueltas reales, vuelta base, tipo (velocidad, mixto o lento), dificultad para adelantar, pérdida en boxes, cantidad de curvas y curvas con nombre (una por línea). El trazado en SVG, cuando lo tengamos.
+
+*5. Simulación* 🏁
+Para cada carrera se ven sus sesiones (prácticas, clasificación, sprint, carrera):
+• *Horario*: cuándo arranca.
+• *Modo* (sólo prácticas): *En vivo* (se transmite vuelta a vuelta) o *De una* (aparece el resultado completo al empezar).
+• *Sola*: si está tildado, el servidor la sella unos minutos antes, sin que nadie toque nada.
+• *Simular y sellar*: la sella en el momento. Desde ahí el hash es público y no se puede cambiar.
+• La carrera toma la grilla de la clasificación: la clasificación tiene que terminar antes.
+• *Anular*: sólo antes de largar, con un motivo que queda público.
+• *Sesión de prueba*: corre una sesión en la temporada oculta "Pruebas" para ver cómo se ve todo. No suma puntos ni plata.
+
+*6. Invitaciones* ✉️
+Generá un código por persona con su rol (piloto, jefe o admin) y su equipo o piloto. Pasáselo por privado. Cada código se usa una sola vez y vence a los 30 días.
+
+*7. Reglamento* 📘
+• Sistema de puntos, horas de parc fermé, porcentaje de distancia de carrera.
+• *Economía*: presupuesto inicial, tope, premios por posición, costo de reparaciones y límite de unidades de potencia.
+• El texto del reglamento que se ve en la página, con vista previa.
+
+*Lo que el panel NO tiene (a propósito)*
+• No hay forma de cambiar el rendimiento de un auto.
+• No se puede editar ni borrar el registro de cambios.
+• No se puede ver una carrera sellada antes de que se transmita.
+Así cualquiera puede confiar en el resultado. 🙌

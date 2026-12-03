@@ -1,0 +1,48 @@
+*Guía de CM'S F1 para jefes de equipo y pilotos* 🏎️
+
+*1. Creá tu cuenta*
+Entrá a la página → *Ingresar* → *Crear cuenta*. Poné tu nombre, mail, una contraseña y el *código de invitación* que te pasó un admin.
+El código define tu rol (piloto o jefe de equipo) y tu equipo. Sin código, la cuenta queda como fan (podés jugar al prode y votar igual).
+Te llega un mail para confirmar la cuenta.
+
+*2. Seguir las carreras* 📺
+Cada sesión (prácticas, clasificación y carrera) se transmite en vivo en *En vivo*, para todos al mismo tiempo. Vas a ver:
+• Mapa con los autos moviéndose
+• Torre de tiempos con intervalos, neumáticos y paradas
+• Clima, banderas, Safety Car y VSC
+• Minuto a minuto y radios de los equipos
+• Cómo quedaría el campeonato si terminara así
+Si iniciaste sesión, tus autos aparecen resaltados. Cualquiera puede tocar *Seguir equipos* para resaltar los que quiera.
+Desde la transmisión podés compartir el minuto a minuto por WhatsApp.
+
+*3. Piloto del Día y Prode* 🗳️
+• *Piloto del Día*: un voto por cuenta, desde la largada hasta 30 minutos después de la bandera a cuadros. Está en la transmisión y en la página de la carrera. Los porcentajes se ven cuando cierra.
+• *Prode*: pronosticá el podio antes de que empiece el parc fermé. 3 puntos por piloto en su lugar exacto, 1 si está en el podio en otro lugar y +2 si acertás el podio completo. Ranking en la sección *Prode*.
+
+*Sólo jefes de equipo* 👔
+
+*4. Mi equipo*
+En *Mi equipo* tenés:
+• Saldo, tope de presupuesto y movimientos
+• Horas de túnel de viento disponibles
+• Proyectos en curso con su barra de progreso
+• El árbol de mejoras por área
+• Tu auto en un gráfico de radar, comparado con el promedio de la grilla
+Los valores exactos de tu auto los ves sólo vos. Los rivales ven rangos y tendencias. Al final de la temporada se publica todo.
+
+*5. I+D* 🔧
+Elegí una pieza del árbol (aerodinámica, chasis, unidad de potencia, fiabilidad, boxes o infraestructura) y tocá *Empezar*. Cada proyecto pasa por *diseño → fabricación → lista para instalar*.
+• Cuesta plata, y los de aerodinámica también horas de túnel.
+• El túnel se reparte según el campeonato: el último tiene más horas que el primero.
+• Un diseño puede salir mejor o peor de lo esperado. Lo resuelve el servidor por sorteo y queda registrado.
+• Cuando está lista, tocá *Instalar*. Recién ahí el auto cambia.
+• Ojo con la unidad de potencia: hay un límite de componentes por temporada. Si te pasás, penalización en la grilla.
+La plata entra sólo por resultados: premio por posición en cada carrera y al final de la temporada. Los choques cuestan reparaciones.
+
+*6. Estrategia* 🛞
+Antes del parc fermé elegí la estrategia de cada piloto para la próxima carrera (por ejemplo medio → duro, o blando → medio → blando). Si no elegís, los ingenieros calculan la mejor.
+
+*7. Parc fermé* 🅿️
+Unas horas antes de la carrera (el número exacto está en el *Reglamento*) se congela todo: no se puede empezar, cancelar ni instalar nada, ni cambiar la estrategia, hasta que termina la carrera.
+
+Dudas: preguntá en el grupo o a un admin. ¡Suerte! 🏁
