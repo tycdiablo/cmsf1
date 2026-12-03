@@ -6,9 +6,10 @@ import { fmtDateTime } from '../lib/format';
 import { Loading, ErrorBox, PageHead, Empty } from '../components/ui';
 import * as current from '../sim/engine';
 import * as v1 from '../sim/engine-v1';
+import * as v2 from '../sim/engine-v2';
 
 // Cada carrera se verifica con la versión del motor con la que se simuló.
-const ENGINES = { [v1.ENGINE_VERSION]: v1, [current.ENGINE_VERSION]: current };
+const ENGINES = { [v1.ENGINE_VERSION]: v1, [v2.ENGINE_VERSION]: v2, [current.ENGINE_VERSION]: current };
 const ENGINE_VERSION = current.ENGINE_VERSION;
 
 const STATUS = { programada: 'Programada', en_vivo: 'En vivo', terminada: 'Terminada', anulada: 'Anulada' };

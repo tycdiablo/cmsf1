@@ -19,15 +19,20 @@ export const GENERIC_TRACK = {
 
 /** Busca qué simulación mostrar: la pedida, la que está en vivo / por largar, o la última terminada. */
 export async function findSim(simParam) {
-  const cols = '*, races!inner(id, name, round, season_id, circuit_id, sprint, seasons!inner(hidden))';
+  const cols = '*, races!inner(id, name, round, season_id, circuit_id, sprint, show_live, seasons!inner(hidden))';
   if (simParam) return supabase.from('race_sims').select(cols).eq('id', simParam).maybeSingle().then(must);
-  const open = await supabase.from('race_sims').select(cols).in('status', ['programada', 'en_vivo'])
-    .eq('races.seasons.hidden', false).order('starts_at').limit(1).then(must);
+  // Visibles: las de temporadas públicas y las de prueba marcadas para mostrarse
+  const visible = (x) => !x.races.seasons.hidden || x.races.show_live;
+  const open = (await supabase.from('race_sims').select(cols).in('status', ['programada', 'en_vivo'])
+    .order('starts_at').limit(10).then(must)).filter(visible);
   if (open.length) return open[0];
-  const last = await supabase.from('race_sims').select(cols).eq('status', 'terminada')
-    .eq('races.seasons.hidden', false).order('ends_at', { ascending: false }).limit(1).then(must);
+  const last = (await supabase.from('race_sims').select(cols).eq('status', 'terminada')
+    .order('ends_at', { ascending: false }).limit(10).then(must)).filter(visible);
   return last[0] ?? null;
 }
+
+/** La transmisión va unos segundos atrasada respecto del reloj del servidor, para que cada vuelta ya esté revelada cuando el auto la empieza. */
+export const BROADCAST_DELAY_MS = 6000;
 
 /** Va pidiendo al servidor lo que ya se puede ver. Devuelve vueltas, eventos, clima y el desfase de reloj. */
 export function useFeed(sim) {
@@ -77,13 +82,17 @@ export function lapsByDriver(laps) {
  * Estado de cada auto en el instante simT (ms de carrera simulada).
  * progress = vueltas completas + fracción de la vuelta actual.
  */
+export function typicalLap(byDriver) {
+  const lapMs = [];
+  for (const rows of byDriver.values()) for (const r of rows) if (r.lap_ms && r.lap > 1) lapMs.push(r.lap_ms);
+  lapMs.sort((a, b) => a - b);
+  return lapMs[Math.floor(lapMs.length / 2)] ?? 90000;
+}
+
 export function carStates(byDriver, simT, gridIds) {
   const out = [];
   // Duración típica de una vuelta (para mover a un auto cuya vuelta todavía no se reveló)
-  const lapMs = [];
-  for (const rows of byDriver.values()) for (const r of rows) if (r.lap_ms) lapMs.push(r.lap_ms);
-  lapMs.sort((a, b) => a - b);
-  const typical = lapMs[Math.floor(lapMs.length / 2)] ?? 90000;
+  const typical = typicalLap(byDriver);
   for (const id of gridIds) {
     const rows = byDriver.get(id) ?? [];
     let prevTotal = 0, state = { id, progress: 0, lap: 1, row: null, last: null, status: 'run', open: true };

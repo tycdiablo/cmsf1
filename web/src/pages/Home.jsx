@@ -8,6 +8,7 @@ import { DriverTable, TeamTable } from '../components/StandingsTables';
 import { Loading, ErrorBox, DriverLink } from '../components/ui';
 import TeamCard from '../components/TeamCard';
 import NewsImage from '../components/NewsImage';
+import { useLiveRace } from '../lib/live';
 import { useReveal } from '../lib/reveal';
 
 function LiveHero({ base, race }) {
@@ -17,7 +18,7 @@ function LiveHero({ base, race }) {
       <div className="wrap">
         <p className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</p>
         <h1 id="live-title">{race.name}</h1>
-        <p className="meta">{base.current?.name} · Ronda {race.round}{c ? ` · ${c.name}` : ''}</p>
+        <p className="meta">{race.seasons?.hidden ? 'Carrera de prueba' : base.season[race.season_id]?.name} · Ronda {race.round}{c ? ` · ${c.name}` : ''}</p>
         <Link className="btn big" to="/vivo">Mirar la carrera</Link>
       </div>
     </section>
@@ -106,6 +107,7 @@ function LatestNews({ base }) {
 }
 
 export default function Home() {
+  const liveRace = useLiveRace();
   const base = useBase();
   const sid = base.data?.current?.id;
   const races = useRaces(sid);
@@ -116,7 +118,7 @@ export default function Home() {
   if (!base.data) return <div className="wrap section"><Loading rows={6} /></div>;
   const b = base.data;
   const active = b.teams.filter((t) => t.active);
-  const live = races.data?.find((r) => r.status === 'en_vivo');
+  const live = liveRace; // cualquier carrera en vivo visible (incluye pruebas marcadas para mostrarse)
 
   return (
     <>

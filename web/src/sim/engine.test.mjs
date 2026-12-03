@@ -61,3 +61,17 @@ if (!process.argv.includes('--rapido')) {
   }
   console.log(`Carreras con SC/VSC/roja: ${(sc / N * 100).toFixed(0)} %   con lluvia: ${(rainy / N * 100).toFixed(0)} %   paradas promedio: ${(stops / cars).toFixed(2)}`);
 }
+
+// 3) Regresión: un auto que abandona conserva sus vueltas anteriores
+{
+  let checked = 0;
+  for (let i = 0; i < 200 && checked < 20; i++) {
+    const out = simulate(sampleInput(), (i * 7919 + 1).toString(16).padStart(32, '3'));
+    for (const r of out.results.filter((x) => x.status === 'dnf' && x.laps > 0)) {
+      const rows = out.laps.filter((l) => l.driver_id === r.driver_id);
+      assert.equal(rows.length, r.laps + 1, 'vueltas completas + la del abandono');
+      checked++;
+    }
+  }
+  console.log(`✓ abandonos conservan sus vueltas (${checked} casos)`);
+}

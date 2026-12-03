@@ -4,7 +4,7 @@ import { useBase, useStandings, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { findSim, useFeed, lapsByDriver, carStates, GENERIC_TRACK, TYRE, fmtMs } from '../lib/sim';
+import { findSim, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import { isLight } from '../lib/format';
 import { Loading, ErrorBox, Name } from '../components/ui';
@@ -35,6 +35,22 @@ function useFollow() {
     try { localStorage.setItem('cmsf1-follow', JSON.stringify(next)); } catch { /* sin storage */ }
   };
   return [follow, toggle];
+}
+
+// ───────────────── Semáforo de largada: se prende una luz por segundo y se apagan todas juntas
+function Lights({ t }) {
+  const on = t < 0 ? 0 : t >= BROADCAST_DELAY_MS ? 0 : Math.min(5, Math.floor(t / 1000) + 1);
+  const out = t >= BROADCAST_DELAY_MS;
+  return (
+    <div className="lights" role="img" aria-label={out ? 'Luces apagadas: largada' : `${on} de 5 luces encendidas`}>
+      <div className="lights-row">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="light-col"><span className={i < on ? 'on' : ''} /><span className={i < on ? 'on' : ''} /></div>
+        ))}
+      </div>
+      <p>{out ? '¡Luces apagadas y largan!' : on ? 'Atentos…' : 'Vuelta de formación'}</p>
+    </div>
+  );
 }
 
 // ───────────────── Mapa 2D
@@ -91,7 +107,7 @@ function Tower({ rows, info, highlight, mode, setMode, fastestId, collapsed, set
           const hl = highlight.has(d?.team_id);
           const last = r.last;
           const gap = r.status === 'dnf' ? 'OUT' : i === 0 ? (r.status === 'fin' ? 'GANADOR' : `V${Math.min(r.lap, r.total)}`) :
-            last?.pos == null ? '' : r.lapsDown > 0 ? `+${r.lapsDown} V` : mode === 'int' ? `+${((last.int_ms ?? 0) / 1000).toFixed(1)}` : `+${((last.gap_ms ?? 0) / 1000).toFixed(1)}`;
+            r.lapsDown > 0 ? `+${r.lapsDown} V` : `+${(Math.max(0, mode === 'int' ? r.intMs : r.gapMs) / 1000).toFixed(1)}`;
           const tyre = TYRE[r.row?.tyre ?? 'M'];
           return (
             <li key={r.id} className={(hl ? 'hl ' : '') + (r.status === 'dnf' ? 'out' : '')} style={{ '--team': d?.color }}>
@@ -203,7 +219,9 @@ export default function Live() {
   const b = base.data;
   const startMs = sim ? new Date(sim.starts_at).getTime() : 0;
   const endMs = sim ? new Date(sim.ends_at).getTime() : 0;
-  const simT = sim ? Math.max(0, (now - startMs) / Number(sim.live_scale)) : 0;
+  // Las luces se apagan BROADCAST_DELAY_MS después de la hora de largada; recién ahí arranca el reloj de carrera.
+  const simT = sim ? Math.max(0, (now - startMs - BROADCAST_DELAY_MS) / Number(sim.live_scale)) : 0;
+  const lightsT = now - startMs; // 0..BROADCAST_DELAY_MS: semáforo
   const phase = !sim ? 'none' : sim.status === 'anulada' ? 'anulada' : now < startMs ? 'pre' : now < endMs ? 'live' : 'post';
 
   const info = useMemo(() => {
@@ -234,21 +252,31 @@ export default function Live() {
       if (a.status === 'fin' && c.status === 'fin') return (c.last?.lap ?? 0) - (a.last?.lap ?? 0) || (a.last.total_ms + a.last.pen_ms) - (c.last.total_ms + c.last.pen_ms);
       return c.progress - a.progress || gridPos[a.id] - gridPos[c.id];
     });
-    const leadLap = sorted[0]?.last?.lap ?? 0;
-    return sorted.map((s, i) => ({ ...s, pos: i + 1, total, pen: s.row?.pen_ms ?? 0, lapsDown: s.last ? Math.max(0, leadLap - s.last.lap - (s.status === 'fin' ? 0 : 0)) : 0 }));
+    // Diferencias en vivo: distancia en pista × vuelta típica (se actualiza todo el tiempo)
+    const lapT = typicalLap(byDriver);
+    const lead = sorted[0];
+    return sorted.map((s, i) => {
+      const prev = sorted[i - 1];
+      const finished = s.status === 'fin' && lead?.status === 'fin';
+      const gapMs = finished ? (s.last.total_ms + s.last.pen_ms) - (lead.last.total_ms + lead.last.pen_ms) : (lead.progress - s.progress) * lapT;
+      const intMs = !prev ? 0 : finished && prev.status === 'fin' ? (s.last.total_ms + s.last.pen_ms) - (prev.last.total_ms + prev.last.pen_ms) : (prev.progress - s.progress) * lapT;
+      const lapsDown = finished ? Math.max(0, (lead.last?.lap ?? 0) - (s.last?.lap ?? 0)) : Math.floor(lead.progress - s.progress);
+      return { ...s, pos: i + 1, total, pen: s.row?.pen_ms ?? 0, gapMs, intMs, lapsDown };
+    });
   }, [byDriver, simT, phase, gridIds, total]);
 
   const leaderLap = towerRows[0] ? Math.max(1, Math.ceil(towerRows[0].progress || 1)) : 1;
   const wx = feed.weather.filter((w) => w.lap <= leaderLap).at(-1) ?? null;
-  const flag = phase === 'post' ? 'fin' : feed.events.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'sc' ? 'SC'
-    : feed.events.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'vsc' ? 'VSC'
-    : feed.events.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'red' ? 'SC' : 'verde';
-  const fastestId = feed.events.filter((e) => e.kind === 'fastest').at(-1)?.drivers?.[0] ?? null;
+  const shown = feed.events.filter((e) => phase === 'post' || e.t <= simT);
+  const flag = phase === 'post' ? 'fin' : shown.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'sc' ? 'SC'
+    : shown.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'vsc' ? 'VSC'
+    : shown.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'red' ? 'roja' : 'verde';
+  const fastestId = shown.filter((e) => e.kind === 'fastest').at(-1)?.drivers?.[0] ?? null;
 
   // Minuto a minuto + resúmenes cada N vueltas
   const every = extra.data?.settings?.summary_every_laps ?? 5;
   const items = useMemo(() => {
-    const list = feed.events.map((e) => ({ type: 'event', e, lap: e.lap, key: 'e' + e.seq, seq: e.seq }));
+    const list = feed.events.filter((e) => phase === 'post' || e.t <= simT).map((e) => ({ type: 'event', e, lap: e.lap, key: 'e' + e.seq, seq: e.seq }));
     const driverMap = Object.fromEntries(Object.values(info).map((d) => [d.id, d]));
     for (let lap = every; lap < total; lap += every) {
       const rows = [...feed.laps.values()].filter((r) => r.lap === lap);
@@ -260,6 +288,7 @@ export default function Live() {
     }
     return list.sort((a, c) => a.seq - c.seq);
   }, [feed.events, feed.laps, info, every, total, simT, phase]);
+
 
   const liveStandings = useMemo(() => {
     if (!st.data || !sim || !b) return [];
@@ -337,6 +366,7 @@ export default function Live() {
             <div>
               <p className="kicker">Largada en</p>
               <Countdown to={sim.starts_at} />
+              {startMs - now < 60000 && <Lights t={-1} />}
               <p className="muted" style={{ marginTop: 14 }}>La carrera ya está simulada y sellada: este es su hash, publicado antes de largar. Cuando termine se publica la semilla y cualquiera la puede <Link to={`/verificar?sim=${sim.id}`}>verificar</Link>.</p>
               <p className="code hash">{sim.input_hash}</p>
               <h2 className="h2" style={{ marginTop: 28 }}>Clasificación</h2>
@@ -363,6 +393,7 @@ export default function Live() {
               <button role="tab" aria-selected={tab === '2d'} className={tab === '2d' ? 'on' : ''} onClick={() => setTab('2d')}>Mapa 2D</button>
               <button role="tab" aria-selected={tab === '3d'} className={tab === '3d' ? 'on' : ''} onClick={() => setTab('3d')}>Mapa 3D</button>
             </div>
+            {phase === 'live' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
             {tab === '2d' ? <TrackMap circuit={circuit} cars={towerRows} info={info} highlight={highlight} /> : <div className="track-map soon3d"><strong>Próximamente</strong><span className="muted">El mapa 3D llega en una próxima etapa.</span></div>}
             <Conditions wx={wx} lap={leaderLap} total={total} flag={flag} />
           </div>

@@ -14,7 +14,7 @@
  * Este archivo se copia tal cual a la Edge Function (supabase/functions/simulate-race).
  */
 
-export const ENGINE_VERSION = 'cmsf1-sim/2';
+export const ENGINE_VERSION = 'cmsf1-sim/3';
 
 // ───────────────────────── Azar con semilla ─────────────────────────
 
@@ -568,7 +568,8 @@ export function simulate(input, seedHex) {
     keepLaps.set(s.c.id, last.lap);
     s.finalTotal = last.total_ms; s.laps = last.lap;
   }
-  const finalLaps = laps.filter((r) => r.status === 'dnf' || r.lap <= (keepLaps.get(r.driver_id) ?? 0));
+  // Los que abandonaron conservan todas sus vueltas; los que siguen, hasta la bandera a cuadros
+  const finalLaps = laps.filter((r) => !keepLaps.has(r.driver_id) || r.lap <= keepLaps.get(r.driver_id));
   for (const r of finalLaps) if (r.status === 'run' && r.lap === keepLaps.get(r.driver_id)) r.status = 'fin';
 
   // Clasificación final: vueltas completadas, después tiempo + penalizaciones

@@ -44,6 +44,7 @@ Deno.serve(async (req) => {
       const { data: race, error } = await admin.from('races').insert({
         season_id: season!.id, round: (last?.[0]?.round ?? 0) + 1, name: `Prueba en ${circ.name}`,
         circuit_id: body.circuit_id, starts_at: new Date(Date.now() + mins * 60000).toISOString(), status: 'programada',
+        show_live: body.show_live !== false,
       }).select('id').single();
       if (error) throw error;
       raceId = race.id;
@@ -103,7 +104,9 @@ Deno.serve(async (req) => {
     const [inputHash, outHash] = await Promise.all([commitHash(seed, input), outputHash(out)]);
 
     // Reloj de la transmisión
-    const liveMs = settings.live_minutes * 60000 * (session === 'sprint' ? 0.5 : 1);
+    // En las carreras de prueba se puede elegir la duración (5 a 60 min)
+    const testMinutes = body.action === 'test' && Number(body.live_minutes) ? Math.min(60, Math.max(5, Number(body.live_minutes))) : null;
+    const liveMs = (testMinutes ?? settings.live_minutes) * 60000 * (session === 'sprint' ? 0.5 : 1);
     const scale = liveMs / out.duration_ms;
     const at = (ms: number) => new Date(startsAt.getTime() + Math.round(ms * scale)).toISOString();
     const prevTotal = new Map<number, number>();
