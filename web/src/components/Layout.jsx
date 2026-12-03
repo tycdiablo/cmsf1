@@ -59,6 +59,7 @@ export default function Layout() {
           <button className="icon-btn" onClick={toggle} aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}>
             <ThemeIcon theme={theme} />
           </button>
+          {me?.team_id && ['jefe', 'admin'].includes(me?.role) && <Link className="icon-btn" to="/mi-equipo">Mi equipo</Link>}
           {isAdmin && <Link className="icon-btn" to="/admin">Panel</Link>}
           <Link className="icon-btn" to="/cuenta">{session ? (me?.display_name?.split(' ')[0] ?? 'Cuenta') : 'Ingresar'}</Link>
           <button className="icon-btn burger" aria-expanded={open} aria-controls="drawer" aria-label="Menú" onClick={() => setOpen(!open)}>
@@ -72,6 +73,7 @@ export default function Layout() {
         <NavLink to="/" end>Inicio</NavLink>
         {live && <NavLink to="/vivo">En vivo</NavLink>}
         {[...LINKS, ...MORE].map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
+        {me?.team_id && ['jefe', 'admin'].includes(me?.role) && <NavLink to="/mi-equipo">Mi equipo</NavLink>}
         {isAdmin && <NavLink to="/admin">Panel admin</NavLink>}
       </nav>
       <main id="main">

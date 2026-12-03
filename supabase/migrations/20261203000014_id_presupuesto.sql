@@ -190,9 +190,8 @@ create policy "propio equipo" on public.race_strategies for select to authentica
 create policy "lectura publica" on public.grid_penalties for select to anon, authenticated using (true);
 
 -- Los atributos exactos de los autos dejan de ser públicos: cada equipo ve el suyo.
-drop policy "lectura publica" on public.car_attributes;
-create policy "propio equipo o temporada cerrada" on public.car_attributes for select to anon, authenticated
-  using ((select private.sees_team(season_id, team_id)));
+alter policy "lectura publica" on public.car_attributes using ((select private.sees_team(season_id, team_id)));
+alter policy "lectura publica" on public.car_attributes rename to "propio equipo o temporada cerrada";
 
 do $$ declare t text; begin
   foreach t in array array['team_finances', 'finance_ledger', 'rd_projects', 'race_strategies', 'grid_penalties'] loop

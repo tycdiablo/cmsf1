@@ -9,9 +9,10 @@ import * as v1 from '../sim/engine-v1';
 import * as v2 from '../sim/engine-v2';
 import * as v3 from '../sim/engine-v3';
 import * as v4 from '../sim/engine-v4';
+import * as v5 from '../sim/engine-v5';
 
 // Cada carrera se verifica con la versión del motor con la que se simuló.
-const ENGINES = { [v1.ENGINE_VERSION]: v1, [v2.ENGINE_VERSION]: v2, [v3.ENGINE_VERSION]: v3, [v4.ENGINE_VERSION]: v4, [current.ENGINE_VERSION]: current };
+const ENGINES = { [v1.ENGINE_VERSION]: v1, [v2.ENGINE_VERSION]: v2, [v3.ENGINE_VERSION]: v3, [v4.ENGINE_VERSION]: v4, [v5.ENGINE_VERSION]: v5, [current.ENGINE_VERSION]: current };
 const ENGINE_VERSION = current.ENGINE_VERSION;
 
 const STATUS = { programada: 'Programada', en_vivo: 'En vivo', terminada: 'Terminada', anulada: 'Anulada' };

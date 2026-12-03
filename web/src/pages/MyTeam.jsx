@@ -1,0 +1,266 @@
+import { useMemo, useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
+import { useAuth } from '../lib/auth';
+import { useBase } from '../lib/data';
+import { useQuery, must } from '../lib/useQuery';
+import { supabase } from '../lib/supabase';
+import { fmtDateTime, teamVars } from '../lib/format';
+import { Loading, ErrorBox, Name, LogoPlate } from '../components/ui';
+import Countdown from '../components/Countdown';
+
+export const ATTRS = [
+  ['power', 'Potencia'], ['drag', 'Resistencia al aire'], ['downforce', 'Carga aerodinámica'], ['grip', 'Grip mecánico'],
+  ['efficiency', 'Eficiencia'], ['tyre_wear', 'Cuidado de neumáticos'], ['reliability', 'Fiabilidad'], ['pit_crew', 'Pit crew'],
+];
+const AREAS = [['aero', 'Aerodinámica'], ['chasis', 'Chasis'], ['motor', 'Unidad de potencia'], ['fiabilidad', 'Fiabilidad'], ['boxes', 'Boxes'], ['infra', 'Infraestructura']];
+const EFFECT = {
+  power: 'potencia', drag: 'resistencia', downforce: 'carga', grip: 'grip', efficiency: 'eficiencia', tyre_wear: 'cuidado de neumáticos',
+  reliability: 'fiabilidad', pit_crew: 'pit crew', tunnel: 'eficiencia del túnel', simulator: 'precisión del simulador', factory: 'velocidad de fábrica',
+};
+export const PLAN_LABEL = {
+  auto: 'Automática (la calculan los ingenieros)', MH: '1 parada: medio → duro', SH: '1 parada: blando → duro',
+  HM: '1 parada: duro → medio', SMS: '2 paradas: blando → medio → blando', MHS: '2 paradas: medio → duro → blando',
+};
+const STATUS = { diseño: 'En diseño', fabricación: 'En fabricación', lista: 'Lista para instalar', instalada: 'Instalada', fallida: 'Falló', cancelada: 'Cancelada' };
+const money = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;
+const effects = (e) => Object.entries(e ?? {}).map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${EFFECT[k] ?? k}`).join(' · ');
+
+/** Radar de atributos: el auto propio contra el promedio de la grilla. */
+export function Radar({ values, average, color = 'var(--red)' }) {
+  const n = ATTRS.length, R = 110, cx = 150, cy = 140;
+  const pt = (i, v) => {
+    const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+    const r = (Math.max(0, Math.min(100, v)) / 100) * R;
+    return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+  };
+  // "Resistencia al aire": menos es mejor, se dibuja invertida
+  const val = (src, k) => (k === 'drag' ? 100 - (src?.[k] ?? 50) : src?.[k] ?? 50);
+  const poly = (src) => ATTRS.map(([k], i) => pt(i, val(src, k)).join(',')).join(' ');
+  return (
+    <svg viewBox="0 0 300 290" className="radar" role="img" aria-label="Atributos del auto comparados con el promedio de la grilla">
+      {[25, 50, 75, 100].map((g) => <polygon key={g} points={ATTRS.map((_, i) => pt(i, g).join(',')).join(' ')} className="grid" />)}
+      {ATTRS.map(([k, label], i) => {
+        const [x, y] = pt(i, 118);
+        return <text key={k} x={x} y={y} textAnchor={x < cx - 5 ? 'end' : x > cx + 5 ? 'start' : 'middle'} dominantBaseline="middle">{k === 'drag' ? 'Poco drag' : label.split(' ')[0]}</text>;
+      })}
+      {average && <polygon points={poly(average)} className="avg" />}
+      <polygon points={poly(values)} className="own" style={{ fill: color, stroke: color }} />
+    </svg>
+  );
+}
+
+export default function MyTeam() {
+  const { session, me, loading } = useAuth();
+  const base = useBase();
+  const [area, setArea] = useState('aero');
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const season = base.data?.current;
+  const teamId = me?.team_id;
+  const q = useQuery(teamId && season ? `myteam:${teamId}:${season.id}` : null, async () => {
+    const [fin, ledger, projects, catalog, car, avg, races, settings, penalties, entries] = await Promise.all([
+      supabase.from('team_finances').select('*').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must),
+      supabase.from('finance_ledger').select('*').eq('season_id', season.id).eq('team_id', teamId).order('at', { ascending: false }).limit(60).then(must),
+      supabase.from('rd_projects').select('*').eq('season_id', season.id).eq('team_id', teamId).order('started_at', { ascending: false }).then(must),
+      supabase.from('rd_catalog').select('*').order('area').order('part').order('level').then(must),
+      supabase.from('car_attributes').select('*').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must),
+      supabase.rpc('grid_average', { p_season: season.id }).then(must),
+      supabase.from('races').select('id, name, round, starts_at, status').eq('season_id', season.id).order('round').then(must),
+      supabase.from('settings').select('budget_cap, parc_ferme_hours, pu_limit').single().then(must),
+      supabase.from('grid_penalties').select('*').eq('season_id', season.id).eq('team_id', teamId).is('applied_race_id', null).then(must),
+      supabase.from('season_entries').select('driver_id').eq('season_id', season.id).eq('team_id', teamId).then(must),
+    ]);
+    const next = races.find((r) => r.status !== 'terminada' && r.starts_at && new Date(r.starts_at) > Date.now() - 3 * 3600000);
+    const strategies = next ? await supabase.from('race_strategies').select('*').eq('race_id', next.id).then(must) : [];
+    return { fin, ledger, projects, catalog, car, avg, next, settings, penalties, entries, strategies };
+  }, [teamId, season?.id]);
+
+  const parc = useMemo(() => {
+    if (!q.data?.next) return null;
+    const start = new Date(q.data.next.starts_at).getTime();
+    const from = start - q.data.settings.parc_ferme_hours * 3600000;
+    return { from, start, active: Date.now() >= from };
+  }, [q.data]);
+
+  if (loading) return <div className="wrap section"><Loading /></div>;
+  if (!session) return <Navigate to="/cuenta" replace />;
+  if (!teamId || !['jefe', 'admin'].includes(me?.role)) {
+    return <div className="wrap section"><h1 className="h1">Mi equipo</h1><p className="muted">Esta pantalla es para los jefes de equipo. Tu cuenta no tiene un equipo asignado.</p></div>;
+  }
+  if (base.error || q.error) return <div className="wrap section"><ErrorBox error={base.error || q.error} /></div>;
+  if (!base.data || !q.data) return <div className="wrap section"><Loading rows={8} /></div>;
+
+  const b = base.data;
+  const team = b.team[teamId];
+  const d = q.data;
+  const fin = d.fin ?? { balance: 0, spent: 0, tunnel_hours: 0, infra: {}, pu_used: {} };
+  const cap = Number(d.settings.budget_cap);
+  const installed = (part) => d.projects.filter((p) => p.status === 'instalada').map((p) => d.catalog.find((c) => c.id === p.catalog_id)).filter((c) => c?.part === part).sort((a, c) => c.level - a.level)[0];
+  const running = d.projects.filter((p) => ['diseño', 'fabricación', 'lista'].includes(p.status));
+
+  const call = async (fn, ok) => {
+    setBusy(true); setMsg(null);
+    const { error } = await fn();
+    setBusy(false);
+    if (error) setMsg({ err: true, t: error.message });
+    else { setMsg({ t: ok }); q.reload(); }
+  };
+  const progress = (p) => {
+    const now = Date.now(), s = new Date(p.started_at).getTime(), dd = new Date(p.design_done_at).getTime(), bd = new Date(p.build_done_at).getTime();
+    if (p.status === 'diseño') return Math.min(1, (now - s) / Math.max(1, dd - s));
+    if (p.status === 'fabricación') return Math.min(1, (now - dd) / Math.max(1, bd - dd));
+    return 1;
+  };
+
+  const parts = [...new Set(d.catalog.filter((c) => c.area === area).map((c) => c.part))];
+
+  return (
+    <div className="myteam" style={teamVars(team)}>
+      <header className="team-hero" style={teamVars(team)}>
+        <div className="wrap">
+          <div>
+            <p className="kicker" style={{ color: '#a3a3b5' }}>Mi equipo · {season.name}</p>
+            <h1 className="h1">{team?.name}</h1>
+          </div>
+          {team?.logo_url && <LogoPlate team={team} />}
+        </div>
+      </header>
+
+      <div className="wrap section" style={{ paddingTop: 16 }}>
+        {parc?.active && (
+          <div className="msg err" role="status"><strong>Parc fermé.</strong> Hasta que termine {d.next.name} no se puede empezar, cancelar ni instalar nada, ni cambiar estrategias.</div>
+        )}
+        {parc && !parc.active && (
+          <p className="muted">Parc fermé para {d.next.name}: {fmtDateTime(new Date(parc.from).toISOString())}. Faltan <Countdown to={new Date(parc.from).toISOString()} compact /></p>
+        )}
+        {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
+
+        <div className="grid three money-cards">
+          <div className="panel pad"><p className="kicker">Saldo</p><p className="big">{money(fin.balance)}</p></div>
+          <div className="panel pad">
+            <p className="kicker">Gastado / tope</p><p className="big">{money(fin.spent)} <small className="faint">de {money(cap)}</small></p>
+            <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (fin.spent / cap) * 100)}%` }} /></div>
+          </div>
+          <div className="panel pad"><p className="kicker">Horas de túnel (período)</p><p className="big">{fin.tunnel_hours}</p>
+            <p className="faint" style={{ margin: 0, fontSize: '0.82rem' }}>Se renuevan después de cada carrera según el puesto en constructores.</p></div>
+        </div>
+
+        <div className="grid side" style={{ marginTop: 24 }}>
+          <section>
+            <h2 className="h2">Proyectos en curso</h2>
+            {!running.length ? <p className="muted">No hay proyectos en marcha. Elegí una mejora abajo.</p> : (
+              <ul className="projects">
+                {running.map((p) => {
+                  const c = d.catalog.find((x) => x.id === p.catalog_id);
+                  const pr = progress(p);
+                  return (
+                    <li key={p.id} className="panel pad">
+                      <div className="row"><strong>{c?.name}</strong><span className="tag">{STATUS[p.status]}</span></div>
+                      <div className="bar" aria-label={`${Math.round(pr * 100)} %`}><i style={{ width: `${pr * 100}%` }} /></div>
+                      <p className="faint" style={{ margin: '6px 0 0', fontSize: '0.85rem' }}>
+                        {p.status === 'diseño' && `Diseño hasta ${fmtDateTime(p.design_done_at)}. El resultado se conoce al terminar el diseño.`}
+                        {p.status === 'fabricación' && `${p.outcome_label} Fabricación hasta ${fmtDateTime(p.build_done_at)}.`}
+                        {p.status === 'lista' && `${p.outcome_label} Lista para instalar.`}
+                      </p>
+                      <div className="btn-row" style={{ marginTop: 8 }}>
+                        {p.status === 'lista' && <button className="btn small" disabled={busy || parc?.active} onClick={() => call(() => supabase.rpc('rd_install', { p_project: p.id }), `${c?.name} instalada.`)}>Instalar</button>}
+                        {p.status === 'diseño' && <button className="btn small ghost" disabled={busy || parc?.active} onClick={() => confirm('¿Cancelar? Se recupera la mitad de lo invertido.') && call(() => supabase.rpc('rd_cancel', { p_project: p.id }), 'Proyecto cancelado.')}>Cancelar</button>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <h2 className="h2" style={{ marginTop: 28 }}>Mejoras</h2>
+            <div className="seg" role="tablist" style={{ margin: '8px 0 12px' }}>
+              {AREAS.map(([k, l]) => <button key={k} role="tab" aria-selected={area === k} className={area === k ? 'on' : ''} onClick={() => setArea(k)}>{l}</button>)}
+            </div>
+            <div className="rd-tree">
+              {parts.map((part) => {
+                const cur = installed(part);
+                const next = d.catalog.find((c) => c.area === area && c.part === part && c.level === (cur?.level ?? 0) + 1);
+                const inProgress = running.some((p) => d.catalog.find((c) => c.id === p.catalog_id)?.part === part);
+                const hours = next ? Math.round(next.tunnel_hours * (1 - 0.1 * Number(fin.infra?.tunnel ?? 0))) : 0;
+                const why = !next ? 'Nivel máximo' : inProgress ? 'Ya hay un proyecto en curso' : parc?.active ? 'Parc fermé'
+                  : next.cost > fin.balance ? 'No alcanza la plata' : fin.spent + next.cost > cap ? 'Supera el tope' : hours > fin.tunnel_hours ? 'Faltan horas de túnel' : '';
+                return (
+                  <div key={part} className="rd-part">
+                    <div className="levels" aria-label={`Nivel ${cur?.level ?? 0} de 4`}>
+                      {[1, 2, 3, 4].map((l) => <i key={l} className={l <= (cur?.level ?? 0) ? 'on' : ''} />)}
+                    </div>
+                    <div>
+                      <strong style={{ textTransform: 'capitalize' }}>{part}</strong>
+                      {d.catalog.find((c) => c.part === part)?.is_pu && <span className="tag" style={{ marginLeft: 6 }}>Unidad de potencia · {fin.pu_used?.[part] ?? 0}/{d.settings.pu_limit}</span>}
+                      {next ? (
+                        <p className="faint" style={{ margin: '2px 0 0', fontSize: '0.85rem' }}>
+                          {next.name}: {effects(next.effects)}. {money(next.cost)} · {Number(next.design_days)} d de diseño + {Number(next.build_days)} d de fabricación · riesgo {Math.round(next.risk * 100)} %{hours ? ` · ${hours} h de túnel` : ''}
+                        </p>
+                      ) : <p className="faint" style={{ margin: '2px 0 0', fontSize: '0.85rem' }}>Nivel máximo instalado.</p>}
+                    </div>
+                    {next && <button className="btn small" disabled={busy || !!why} title={why} onClick={() => call(() => supabase.rpc('rd_start', { p_catalog: next.id }), `Arrancó el diseño de ${next.name}.`)}>{why || 'Empezar'}</button>}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <aside className="grid" style={{ alignContent: 'start' }}>
+            <section className="panel pad">
+              <h2 className="h3">El auto</h2>
+              <Radar values={d.car} average={d.avg} color={team?.color_primary} />
+              <p className="faint" style={{ fontSize: '0.8rem', margin: 0 }}>Color: tu auto. Gris: promedio de la grilla. Los rivales no ven estos números, sólo rangos (alto, medio, bajo).</p>
+              <dl className="attr-list">
+                {ATTRS.map(([k, l]) => <div key={k}><dt>{l}</dt><dd>{d.car?.[k] ?? 50}<small className="faint"> / prom. {d.avg?.[k] ?? 50}</small></dd></div>)}
+              </dl>
+            </section>
+            {d.next && (
+              <section className="panel pad">
+                <h2 className="h3">Estrategia · {d.next.name}</h2>
+                {d.entries.map((e) => {
+                  const cur = d.strategies.find((s) => s.driver_id === e.driver_id)?.plan ?? 'auto';
+                  return (
+                    <div className="field" key={e.driver_id} style={{ marginTop: 10 }}>
+                      <label htmlFor={`st${e.driver_id}`}><Name name={b.driver[e.driver_id]?.name} /></label>
+                      <select id={`st${e.driver_id}`} value={cur} disabled={busy || parc?.active}
+                        onChange={(ev) => call(() => supabase.rpc('set_strategy', { p_race: d.next.id, p_driver: e.driver_id, p_plan: ev.target.value }), 'Estrategia guardada.')}>
+                        {Object.entries(PLAN_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                      </select>
+                    </div>
+                  );
+                })}
+                <p className="faint" style={{ fontSize: '0.8rem' }}>Si llueve, el equipo cambia a intermedios o lluvia igual. Con Safety Car se adelantan las paradas si conviene.</p>
+              </section>
+            )}
+            {d.penalties.length > 0 && (
+              <section className="panel pad"><h2 className="h3">Penalizaciones pendientes</h2>
+                {d.penalties.map((p) => <p key={p.id} className="msg err">{p.places} lugares en la grilla: {p.reason}</p>)}
+              </section>
+            )}
+            <section className="panel pad">
+              <h2 className="h3">Infraestructura</h2>
+              <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>
+                Túnel {Number(fin.infra?.tunnel ?? 0).toFixed(1)} (−10 % de horas por nivel) · Simulador {Number(fin.infra?.simulator ?? 0).toFixed(1)} (−4 % de riesgo por nivel) · Fábrica {Number(fin.infra?.factory ?? 0).toFixed(1)} (−10 % de fabricación por nivel)
+              </p>
+            </section>
+          </aside>
+        </div>
+
+        <section className="section">
+          <h2 className="h2">Movimientos</h2>
+          <div className="table-scroll">
+            <table className="tower">
+              <thead><tr><th>Fecha</th><th>Concepto</th><th className="num">Monto</th></tr></thead>
+              <tbody>
+                {d.ledger.map((l) => (
+                  <tr key={l.id}><td className="faint">{fmtDateTime(l.at)}</td><td>{l.description}</td><td className={'num ' + (l.amount < 0 ? 'red' : '')}>{l.amount > 0 ? '+' : ''}{money(l.amount)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="faint" style={{ fontSize: '0.85rem' }}>Todo queda en el <Link to="/transparencia">registro público</Link>, pero los montos de tu equipo sólo los ves vos hasta que termina la temporada.</p>
+        </section>
+      </div>
+    </div>
+  );
+}

@@ -16,12 +16,16 @@ export default function RulesAdmin() {
 
   useEffect(() => {
     if (st.data && season && !f) {
-      setF({ ...st.data, season_name: season.name, points_race: season.points_race.join(', '), points_sprint: season.points_sprint.join(', '), fastest_lap_point: season.fastest_lap_point, rules: season.rules ?? '' });
+      setF({ ...st.data, season_name: season.name, points_race: season.points_race.join(', '), points_sprint: season.points_sprint.join(', '), fastest_lap_point: season.fastest_lap_point, rules: season.rules ?? '',
+        prize_race: (st.data.prize_race ?? []).map((n) => n / 1e6).join(', '), prize_sprint: (st.data.prize_sprint ?? []).map((n) => n / 1e6).join(', '),
+        prize_season: (st.data.prize_season ?? []).map((n) => n / 1e6).join(', '), start_funds: (st.data.start_funds ?? 0) / 1e6,
+        repair_cost: (st.data.repair_cost ?? 0) / 1e6 });
     }
   }, [st.data, season, f]);
   if (!f) return <Loading />;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const arr = (t) => t.split(/[,\s-]+/).filter(Boolean).map(Number);
+  const millions = (t) => String(t).split(/[;,\s]+/).filter(Boolean).map((x) => Math.round(Number(x.replace(',', '.')) * 1e6));
 
   const save = async (e) => {
     e.preventDefault();
@@ -31,6 +35,9 @@ export default function RulesAdmin() {
       const a = await supabase.from('settings').update({
         parc_ferme_hours: Number(f.parc_ferme_hours), race_distance_pct: Number(f.race_distance_pct), live_minutes: Number(f.live_minutes),
         budget_cap: Number(f.budget_cap), summary_every_laps: Number(f.summary_every_laps), updated_at: new Date().toISOString(),
+        start_funds: Math.round(Number(f.start_funds) * 1e6), repair_cost: Math.round(Number(f.repair_cost) * 1e6),
+        prize_race: millions(f.prize_race), prize_sprint: millions(f.prize_sprint), prize_season: millions(f.prize_season),
+        tunnel_hours_base: Number(f.tunnel_hours_base), pu_limit: Number(f.pu_limit), pu_grid_penalty: Number(f.pu_grid_penalty),
       }).eq('id', true);
       if (a.error) throw a.error;
       const b = await supabase.from('seasons').update({ name: f.season_name.trim(), points_race: pr, points_sprint: ps, fastest_lap_point: f.fastest_lap_point, rules: f.rules.trim() || null }).eq('id', season.id);
@@ -70,8 +77,20 @@ export default function RulesAdmin() {
         </div>
       </section>
       <section className="panel pad form">
-        <h2 className="h3">I+D</h2>
-        <Field id="bc" label="Tope de presupuesto por temporada" hint={`${Number(f.budget_cap).toLocaleString('es-AR')} créditos`}><input id="bc" type="number" min="0" step="1000000" value={f.budget_cap} onChange={set('budget_cap')} /></Field>
+        <h2 className="h3">Economía e I+D</h2>
+        <div className="form-row">
+          <Field id="bc" label="Tope de gasto por temporada" hint={`$ ${(Number(f.budget_cap) / 1e6).toLocaleString('es-AR')} M`}><input id="bc" type="number" min="0" step="1000000" value={f.budget_cap} onChange={set('budget_cap')} /></Field>
+          <Field id="sf" label="Fondo inicial (millones)"><input id="sf" type="number" min="0" step="1" value={f.start_funds} onChange={set('start_funds')} /></Field>
+          <Field id="rc" label="Reparación tras un choque (millones)"><input id="rc" type="number" min="0" step="0.1" value={f.repair_cost} onChange={set('repair_cost')} /></Field>
+        </div>
+        <Field id="pr2" label="Premios por carrera (millones, del 1.º para abajo)"><input id="pr2" value={f.prize_race} onChange={set('prize_race')} /></Field>
+        <Field id="ps2" label="Premios por sprint (millones)"><input id="ps2" value={f.prize_sprint} onChange={set('prize_sprint')} /></Field>
+        <Field id="pt2" label="Premio de fin de temporada por puesto en constructores (millones)"><input id="pt2" value={f.prize_season} onChange={set('prize_season')} /></Field>
+        <div className="form-row">
+          <Field id="th2" label="Horas de túnel base por período" hint="El 1.º recibe el 70 %, el último el 115 %."><input id="th2" type="number" min="0" value={f.tunnel_hours_base} onChange={set('tunnel_hours_base')} /></Field>
+          <Field id="pl2" label="Límite de componentes de motor"><input id="pl2" type="number" min="1" max="20" value={f.pu_limit} onChange={set('pu_limit')} /></Field>
+          <Field id="pg2" label="Penalización si se pasa (lugares)"><input id="pg2" type="number" min="0" max="20" value={f.pu_grid_penalty} onChange={set('pu_grid_penalty')} /></Field>
+        </div>
       </section>
       <div><button className="btn" disabled={s.busy}>Guardar reglamento</button></div>
       <p className="faint">No existe ninguna pantalla para cambiar el rendimiento de un auto: sale sólo de las mejoras de I+D.</p>

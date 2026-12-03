@@ -110,6 +110,11 @@ Deno.serve(async (req) => {
     if (!entries?.length) return fail('La temporada no tiene pilotos inscriptos.');
     const teamIds = [...new Set(entries.map((e: any) => e.team_id))].sort((a, b) => a - b);
     const { data: cars } = await admin.from('car_attributes').select('*').eq('season_id', race.season_id).in('team_id', teamIds);
+    // Estrategias elegidas por los jefes y penalizaciones de grilla pendientes (sólo carrera y sprint)
+    const { data: priv } = isRace ? await admin.rpc('race_inputs_private', { p_race: race.id }) : { data: null };
+    const strategies = isRace && session === 'carrera'
+      ? (priv?.strategies ?? []).filter((x: any) => entries.some((e: any) => e.driver_id === x.driver_id)) : [];
+    const penalties = isRace && session === 'carrera' ? (priv?.penalties ?? []).filter((x: any) => teamIds.includes(x.team_id)) : [];
 
     const realLaps = circuit.laps ?? 57;
     const raceLaps = race.laps ?? Math.max(5, Math.round((realLaps * settings.race_distance_pct) / 100));
@@ -134,6 +139,8 @@ Deno.serve(async (req) => {
       race: { id: race.id, name: race.name, round: race.round, sprint: session === 'sprint', session },
       format,
       grid,
+      strategies: strategies.length ? strategies.map((x: any) => ({ driver_id: x.driver_id, plan: x.plan })) : undefined,
+      grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places })) : undefined,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,
         base_lap_ms: baseLap, kind: circuit.kind,
@@ -176,9 +183,13 @@ Deno.serve(async (req) => {
     // Resultados de la tabla: en prácticas y qualy al terminar la sesión; la grilla interna de la carrera, 5 min antes
     const qualiReveal = !isRace ? endsAt : new Date(Math.max(Date.now(), startsAt.getTime() - 5 * 60000));
 
+    // Autos y estrategias son secretos hasta que termina la sesión: se publican junto con la semilla.
+    // El hash publicado ahora ya los incluye, así que no se pueden cambiar.
+    const { cars: secretCars, strategies: secretStrategies, ...publicInput } = input as any;
+    const hidden = { cars: secretCars, ...(secretStrategies ? { strategies: secretStrategies } : {}) };
     const { data: simId, error } = await admin.rpc('store_race_sim', {
       p: {
-        race_id: race.id, session, engine_version: ENGINE_VERSION, input, input_hash: inputHash, output_hash: outHash,
+        race_id: race.id, session, engine_version: ENGINE_VERSION, input: publicInput, hidden, input_hash: inputHash, output_hash: outHash,
         seed, laps_total: out.laps_total, starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(),
         live_scale: scale, quali_reveal_at: qualiReveal.toISOString(),
         created_by: actor.id ?? '', created_by_name: actor.name,
@@ -190,6 +201,7 @@ Deno.serve(async (req) => {
       },
     });
     if (error) return fail(error.message);
+    if (penalties.length) await admin.rpc('mark_penalties_applied', { p_race: race.id, p_ids: penalties.map((x: any) => x.id) });
     if (cronSecret) await admin.from('race_sessions').update({ last_auto_error: null }).eq('race_id', race.id).eq('session', session);
     return json({ sim_id: simId, race_id: race.id, input_hash: inputHash, starts_at: startsAt, ends_at: endsAt });
   } catch (e) {

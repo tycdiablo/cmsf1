@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export default function Countdown({ to }) {
+export default function Countdown({ to, compact = false }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -12,6 +12,7 @@ export default function Countdown({ to }) {
   const m = Math.floor((diff % 3600000) / 60000);
   const s = Math.floor((diff % 60000) / 1000);
   const cells = [[d, 'días'], [h, 'horas'], [m, 'min'], [s, 'seg']];
+  if (compact) return <span role="timer" className="tnum">{d ? `${d} d ` : ''}{String(h).padStart(2, '0')}:{String(m).padStart(2, '0')}:{String(s).padStart(2, '0')}</span>;
   return (
     <div className="countdown" role="timer" aria-label={`Faltan ${d} días, ${h} horas y ${m} minutos`}>
       {cells.map(([v, l]) => (

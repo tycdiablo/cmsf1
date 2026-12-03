@@ -92,3 +92,15 @@ if (!process.argv.includes('--rapido')) {
   assert.ok(fp.laps.length > 40 && fp.results[0].best_ms > 60000);
   console.log(`✓ clasificación (${q.laps.length} vueltas lanzadas, pole ${q.grid[0]}) y práctica (${fp.laps.length} vueltas)`);
 }
+
+// 5) Estrategias elegidas y penalizaciones de grilla
+{
+  const base = sampleInput();
+  const a = simulate({ ...base, strategies: [{ driver_id: 11, plan: 'SMS' }] }, seed);
+  assert.deepEqual(a.strategies.find((x) => x.driver_id === 11).plan.map((x) => x.tyre), ['S', 'M', 'S']);
+  const g = simulate(base, seed).grid;
+  const team = Math.floor(g[0] / 10);
+  const p = simulate({ ...base, grid_penalties: [{ team_id: team, places: 5 }] }, seed);
+  assert.ok(p.grid.indexOf(g[0]) >= 5, 'el que hizo la pole larga 5 lugares atrás');
+  console.log(`✓ estrategias elegidas y penalización de grilla (pole ${g[0]} larga P${p.grid.indexOf(g[0]) + 1})`);
+}

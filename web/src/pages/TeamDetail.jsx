@@ -7,6 +7,50 @@ import { teamVars, isLight, paragraphs, fmtPts } from '../lib/format';
 import { Loading, ErrorBox, Empty, Pos, LogoPlate } from '../components/ui';
 import { useReveal } from '../lib/reveal';
 import NotFound from './NotFound';
+import { ATTRS } from './MyTeam';
+
+const BAND = { alto: 'Alto', medio: 'Medio', bajo: 'Bajo', parejo: 'Parejo' };
+
+/** Rendimiento público: rangos por atributo (no valores exactos) y puesto del auto carrera a carrera. */
+function TeamPerformance({ team, season }) {
+  const q = useQuery(`perf:${season.id}:${team.id}`, async () => {
+    const [bands, trend, races] = await Promise.all([
+      supabase.rpc('car_bands', { p_season: season.id }).then(must),
+      supabase.rpc('car_trend', { p_season: season.id }).then(must),
+      supabase.from('races').select('id, round, name').eq('season_id', season.id).order('round').then(must),
+    ]);
+    return { bands: bands.filter((x) => x.team_id === team.id), trend, races, teams: new Set(trend.map((t) => t.team_id)).size };
+  }, [team.id, season.id]);
+  if (!q.data) return null;
+  const { bands, trend, races, teams } = q.data;
+  const mine = races.map((r) => ({ r, rank: trend.find((t) => t.race_id === r.id && t.team_id === team.id)?.rank })).filter((x) => x.rank);
+  const W = 600, H = 160, n = Math.max(teams, 2);
+  const x = (i) => 30 + (i / Math.max(1, mine.length - 1)) * (W - 60), y = (rank) => 16 + ((rank - 1) / (n - 1)) * (H - 32);
+  return (
+    <section className="section" aria-labelledby="perf">
+      <h2 id="perf" className="h2" style={{ marginBottom: 6 }}>Rendimiento del auto</h2>
+      <p className="muted" style={{ marginTop: 0 }}>Para cuidar el secreto de cada equipo se muestran rangos, no números. Los valores exactos se publican al terminar la temporada.</p>
+      {bands.length ? (
+        <div className="grid two">
+          <dl className="attr-list" style={{ marginTop: 0 }}>
+            {ATTRS.map(([k, l]) => {
+              const bd = bands.find((x) => x.attr === k)?.band ?? 'parejo';
+              return <div key={k}><dt>{l}</dt><dd><span className={'band ' + bd}>{BAND[bd]}</span></dd></div>;
+            })}
+          </dl>
+          <div>
+            {mine.length > 1 ? (
+              <svg viewBox={`0 0 ${W} ${H}`} className="pos-chart" role="img" aria-label="Puesto del auto en la grilla carrera a carrera">
+                <polyline fill="none" stroke={team.color_primary} strokeWidth="3" points={mine.map((m, i) => `${x(i)},${y(m.rank)}`).join(' ')} />
+                {mine.map((m, i) => <g key={m.r.id}><circle cx={x(i)} cy={y(m.rank)} r="4" fill={team.color_primary} /><text x={x(i)} y={H - 2} fontSize="10" textAnchor="middle" fill="currentColor">R{m.r.round}</text></g>)}
+              </svg>
+            ) : <p className="faint">El puesto del auto en la grilla se muestra desde la segunda carrera.</p>}
+          </div>
+        </div>
+      ) : <p className="faint">Sin datos todavía.</p>}
+    </section>
+  );
+}
 
 export default function TeamDetail() {
   const { slug } = useParams();
@@ -130,6 +174,8 @@ export default function TeamDetail() {
             </div>
           </section>
         )}
+
+        {team.active && b.current && <TeamPerformance team={team} season={b.current} />}
 
         <section className="section" aria-labelledby="temps">
           <h2 id="temps" className="display h2" style={{ marginBottom: 12 }}>Temporada por temporada</h2>

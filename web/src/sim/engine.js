@@ -13,7 +13,7 @@
  * Este archivo se copia tal cual a la Edge Function (supabase/functions/simulate-race).
  */
 
-export const ENGINE_VERSION = 'cmsf1-sim/5';
+export const ENGINE_VERSION = 'cmsf1-sim/6';
 
 // ───────────────────────── Azar con semilla ─────────────────────────
 
@@ -213,9 +213,24 @@ function qualify(rng, ctx, cars) {
 
 // ───────────────────────── Estrategia ─────────────────────────
 
+/** Planes que pueden elegir los jefes de equipo (mismos que evalúa el optimizador). */
+export const PLANS = {
+  MH: [['M', 0.48], ['H', 1]],
+  SH: [['S', 0.34], ['H', 1]],
+  HM: [['H', 0.58], ['M', 1]],
+  SMS: [['S', 0.3], ['M', 0.66], ['S', 1]],
+  MHS: [['M', 0.36], ['H', 0.72], ['S', 1]],
+};
+
 function planStrategy(rng, c, ctx) {
   const L = ctx.laps;
   if (ctx.sprint) return { stints: [{ tyre: 'M', until: L }] };
+  // Estrategia elegida por el jefe de equipo (si no eligió, la calcula el equipo de ingenieros)
+  const chosenByBoss = ctx.chosen?.[c.id];
+  if (chosenByBoss && PLANS[chosenByBoss]) {
+    rng.n(); // mantiene la misma secuencia de azar que el plan automático
+    return { stints: PLANS[chosenByBoss].map(([tyre, until]) => ({ tyre, until: Math.round(L * until) })), chosen: chosenByBoss };
+  }
   const wearF = c.wearF;
   // Costo estimado de cada plan (determinista + un toque de cada equipo)
   const plans = [
@@ -473,7 +488,8 @@ function simulateRace(input, seedHex) {
   };
   const degScale = (circuit.real_laps || L) / L; // la carrera es más corta: los neumáticos duran menos vueltas
   const weather = weatherTimeline(rng, { ...input.weather }, L);
-  const ctx = { circuit, laps: L, sprint, k, degScale, weather0: weather[0] };
+  const ctx = { circuit, laps: L, sprint, k, degScale, weather0: weather[0],
+    chosen: Object.fromEntries((input.strategies ?? []).map((x) => [x.driver_id, x.plan])) };
 
   // Puesta a punto del fin de semana por equipo y "forma del día" de cada piloto:
   // separan al pelotón aunque los autos y los pilotos sean parejos.
@@ -498,7 +514,16 @@ function simulateRace(input, seedHex) {
   // Si hubo sesión de clasificación, la grilla viene en las entradas; si no, se clasifica acá mismo.
   const given = (input.grid ?? []).filter((id) => cars.some((c) => c.id === id));
   const quali = given.length ? { order: [...given, ...cars.map((c) => c.id).filter((id) => !given.includes(id))], rows: [], tyre: null } : qualify(rng, ctx, cars);
-  const grid = quali.order;
+  let grid = quali.order;
+  // Penalizaciones de grilla (por pasarse del límite de unidad de potencia): cada auto del equipo retrocede N lugares
+  for (const pen of input.grid_penalties ?? []) {
+    for (const c of cars.filter((x) => x.team_id === pen.team_id)) {
+      const i = grid.indexOf(c.id);
+      if (i < 0) continue;
+      grid = [...grid.slice(0, i), ...grid.slice(i + 1)];
+      grid.splice(Math.min(grid.length, i + pen.places), 0, c.id);
+    }
+  }
   const state = new Map();
   grid.forEach((id, i) => {
     const c = cars.find((x) => x.id === id);
@@ -517,6 +542,9 @@ function simulateRace(input, seedHex) {
   let fastest = { ms: Infinity, id: null, lap: 0 };
   const pitLoss = circuit.pit_loss_ms;
   ev(0, 1, 'start', `¡Luces apagadas y arranca el ${input.race.name}! ${cars.find((c) => c.id === grid[0]).name} larga desde la pole.`);
+  for (const pen of input.grid_penalties ?? []) {
+    ev(0, 1, 'penalty', `🟨 ${teamName[pen.team_id] ?? 'Un equipo'} larga con ${pen.places} lugares de penalización: superó el límite de la unidad de potencia.`, { drivers: cars.filter((x) => x.team_id === pen.team_id).map((x) => x.id) });
+  }
 
   for (let lap = 1; lap <= L; lap++) {
     const wx = weather[lap - 1];

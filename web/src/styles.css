@@ -721,3 +721,29 @@ select.inline {
 .sessions-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
 .sessions-table th, .sessions-table td { text-align: left; padding: 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .sessions-table input, .sessions-table select { background: var(--bg); border: 1px solid var(--line); padding: 6px; }
+
+/* Mi equipo */
+.money-cards .big { font-family: var(--display); font-weight: 900; font-size: 1.7rem; margin: 2px 0 6px; }
+.money-cards .big small { font-family: var(--font); font-weight: 400; font-size: 0.9rem; }
+.myteam .bar { height: 8px; background: var(--panel-2); border-radius: 4px; overflow: hidden; }
+.myteam .bar > i { display: block; height: 100%; background: var(--team, var(--red)); }
+.projects { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.projects .row { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.rd-tree { display: grid; gap: 1px; background: var(--line); }
+.rd-part { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 12px; background: var(--panel); }
+.rd-part .levels { display: flex; gap: 3px; }
+.rd-part .levels i { width: 8px; height: 22px; border-radius: 2px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+.rd-part .levels i.on { background: var(--team, var(--red)); }
+@media (max-width: 640px) { .rd-part { grid-template-columns: auto 1fr; } .rd-part .btn { grid-column: 1 / -1; } }
+.radar { width: 100%; max-width: 340px; display: block; margin: 0 auto; }
+.radar .grid { fill: none; stroke: var(--line); }
+.radar .avg { fill: color-mix(in srgb, var(--muted) 20%, transparent); stroke: var(--muted); stroke-dasharray: 4 3; }
+.radar .own { fill-opacity: 0.28; stroke-width: 2.5; }
+.radar text { font-size: 10px; fill: var(--muted); }
+.attr-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 10px 0 0; font-size: 0.85rem; }
+.attr-list dt { color: var(--faint); }
+.attr-list dd { margin: 0; font-weight: 700; }
+.bands { display: grid; gap: 6px; }
+.band { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 0.78rem; background: var(--panel-2); }
+.band.alto { background: color-mix(in srgb, #12823b 30%, transparent); }
+.band.bajo { background: color-mix(in srgb, var(--red) 25%, transparent); }
