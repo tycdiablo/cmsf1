@@ -1,0 +1,111 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BROADCAST_DELAY_MS, lapsByDriver } from '../lib/sim';
+import { trackFor } from '../lib/track';
+import { buildSchedule, locate } from '../lib/stints';
+import { isLight } from '../lib/format';
+
+/** Reloj de transmisión para mover los autos con fluidez (sólo mientras la sesión está en vivo). */
+function useFrameClock(offset, active, fps = 30) {
+  const [now, setNow] = useState(() => Date.now() + offset);
+  useEffect(() => {
+    if (!active) return undefined;
+    let raf, last = 0;
+    const loop = (t) => {
+      if (t - last > 1000 / fps) { last = t; setNow(Date.now() + offset); }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [offset, active, fps]);
+  return now;
+}
+
+const STATE_LABEL = { out: 'vuelta de salida', fly: 'vuelta lanzada', in: 'vuelta de regreso', crash: 'accidentado', stopped: 'parado en pista' };
+
+/**
+ * Mapa 2D en vivo de un test: mismo mapa y mismos colores que el de la carrera.
+ * Los autos salen y vuelven a boxes en tandas (vuelta de salida → vueltas lanzadas → vuelta de regreso).
+ */
+export default function SessionMap({ sim, circuit, info, laps, offset, live, highlight }) {
+  const pathRef = useRef(null);
+  const [len, setLen] = useState(0);
+  const track = useMemo(() => trackFor(circuit), [circuit]);
+  useEffect(() => { if (pathRef.current) setLen(pathRef.current.getTotalLength()); }, [track.d]);
+  const vb = track.viewBox.split(/[\s,]+/).map(Number);
+  const scale = Math.max(vb[2], vb[3]) / 1000;
+
+  const baseMs = sim.input.circuit.base_lap_ms;
+  const startMs = new Date(sim.starts_at).getTime();
+  const now = useFrameClock(offset, live);
+  const t = live ? now - startMs - BROADCAST_DELAY_MS : -1;
+
+  const schedule = useMemo(() => {
+    const by = lapsByDriver(laps);
+    return Object.fromEntries(sim.input.drivers.map((d) => [d.id, buildSchedule(by.get(d.id) ?? [], baseMs, d.id)]));
+  }, [laps, sim.id, baseMs]);
+
+  // ¿El servidor adelanta las vueltas de los tests (migración 21)? Si no, no hay forma honesta de saber dónde está un auto.
+  const ahead = useRef(false);
+  if (live && !ahead.current) {
+    const sessionNow = now - startMs;
+    for (const r of laps.values()) if (r.total_ms > sessionNow + 5000) { ahead.current = true; break; }
+  }
+  const missing = live && !ahead.current && t > 5 * 60000;
+
+  const cars = [];
+  const garage = [];
+  for (const d of sim.input.drivers) {
+    const at = len && t >= 0 && !missing ? locate(schedule[d.id], t) : null;
+    if (at) cars.push({ id: d.id, ...at }); else garage.push(d.id);
+  }
+  const dots = len ? cars.map((c) => {
+    const p = pathRef.current.getPointAtLength((((c.progress % 1) + 1) % 1) * len);
+    return { ...c, x: p.x, y: p.y };
+  }) : [];
+  // Los resaltados y los que van lanzados se dibujan arriba
+  const rank = (c) => (highlight.has(info[c.id]?.team_id) ? 2 : 0) + (c.kind === 'fly' ? 1 : 0);
+  dots.sort((a, b) => rank(a) - rank(b));
+  const start = len ? pathRef.current.getPointAtLength(0) : null;
+  const num = (id) => {
+    const d = info[id];
+    if (d?.number != null) return d.number;
+    const words = (d?.name ?? '').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g, '').split(/\s+/).filter(Boolean);
+    return (words.length > 1 ? words[words.length - 1] : words[0] ?? '').slice(0, 2).toUpperCase();
+  };
+
+  return (
+    <section aria-label="Mapa de la pista">
+      <div className="track-map">
+        <svg viewBox={track.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`}>
+          <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
+          <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
+          {start && <rect x={start.x - 3 * scale} y={start.y - 14 * scale} width={6 * scale} height={28 * scale} className="track-start" />}
+          {dots.map((c) => {
+            const d = info[c.id];
+            const hl = highlight.has(d?.team_id);
+            const light = isLight(d?.color);
+            const slow = c.kind === 'out' || c.kind === 'in';
+            return (
+              <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={(hl ? 'car hl' : 'car') + (slow ? ' slow' : '') + (c.kind === 'crash' || c.kind === 'stopped' ? ' crashed' : '')}>
+                <title>{`${d?.name ?? ''} · ${STATE_LABEL[c.kind]}`}</title>
+                <circle r={(hl ? 15 : 12) * scale} fill={d?.color ?? '#888'} stroke={light ? '#15151e' : '#fff'} strokeWidth={2 * scale} />
+                <text y={4.5 * scale} fontSize={11 * scale} fill={light ? '#15151e' : '#fff'}>{num(c.id)}</text>
+              </g>
+            );
+          })}
+        </svg>
+        {missing && <p className="faint map-note">Los autos todavía no se pueden mostrar en vivo: falta aplicar la migración 21 en la base de datos.</p>}
+        {track.reference && <p className="faint map-note">Trazado de referencia: este circuito todavía no tiene su SVG propio cargado.</p>}
+        {!track.own && !track.reference && <p className="faint map-note">Trazado provisorio: este circuito todavía no tiene su SVG cargado.</p>}
+      </div>
+      <div className="map-pits">
+        <span className="map-pits-label">{live ? `En pista ${cars.length} · En boxes ${garage.length}` : 'En boxes'}</span>
+        <span className="map-pits-list">
+          {garage.map((id) => (
+            <i key={id} title={info[id]?.name} style={{ background: info[id]?.color ?? '#888', color: isLight(info[id]?.color) ? '#15151e' : '#fff' }}>{num(id)}</i>
+          ))}
+        </span>
+      </div>
+    </section>
+  );
+}

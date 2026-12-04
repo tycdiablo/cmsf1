@@ -6,14 +6,17 @@ import { supabase } from '../lib/supabase';
 import { useFeed, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
 import { buildText, waLink } from '../lib/whatsapp';
 import { isLight } from '../lib/format';
+import { useAuth } from '../lib/auth';
 import { Loading, ErrorBox, Name } from '../components/ui';
 import Countdown from '../components/Countdown';
 import SessionChat from '../components/SessionChat';
+import SessionMap from '../components/SessionMap';
 
 export const SESSION_LABEL = {
   practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3',
   clasificacion: 'Clasificación', clasificacion_sprint: 'Clasificación sprint', sprint: 'Sprint', carrera: 'Carrera',
 };
+const NO_LAPS = new Map();
 export const isRaceSession = (s) => s === 'carrera' || s === 'sprint';
 
 function useClock(offset) {
@@ -47,8 +50,17 @@ export default function SessionLive({ sim }) {
   const now = useClock(feed.offset);
   const extra = useQuery(`sessextra:${sim.id}`, async () => ({
     results: await supabase.from('qualifying_results').select('*').eq('sim_id', sim.id).order('pos').then(must),
-    circuit: await supabase.from('circuits').select('name').eq('id', sim.races.circuit_id).single().then(must),
+    circuit: await supabase.from('circuits').select('*').eq('id', sim.races.circuit_id).single().then(must),
+    // ¿Es un test de pretemporada? (su carrera de apoyo está en la temporada oculta de pruebas)
+    test: await supabase.from('pretests').select('id, name, season_id').eq('race_id', sim.race_id).maybeSingle().then((r) => r.data ?? null, () => null),
   }), [sim.id]);
+  const { me } = useAuth();
+  const isTest = !!extra.data?.test;
+  const highlight = useMemo(() => {
+    let followed = [];
+    try { followed = JSON.parse(localStorage.getItem('cmsf1-follow') ?? '[]'); } catch { /* sin storage */ }
+    return new Set([...followed, ...(me?.team_id ? [me.team_id] : [])]);
+  }, [me?.team_id]);
   const b = base.data;
   const startMs = new Date(sim.starts_at).getTime(), endMs = new Date(sim.ends_at).getTime();
   const instant = endMs - startMs < 30000;
@@ -56,7 +68,7 @@ export default function SessionLive({ sim }) {
   const phase = sim.status === 'anulada' ? 'anulada' : now < startMs ? 'pre' : now < endMs + BROADCAST_DELAY_MS && !instant ? 'live' : 'post';
   const segs = useMemo(() => segments(sim), [sim.id]);
   const cur = segs.find((s) => t < s.flag) ?? segs[segs.length - 1];
-  const label = SESSION_LABEL[sim.session] ?? sim.session;
+  const label = isTest ? 'Test de pretemporada' : SESSION_LABEL[sim.session] ?? sim.session;
   const [copied, setCopied] = useState('');
 
   // Volver a pedir los resultados oficiales cuando termina
@@ -102,7 +114,7 @@ export default function SessionLive({ sim }) {
   const official = extra.data?.results ?? [];
   const items = shown.map((e) => ({ type: 'event', e: { ...e, lap: e.lap || '' }, seq: e.seq, key: 'e' + e.seq }));
   const resultText = official.length ? `🏁 *Resultado · ${label}*\n` + official.slice(0, 10).map((r) => `${r.pos}. ${info[r.driver_id]?.name} ${fmtMs(r.q3_ms ?? r.q2_ms ?? r.q1_ms ?? r.best_ms)}`).join('\n') : '';
-  const text = () => buildText(`${sim.races.name} · ${label}`, [...items, ...(resultText ? [{ type: 'summary', text: resultText }] : [])]).replace(/\*V\* · /g, '');
+  const text = () => buildText(isTest ? sim.races.name : `${sim.races.name} · ${label}`, [...items, ...(resultText ? [{ type: 'summary', text: resultText }] : [])]).replace(/\*V\* · /g, '');
   const copy = async () => { try { await navigator.clipboard.writeText(text()); setCopied('ok'); setTimeout(() => setCopied(''), 2000); } catch { setCopied('error'); } };
 
   const remaining = phase === 'live' && cur ? (t < cur.start ? cur.start - t : cur.end - t) : 0;
@@ -113,9 +125,9 @@ export default function SessionLive({ sim }) {
       <header className="live-head">
         <div className="wrap">
           <div>
-            <p className="kicker">{b.season[sim.races.season_id]?.name} · Ronda {sim.races.round}{extra.data?.circuit ? ` · ${extra.data.circuit.name}` : ''}</p>
+            <p className="kicker">{isTest ? b.season[extra.data.test.season_id]?.name : <>{b.season[sim.races.season_id]?.name} · Ronda {sim.races.round}</>}{extra.data?.circuit ? ` · ${extra.data.circuit.name}` : ''}</p>
             <h1 className="h1">{label}</h1>
-            <p className="kicker" style={{ margin: 0 }}>{sim.races.name}</p>
+            <p className="kicker" style={{ margin: 0 }}>{isTest ? extra.data.test.name : sim.races.name}</p>
           </div>
           {phase === 'live' && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
           {phase === 'post' && <span className="tag">Terminada</span>}
@@ -130,9 +142,11 @@ export default function SessionLive({ sim }) {
             <p className="muted" style={{ marginTop: 12 }}>Sesión ya simulada y sellada: <span className="code hash">{sim.input_hash}</span></p>
           </div>
         )}
+        {phase === 'pre' && isTest && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={NO_LAPS} offset={feed.offset} live={false} highlight={highlight} />}
         {phase !== 'pre' && phase !== 'anulada' && (
           <div className="grid side">
             <div>
+              {isTest && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={feed.laps} offset={feed.offset} live={phase === 'live'} highlight={highlight} />}
               {phase === 'live' && (
                 <div className="session-clock">
                   <span>{clockLabel}</span>

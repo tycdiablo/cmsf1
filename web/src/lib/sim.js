@@ -40,16 +40,27 @@ export function useFeed(sim) {
   const ref = useRef({ maxLap: 0, seq: -1, laps: new Map(), events: [], weather: new Map(), offset: 0 });
   useEffect(() => {
     if (!sim) return undefined;
-    ref.current = { maxLap: 0, seq: -1, laps: new Map(), events: [], weather: new Map(), offset: 0 };
+    // Prácticas y clasificaciones: las vueltas se numeran por piloto, así que el cursor por número de vuelta
+    // de la carrera se saltearía algunas. Esas sesiones se siguen por hora de revelado (live_feed_session).
+    const bySession = sim.session !== 'carrera' && sim.session !== 'sprint';
+    ref.current = { maxLap: 0, seq: -1, laps: new Map(), events: [], weather: new Map(), offset: 0, since: null, sess: bySession };
     let alive = true, timer;
     const tick = async () => {
       const st = ref.current;
       const t0 = Date.now();
-      const { data, error } = await supabase.rpc('live_feed', { p_sim: sim.id, p_after_lap: Math.max(0, st.maxLap - 1), p_after_seq: st.seq });
+      let res = null;
+      if (st.sess) {
+        res = await supabase.rpc('live_feed_session', { p_sim: sim.id, p_since: st.since, p_after_seq: st.seq });
+        // Si la migración todavía no se aplicó, se sigue con la función de siempre (pidiendo todas las vueltas)
+        if (res.error && (res.error.code === 'PGRST202' || res.error.code === '42883')) st.sess = false;
+      }
+      if (!st.sess) res = await supabase.rpc('live_feed', { p_sim: sim.id, p_after_lap: bySession ? 0 : Math.max(0, st.maxLap - 1), p_after_seq: st.seq });
+      const { data, error } = res;
       if (!alive) return;
       if (!error && data) {
         const rtt = Date.now() - t0;
         st.offset = new Date(data.now).getTime() - (t0 + rtt / 2);
+        if (st.sess && data.until) st.since = data.until;
         for (const r of data.laps) { st.laps.set(`${r.lap}:${r.driver_id}`, r); if (r.lap > st.maxLap) st.maxLap = r.lap; }
         for (const e of data.events) { st.events.push(e); st.seq = Math.max(st.seq, e.seq); }
         for (const w of data.weather) st.weather.set(w.lap, w);

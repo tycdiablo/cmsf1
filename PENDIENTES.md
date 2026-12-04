@@ -62,3 +62,8 @@ Ver `docs/RECOMENDACIONES-SIMULACION.md` para el diseño de cada punto.
 - Aplicar automáticamente al resultado las sanciones de tiempo y de posiciones en carrera (hoy quedan registradas y se aplican a mano).
 - Los atributos del motor (potencia, durabilidad, etc.) se guardan y se muestran, pero todavía no modifican el auto en la simulación.
 - Radios de equipo por IA dentro de la transmisión (el campo `radio_style` y la función `ai-assist` `radio` ya están listos).
+
+## Mapa en vivo de los tests de pretemporada
+- Aplicar la migración `supabase/migrations/20261203000021_mapa_tests.sql` (Supabase → SQL editor o `supabase db push`). Sin ella la transmisión del test funciona igual (tabla, minuto a minuto), pero el mapa no puede mostrar los autos en vivo (la web avisa debajo del mapa). No hace falta volver a desplegar ninguna función ni cambiar el motor.
+- El mapa de los tests usa el SVG del circuito si lo tiene cargado en Panel → Circuitos; si no, un trazado de referencia incluido en `web/src/lib/trackLayouts.js` (se regenera con `node web/scripts/gen-track-layouts.mjs`). Sin trazado de referencia (Juan Manuel Fangio, Callejero de Buenos Aires) se usa el provisorio.
+- Los autos salen de boxes en tandas (vuelta de salida, vueltas lanzadas, vuelta de regreso), reconstruidas a partir de las vueltas ya reveladas por el servidor. La vuelta de regreso es sólo visual.

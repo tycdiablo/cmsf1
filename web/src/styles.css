@@ -815,3 +815,11 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 @media (min-width: 800px) { .cmp-grid { grid-template-columns: 1fr 1fr; } }
 .ai-box { border-left: 3px solid var(--red); }
 .ai-box p { margin: 6px 0; }
+
+/* Mapa en vivo de los tests de pretemporada */
+.car.slow circle, .car.slow text { opacity: 0.6; }
+.car.crashed circle { stroke: var(--red); stroke-width: 3px; }
+.map-pits { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #15151e; color: #c9c9d6; padding: 8px 12px; font-size: 0.85rem; border-top: 1px solid #23232f; margin-bottom: 8px; }
+.map-pits-label { font-weight: 700; }
+.map-pits-list { display: flex; gap: 4px; flex-wrap: wrap; }
+.map-pits-list i { font-style: normal; font-family: var(--display); font-weight: 700; font-size: 0.7rem; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 12px; display: grid; place-items: center; opacity: 0.85; }
