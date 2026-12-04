@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useUpcoming, nextEvent, SESSION_NAME } from '../lib/upcoming';
+import { useUpcoming, nextEvent, eventLink, SESSION_NAME } from '../lib/upcoming';
 import { useLiveRace } from '../lib/live';
 import Countdown from './Countdown';
 
@@ -14,7 +14,7 @@ export default function TopCountdown() {
   if (!ev || live) return null;
   return (
     <div className="top-countdown" role="region" aria-label="Próxima sesión">
-      <Link to={`/carreras/${ev.raceId}`}>
+      <Link to={eventLink(ev)}>
         <span className="tc-label"><strong>{SESSION_NAME[ev.session] ?? ev.session}</strong> · {ev.raceName}</span>
         <Countdown to={ev.at} compact />
       </Link>

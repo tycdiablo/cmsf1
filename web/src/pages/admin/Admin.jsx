@@ -12,6 +12,7 @@ import CircuitsAdmin from './CircuitsAdmin';
 import InvitesAdmin from './InvitesAdmin';
 import RulesAdmin from './RulesAdmin';
 import SimAdmin from './SimAdmin';
+import PretestsAdmin from './PretestsAdmin';
 import EnginesAdmin from './EnginesAdmin';
 import SanctionsAdmin from './SanctionsAdmin';
 import HistoryAdmin from './HistoryAdmin';
@@ -31,6 +32,7 @@ export default function Admin() {
     ['pilotos', 'Pilotos'],
     ['equipos', 'Equipos'],
     ['simulacion', 'Simulación'],
+    ['tests', 'Tests'],
     ['motores', 'Motores'],
     ['sanciones', 'Sanciones y cobros'],
     ['historico', 'Historia y datos'],
@@ -53,6 +55,7 @@ export default function Admin() {
           <Route path="pilotos" element={<DriversAdmin />} />
           <Route path="equipos" element={<TeamsAdmin />} />
           <Route path="simulacion" element={<SimAdmin />} />
+          <Route path="tests" element={<PretestsAdmin />} />
           <Route path="motores" element={<EnginesAdmin />} />
           <Route path="sanciones" element={<SanctionsAdmin />} />
           <Route path="historico" element={<HistoryAdmin />} />

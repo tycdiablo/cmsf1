@@ -89,6 +89,9 @@ Deno.serve(async (req) => {
     const { data: race } = await admin.from('races').select('*').eq('id', raceId).single();
     if (!race) return fail('No existe esa carrera.', 404);
     if (race.status === 'terminada') return fail('La carrera ya se corrió.');
+    // Test de pretemporada: su carrera de apoyo vive en la temporada oculta; los pilotos son los que eligieron los admins
+    const { data: pretest } = await admin.from('pretests').select('id, season_id, cancelled').eq('race_id', race.id).maybeSingle();
+    if (pretest?.cancelled) return fail('Ese test está cancelado.');
     const { data: sess } = await admin.from('race_sessions').select('*').eq('race_id', race.id).eq('session', session).maybeSingle();
     const mode: string = isRace ? 'progresiva' : (sess?.mode ?? 'progresiva');
     const planned = new Date(sess?.starts_at ?? (session === 'sprint' ? race.sprint_at : race.starts_at));
@@ -112,13 +115,15 @@ Deno.serve(async (req) => {
 
     const [{ data: circuit }, { data: entries }, { data: teams }] = await Promise.all([
       admin.from('circuits').select('*').eq('id', race.circuit_id).single(),
-      admin.from('season_entries').select('driver_id, team_id, drivers(id, name, rating, number, attrs)').eq('season_id', race.season_id),
+      pretest
+        ? admin.from('pretest_drivers').select('driver_id, team_id, drivers(id, name, rating, number, attrs)').eq('pretest_id', pretest.id)
+        : admin.from('season_entries').select('driver_id, team_id, drivers(id, name, rating, number, attrs)').eq('season_id', race.season_id),
       admin.from('teams').select('id, name'),
     ]);
     if (!circuit) return fail('La carrera no tiene circuito.');
-    if (!entries?.length) return fail('La temporada no tiene pilotos inscriptos.');
+    if (!entries?.length) return fail(pretest ? 'El test no tiene pilotos.' : 'La temporada no tiene pilotos inscriptos.');
     const teamIds = [...new Set(entries.map((e: any) => e.team_id))].sort((a, b) => a - b);
-    const { data: cars } = await admin.from('car_attributes').select('*').eq('season_id', race.season_id).in('team_id', teamIds);
+    const { data: cars } = await admin.from('car_attributes').select('*').eq('season_id', pretest?.season_id ?? race.season_id).in('team_id', teamIds);
     // Estrategias elegidas por los jefes y penalizaciones de grilla pendientes (sólo carrera y sprint)
     const { data: priv } = isRace ? await admin.rpc('race_inputs_private', { p_race: race.id }) : { data: null };
     const strategies = isRace && session === 'carrera'

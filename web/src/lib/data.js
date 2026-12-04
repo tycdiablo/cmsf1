@@ -24,30 +24,33 @@ export function useBase() {
 
 export function useStandings(seasonId) {
   return useQuery(seasonId ? `standings:${seasonId}` : null, async () => {
-    const [drivers, teams, entries] = await Promise.all([
+    const [drivers, teams, entries, season] = await Promise.all([
       supabase.from('driver_standings').select('*').eq('season_id', seasonId).then(must),
       supabase.from('constructor_standings').select('*').eq('season_id', seasonId).then(must),
       supabase.from('season_entries').select('driver_id, team_id').eq('season_id', seasonId).then(must),
+      supabase.from('seasons').select('status, hidden').eq('id', seasonId).maybeSingle().then(must),
     ]);
     const sortFn = (a, b) => b.points - a.points || b.wins - a.wins || b.podiums - a.podiums;
-    // Sin carreras todavía: todos con 0 puntos, en orden alfabético.
-    const zero = { points: 0, wins: 0, podiums: 0, poles: 0, starts: 0, dnfs: 0, fastest_laps: 0 };
-    let ds = drivers, ts = teams;
-    if (!ds.length && !ts.length) {
-      const season = await supabase.from('seasons').select('status, hidden').eq('id', seasonId).maybeSingle().then(must);
-      if (!season || season.status === 'historica') return { drivers: ds, teams: ts, entries };
-      const byEntries = entries.length > 0;
-      const [dn, tn] = await Promise.all([
-        (byEntries ? supabase.from('drivers').select('id, name').in('id', [...new Set(entries.map((e) => e.driver_id))])
-          : supabase.from('drivers').select('id, name').eq('active', true).eq('role_kind', 'titular')).then(must),
-        (byEntries ? supabase.from('teams').select('id, name').in('id', [...new Set(entries.map((e) => e.team_id))])
-          : supabase.from('teams').select('id, name').eq('active', true).is('merged_into', null)).then(must),
-      ]);
-      ds = dn.sort((a, b) => a.name.localeCompare(b.name, 'es')).map((d) => ({ season_id: seasonId, driver_id: d.id, ...zero }));
-      ts = tn.sort((a, b) => a.name.localeCompare(b.name, 'es')).map((t) => ({ season_id: seasonId, team_id: t.id, ...zero }));
-      return { drivers: ds, teams: ts, entries };
-    }
-    return { drivers: ds.sort(sortFn), teams: ts.sort(sortFn), entries };
+    // Temporadas cerradas: se muestra tal cual está cargado.
+    if (!season || season.status === 'historica') return { drivers: drivers.sort(sortFn), teams: teams.sort(sortFn), entries };
+    // Temporada en juego: la tabla tiene que mostrar a TODOS los inscriptos, aunque todavía no hayan sumado.
+    // (La vista sólo trae a quien ya tiene resultados; el resto entra con 0 puntos, en orden alfabético, debajo.)
+    const zero = { points: 0, wins: 0, podiums: 0, poles: 0, starts: 0, dnfs: 0, fastest_lap: 0, fastest_laps: 0, adjustments: 0 };
+    const byEntries = entries.length > 0;
+    const haveD = new Set(drivers.map((d) => d.driver_id));
+    const haveT = new Set(teams.map((t) => t.team_id));
+    const wantD = byEntries ? [...new Set(entries.map((e) => e.driver_id))] : null;
+    const wantT = byEntries ? [...new Set(entries.map((e) => e.team_id))] : null;
+    const [dn, tn] = await Promise.all([
+      (wantD ? supabase.from('drivers').select('id, name').in('id', wantD)
+        : supabase.from('drivers').select('id, name').eq('active', true).eq('role_kind', 'titular')).then(must),
+      (wantT ? supabase.from('teams').select('id, name').in('id', wantT)
+        : supabase.from('teams').select('id, name').eq('active', true).is('merged_into', null)).then(must),
+    ]);
+    const alpha = (a, b) => a.name.localeCompare(b.name, 'es');
+    const fillD = dn.filter((d) => !haveD.has(d.id)).sort(alpha).map((d) => ({ season_id: seasonId, driver_id: d.id, ...zero }));
+    const fillT = tn.filter((t) => !haveT.has(t.id)).sort(alpha).map((t) => ({ season_id: seasonId, team_id: t.id, ...zero }));
+    return { drivers: [...drivers.sort(sortFn), ...fillD], teams: [...teams.sort(sortFn), ...fillT], entries };
   }, [seasonId]);
 }
 

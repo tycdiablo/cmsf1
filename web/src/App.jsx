@@ -4,6 +4,7 @@ import Layout from './components/Layout';
 import Home from './pages/Home';
 import Calendar from './pages/Calendar';
 import RaceDetail from './pages/RaceDetail';
+import TestDetail from './pages/TestDetail';
 import Standings from './pages/Standings';
 import Teams from './pages/Teams';
 import TeamDetail from './pages/TeamDetail';
@@ -36,6 +37,7 @@ export default function App() {
         <Route path="vivo" element={<Live />} />
         <Route path="calendario" element={<Calendar />} />
         <Route path="carreras/:id" element={<RaceDetail />} />
+        <Route path="tests/:id" element={<TestDetail />} />
         <Route path="clasificacion" element={<Standings />} />
         <Route path="equipos" element={<Teams />} />
         <Route path="equipos/:slug" element={<TeamDetail />} />

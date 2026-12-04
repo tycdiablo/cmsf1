@@ -8,6 +8,7 @@
 //   radio         (admin)  radio de equipo acorde al radio_style del piloto
 //   team_tips     (jefe/admin) sugerencias para el jefe de su equipo (sección Mi equipo)
 //   team_brief    (jefe/admin) resumen en JSON del equipo, pensado para que lo lea un agente (p. ej. Claude)
+// Si el modelo está saturado prueba con otros (GEMINI_FALLBACK_MODELS opcional).
 // Secrets: GEMINI_API_KEY (+ GEMINI_MODEL opcional), PEXELS_API_KEY o UNSPLASH_ACCESS_KEY.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 
@@ -24,21 +25,57 @@ const SYSTEM = `Sos parte del equipo de CM'S F1, un campeonato simulado de Fórm
 Escribís en español rioplatense (vos, tenés). No inventes hechos: usá sólo los datos que te paso.
 Las cifras de rendimiento de los autos y los atributos internos son secretos: no des números, como mucho tendencias.`;
 
+
+// ───────────── Gemini con respaldo: si el modelo está saturado (503/429/500), prueba con los otros.
+// Orden: GEMINI_MODEL (si está) → los de esta lista → los de GEMINI_FALLBACK_MODELS (secret opcional, separados por coma).
+const FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function modelChain(): string[] {
+  const extra = (Deno.env.get('GEMINI_FALLBACK_MODELS') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return [...new Set([Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL, ...FALLBACK_MODELS, ...extra])];
+}
+
+/** Llama a generateContent probando modelo por modelo. Devuelve la respuesta ya leída y el modelo que contestó. */
+async function geminiRequest(key: string, body: unknown): Promise<{ data: any; model: string }> {
+  const models = modelChain();
+  let lastMsg = 'error desconocido';
+  for (let round = 0; round < 2; round++) {
+    for (const model of models) {
+      let res: Response;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(40000),
+        });
+      } catch (e) {
+        lastMsg = `${model}: no respondió a tiempo`;
+        continue; // timeout o corte de red: sigue con el próximo modelo
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return { data, model };
+      const msg = data?.error?.message ?? 'error desconocido';
+      lastMsg = `${model} respondió ${res.status}: ${msg}`;
+      // Saturado, límite de uso o modelo que ya no existe → próximo modelo. Cualquier otro error (clave, pedido mal armado) corta.
+      const overloaded = RETRY_STATUS.has(res.status) || res.status === 404 || /overload|high demand|unavailable|quota/i.test(msg);
+      if (!overloaded) throw new Error(`Gemini respondió ${res.status}: ${msg}`);
+    }
+    if (round === 0) await wait(2000); // una segunda vuelta por todos, por si se liberó alguno
+  }
+  throw new Error(`Gemini está saturado en todos sus modelos ahora (${lastMsg}). Probá de nuevo en unos minutos.`);
+}
+
 async function gemini(prompt: string, schema?: unknown, temperature = 0.8): Promise<any> {
   const key = Deno.env.get('GEMINI_API_KEY');
   if (!key) throw new Error('Falta configurar la clave de Gemini (secret GEMINI_API_KEY en Supabase).');
-  const model = Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL;
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}), temperature, maxOutputTokens: 8192 },
-    }),
+  const { data } = await geminiRequest(key, {
+    systemInstruction: { parts: [{ text: SYSTEM }] },
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: { ...(schema ? { responseMimeType: 'application/json', responseSchema: schema } : {}), temperature, maxOutputTokens: 8192 },
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`Gemini respondió ${res.status}: ${data?.error?.message ?? 'error desconocido'}`);
   const cand = data?.candidates?.[0];
   if (!cand) throw new Error('Gemini no devolvió respuesta.');
   const text = (cand.content?.parts ?? []).map((p: any) => p.text ?? '').join('');

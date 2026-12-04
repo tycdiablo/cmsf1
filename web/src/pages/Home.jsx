@@ -19,7 +19,7 @@ function LiveHero({ base, race }) {
       <div className="wrap">
         <p className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</p>
         <h1 id="live-title">{race.name}</h1>
-        <p className="meta">{race.seasons?.hidden ? 'Carrera de prueba' : base.season[race.season_id]?.name} · Ronda {race.round}{c ? ` · ${c.name}` : ''}</p>
+        <p className="meta">{/^Test de pretemporada/.test(race.name) ? 'Test de pretemporada' : <>{race.seasons?.hidden ? 'Carrera de prueba' : base.season[race.season_id]?.name} · Ronda {race.round}</>}{c ? ` · ${c.name}` : ''}</p>
         <Link className="btn big" to="/vivo">Mirar la carrera</Link>
       </div>
     </section>
@@ -34,7 +34,7 @@ function SeasonStrip({ base, races }) {
     <section className="strip" aria-label="Próxima sesión">
       <div className="wrap">
         <div>
-          <p className="kicker">{base.current?.name}{ev ? ` · Ronda ${ev.round} · ${SESSION_NAME[ev.session] ?? ev.session}` : ''}</p>
+          <p className="kicker">{base.current?.name}{ev ? (ev.kind === 'test' ? ` · ${SESSION_NAME.test}` : ` · Ronda ${ev.round} · ${SESSION_NAME[ev.session] ?? ev.session}`) : ''}</p>
           <p className="strip-title">{ev ? ev.raceName : 'Calendario en preparación'}</p>
           {ev && <p className="muted" style={{ margin: 0 }}>{fmtDateTime(ev.at)}</p>}
         </div>
