@@ -125,9 +125,14 @@ Deno.serve(async (req) => {
     const teamIds = [...new Set(entries.map((e: any) => e.team_id))].sort((a, b) => a - b);
     const { data: cars } = await admin.from('car_attributes').select('*').eq('season_id', pretest?.season_id ?? race.season_id).in('team_id', teamIds);
     // Estrategias elegidas por los jefes y penalizaciones de grilla pendientes (sólo carrera y sprint)
-    const { data: priv } = isRace ? await admin.rpc('race_inputs_private', { p_race: race.id }) : { data: null };
+    const { data: priv } = await admin.rpc('race_inputs_private', { p_race: race.id });
     const strategies = isRace && session === 'carrera'
       ? (priv?.strategies ?? []).filter((x: any) => entries.some((e: any) => e.driver_id === x.driver_id)) : [];
+    const customStrategies = isRace && session === 'carrera'
+      ? (priv?.custom_strategies ?? []).filter((x: any) => entries.some((e: any) => e.driver_id === x.driver_id)) : [];
+    // Setups (suman o restan unos puntos de valoración) y planes de sesión que armaron los jefes de equipo
+    const setupBonus = new Map<number, number>((priv?.setups ?? []).map((x: any) => [x.driver_id, Number(x.bonus) || 0]));
+    const plans = isRace ? [] : (priv?.plans ?? []).filter((x: any) => x.session === session && entries.some((e: any) => e.driver_id === x.driver_id));
     const penalties = isRace && session === 'carrera' ? (priv?.penalties ?? []).filter((x: any) => teamIds.includes(x.team_id)) : [];
 
     const realLaps = circuit.laps ?? 57;
@@ -154,6 +159,8 @@ Deno.serve(async (req) => {
       format,
       grid,
       strategies: strategies.length ? strategies.map((x: any) => ({ driver_id: x.driver_id, plan: x.plan })) : undefined,
+      custom_strategies: customStrategies.length ? customStrategies.map((x: any) => ({ driver_id: x.driver_id, start: x.start, stops: x.stops })) : undefined,
+      plans: plans.length ? plans.map((x: any) => ({ session: x.session, driver_id: x.driver_id, mode: x.mode, runs: x.runs, tow_for: x.tow_for ?? null, tow_seg: x.tow_seg ?? null })) : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places })) : undefined,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,
@@ -166,7 +173,7 @@ Deno.serve(async (req) => {
         wind_dir: Math.floor(rnd() * 360), humidity: Math.round(30 + rnd() * 55), rain_prob: Math.round(rnd() < 0.25 ? 20 + rnd() * 60 : rnd() * 15),
       },
       teams: (teams ?? []).filter((t: any) => teamIds.includes(t.id)).map((t: any) => ({ id: t.id, name: t.name })).sort((a: any, b: any) => a.id - b.id),
-      drivers: entries.map((e: any) => ({ id: e.drivers.id, name: e.drivers.name, team_id: e.team_id, rating: effectiveRating(e.drivers.rating, e.drivers.attrs), number: e.drivers.number ?? null }))
+      drivers: entries.map((e: any) => ({ id: e.drivers.id, name: e.drivers.name, team_id: e.team_id, rating: Math.max(1, Math.min(100, Math.round((effectiveRating(e.drivers.rating, e.drivers.attrs) + (setupBonus.get(e.drivers.id) ?? 0)) * 10) / 10)), number: e.drivers.number ?? null }))
         .sort((a: any, b: any) => a.id - b.id),
       cars: teamIds.map((id) => {
         const c: any = cars?.find((x: any) => x.team_id === id) ?? {};

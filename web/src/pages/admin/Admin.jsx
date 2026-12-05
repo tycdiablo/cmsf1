@@ -16,6 +16,9 @@ import PretestsAdmin from './PretestsAdmin';
 import EnginesAdmin from './EnginesAdmin';
 import SanctionsAdmin from './SanctionsAdmin';
 import HistoryAdmin from './HistoryAdmin';
+import FeaturesAdmin from './FeaturesAdmin';
+import BudgetAdmin from './BudgetAdmin';
+import PastIdentityAdmin from './PastIdentityAdmin';
 
 export default function Admin() {
   const { loading, session, isAdmin, me } = useAuth();
@@ -40,6 +43,9 @@ export default function Admin() {
     ['circuitos', 'Circuitos'],
     ['invitaciones', 'Invitaciones'],
     ['reglamento', 'Reglamento'],
+    ['presupuestos', 'Presupuestos'],
+    ['identidad', 'Identidad por temporada'],
+    ['funciones', 'Funciones'],
   ];
   return (
     <>
@@ -63,6 +69,9 @@ export default function Admin() {
           <Route path="circuitos" element={<CircuitsAdmin />} />
           <Route path="invitaciones" element={<InvitesAdmin />} />
           <Route path="reglamento" element={<RulesAdmin />} />
+          <Route path="presupuestos" element={<BudgetAdmin />} />
+          <Route path="identidad" element={<PastIdentityAdmin />} />
+          <Route path="funciones" element={<FeaturesAdmin />} />
         </Routes>
       </div>
     </>

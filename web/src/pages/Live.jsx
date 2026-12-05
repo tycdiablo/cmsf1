@@ -12,6 +12,7 @@ import { Loading, ErrorBox, Name } from '../components/ui';
 import Countdown from '../components/Countdown';
 import SessionLive, { isRaceSession } from './SessionLive';
 import SessionChat from '../components/SessionChat';
+import DashLink from '../components/DashLink';
 
 // ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
 function useNow(offset, fps = 30) {
@@ -455,6 +456,7 @@ function RaceLive() {
             <section className="live-strats">
               <h2 className="h2">Posiciones vuelta a vuelta</h2>
               <PositionsChart byDriver={byDriver} info={info} total={total} n={gridIds.length} />
+              <DashLink simId={sim.id} />
               <p className="muted">¿Querés comprobar que la carrera no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificala acá</Link>.</p>
             </section>
           )}

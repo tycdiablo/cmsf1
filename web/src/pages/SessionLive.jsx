@@ -11,6 +11,8 @@ import { Loading, ErrorBox, Name } from '../components/ui';
 import Countdown from '../components/Countdown';
 import SessionChat from '../components/SessionChat';
 import SessionMap from '../components/SessionMap';
+import SectorPanel from '../components/SectorPanel';
+import { useFlag } from '../lib/features';
 
 export const SESSION_LABEL = {
   practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3',
@@ -70,6 +72,10 @@ export default function SessionLive({ sim }) {
   const cur = segs.find((s) => t < s.flag) ?? segs[segs.length - 1];
   const label = isTest ? 'Test de pretemporada' : SESSION_LABEL[sim.session] ?? sim.session;
   const [copied, setCopied] = useState('');
+  const sectorsOn = useFlag('sector_times');
+  const dashOn = useFlag('race_dashboard');
+  const [picked, setPicked] = useState(null);
+  const pick = (id) => setPicked((p) => (p === id ? null : id));
 
   // Volver a pedir los resultados oficiales cuando termina
   useEffect(() => {
@@ -155,13 +161,14 @@ export default function SessionLive({ sim }) {
                 </div>
               )}
               {phase === 'post' && official.length ? (
-                <ResultsTable official={official} info={info} quali={sim.session.startsWith('clasificacion')} />
+                <ResultsTable official={official} info={info} quali={sim.session.startsWith('clasificacion')} onPick={sectorsOn ? pick : null} picked={picked} />
               ) : (
                 <ol className="timing">
                   {rows.map((r, i) => {
                     const danger = cur?.keep && i >= cur.keep;
                     return (
-                      <li key={r.id} className={(danger ? 'danger ' : '') + (crashed.has(r.id) ? 'out' : '')} style={{ '--team': info[r.id]?.color }}>
+                      <li key={r.id} className={(danger ? 'danger ' : '') + (crashed.has(r.id) ? 'out' : '') + (sectorsOn ? ' pickable' : '') + (picked === r.id ? ' picked' : '')} style={{ '--team': info[r.id]?.color }}
+                        {...(sectorsOn ? { onClick: () => pick(r.id), role: 'button', tabIndex: 0, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(r.id); } }, title: 'Ver tiempos de sector' } : {})}>
                         <span className="p">{i + 1}</span><span className="bar" />
                         <span className="n"><Name name={info[r.id]?.name} /><small>{info[r.id]?.team?.name}</small></span>
                         <span className="tm">{r.best ? fmtMs(r.best) : '—'}</span>
@@ -178,6 +185,8 @@ export default function SessionLive({ sim }) {
                   ))}
                 </ol>
               )}
+              {sectorsOn && picked && <SectorPanel driverId={picked} info={info} laps={feed.laps} circuit={extra.data?.circuit} onClose={() => setPicked(null)} />}
+              {sectorsOn && !picked && phase !== 'pre' && <p className="faint" style={{ fontSize: '0.85rem' }}>Tocá un piloto para ver sus tiempos de sector.</p>}
               {cur?.keep > 0 && phase === 'live' && <p className="faint" style={{ fontSize: '0.85rem' }}>En rojo: zona de eliminación de la {cur.name}.</p>}
             </div>
             <section>
@@ -194,6 +203,7 @@ export default function SessionLive({ sim }) {
             </section>
           </div>
         )}
+        {dashOn && phase !== 'pre' && phase !== 'anulada' && <p style={{ marginTop: 16 }}><Link className="btn" to={`/dashboard/${sim.id}`}>Abrir dashboard de la sesión</Link></p>}
         <p className="faint" style={{ marginTop: 20 }}>¿Querés comprobar que no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificar sesión</Link>.</p>
         <SessionChat raceId={sim.race_id} session={sim.session} />
       </div>
@@ -201,7 +211,7 @@ export default function SessionLive({ sim }) {
   );
 }
 
-function ResultsTable({ official, info, quali }) {
+function ResultsTable({ official, info, quali, onPick, picked }) {
   return (
     <div className="table-scroll">
       <table className="tower">
@@ -209,7 +219,7 @@ function ResultsTable({ official, info, quali }) {
           {quali ? <><th className="num">Q1</th><th className="num hide-sm">Q2</th><th className="num">Q3</th></> : <><th className="num">Mejor vuelta</th><th className="num">Vueltas</th></>}</tr></thead>
         <tbody>
           {official.map((q) => (
-            <tr key={q.driver_id}>
+            <tr key={q.driver_id} className={onPick ? 'pickable' + (picked === q.driver_id ? ' picked' : '') : ''} {...(onPick ? { onClick: () => onPick(q.driver_id), tabIndex: 0, onKeyDown: (e) => { if (e.key === 'Enter') onPick(q.driver_id); }, title: 'Ver tiempos de sector' } : {})}>
               <td style={{ width: 46 }}><span className={'pos' + (q.pos === 1 ? ' p1' : '')}>{q.pos}</span></td>
               <td><div className="who"><span className="stripe" style={{ '--team': info[q.driver_id]?.color }} /><span><Name name={info[q.driver_id]?.name} /></span></div></td>
               {quali ? <><td className="num">{fmtMs(q.q1_ms)}</td><td className="num hide-sm">{q.q2_ms ? fmtMs(q.q2_ms) : ''}</td><td className="num">{q.q3_ms ? fmtMs(q.q3_ms) : ''}</td></>

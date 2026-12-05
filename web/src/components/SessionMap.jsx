@@ -3,6 +3,9 @@ import { BROADCAST_DELAY_MS, lapsByDriver } from '../lib/sim';
 import { trackFor } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { isLight } from '../lib/format';
+import { useFlag } from '../lib/features';
+import { useMapView } from '../lib/mapview';
+import MapControls from './MapControls';
 
 /** Reloj de transmisión para mover los autos con fluidez (sólo mientras la sesión está en vivo). */
 function useFrameClock(offset, active, fps = 30) {
@@ -73,10 +76,14 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
     return (words.length > 1 ? words[words.length - 1] : words[0] ?? '').slice(0, 2).toUpperCase();
   };
 
+  const zoomOn = useFlag('map_zoom');
+  const view = useMapView(track.viewBox, dots, zoomOn);
+  const dz = view.dz;
+
   return (
     <section aria-label="Mapa de la pista">
       <div className="track-map">
-        <svg viewBox={track.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`}>
+        <svg ref={view.svgRef} {...view.handlers} viewBox={view.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`}>
           <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
           <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
           {start && <rect x={start.x - 3 * scale} y={start.y - 14 * scale} width={6 * scale} height={28 * scale} className="track-start" />}
@@ -88,8 +95,8 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
             return (
               <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={(hl ? 'car hl' : 'car') + (slow ? ' slow' : '') + (c.kind === 'crash' || c.kind === 'stopped' ? ' crashed' : '')}>
                 <title>{`${d?.name ?? ''} · ${STATE_LABEL[c.kind]}`}</title>
-                <circle r={(hl ? 15 : 12) * scale} fill={d?.color ?? '#888'} stroke={light ? '#15151e' : '#fff'} strokeWidth={2 * scale} />
-                <text y={4.5 * scale} fontSize={11 * scale} fill={light ? '#15151e' : '#fff'}>{num(c.id)}</text>
+                <circle r={(hl ? 15 : 12) * scale / dz} fill={d?.color ?? '#888'} stroke={light ? '#15151e' : '#fff'} strokeWidth={2 * scale / dz} />
+                <text y={4.5 * scale / dz} fontSize={11 * scale / dz} fill={light ? '#15151e' : '#fff'}>{num(c.id)}</text>
               </g>
             );
           })}
@@ -98,6 +105,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
         {track.reference && <p className="faint map-note">Trazado de referencia: este circuito todavía no tiene su SVG propio cargado.</p>}
         {!track.own && !track.reference && <p className="faint map-note">Trazado provisorio: este circuito todavía no tiene su SVG cargado.</p>}
       </div>
+      <MapControls view={view} drivers={sim.input.drivers} info={info} />
       <div className="map-pits">
         <span className="map-pits-label">{live ? `En pista ${cars.length} · En boxes ${garage.length}` : 'En boxes'}</span>
         <span className="map-pits-list">

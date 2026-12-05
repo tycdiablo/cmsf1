@@ -67,3 +67,27 @@ Ver `docs/RECOMENDACIONES-SIMULACION.md` para el diseño de cada punto.
 - Aplicar la migración `supabase/migrations/20261203000021_mapa_tests.sql` (Supabase → SQL editor o `supabase db push`). Sin ella la transmisión del test funciona igual (tabla, minuto a minuto), pero el mapa no puede mostrar los autos en vivo (la web avisa debajo del mapa). No hace falta volver a desplegar ninguna función ni cambiar el motor.
 - El mapa de los tests usa el SVG del circuito si lo tiene cargado en Panel → Circuitos; si no, un trazado de referencia incluido en `web/src/lib/trackLayouts.js` (se regenera con `node web/scripts/gen-track-layouts.mjs`). Sin trazado de referencia (Juan Manuel Fangio, Callejero de Buenos Aires) se usa el provisorio.
 - Los autos salen de boxes en tandas (vuelta de salida, vueltas lanzadas, vuelta de regreso), reconstruidas a partir de las vueltas ya reveladas por el servidor. La vuelta de regreso es sólo visual.
+
+## Etapa 5 — funciones nuevas (cada una se prende/apaga en Panel → Funciones)
+Para ponerlas en marcha:
+- Aplicar la migración `supabase/migrations/20261203000022_funciones_manager.sql` (Supabase → SQL editor o `supabase db push`).
+- Volver a desplegar la función: `supabase functions deploy simulate-race` (motor v8: planes de sesión, rebufo, estrategia a medida y setups).
+- `cd web && npm install` (se agregó `three` para la cámara delantera) y `npm run sync:engine` si tocás el motor.
+- Modelos 3D de los autos: ver `web/public/models/LEEME.md`.
+
+Qué hay (todas con interruptor propio):
+- **Tiempos de sector** (tests, prácticas y clasificaciones): tocá un piloto en la tabla de tiempos. Violeta / verde / amarillo.
+- **Dashboard** (`/dashboard/<id de la sesión>`, botón al pie de cada sesión y de la carrera): mapa con microsectores, nombres, radios, incidentes, boxes y límites de pista (cada uno se muestra u oculta), repetición con velocidad y barra de tiempo. Al elegir un piloto: **telemetría**, **sectores** y **cámara delantera 3D** con colisión entre autos.
+- **Zoom y seguimiento** en el mapa 2D de las sesiones (rueda / botones / arrastrar / "Seguir a").
+- **Mejoras con interruptor** y **piezas fabricadas** (Mi equipo → Gestión del equipo).
+- **Presupuesto editable** con aprobación de dos admins (Panel → Presupuestos).
+- **Identidad por temporada** de cada equipo (Panel → Identidad por temporada).
+- **Setup** por piloto (se congela al arrancar la clasificación), **salidas a pista** (o automático), **rebufo** y **estrategia de carrera a medida** (o automática) — sólo para jefes de equipo.
+- **Valoración dinámica**: después de cada carrera cada piloto sube o baja como mucho 2 puntos, y nunca más de 5 en tres carreras seguidas.
+- **Pilotos de la tabla**: Panel → Pilotos, casilla "En la tabla" en cada piloto.
+- **Arreglo del túnel de viento**: las horas se volvían a llenar cada vez que se empezaba un proyecto (`open_finances` las reasignaba siempre). Ahora sólo se asignan al abrir las finanzas y después de cada carrera.
+
+Notas:
+- Los parciales de sector, los microsectores y la telemetría se **reconstruyen** del tiempo de vuelta y del trazado (el motor no guarda parciales): siempre dan lo mismo para la misma vuelta y suman el tiempo oficial.
+- Los autos del dashboard salen del mismo cálculo de posiciones del mapa 2D.
+- Sin SVG de circuito se usa el trazado de referencia/provisorio, y también en la vista 3D.

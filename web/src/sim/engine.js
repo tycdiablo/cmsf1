@@ -13,7 +13,7 @@
  * Este archivo se copia tal cual a la Edge Function (supabase/functions/simulate-race).
  */
 
-export const ENGINE_VERSION = 'cmsf1-sim/7';
+export const ENGINE_VERSION = 'cmsf1-sim/8';
 
 // ───────────────────────── Azar con semilla ─────────────────────────
 
@@ -226,6 +226,19 @@ function planStrategy(rng, c, ctx) {
   const L = ctx.laps;
   if (ctx.sprint) return { stints: [{ tyre: 'M', until: L }] };
   // Estrategia elegida por el jefe de equipo (si no eligió, la calcula el equipo de ingenieros)
+  const custom = ctx.custom?.[c.id];
+  if (custom?.stops?.length) {
+    // v8: neumáticos y paradas armados por el jefe de equipo (porcentaje de carrera de cada parada)
+    rng.n();
+    const stints = [];
+    let tyre = custom.start, prev = 0;
+    for (const s of custom.stops) {
+      const until = Math.min(L - 1, Math.max(prev + 1, Math.round(L * s.pct)));
+      stints.push({ tyre, until }); tyre = s.tyre; prev = until;
+    }
+    stints.push({ tyre, until: L });
+    return { stints, chosen: 'custom' };
+  }
   const chosenByBoss = ctx.chosen?.[c.id];
   if (chosenByBoss && PLANS[chosenByBoss]) {
     rng.n(); // mantiene la misma secuencia de azar que el plan automático
@@ -305,6 +318,11 @@ function prepare(input, rng) {
   return { circuit, L, k, cars };
 }
 
+/** v8: plan que armó el jefe de equipo para este piloto en esta sesión (salidas a pista, rebufo). */
+function planOf(input, id) {
+  return (input.plans ?? []).find((p) => p.driver_id === id && p.session === input.race.session) ?? null;
+}
+
 /** Una vuelta lanzada (clasificación / prácticas). */
 function flyingLap(rng, c, circuit, k, tyre, w, extraMs) {
   const p = c.profile;
@@ -345,18 +363,32 @@ export function simulateQualifying(input, seedHex) {
     const runs = [];
     for (const c of field) {
       if (out.has(c.id)) continue;
+      const plan = planOf(input, c.id);
+      const mine = plan?.mode === 'manual' ? (plan.runs ?? []).filter((x) => x.seg === seg) : [];
+      if (mine.length) {
+        mine.slice(0, 2).forEach((x, r) => runs.push({ c, leave: start + x.at * dur * 0.7, r }));
+        continue;
+      }
       const nRuns = seg === 3 ? 2 : rng.chance(0.75) ? 2 : 1;
       for (let r = 0; r < nRuns; r++) {
         const leave = start + (r === 0 ? rng.u() * dur * 0.35 : dur * 0.55 + rng.u() * dur * 0.25);
         runs.push({ c, leave, r });
       }
     }
+    // v8: rebufo. El que da el rebufo sale unos segundos antes; el compañero se beneficia en su vuelta lanzada.
+    for (const tw of input.plans ?? []) {
+      if (tw.session !== input.race.session || tw.tow_for == null || (tw.tow_seg ?? 3) !== seg) continue;
+      const first = (id) => runs.filter((x) => x.c.id === id).sort((a, b) => a.leave - b.leave)[0];
+      const helper = first(tw.driver_id), lucky = first(tw.tow_for);
+      if (helper && lucky) { helper.leave = Math.max(start, lucky.leave - 5000); helper.helper = true; lucky.tow = true; }
+    }
     runs.sort((a, b) => a.leave - b.leave || a.c.id - b.c.id);
     for (const run of runs) {
       const c = run.c;
       if (out.has(c.id)) continue;
       const outLap = circuit.base_lap_ms * 1.25;
-      const lap = flyingLap(rng, c, circuit, k, tyre, w0, -seg * 140 - run.r * 90 - 1200);
+      const lap = flyingLap(rng, c, circuit, k, tyre, w0, -seg * 140 - run.r * 90 - 1200 - (run.tow ? 260 : 0) + (run.helper ? 70 : 0));
+      if (run.tow) ev(Math.round(run.leave), 'radio', `📻 ${c.name} sale a pista pegado a su compañero para aprovechar el rebufo.`, [c.id]);
       const at = Math.round(run.leave + outLap + lap.t);
       if (at > start + dur + circuit.base_lap_ms) continue; // no llegó a abrir vuelta antes de la bandera
       const a = attempt.get(c.id) + 1; attempt.set(c.id, a);
@@ -429,6 +461,11 @@ export function simulatePractice(input, seedHex) {
   const res = new Map(cars.map((c) => [c.id, { driver_id: c.id, team_id: c.team_id, best: null, laps: 0 }]));
   const stints = [];
   for (const c of cars) {
+    const plan = planOf(input, c.id);
+    if (plan?.mode === 'manual' && plan.runs?.length) {
+      for (const pr of plan.runs) stints.push({ c, leave: Math.round(pr.at * dur * 0.9), n: pr.laps, tyre: bestTyreFor(w0) ?? pr.tyre, fuel: rng.u() });
+      continue;
+    }
     const nRuns = rng.int(3, 5);
     for (let r = 0; r < nRuns; r++) {
       stints.push({ c, leave: Math.round(((r + rng.u() * 0.8) / nRuns) * dur * 0.9), n: rng.int(2, 7), tyre: bestTyreFor(w0) ?? rng.pick(['S', 'M', 'H']), fuel: rng.u() });
@@ -489,7 +526,8 @@ function simulateRace(input, seedHex) {
   const degScale = (circuit.real_laps || L) / L; // la carrera es más corta: los neumáticos duran menos vueltas
   const weather = weatherTimeline(rng, { ...input.weather }, L);
   const ctx = { circuit, laps: L, sprint, k, degScale, weather0: weather[0],
-    chosen: Object.fromEntries((input.strategies ?? []).map((x) => [x.driver_id, x.plan])) };
+    chosen: Object.fromEntries((input.strategies ?? []).map((x) => [x.driver_id, x.plan])),
+    custom: Object.fromEntries((input.custom_strategies ?? []).map((x) => [x.driver_id, { start: x.start, stops: x.stops }])) };
 
   // Puesta a punto del fin de semana por equipo y "forma del día" de cada piloto:
   // separan al pelotón aunque los autos y los pilotos sean parejos.

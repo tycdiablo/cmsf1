@@ -6,6 +6,7 @@ import { Loading, Stripe } from '../../components/ui';
 import { useSaver, Field, ImageInput, clean } from './shared';
 import { ATTRS, computeAttrs } from '../../lib/attrs';
 import { ai } from '../../lib/ai';
+import { useFlag } from '../../lib/features';
 
 const EMPTY = { name: '', number: '', code: '', nationality: '', team_id: '', rating: 70, photo_url: null, helmet_url: null, bio: '', active: true, role_kind: 'titular', confirm_status: 'confirmado', car_slot: '', radio_style: '', principal_team_id: '', attrs: {}, superlicense_points: 0 };
 
@@ -14,6 +15,7 @@ export default function DriversAdmin() {
   const [edit, setEdit] = useState(null);
   const [showOld, setShowOld] = useState(false);
   const s = useSaver();
+  const pickOn = useFlag('driver_table_toggle');
   if (!base.data) return <Loading />;
   const b = base.data;
   const set = (k) => (e) => setEdit({ ...edit, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
@@ -47,7 +49,8 @@ export default function DriversAdmin() {
     }, 'Atributos calculados con sus resultados (FGC + la página). Revisalos y guardá.');
   };
   const bio = async () => { const r = await s.run(() => ai({ kind: 'bio_driver', driver_id: edit.id }).then((data) => ({ data })), 'Biografía generada: revisala y guardá.'); if (r?.text) setEdit({ ...edit, bio: r.text }); };
-  const list = b.drivers.filter((d) => showOld || d.active);
+  const list = b.drivers.filter((d) => showOld || pickOn || d.active);
+  const setActive = async (d, active) => { if (await s.run(() => supabase.from('drivers').update({ active }).eq('id', d.id), active ? `${d.name} aparece en la tabla.` : `${d.name} ya no aparece en la tabla.`)) base.reload(); };
   return (
     <div className="grid side">
       <div className="grid">
@@ -61,6 +64,7 @@ export default function DriversAdmin() {
             <div key={d.id}>
               <span className="who"><Stripe team={b.team[d.team_id]} /><strong>{d.number != null ? `#${d.number} ` : ''}{d.name}</strong> {!d.active && <span className="tag">histórico</span>}{d.role_kind === 'reserva' && <span className="tag">reserva</span>}{d.confirm_status === 'a_confirmar' && <span className="tag red">a confirmar</span>}</span>
               <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                {pickOn && <label className="check" title="Si está tildado, aparece en la tabla pública de pilotos"><input type="checkbox" checked={d.active} disabled={s.busy} onChange={(e) => setActive(d, e.target.checked)} /> En la tabla</label>}
                 <span className="rating">{d.rating}</span>
                 <button className="btn small dark" onClick={() => setEdit({ ...d, number: d.number ?? '', code: d.code ?? '', nationality: d.nationality ?? '', team_id: d.team_id ?? '', bio: d.bio ?? '', car_slot: d.car_slot ?? '', radio_style: d.radio_style ?? '', principal_team_id: d.principal_team_id ?? '', attrs: d.attrs ?? {} })}>Editar</button>
               </span>

@@ -88,7 +88,7 @@ export function championsOf(season, ds, cs) {
 export function teamIn(team, seasonNumber) {
   if (!team || seasonNumber == null) return team;
   const a = (team.aliases ?? []).find((x) => x.seasons?.includes(seasonNumber));
-  return a ? { ...team, name: a.name, logo_url: a.logo_url ?? team.logo_url } : team;
+  return a ? { ...team, name: a.name, logo_url: a.logo_url ?? team.logo_url, color_primary: a.color_primary ?? team.color_primary, color_secondary: a.color_secondary ?? team.color_secondary } : team;
 }
 
 /** El piloto como se llamaba en esa temporada (cambio de nombre). */

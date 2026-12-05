@@ -27,6 +27,7 @@ import Tools from './pages/Tools';
 import NotFound from './pages/NotFound';
 import { Loading } from './components/ui';
 
+const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Admin = lazy(() => import('./pages/admin/Admin'));
 
 export default function App() {
@@ -35,6 +36,8 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="vivo" element={<Live />} />
+        <Route path="dashboard" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Dashboard /></Suspense>} />
+        <Route path="dashboard/:simId" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Dashboard /></Suspense>} />
         <Route path="calendario" element={<Calendar />} />
         <Route path="carreras/:id" element={<RaceDetail />} />
         <Route path="tests/:id" element={<TestDetail />} />
