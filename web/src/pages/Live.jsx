@@ -4,7 +4,7 @@ import { useBase, useStandings, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { findSim, useLiveRefresh, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import { isLight } from '../lib/format';
 import DriverOfDay from '../components/DriverOfDay';
@@ -279,6 +279,19 @@ function RaceLive() {
       return { ...s, pos: i + 1, total, pen: s.row?.pen_ms ?? 0, gapMs, intMs, lapsDown };
     });
   }, [byDriver, simT, phase, gridIds, total]);
+  // Motor en vivo: el mapa usa dónde está cada auto ahora (no sólo vueltas ya terminadas)
+  const livePos = useLivePositions(sim, phase === 'live');
+  const mapCars = useMemo(() => {
+    if (!livePos || !sim) return towerRows;
+    const lastSecs = {};
+    for (const r of feed.laps.values()) if (r.secs && (!lastSecs[r.driver_id] || r.total_ms > lastSecs[r.driver_id].t)) lastSecs[r.driver_id] = { t: r.total_ms, secs: r.secs };
+    const pos = Object.fromEntries(towerRows.map((r) => [r.id, r]));
+    return livePos.cars.map((c) => {
+      if (c.w === 'out') return { ...(pos[c.id] ?? {}), id: c.id, status: 'dnf', progress: c.lap };
+      const at = livePlace(c, simT, lastSecs[c.id]?.secs, sim.input.circuit.base_lap_ms);
+      return { ...(pos[c.id] ?? {}), id: c.id, status: c.w === 'fin' ? 'fin' : 'run', progress: c.lap + (at?.progress ?? 0) };
+    });
+  }, [livePos, towerRows, feed.laps, Math.floor(simT / 200)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const leaderLap = towerRows[0] ? Math.max(1, Math.ceil(towerRows[0].progress || 1)) : 1;
   const wx = feed.weather.filter((w) => w.lap <= leaderLap).at(-1) ?? null;
@@ -410,7 +423,7 @@ function RaceLive() {
               <button role="tab" aria-selected={tab === '3d'} className={tab === '3d' ? 'on' : ''} onClick={() => setTab('3d')}>Mapa 3D</button>
             </div>
             {phase === 'live' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
-            {tab === '2d' ? <TrackMap circuit={circuit} cars={towerRows} info={info} highlight={highlight} events={feed.events} t={simT} /> : <div className="track-map soon3d"><strong>Próximamente</strong><span className="muted">El mapa 3D llega en una próxima etapa.</span></div>}
+            {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={simT} /> : <div className="track-map soon3d"><strong>Próximamente</strong><span className="muted">El mapa 3D llega en una próxima etapa.</span></div>}
             <Conditions wx={wx} lap={leaderLap} total={total} flag={flag} />
           </div>
           <Tower rows={towerRows} info={info} highlight={highlight} mode={mode} setMode={setMode} fastestId={fastestId} collapsed={collapsed} setCollapsed={setCollapsed} />
