@@ -52,7 +52,7 @@ export function StatusStrip({ events, weather, t, isRace, lap, total, clock }) {
  * posición, piloto, estado, neumático (compuesto, vueltas y stints), vueltas, última y mejor vuelta,
  * diferencia y intervalo, sectores 1-2-3 con colores, paradas.
  */
-export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, pitting, picked, onPick }) {
+export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, pitting, picked, onPick, liveLaps }) {
   const rows = useMemo(() => {
     if (t < 0) return [];
     // Mejor vuelta y mejores sectores de la sesión hasta t (no "del futuro")
@@ -76,6 +76,7 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
       const best = valid.reduce((m, r) => Math.min(m, r.lap_ms), Infinity);
       const prevBest = valid.slice(0, -1).reduce((m, r) => Math.min(m, r.lap_ms), Infinity);
       const lastSecs = last ? secOf.get(`${id}:${last.lap}:${last.total_ms}`) : null;
+      const pbAll = [0, 1, 2].map((k) => valid.reduce((m, r) => Math.min(m, secOf.get(`${id}:${r.lap}:${r.total_ms}`)?.[k] ?? Infinity), Infinity));
       const pbSec = [0, 1, 2].map((k) => valid.slice(0, -1).reduce((m, r) => Math.min(m, secOf.get(`${id}:${r.lap}:${r.total_ms}`)?.[k] ?? Infinity), Infinity));
       // Stints: cada cambio de compuesto o parada abre uno nuevo
       const stints = [];
@@ -89,7 +90,7 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
       const dnf = last?.status === 'dnf' || car?.kind === 'dnf';
       const status = dnf ? 'RET' : pitting.has(id) ? 'PIT' : STATUS[car?.kind] ?? (isRace ? '' : car ? '' : 'BOX');
       return {
-        id, pos: i + 1, last, best, lastSecs, stints, status, dnf,
+        id, pos: i + 1, last, best, lastSecs, stints, status, dnf, pbAll, sessSec,
         lastCls: last?.lap_ms && !last.deleted ? (last.lap_ms <= sessBest ? 'purple' : last.lap_ms < prevBest ? 'green' : '') : last?.deleted ? 'deleted' : '',
         bestCls: Number.isFinite(best) && best === sessBest ? 'purple' : '',
         secCls: lastSecs ? lastSecs.map((v, k) => (last.deleted ? '' : sectorClass(v, sessSec[k], pbSec[k]) || 'yellow')) : [],
@@ -135,16 +136,37 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
                 <td className={'mono lt-time lt-hide-s ' + r.bestCls}>{Number.isFinite(r.best) ? fmtMs(r.best) : '—'}</td>
                 <td className="mono">{r.pos === 1 && !r.dnf ? (isRace ? 'Líder' : '') : gapTxt(r.gap)}</td>
                 {isRace && <td className="mono lt-hide-s">{r.pos === 1 ? '' : gapTxt(r.int)}</td>}
-                {[0, 1, 2].map((k) => <td key={k} className={'mono lt-sec lt-hide-m ' + (r.secCls[k] ?? '')}>{s3(r.lastSecs?.[k])}</td>)}
+                {liveCells(r, liveLaps?.[r.id]) ?? [0, 1, 2].map((k) => <td key={k} className={'mono lt-sec lt-hide-m ' + (r.secCls[k] ?? '')}>{s3(r.lastSecs?.[k])}</td>)}
                 <td className="lt-hide-s mono">{r.last?.pits ?? 0}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
-      <p className="faint map-note"><i className="lg purple" /> mejor de la sesión · <i className="lg green" /> mejor propio · <i className="lg yellow" /> más lento. Tocá un piloto para ver su telemetría.</p>
+      <p className="faint map-note"><i className="lg purple" /> mejor de la sesión · <i className="lg green" /> mejor propio · <i className="lg yellow" /> más lento. Con el piloto en vuelta lanzada, el sector que está corriendo muestra en vivo cuánto gana o pierde contra su mejor sector. Tocá un piloto para ver su telemetría.</p>
     </div>
   );
+}
+
+/**
+ * Sectores de la vuelta en curso, en tiempo real: los cerrados con su color y el que está corriendo con el delta
+ * contra el mejor sector propio (verde/violeta si va mejorando, amarillo si va perdiendo). Vueltas de salida y
+ * de entrada no se comparan.
+ */
+function liveCells(r, live) {
+  if (!live || ['in', 'out', 'cool'].includes(live.kind)) return null;
+  return [0, 1, 2].map((k) => {
+    const v = live.done[k];
+    if (v != null) return <td key={k} className={'mono lt-sec lt-hide-m ' + (sectorClass(v, r.sessSec[k], r.pbAll[k]) || 'yellow')}>{s3(v)}</td>;
+    if (k === live.cur && live.proj != null) {
+      const pb = r.pbAll[k];
+      if (!Number.isFinite(pb)) return <td key={k} className="mono lt-sec lt-hide-m lt-live">{(live.elapsed / 1000).toFixed(1)}</td>;
+      const d = (live.proj - pb) * live.frac;
+      const cls = d < 0 ? (live.proj < r.sessSec[k] ? 'purple' : 'green') : 'yellow';
+      return <td key={k} className={'mono lt-sec lt-hide-m lt-live ' + cls} title="Delta en vivo contra su mejor sector">{d < 0 ? '−' : '+'}{(Math.abs(d) / 1000).toFixed(2)}</td>;
+    }
+    return <td key={k} className="mono lt-sec lt-hide-m faint">·</td>;
+  });
 }
 
 /** Dirección de carrera (banderas, sanciones, límites) y radios por separado, como en el live timing. */

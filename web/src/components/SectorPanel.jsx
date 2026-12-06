@@ -12,7 +12,7 @@ const sec = (ms) => (ms == null ? '—' : (ms / 1000).toFixed(3));
  */
 export default function SectorPanel({ driverId, info, laps, circuit, onClose }) {
   const track = useMemo(() => trackFor(circuit), [circuit]);
-  const prof = useMemo(() => trackProfile(track), [track]);
+  const prof = useMemo(() => trackProfile(track, { lengthKm: circuit?.length_km, baseLapMs: circuit?.base_lap_s ? circuit.base_lap_s * 1000 : null }), [track, circuit]);
   const data = useMemo(() => sessionSectors(laps, prof), [laps, prof]);
   const rows = data.byDriver.get(driverId) ?? [];
   const valid = rows.filter((r) => r.secs);

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, useFeed, lapsByDriver, carStates, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, liveLap, useFeed, lapsByDriver, carStates, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
 import { trackFor } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
@@ -96,7 +96,7 @@ function DashboardInner({ sim, flags }) {
   const b = base.data;
   const circuit = extra.data?.circuit;
   const track = useMemo(() => trackFor(circuit), [circuit]);
-  const prof = useMemo(() => (circuit !== undefined ? trackProfile(track) : null), [track, circuit]);
+  const prof = useMemo(() => (circuit !== undefined ? trackProfile(track, { lengthKm: circuit?.length_km, baseLapMs: sim.input.circuit.base_lap_ms }) : null), [track, circuit]); // eslint-disable-line react-hooks/exhaustive-deps
   const info = useMemo(() => {
     if (!b) return {};
     const season = b.season[sim.races.season_id];
@@ -133,6 +133,9 @@ function DashboardInner({ sim, flags }) {
       return at ? { id, frac: ((at.progress % 1) + 1) % 1, laps: at.progress, kind: at.kind } : null;
     }).filter(Boolean);
   }, [byDriver, t, isRace, positions, replay, lastSecs]);
+
+  // Vuelta en curso de cada auto (sectores en tiempo real en la tabla)
+  const liveLaps = positions && !replay && t >= 0 ? Object.fromEntries(positions.cars.map((c) => [c.id, liveLap(c, t)])) : null;
 
   const pathRef = useRef(null);
   const [len, setLen] = useState(0);
@@ -230,7 +233,7 @@ function DashboardInner({ sim, flags }) {
         <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={isRace} total={sim.input.circuit.laps}
           lap={cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} />
         <section className="panel lt-panel" aria-label="Tabla de tiempos">
-          <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={(id) => setPicked(picked === id ? null : id)} />
+          <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={(id) => setPicked(picked === id ? null : id)} liveLaps={liveLaps} />
         </section>
         <div className="grid side">
           <div>

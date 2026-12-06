@@ -4,7 +4,8 @@
 // determinista (siempre dan lo mismo para la misma vuelta) y SIEMPRE suman exactamente el tiempo de la vuelta:
 //   · la pista se parte en 24 microsectores de igual distancia; los 3 sectores son 8 microsectores cada uno
 //   · cada microsector pesa según lo lenta que es esa parte del trazado (curvas) y varía un poco por piloto y vuelta
-// La telemetría (velocidad, marcha, RPM, acelerador y freno) sale del mismo perfil de curvatura del trazado.
+// La telemetría (velocidad, marcha, RPM, acelerador y freno) sale de una simulación física sobre el trazado:
+// radio de cada curva, agarre, frenada, potencia y arrastre de un F1, ajustada al tiempo de vuelta del circuito.
 
 export const MICRO = 24;
 const SAMPLES = 240;
@@ -29,36 +30,79 @@ export function samplePath(d, n = SAMPLES) {
   return { pts, len };
 }
 
+// ───────────── Física de la vuelta
+// Valores de un F1 actual: velocidad máxima, agarre lateral (mecánico + aerodinámico, crece con la velocidad),
+// frenada (hasta ~5,5 g a fondo), potencia (~750 kW para ~800 kg) y arrastre.
+const G = 9.81, VMAX = 94.5, VMIN = 14;
+const LAT0 = 1.8, LATAERO = 0.00067;           // g lateral = LAT0 + LATAERO·v²
+const BRK0 = 1.3, BRKAERO = 0.00053;           // g de frenada = BRK0 + BRKAERO·v²
+const PW = 937, TRAC = 11, DRAG = 0.00111;     // aceleración = min(TRAC, PW/v) − DRAG·v²
+const accOf = (v) => Math.min(TRAC, PW / Math.max(v, 5)) - DRAG * v * v;
+const decOf = (v, g = 1) => G * (BRK0 + BRKAERO * v * v) * g + DRAG * v * v;
+/** Velocidad máxima en una curva de radio r (m): v² = r·g·m·(LAT0 + LATAERO·v²), con m = agarre relativo. */
+const cornerV = (r, m = 1) => { const den = 1 - r * G * LATAERO * m; return den <= 0 ? VMAX : Math.min(VMAX, Math.sqrt((r * G * LAT0 * m) / den)); };
+
+/** Velocidades a lo largo de la vuelta para un agarre dado (curvas, frenadas y aceleraciones). */
+function solveLap(kap, ds, grip) {
+  const N = kap.length;
+  const v = kap.map((k) => Math.max(VMIN, k > 1e-5 ? cornerV(1 / k, grip) : VMAX));
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 2 * N - 1; i >= 0; i--) { const j = i % N, n2 = (j + 1) % N; v[j] = Math.min(v[j], Math.sqrt(v[n2] * v[n2] + 2 * decOf(v[n2], grip) * ds)); }
+    for (let i = 0; i < 2 * N; i++) { const j = i % N, n2 = (j + 1) % N; v[n2] = Math.min(v[n2], Math.sqrt(Math.max(0, v[j] * v[j] + 2 * accOf(v[j]) * ds))); }
+  }
+  return v;
+}
+const lapTime = (v, ds) => v.reduce((t, x) => t + ds / x, 0);
+
 /**
- * Perfil del trazado: velocidad relativa (0.28–1) en cada punto y qué parte de la vuelta (en tiempo) cae en cada microsector.
+ * Perfil de la vuelta calculado con física sobre el trazado real (el mismo SVG del mapa):
+ * radio de cada curva → velocidad máxima en curva → frenadas hacia atrás y aceleraciones hacia adelante.
+ * Así el auto frena justo antes de cada curva (más lejos cuanto más rápido llega), va a fondo en las rectas
+ * y la velocidad cuadra con el tiempo de vuelta del circuito.
+ * opts: { lengthKm, baseLapMs } del circuito.
  */
-export function trackProfile(track) {
-  const key = track.d;
+export function trackProfile(track, opts = {}) {
+  const key = `${track.d}|${opts.lengthKm ?? ''}|${opts.baseLapMs ?? ''}`;
   if (geoCache.has(key)) return geoCache.get(key);
-  const { pts, len } = samplePath(track.d);
-  const n = pts.length;
-  const turn = new Array(n).fill(0);
-  for (let i = 0; i < n; i++) {
-    const a = pts[(i - 3 + n) % n], b = pts[i], c = pts[(i + 3) % n];
-    const a1 = Math.atan2(b.y - a.y, b.x - a.x), a2 = Math.atan2(c.y - b.y, c.x - b.x);
-    let da = a2 - a1; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-    turn[i] = Math.abs(da);
+  const N = 720;
+  const { pts, len } = samplePath(track.d, N);
+  const lapS = Number(opts.baseLapMs) > 0 ? Number(opts.baseLapMs) / 1000 : 85;
+  const L = Number(opts.lengthKm) > 0 ? Number(opts.lengthKm) * 1000 : lapS * 58; // si no hay longitud: ~210 km/h de promedio
+  const sc = L / len, ds = L / N;
+  // Radio por puntos (círculo que pasa por tres puntos separados ~15 m), suavizado en ~40 m
+  const k = Math.max(1, Math.round(15 / ds));
+  const curv = new Array(N);
+  for (let i = 0; i < N; i++) {
+    const a = pts[(i - k + N) % N], b = pts[i], c = pts[(i + k) % N];
+    const ab = Math.hypot(b.x - a.x, b.y - a.y) * sc, bc = Math.hypot(c.x - b.x, c.y - b.y) * sc, ca = Math.hypot(a.x - c.x, a.y - c.y) * sc;
+    const area2 = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) * sc * sc;
+    curv[i] = ab * bc * ca > 0 ? (2 * area2) / (ab * bc * ca) : 0;
   }
-  // Suavizado y velocidad en curva
-  const sm = turn.map((_, i) => { let s = 0; for (let k = -4; k <= 4; k++) s += turn[(i + k + n) % n]; return s / 9; });
-  const maxT = Math.max(...sm, 0.001);
-  let v = sm.map((t) => Math.max(0.28, 1 - 1.15 * Math.pow(t / maxT, 0.7)));
-  // Frenado y aceleración: la velocidad no cambia de golpe
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = n * 2 - 1; i >= 0; i--) { const j = i % n, k = (j + 1) % n; v[j] = Math.min(v[j], v[k] + 0.012); }
-    for (let i = 0; i < n * 2; i++) { const j = i % n, k = (j + 1) % n; v[k] = Math.min(v[k], v[j] + 0.007); }
+  const w = Math.max(1, Math.round(20 / ds));
+  const kap = curv.map((_, i) => { let x = 0; for (let j = -w; j <= w; j++) x += curv[(i + j + N) % N]; return x / (2 * w + 1); });
+  // Agarre relativo que hace que la vuelta dure lo que dura en el juego (el trazado y la velocidad máxima no cambian)
+  let lo = 0.5, hi = 3, grip = 1;
+  if (Number(opts.baseLapMs) > 0 && Number(opts.lengthKm) > 0) {
+    for (let it = 0; it < 18; it++) { grip = (lo + hi) / 2; if (lapTime(solveLap(kap, ds, grip), ds) > lapS) lo = grip; else hi = grip; }
   }
-  // Tiempo que se tarda en cada punto = 1 / velocidad
-  const inv = v.map((x) => 1 / x);
-  const tot = inv.reduce((a, b) => a + b, 0);
+  const v = solveLap(kap, ds, grip);
+  // Pedales: frena donde la física obliga a bajar, acelerador a fondo donde sube, parcial en el vértice
+  const thr = new Array(N), brk = new Array(N);
+  for (let i = 0; i < N; i++) {
+    const a = v[i], b = v[(i + 1) % N];
+    const dv2 = (b * b - a * a) / (2 * ds);
+    if (dv2 < -0.8) { brk[i] = Math.min(100, Math.round((-dv2 / decOf(a, grip)) * 100)); thr[i] = 0; }
+    else if (dv2 > 0.3 || a >= VMAX - 0.5) { brk[i] = 0; thr[i] = 100; }
+    else { brk[i] = 0; thr[i] = Math.round(Math.min(100, 35 + 60 * (a / VMAX))); }
+  }
+  // Si con el agarre al límite igual no cuadra (trazado raro o longitud mal cargada), un ajuste chico y parejo
+  const q = Math.max(0.93, Math.min(1.07, lapTime(v, ds) / lapS));
+  const vs = v.map((x) => x * q);
+  const inv = vs.map((x) => 1 / x);
+  const tot = inv.reduce((x, y) => x + y, 0);
   const share = new Array(MICRO).fill(0);
-  inv.forEach((x, i) => { share[Math.min(MICRO - 1, Math.floor((i / n) * MICRO))] += x / tot; });
-  const out = { pts, len, v, share };
+  inv.forEach((x, i) => { share[Math.min(MICRO - 1, Math.floor((i / N) * MICRO))] += x / tot; });
+  const out = { pts, len, v: vs, thr, brk, share, lengthM: L };
   geoCache.set(key, out);
   return out;
 }
@@ -120,26 +164,24 @@ export function sectorClass(value, sessionBest, personalBest) {
 }
 
 // ───────────── Telemetría
-const GEARS = [0, 70, 105, 145, 185, 225, 265, 300];
+const GEARS = [0, 85, 120, 155, 190, 228, 265, 300]; // km/h desde los que entra cada marcha (8 marchas)
 
-/** Datos del auto en un punto de la vuelta (progress 0–1). */
+/** Datos del auto en un punto de la vuelta (progress 0–1), sacados del perfil físico del trazado. */
 export function telemetryAt(prof, driverId, progress, ratingBoost = 0) {
   const n = prof.v.length;
   const p = ((progress % 1) + 1) % 1;
-  const i = Math.floor(p * n), f = p * n - i;
-  const v = prof.v[i] * (1 - f) + prof.v[(i + 1) % n] * f;
-  const vNext = prof.v[(i + 6) % n];
-  const k = 0.985 + (hash('v' + driverId) % 300) / 10000 + ratingBoost;
-  const speed = Math.round((72 + 258 * Math.pow(v, 1.15)) * k);
-  const dv = vNext - v;
-  const brake = dv < -0.05 ? Math.min(100, Math.round(-dv * 700)) : 0;
-  const throttle = brake ? 0 : dv > 0.02 ? 100 : Math.round(Math.min(100, 45 + v * 60));
+  const i = Math.floor(p * n) % n, f = p * n - Math.floor(p * n);
+  const v = prof.v[i] * (1 - f) + prof.v[(i + 1) % n] * f; // m/s
+  const k = 0.99 + (hash('v' + driverId) % 200) / 10000 + ratingBoost;
+  const speed = Math.round(v * 3.6 * k);
+  const brake = prof.brk?.[i] ?? 0;
+  const throttle = prof.thr?.[i] ?? 100;
   let gear = 1;
   for (let g = 0; g < GEARS.length; g++) if (speed >= GEARS[g]) gear = g + 1;
   gear = Math.min(8, gear);
-  const lo = GEARS[gear - 1], hi = GEARS[gear] ?? 340;
-  const rpm = Math.round(7200 + ((speed - lo) / Math.max(1, hi - lo)) * 4800);
-  return { speed, gear, rpm, throttle, brake, drs: speed > 290 && !brake };
+  const lo = GEARS[gear - 1], hi = GEARS[gear] ?? 345;
+  const rpm = Math.round(Math.min(12500, 8200 + ((speed - lo) / Math.max(1, hi - lo)) * 4100));
+  return { speed, gear, rpm, throttle, brake, drs: speed > 285 && throttle === 100 };
 }
 
 /** Curva de velocidad de una vuelta (para el gráfico). */

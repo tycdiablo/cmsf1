@@ -179,6 +179,27 @@ export function useLivePositions(sim, active) {
 const SPLIT = [0.33, 0.35, 0.32];
 const LAP_MUL = { out: 1.25, in: 1.2, cool: 1.14 };
 /**
+ * Vuelta en curso de un auto en la transmisión (motor en vivo): sectores ya cerrados de ESTA vuelta con su tiempo
+ * real, y el sector que está corriendo con lo que lleva (para el delta en vivo). null si no hay datos.
+ * { done: [ms|null ×3], cur: 0–2, elapsed, frac (0–1 del sector), proj (tiempo del sector al cerrarlo), kind }
+ */
+export function liveLap(car, t) {
+  if (!car || car.w !== 'track' || car.t0 == null || car.te == null || car.ls == null || !Array.isArray(car.sm)) return null;
+  const s = car.s ?? 0, t0 = Number(car.t0), te = Number(car.te), ls = Number(car.ls);
+  if (t < ls) return null; // en la transmisión todavía está terminando la vuelta anterior
+  // Inicio de cada sector de esta vuelta: los cerrados con sus parciales reales, el actual en t0, y su final en te
+  const starts = [ls];
+  for (let k = 1; k <= s; k++) starts.push(k === s ? t0 : starts[k - 1] + Number(car.sm[k - 1]));
+  starts.push(te);
+  let cur = 0;
+  while (cur < s + 1 && t >= starts[cur + 1]) cur += 1;
+  const done = [0, 1, 2].map((k) => (k < cur ? starts[k + 1] - starts[k] : null));
+  if (cur > s) return { done, cur: 3, elapsed: 0, frac: 0, proj: null, kind: car.k }; // pasó lo último que sabe el motor
+  const st = starts[cur], en = starts[cur + 1];
+  return { done, cur, elapsed: t - st, frac: Math.max(0, Math.min(1, (t - st) / Math.max(1, en - st))), proj: en - st, kind: car.k };
+}
+
+/**
  * Del estado en vivo a una posición en el mapa (fracción de vuelta).
  * Con el plan del sector en curso ('ls' inicio de vuelta, 'sm' parciales, 't0'/'te' inicio y fin del sector) el auto
  * avanza a su ritmo real. Si la transmisión ya pasó el último dato del motor, sigue andando con los parciales de la
