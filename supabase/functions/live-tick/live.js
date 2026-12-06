@@ -751,7 +751,9 @@ function advanceSession(S, input, seed, decisions, horizon) {
 
   // Cuándo sale de boxes: orden del jefe ("go") o la próxima tanda de la IA (si está en automático)
   function leaveTime(c, seg) {
-    const goes = (decisions ?? []).filter((d) => d.driver_id === c.id && d.kind === 'go' && d.t > c.lastGoT && d.t >= (c.garageAt ?? 0) && d.t < seg.end);
+    // Una orden de salir que llegó mientras el auto todavía estaba en pista (el panel se ve con unos segundos
+    // de atraso) no se pierde: queda pendiente y sale apenas vuelve a boxes y se puede.
+    const goes = (decisions ?? []).filter((d) => d.driver_id === c.id && d.kind === 'go' && d.t > c.lastGoT && d.t < seg.end);
     const manualNow = (t) => activeDecisions(decisions, c.id, t).manual;
     if (goes.length) return Math.max(goes[0].t, seg.start, c.inSince ?? 0);
     const run = c.runs.find((r) => !r.done && r.at >= seg.start);

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { findSim, useLiveRefresh, useFeed, lapsByDriver, carStates, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, useFeed, lapsByDriver, carStates, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
 import { trackFor } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
@@ -109,14 +109,29 @@ function DashboardInner({ sim, flags }) {
   const byDriver = useMemo(() => lapsByDriver(feed.laps), [feed.laps]);
   const baseMs = sim.input.circuit.base_lap_ms;
   const ids = sim.input.drivers.map((d) => d.id);
+  // Motor en vivo y mirando en vivo: la posición sale del estado actual de la sesión
+  const positions = useLivePositions(sim, !replay && !finished);
+  const lastSecs = useMemo(() => {
+    const m = {};
+    for (const r of feed.laps.values()) if (r.secs && (!m[r.driver_id] || r.total_ms > m[r.driver_id].t)) m[r.driver_id] = { t: r.total_ms, secs: r.secs };
+    return m;
+  }, [feed.laps]);
   const cars = useMemo(() => {
     if (t < 0) return [];
+    if (positions && !replay) {
+      return positions.cars.map((c) => {
+        if (c.w === 'out' || c.w === 'fin') return isRace ? { id: c.id, frac: 0, laps: c.lap, kind: c.w === 'out' ? 'dnf' : 'fin', lap: c.lap } : null;
+        const at = livePlace(c, t, lastSecs[c.id]?.secs, baseMs);
+        if (!at) return null;
+        return { id: c.id, frac: at.progress, laps: c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: c.lap + 1 };
+      }).filter(Boolean);
+    }
     if (isRace) return carStates(byDriver, t, ids).map((c) => ({ id: c.id, frac: ((c.progress % 1) + 1) % 1, laps: c.progress, kind: c.status === 'dnf' ? 'dnf' : c.status === 'fin' ? 'fin' : 'run', lap: c.lap }));
     return ids.map((id) => {
       const at = locate(buildSchedule(byDriver.get(id) ?? [], baseMs, id), t);
       return at ? { id, frac: ((at.progress % 1) + 1) % 1, laps: at.progress, kind: at.kind } : null;
     }).filter(Boolean);
-  }, [byDriver, t, isRace]);
+  }, [byDriver, t, isRace, positions, replay, lastSecs]);
 
   const pathRef = useRef(null);
   const [len, setLen] = useState(0);
