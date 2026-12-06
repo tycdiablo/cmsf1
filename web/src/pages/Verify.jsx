@@ -5,16 +5,28 @@ import { useQuery, must } from '../lib/useQuery';
 import { fmtDateTime } from '../lib/format';
 import { Loading, ErrorBox, PageHead, Empty } from '../components/ui';
 import * as current from '../sim/engine';
+import * as live from '../sim/live';
 import * as v1 from '../sim/engine-v1';
 import * as v2 from '../sim/engine-v2';
 import * as v3 from '../sim/engine-v3';
 import * as v4 from '../sim/engine-v4';
 import * as v5 from '../sim/engine-v5';
 import * as v6 from '../sim/engine-v6';
+import * as v7 from '../sim/engine-v7';
 
 // Cada carrera se verifica con la versión del motor con la que se simuló.
-const ENGINES = { [v1.ENGINE_VERSION]: v1, [v2.ENGINE_VERSION]: v2, [v3.ENGINE_VERSION]: v3, [v4.ENGINE_VERSION]: v4, [v5.ENGINE_VERSION]: v5, [v6.ENGINE_VERSION]: v6, [current.ENGINE_VERSION]: current };
 const ENGINE_VERSION = current.ENGINE_VERSION;
+
+// Motor en tiempo real (v9): la carrera se recalcula con la semilla + el registro de órdenes de los jefes,
+// que se publica al terminar dentro de las entradas. El hash previo a la largada no incluye ese registro.
+function withoutDecisions(input) { const { decisions, ...rest } = input; return rest; }
+const liveEngine = {
+  ENGINE_VERSION: live.ENGINE_VERSION,
+  commitHash: (seed, input) => live.commitHash(seed, withoutDecisions(input)),
+  outputHash: live.outputHash,
+  simulate: (input, seed) => live.replay(withoutDecisions(input), seed, input.decisions ?? []),
+};
+const ENGINES = { [v1.ENGINE_VERSION]: v1, [v2.ENGINE_VERSION]: v2, [v3.ENGINE_VERSION]: v3, [v4.ENGINE_VERSION]: v4, [v5.ENGINE_VERSION]: v5, [v6.ENGINE_VERSION]: v6, [v7.ENGINE_VERSION]: v7, [current.ENGINE_VERSION]: current, [live.ENGINE_VERSION]: liveEngine };
 
 const STATUS = { programada: 'Programada', en_vivo: 'En vivo', terminada: 'Terminada', anulada: 'Anulada' };
 

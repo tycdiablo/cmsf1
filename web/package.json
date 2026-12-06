@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:sim": "node src/sim/engine.test.mjs",
-    "sync:engine": "(echo '// COPIA GENERADA de web/src/sim/engine.js — no editar acá (npm run sync:engine).'; cat src/sim/engine.js) > ../supabase/functions/simulate-race/engine.js && node scripts/publish-engine.mjs"
+    "test:sim": "node src/sim/engine.test.mjs && node src/sim/live.test.mjs",
+    "sync:engine": "(echo '// COPIA GENERADA de web/src/sim/engine.js — no editar acá (npm run sync:engine).'; cat src/sim/engine.js) > ../supabase/functions/simulate-race/engine.js && (echo '// COPIA GENERADA de web/src/sim/live.js — no editar acá (npm run sync:engine).'; cat src/sim/live.js) > ../supabase/functions/live-tick/live.js && node scripts/publish-engine.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

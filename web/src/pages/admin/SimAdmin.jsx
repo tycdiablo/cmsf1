@@ -86,7 +86,7 @@ async function invoke(body) {
 export default function SimAdmin() {
   const base = useBase();
   const s = useSaver();
-  const [test, setTest] = useState({ circuit_id: '', minutes: 3, laps: 7, show_live: true, session: 'carrera', mode: 'progresiva', duration_min: 10 });
+  const [test, setTest] = useState({ circuit_id: '', minutes: 3, laps: 7, show_live: true, session: 'carrera', mode: 'progresiva', duration_min: 10, max_drivers: '' });
   const [cancel, setCancel] = useState(null);
   const q = useQuery(base.data ? `admin:sims:${base.data.current.id}` : null, async () => {
     const [races, sessions, sims] = await Promise.all([
@@ -108,7 +108,7 @@ export default function SimAdmin() {
   const runTest = async (e) => {
     e.preventDefault();
     let res = null;
-    const r = await s.run(async () => { res = await invoke({ action: 'test', circuit_id: Number(test.circuit_id), minutes: Number(test.minutes), laps: Number(test.laps), show_live: test.show_live, session: test.session, mode: test.mode, duration_min: Number(test.duration_min) }); }, 'Sesión de prueba lista.');
+    const r = await s.run(async () => { res = await invoke({ action: 'test', circuit_id: Number(test.circuit_id), minutes: Number(test.minutes), laps: Number(test.laps), show_live: test.show_live, session: test.session, mode: test.mode, duration_min: Number(test.duration_min), max_drivers: Number(test.max_drivers) || undefined }); }, 'Sesión de prueba lista.');
     if (r && res?.sim_id) { q.reload(); window.open(`/vivo?sim=${res.sim_id}`, '_blank', 'noopener'); }
   };
   const doCancel = async (e) => {
@@ -178,6 +178,7 @@ export default function SimAdmin() {
           {test.session !== 'carrera' ? (
             <Field id="td" label="Duración (min)"><input id="td" type="number" min="5" max="60" value={test.duration_min} onChange={(e) => setTest({ ...test, duration_min: e.target.value })} /></Field>
           ) : <Field id="tl" label="Vueltas" hint={`Unos ${Math.round(test.laps * 1.6)} minutos: cada vuelta dura lo mismo que en la realidad.`}><input id="tl" type="number" min="3" max="30" value={test.laps} onChange={(e) => setTest({ ...test, laps: e.target.value })} /></Field>}
+          <Field id="tpd" label="Pilotos" hint="Vacío: todos. Ej. 3 para una prueba corta."><input id="tpd" type="number" min="1" max="30" value={test.max_drivers} onChange={(e) => setTest({ ...test, max_drivers: e.target.value })} /></Field>
         </div>
         <label className="check"><input type="checkbox" checked={test.show_live} onChange={(e) => setTest({ ...test, show_live: e.target.checked })} /> Mostrarla en la página (inicio y En vivo) mientras se corre</label>
         <div><button className="btn" disabled={s.busy}>{s.busy ? 'Simulando…' : 'Simular sesión de prueba'}</button></div>

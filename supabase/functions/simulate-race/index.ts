@@ -6,6 +6,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { simulate, commitHash, outputHash, ENGINE_VERSION } from './engine.js';
 
+const LIVE_ENGINE = 'cmsf1-sim/9'; // motor en tiempo real (web/src/sim/live.js), lo corre la función live-tick
+
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -113,13 +115,19 @@ Deno.serve(async (req) => {
       }
     }
 
-    const [{ data: circuit }, { data: entries }, { data: teams }] = await Promise.all([
+    const [{ data: circuit }, { data: entriesAll }, { data: teams }, { data: liveFlag }] = await Promise.all([
       admin.from('circuits').select('*').eq('id', race.circuit_id).single(),
       pretest
         ? admin.from('pretest_drivers').select('driver_id, team_id, drivers(id, name, rating, number, attrs)').eq('pretest_id', pretest.id)
         : admin.from('season_entries').select('driver_id, team_id, drivers(id, name, rating, number, attrs)').eq('season_id', race.season_id),
       admin.from('teams').select('id, name'),
+      admin.from('feature_flags').select('enabled').eq('key', 'live_engine').maybeSingle(),
     ]);
+    // Sesión de prueba corta: se puede limitar la cantidad de pilotos (ej. 3)
+    const maxDrivers = body.action === 'test' && Number(body.max_drivers) ? Math.max(1, Math.round(Number(body.max_drivers))) : null;
+    const entries = maxDrivers ? (entriesAll ?? []).slice(0, maxDrivers) : entriesAll;
+    // Motor en tiempo real (flag live_engine): por ahora carreras y sprints; prácticas y qualy siguen con el sellado previo
+    const live = !!liveFlag?.enabled && isRace;
     if (!circuit) return fail('La carrera no tiene circuito.');
     if (!entries?.length) return fail(pretest ? 'El test no tiene pilotos.' : 'La temporada no tiene pilotos inscriptos.');
     const teamIds = [...new Set(entries.map((e: any) => e.team_id))].sort((a, b) => a - b);
@@ -154,7 +162,7 @@ Deno.serve(async (req) => {
 
     // Entradas congeladas (todo esto entra al hash)
     const input = {
-      engine: ENGINE_VERSION,
+      engine: live ? LIVE_ENGINE : ENGINE_VERSION,
       race: { id: race.id, name: race.name, round: race.round, sprint: session === 'sprint', session },
       format,
       grid,
@@ -183,6 +191,27 @@ Deno.serve(async (req) => {
     };
 
     const seed = hex(crypto.getRandomValues(new Uint8Array(16)));
+    if (live) {
+      // Tiempo real: NO se simula nada ahora. Se publica el hash (semilla + entradas) y la función live-tick
+      // la va calculando mientras pasa. La semilla y el registro de órdenes se publican con el resultado oficial.
+      const inputHash = await commitHash(seed, input);
+      const { cars: secretCars, strategies: secretStrategies, custom_strategies: secretCustom, ...publicInput } = input as any;
+      const hidden = { cars: secretCars, ...(secretStrategies ? { strategies: secretStrategies } : {}), ...(secretCustom ? { custom_strategies: secretCustom } : {}) };
+      const maxEnd = new Date(startsAt.getTime() + Math.round(laps * baseLap * 3) + 30 * 60000); // tope: la hora real de fin la pone el motor
+      const { data: simId, error } = await admin.rpc('store_race_sim', {
+        p: {
+          race_id: race.id, session, engine_version: LIVE_ENGINE, input: publicInput, hidden, input_hash: inputHash, output_hash: 'pendiente',
+          seed, laps_total: laps, starts_at: startsAt.toISOString(), ends_at: maxEnd.toISOString(),
+          live_scale: 1, quali_reveal_at: startsAt.toISOString(), created_by: actor.id ?? '', created_by_name: actor.name,
+          results: [], fastest: null, quali: [], laps: [], events: [], weather: [],
+        },
+      });
+      if (error) return fail(error.message);
+      await admin.from('race_sims').update({ live: true }).eq('id', simId);
+      if (penalties.length) await admin.rpc('mark_penalties_applied', { p_race: race.id, p_ids: penalties.map((x: any) => x.id) });
+      if (cronSecret) await admin.from('race_sessions').update({ last_auto_error: null }).eq('race_id', race.id).eq('session', session);
+      return json({ sim_id: simId, race_id: race.id, input_hash: inputHash, starts_at: startsAt, live: true });
+    }
     const out = simulate(input, seed);
     const [inputHash, outHash] = await Promise.all([commitHash(seed, input), outputHash(out)]);
 
@@ -206,8 +235,8 @@ Deno.serve(async (req) => {
 
     // Autos y estrategias son secretos hasta que termina la sesión: se publican junto con la semilla.
     // El hash publicado ahora ya los incluye, así que no se pueden cambiar.
-    const { cars: secretCars, strategies: secretStrategies, ...publicInput } = input as any;
-    const hidden = { cars: secretCars, ...(secretStrategies ? { strategies: secretStrategies } : {}) };
+    const { cars: secretCars, strategies: secretStrategies, custom_strategies: secretCustom, ...publicInput } = input as any;
+    const hidden = { cars: secretCars, ...(secretStrategies ? { strategies: secretStrategies } : {}), ...(secretCustom ? { custom_strategies: secretCustom } : {}) };
     const { data: simId, error } = await admin.rpc('store_race_sim', {
       p: {
         race_id: race.id, session, engine_version: ENGINE_VERSION, input: publicInput, hidden, input_hash: inputHash, output_hash: outHash,

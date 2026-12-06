@@ -1,0 +1,84 @@
+// Pruebas del motor en tiempo real (cmsf1-sim/9).  Uso: node src/sim/live.test.mjs
+import { initState, advance, replay, toOutput, outputHash, ENGINE_VERSION } from './live.js';
+
+const fail = (m) => { console.error('✗ ' + m); process.exit(1); };
+const ok = (m) => console.log('✓ ' + m);
+
+function makeInput(n = 16, laps = 12, extra = {}) {
+  const drivers = [...Array(n)].map((_, i) => ({ id: i + 1, name: 'Piloto ' + (i + 1), team_id: (i >> 1) + 1, rating: 55 + ((i * 7) % 40), number: i + 1 }));
+  const teams = [...new Set(drivers.map((d) => d.team_id))];
+  return {
+    engine: ENGINE_VERSION, race: { id: 1, name: 'GP de Prueba', round: 1, sprint: false, session: 'carrera' },
+    circuit: { slug: 'x', name: 'X', laps, real_laps: 53, base_lap_ms: 82000, kind: 'mixto', overtaking: 55, pit_loss_ms: 21000, corners: ['la Ascari', 'la Parabólica'], turns: 11 },
+    weather: { air_c: 22, track_c: 33, wind_kmh: 6, wind_dir: 90, humidity: 50, rain_prob: extra.rain ?? 5 },
+    teams: teams.map((id) => ({ id, name: 'Equipo ' + id })), drivers,
+    cars: teams.map((id) => ({ team_id: id, power: 40 + id * 3, drag: 50, downforce: 45 + id * 2, grip: 50, efficiency: 50, tyre_wear: 50, reliability: extra.rel ?? 40, pit_crew: 50 })),
+    ...extra.input,
+  };
+}
+
+const seeds = ['1f2e3d4c5b6a79881f2e3d4c5b6a7988', 'a1b2c3d4e5f60718293a4b5c6d7e8f90', '0badc0de0badc0de0badc0de0badc0de', 'feedfacecafebeef0011223344556677', '1234567890abcdef1234567890abcdef'];
+const decisions = [
+  { id: 1, t: 150000, driver_id: 3, kind: 'pace', value: 'push' },
+  { id: 2, t: 200000, driver_id: 5, kind: 'box', value: { tyre: 'H' } },
+  { id: 3, t: 420000, driver_id: 3, kind: 'auto' },
+  { id: 4, t: 500000, driver_id: 7, kind: 'box', value: { tyre: 'S' } },
+];
+
+let sc = 0, dnf = 0;
+for (const [i, seed] of seeds.entries()) {
+  const input = makeInput(16, 12, { rain: i === 2 ? 90 : 5, rel: i === 3 ? 5 : 40 });
+  // 1) De una (lo que corre /verificar)
+  const full = replay(input, seed, decisions);
+  // 2) De a pedacitos de 3 a 9 segundos, guardando y leyendo el estado como JSON (lo que hace el servidor)
+  let state = JSON.parse(JSON.stringify(initState(input, seed)));
+  const acc = { laps: [], events: [], weather: [] };
+  let h = -1, step = 0;
+  while (!state.done && step < 100000) {
+    h += 3000 + ((step * 7919) % 6000); step++;
+    const got = advance(state, input, seed, decisions, h);
+    for (const x of got.laps) { if (x.total_ms > h) fail(`vuelta del futuro (${x.total_ms} > ${h})`); acc.laps.push(x); }
+    for (const x of got.events) { if (x.t > h) fail(`evento del futuro (${x.t} > ${h}): ${x.text}`); acc.events.push(x); }
+    for (const x of got.weather) { if (x.t > h) fail('clima del futuro'); acc.weather.push(x); }
+    state = JSON.parse(JSON.stringify(state));
+  }
+  const chunked = toOutput(state, acc);
+  const [h1, h2] = [await outputHash(full), await outputHash(chunked)];
+  if (h1 !== h2) fail(`seed ${i}: de a pedacitos ≠ de una`);
+  if (JSON.stringify(full.events) !== JSON.stringify(chunked.events)) fail(`seed ${i}: eventos distintos`);
+  const seqs = chunked.events.map((e) => e.seq);
+  if (new Set(seqs).size !== seqs.length) fail('seq repetido');
+  const classified = full.results.filter((r) => r.status === 'fin').length;
+  if (!full.results.length || full.results.length !== 16) fail('resultado incompleto');
+  if (full.events.some((e) => e.kind === 'sc')) sc++;
+  dnf += full.results.filter((r) => r.status === 'dnf').length;
+  const pitBox = full.events.filter((e) => e.kind === 'pit' && e.text.includes('Decisión del jefe')).length;
+  ok(`semilla ${i}: ${full.laps.length} vueltas, ${classified} clasificados, ${full.events.length} eventos, paradas ordenadas por el jefe: ${pitBox}, de a pedacitos = de una (${step} pasos)`);
+}
+ok(`carreras con Safety Car: ${sc}/${seeds.length}, abandonos totales: ${dnf}`);
+
+// 3) Una decisión que llega después no cambia el pasado
+{
+  const input = makeInput(10, 8), seed = seeds[0];
+  const a = replay(input, seed, []);
+  const b = replay(input, seed, [{ id: 9, t: 300000, driver_id: 2, kind: 'box', value: { tyre: 'S' } }]);
+  const before = (o) => JSON.stringify(o.laps.filter((x) => x.total_ms - (x.lap_ms ?? 0) < 300000 - 90000));
+  if (before(a) !== before(b)) fail('una orden cambió vueltas anteriores a la orden');
+  if (JSON.stringify(a.laps) === JSON.stringify(b.laps)) fail('la orden de parar no tuvo efecto');
+  ok('las órdenes valen desde el sector siguiente y no cambian el pasado');
+}
+
+// 4) Con Safety Car la fila queda a 0,1 s
+{
+  let seen = false;
+  for (const seed of seeds) {
+    const o = replay(makeInput(16, 14, { rel: 2 }), seed, []);
+    const scEv = o.events.find((e) => e.kind === 'sc');
+    if (!scEv) continue;
+    const lap = scEv.lap + 2;
+    const rows = o.laps.filter((x) => x.lap === lap && x.status !== 'dnf').sort((a, b) => a.pos - b.pos);
+    const ints = rows.slice(1, 6).map((r) => r.int_ms);
+    if (ints.every((x) => x <= 400)) { seen = true; ok(`Safety Car: intervalos en la vuelta ${lap}: ${ints.map((x) => (x / 1000).toFixed(1)).join(' ')}`); break; }
+  }
+  if (!seen) console.log('… no apareció un Safety Car con la fila armada en estas semillas (no es error)');
+}
