@@ -13,7 +13,7 @@ const gap = (ms, top) => (ms == null || top == null ? '' : ms === top ? '' : `+$
 /**
  * Las sesiones del fin de semana que ya terminaron (prácticas y clasificación): la tabla de cada una con su mejor
  * vuelta (pública: es lo que se vio en la transmisión), y los datos de las prácticas (vueltas y tandas largas por
- * compuesto), que sólo ve el jefe de sus pilotos, cada piloto lo suyo y los admins todo.
+ * compuesto), que sólo ve el jefe de sus pilotos y cada piloto lo suyo (los admins, igual: sólo los suyos).
  */
 export default function WeekendSessions({ race, b, season }) {
   const q = useQuery(`weekend:${race.id}`, async () => {
