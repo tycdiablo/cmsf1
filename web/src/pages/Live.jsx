@@ -15,6 +15,8 @@ import SessionChat from '../components/SessionChat';
 import DashLink from '../components/DashLink';
 import DrsZones from '../components/DrsZones';
 import { circuitForSim } from '../lib/circuit';
+import { carAlerts } from '../lib/carAlerts';
+import { trackFor } from '../lib/track';
 import { usePosChanges, PosArrow } from '../lib/posChanges';
 import BossPanel from '../components/BossPanel';
 
@@ -62,14 +64,15 @@ function Lights({ t }) {
 }
 
 // ───────────────── Mapa 2D
-function TrackMap({ circuit, cars, info, highlight }) {
+function TrackMap({ circuit, cars, info, highlight, events, t }) {
   const pathRef = useRef(null);
   const [len, setLen] = useState(0);
-  const track = circuit?.layout_path ? { d: circuit.layout_path, viewBox: circuit.layout_viewbox || '0 0 1000 600' } : GENERIC_TRACK;
+  const track = useMemo(() => trackFor(circuit), [circuit]);
+  const alerts = useMemo(() => carAlerts(events, t), [events, Math.floor((t ?? 0) / 500)]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (pathRef.current) setLen(pathRef.current.getTotalLength()); }, [track.d]);
   const vb = track.viewBox.split(/[\s,]+/).map(Number);
   const scale = Math.max(vb[2], vb[3]) / 1000;
-  const dots = len ? cars.filter((c) => c.status !== 'dnf').map((c) => {
+  const dots = len ? cars.filter((c) => c.status !== 'dnf' || alerts.mech.has(c.id)).map((c) => {
     const p = pathRef.current.getPointAtLength((c.progress % 1) * len);
     return { ...c, x: p.x, y: p.y };
   }) : [];
@@ -87,14 +90,15 @@ function TrackMap({ circuit, cars, info, highlight }) {
           const d = info[c.id];
           const hl = highlight.has(d?.team_id);
           return (
-            <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={hl ? 'car hl' : 'car'}>
+            <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={'car' + (hl ? ' hl' : '') + (alerts.pit.has(c.id) ? ' pit' : alerts.inc.has(c.id) ? ' inc' : '')}>
+              {alerts.mech.has(c.id) && <g className="smoke" aria-hidden="true"><circle r={10 * scale} cy={-14 * scale} /><circle r={13 * scale} cx={6 * scale} cy={-26 * scale} /><circle r={16 * scale} cx={-4 * scale} cy={-40 * scale} /></g>}
               <circle r={(hl ? 15 : 12) * scale} fill={d?.color ?? '#888'} stroke={d?.light ? '#15151e' : '#fff'} strokeWidth={2 * scale} />
               <text y={4.5 * scale} fontSize={11 * scale} fill={d?.light ? '#15151e' : '#fff'}>{d?.num}</text>
             </g>
           );
         })}
       </svg>
-      {!circuit?.layout_path && <p className="faint map-note">Trazado provisorio: este circuito todavía no tiene su SVG cargado.</p>}
+      {!track.own && !track.reference && <p className="faint map-note">Trazado provisorio: este circuito todavía no tiene su SVG cargado.</p>}
     </div>
   );
 }
@@ -405,7 +409,7 @@ function RaceLive() {
               <button role="tab" aria-selected={tab === '3d'} className={tab === '3d' ? 'on' : ''} onClick={() => setTab('3d')}>Mapa 3D</button>
             </div>
             {phase === 'live' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
-            {tab === '2d' ? <TrackMap circuit={circuit} cars={towerRows} info={info} highlight={highlight} /> : <div className="track-map soon3d"><strong>Próximamente</strong><span className="muted">El mapa 3D llega en una próxima etapa.</span></div>}
+            {tab === '2d' ? <TrackMap circuit={circuit} cars={towerRows} info={info} highlight={highlight} events={feed.events} t={simT} /> : <div className="track-map soon3d"><strong>Próximamente</strong><span className="muted">El mapa 3D llega en una próxima etapa.</span></div>}
             <Conditions wx={wx} lap={leaderLap} total={total} flag={flag} />
           </div>
           <Tower rows={towerRows} info={info} highlight={highlight} mode={mode} setMode={setMode} fastestId={fastestId} collapsed={collapsed} setCollapsed={setCollapsed} />

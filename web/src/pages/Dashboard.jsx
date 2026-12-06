@@ -17,6 +17,7 @@ import SectorPanel from '../components/SectorPanel';
 import { SESSION_LABEL, isRaceSession } from './SessionLive';
 import DrsZones from '../components/DrsZones';
 import { circuitForSim } from '../lib/circuit';
+import { carAlerts } from '../lib/carAlerts';
 import SessionChat from '../components/SessionChat';
 import TimingBoard, { StatusStrip, RaceControl } from '../components/TimingBoard';
 
@@ -157,6 +158,7 @@ function DashboardInner({ sim, flags }) {
   const catOf = (k) => Object.keys(CATS).find((c) => CATS[c].includes(k)) ?? 'general';
   const recent = (cat, ms) => new Set(shown.filter((e) => CATS[cat].includes(e.kind) && e.t > t - ms).flatMap((e) => e.drivers ?? []));
   const pitting = opts.pits ? recent('pits', 25000) : new Set();
+  const alerts = carAlerts(feed.events, t);
   const warned = opts.incidents ? new Set([...recent('incidents', 30000)]) : new Set();
   const limited = opts.limits ? recent('limits', 15000) : new Set();
 
@@ -226,8 +228,9 @@ function DashboardInner({ sim, flags }) {
                 {dots.map((c) => {
                   const d = info[c.id], r = (c.id === picked ? 15 : 11) * scale / dz, light = isLight(d?.color);
                   return (
-                    <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={'car' + (c.id === picked ? ' hl' : '') + (c.kind === 'in' || c.kind === 'out' ? ' slow' : '')} onClick={() => setPicked(c.id === picked ? null : c.id)} style={{ cursor: 'pointer' }}>
+                    <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={'car' + (c.id === picked ? ' hl' : '') + (c.kind === 'in' || c.kind === 'out' ? ' slow' : '') + (alerts.pit.has(c.id) ? ' pit' : alerts.inc.has(c.id) ? ' inc' : '')} onClick={() => setPicked(c.id === picked ? null : c.id)} style={{ cursor: 'pointer' }}>
                       <title>{d?.name}</title>
+                      {alerts.mech.has(c.id) && <g className="smoke" aria-hidden="true"><circle r={r * 0.8} cy={-r * 1.2} /><circle r={r} cx={r * 0.5} cy={-r * 2.2} /><circle r={r * 1.3} cx={-r * 0.3} cy={-r * 3.4} /></g>}
                       <circle r={r} fill={d?.color ?? '#888'} stroke={light ? '#15151e' : '#fff'} strokeWidth={2 * scale / dz} />
                       <text y={4 * scale / dz} fontSize={10 * scale / dz} fill={light ? '#15151e' : '#fff'}>{d?.number ?? code(d?.name).slice(0, 2)}</text>
                       {opts.names && <text x={r + 4 * scale / dz} y={4 * scale / dz} fontSize={11 * scale / dz} className="car-label">{code(d?.name)}</text>}

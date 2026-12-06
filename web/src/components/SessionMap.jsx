@@ -95,7 +95,8 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
             const light = isLight(d?.color);
             const slow = c.kind === 'out' || c.kind === 'in';
             return (
-              <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={(hl ? 'car hl' : 'car') + (slow ? ' slow' : '') + (c.kind === 'crash' || c.kind === 'stopped' ? ' crashed' : '')}>
+              <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={(hl ? 'car hl' : 'car') + (slow ? ' slow' : '') + (c.kind === 'crash' || c.kind === 'stopped' ? ' crashed inc' : c.kind === 'in' ? ' pit' : '')}>
+                {c.kind === 'stopped' && <g className="smoke" aria-hidden="true"><circle r={10 * scale / dz} cy={-14 * scale / dz} /><circle r={13 * scale / dz} cx={6 * scale / dz} cy={-26 * scale / dz} /><circle r={16 * scale / dz} cx={-4 * scale / dz} cy={-40 * scale / dz} /></g>}
                 <title>{`${d?.name ?? ''} · ${STATE_LABEL[c.kind]}`}</title>
                 <circle r={(hl ? 15 : 12) * scale / dz} fill={d?.color ?? '#888'} stroke={light ? '#15151e' : '#fff'} strokeWidth={2 * scale / dz} />
                 <text y={4.5 * scale / dz} fontSize={11 * scale / dz} fill={light ? '#15151e' : '#fff'}>{num(c.id)}</text>
