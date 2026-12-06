@@ -787,12 +787,16 @@ function advanceSession(S, input, seed, decisions, horizon) {
     // Una orden de salir que llegó mientras el auto todavía estaba en pista (el panel se ve con unos segundos
     // de atraso) no se pierde: queda pendiente y sale apenas vuelve a boxes y se puede.
     const goes = (decisions ?? []).filter((d) => d.driver_id === c.id && d.kind === 'go' && d.t > c.lastGoT && d.t < seg.end);
+    // Gana lo que pase PRIMERO (la orden del jefe o la próxima tanda de la IA): una orden sólo cuenta desde el
+    // instante en que existe, así avanzar de a pedacitos (en vivo) da lo mismo que recalcular todo de una (/verificar).
     const manualNow = (t) => activeDecisions(decisions, c.id, t).manual;
-    if (goes.length) return Math.max(goes[0].t, seg.start, c.inSince ?? 0);
+    const goT = goes.length ? Math.max(goes[0].t, seg.start, c.inSince ?? 0) : null;
     const run = c.runs.find((r) => !r.done && r.at >= seg.start);
-    if (!run) return null;
-    const t = Math.max(run.at, c.inSince ?? 0, seg.start);
-    return manualNow(t) ? null : t;
+    let autoT = run ? Math.max(run.at, c.inSince ?? 0, seg.start) : null;
+    if (autoT !== null && manualNow(autoT)) autoT = null;
+    if (goT === null) return autoT;
+    if (autoT === null || goT <= autoT) return goT;
+    return autoT;
   }
 
   function leave(c, t, seg) {
