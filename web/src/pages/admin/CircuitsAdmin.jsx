@@ -16,6 +16,23 @@ function TrackPreview({ path, viewBox }) {
 
 const KIND = { velocidad: 'Velocidad (premia poco drag y potencia)', mixto: 'Mixto', lento: 'Lento (premia carga y grip)' };
 
+// La base admite longitud hasta 99,999 km y vuelta base hasta 999,999 s: si alguien carga metros,
+// milisegundos o "1:30.500", se convierte acá en vez de fallar con "numeric field overflow".
+function toKm(v) {
+  if (v === '' || v == null) return null;
+  const n = Number(String(v).replace(',', '.'));
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round((n >= 100 ? n / 1000 : n) * 1000) / 1000; // 5412 (metros) → 5,412 km
+}
+function toSeconds(v) {
+  if (v === '' || v == null) return null;
+  const t = String(v).trim().replace(',', '.');
+  const m = t.match(/^(\d+):(\d+(?:\.\d+)?)$/); // 1:30.500
+  const n = m ? Number(m[1]) * 60 + Number(m[2]) : Number(t);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round((n >= 1000 ? n / 1000 : n) * 1000) / 1000; // 90500 (ms) → 90,5 s
+}
+
 export default function CircuitsAdmin() {
   const base = useBase();
   const [edit, setEdit] = useState(null);
@@ -43,8 +60,8 @@ export default function CircuitsAdmin() {
     const corners = edit.corners.split('\n').map((x) => x.trim()).filter(Boolean);
     const row = clean({
       name: edit.name.trim(), country: edit.country, city: edit.city, kind: edit.kind,
-      length_km: edit.length_km ? Number(edit.length_km) : null, laps: edit.laps ? Number(edit.laps) : null,
-      overtaking: Number(edit.overtaking), base_lap_s: edit.base_lap_s ? Number(edit.base_lap_s) : null,
+      length_km: toKm(edit.length_km), laps: edit.laps ? Number(edit.laps) : null,
+      overtaking: Number(edit.overtaking), base_lap_s: toSeconds(edit.base_lap_s),
       pit_loss_s: edit.pit_loss_s ? Number(edit.pit_loss_s) : null, turns: edit.turns ? Number(edit.turns) : null,
       layout_path: edit.layout_path, layout_viewbox: edit.layout_viewbox, drs_zones: drs, corners,
     });
@@ -76,9 +93,9 @@ export default function CircuitsAdmin() {
             <Field id="cci" label="Ciudad"><input id="cci" value={edit.city} onChange={set('city')} /></Field>
           </div>
           <div className="form-row">
-            <Field id="clen" label="Longitud (km)"><input id="clen" type="number" step="0.001" value={edit.length_km} onChange={set('length_km')} /></Field>
+            <Field id="clen" label="Longitud (km)" hint="Ej. 5.412. Si ponés metros (5412) se convierte solo."><input id="clen" type="number" step="0.001" value={edit.length_km} onChange={set('length_km')} /></Field>
             <Field id="claps" label="Vueltas reales"><input id="claps" type="number" value={edit.laps} onChange={set('laps')} /></Field>
-            <Field id="cbl" label="Vuelta base (s)" hint="Una vuelta rápida en seco. 90 si falta."><input id="cbl" type="number" step="0.001" value={edit.base_lap_s} onChange={set('base_lap_s')} /></Field>
+            <Field id="cbl" label="Vuelta base (s)" hint="Una vuelta rápida en seco, en segundos (90.5) o 1:30.500. 90 si falta."><input id="cbl" inputMode="decimal" value={edit.base_lap_s} onChange={set('base_lap_s')} /></Field>
           </div>
           <div className="form-row">
             <Field id="cpl" label="Pérdida en boxes (s)" hint="Pasar por el pit lane, sin la detención. 21 si falta."><input id="cpl" type="number" step="0.1" min="5" max="60" value={edit.pit_loss_s} onChange={set('pit_loss_s')} /></Field>

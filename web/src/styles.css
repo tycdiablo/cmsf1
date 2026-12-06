@@ -918,3 +918,32 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .run-row label { display: grid; gap: 2px; font-size: 0.82rem; color: var(--muted); }
 .run-row select, .run-row input[type='number'] { background: transparent; color: var(--text); border: 0; border-bottom: 2px solid var(--line); padding: 4px 6px; font: inherit; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+
+/* Tabla de tiempos de sesiones en celular: entra entera, sin scroll horizontal.
+   El nombre va en una línea (con … si no entra) y la diferencia queda debajo del tiempo. */
+@media (max-width: 560px) {
+  .timing li { grid-template-columns: 18px 3px minmax(0, 1fr) auto 22px 20px; column-gap: 6px; row-gap: 0; padding: 6px 8px; font-size: 0.88rem; }
+  .timing li > .p, .timing li > .bar, .timing li > .n, .timing li > .l, .timing li > .ty { grid-row: 1 / span 2; }
+  .timing li > .tm { grid-column: 4; grid-row: 1; text-align: right; }
+  .timing li > .g { grid-column: 4; grid-row: 2; font-size: 0.75rem; }
+  .timing li > .l { grid-column: 5; }
+  .timing li > .ty { grid-column: 6; width: 18px; height: 18px; border-width: 2px; font-size: 0.6rem; }
+  .timing .n { min-width: 0; }
+  .timing .n, .timing .n small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .timing .n > *:not(small) { display: inline; }
+  .timing li.elim { grid-template-columns: 18px 3px minmax(0, 1fr); }
+}
+/* Las columnas de las grillas nunca se ensanchan más que la pantalla por el contenido (tablas, mapa, feed) */
+.grid > * { min-width: 0; }
+@media (max-width: 640px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}
+/* Tablas de resultados más compactas en celular para que entren sin deslizar */
+@media (max-width: 560px) {
+  .tower th, .tower td { padding-left: 5px; padding-right: 5px; }
+  .tower td:first-child { width: 30px !important; }
+  .tower .num { font-size: 0.85rem; }
+  .tower .who { min-width: 0; }
+  .tower th { white-space: normal; }
+  .tower td .who > span:last-child { white-space: normal; line-height: 1.15; }
+}
