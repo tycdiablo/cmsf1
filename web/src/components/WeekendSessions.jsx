@@ -12,8 +12,8 @@ const gap = (ms, top) => (ms == null || top == null ? '' : ms === top ? '' : `+$
 
 /**
  * Las sesiones del fin de semana que ya terminaron (prácticas y clasificación): la tabla de cada una con su mejor
- * vuelta, y los datos de las prácticas (vueltas de cada piloto y tandas largas por compuesto). Todo lo que se ve
- * acá ya se publicó: es lo mismo que cualquiera vio en la transmisión.
+ * vuelta (pública: es lo que se vio en la transmisión), y los datos de las prácticas (vueltas y tandas largas por
+ * compuesto), que sólo ve el jefe de sus pilotos, cada piloto lo suyo y los admins todo.
  */
 export default function WeekendSessions({ race, b, season }) {
   const q = useQuery(`weekend:${race.id}`, async () => {
@@ -77,7 +77,8 @@ export default function WeekendSessions({ race, b, season }) {
 
       {practice.length > 0 && (
         <div style={{ marginTop: 24 }}>
-          <h3 className="h3">Datos de las prácticas</h3>
+          <h3 className="h3">Datos de las prácticas de {practice.length > 1 ? 'tus pilotos' : 'tu piloto'}</h3>
+          <p className="faint" style={{ margin: '0 0 6px', fontSize: '0.85rem' }}>Sólo los ves vos: cada jefe ve a sus pilotos y cada piloto lo suyo.</p>
           <p className="faint" style={{ marginTop: 0, fontSize: '0.88rem' }}>
             <b>Vueltas en prácticas:</b> conocimiento de pista. En la clasificación y la carrera, cada piloto va hasta 0,2 % más rápido por vuelta
             según lo que rodó (el máximo con 40 vueltas). <b>Tandas largas:</b> vueltas con la goma de 5 o más vueltas, a ritmo.
