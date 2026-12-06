@@ -11,7 +11,7 @@ export const SESSION_NAME = {
 export const eventLink = (ev) => (ev.kind === 'test' ? `/tests/${ev.testId}` : `/carreras/${ev.raceId}`);
 
 /**
- * Próximas sesiones con fecha (prácticas, clasificación, sprint y carrera) de la temporada activa.
+ * Próximas sesiones con fecha (también las que faltan de un fin de semana que ya está en vivo) (prácticas, clasificación, sprint y carrera) de la temporada activa.
  * Las carreras sin fecha definida no aparecen: no hay nada que contar.
  * También entran los tests de pretemporada (no cancelados): si uno está más cerca que la próxima carrera,
  * la cuenta regresiva apunta al test.
@@ -20,7 +20,7 @@ export function useUpcoming() {
   return useQuery('upcoming:sessions', async () => {
     const races = await supabase.from('races')
       .select('id, name, round, starts_at, sprint_at, sprint, seasons!inner(hidden, status)')
-      .eq('status', 'programada').eq('seasons.status', 'activa').eq('seasons.hidden', false).then(must);
+      .in('status', ['programada', 'en_vivo']).eq('seasons.status', 'activa').eq('seasons.hidden', false).then(must);
     // Tests de pretemporada: si falla esta consulta (por ejemplo, la migración todavía no se aplicó) no se rompe nada.
     const tests = await supabase.from('pretests')
       .select('id, name, race_id, starts_at, seasons!inner(hidden, status)')
