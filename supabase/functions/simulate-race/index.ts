@@ -180,6 +180,14 @@ Deno.serve(async (req) => {
       tyreSets = { default: alloc }; tyreUsed = {};
       for (const u of usage ?? []) { tyreSets[u.driver_id] = u.new_left; tyreUsed[u.driver_id] = u.used; }
     }
+    // Cupo de juegos nuevos que se pueden estrenar en esta sesión (como en la F1)
+    const newMax = live && tyreFlag?.enabled ? settings.tyre_new_limits?.[session] : null;
+    // Tandas largas de las prácticas: en carrera (y sprint) cada piloto cuida mejor los compuestos que probó
+    let prep: any;
+    if (live && isRace) {
+      const { data: lr } = await admin.rpc('long_run_data', { p_race: race.id });
+      if (lr && Object.keys(lr).length) prep = lr;
+    }
 
     // Entradas congeladas (todo esto entra al hash)
     const input = {
@@ -193,6 +201,10 @@ Deno.serve(async (req) => {
       physics: live && Object.keys(physicsOn).length ? physicsOn : undefined,
       tyre_sets: tyreSets,
       tyre_used: tyreUsed && Object.keys(tyreUsed).length ? tyreUsed : undefined,
+      tyre_rules: newMax && Object.keys(newMax).length ? { new_max: newMax } : undefined,
+      prep,
+      // "Lo decido yo" no vuelve solo a boxes en prácticas y gomas pasadas de vida pueden pinchar (motor en vivo)
+      features: live ? { manual_hold: true, punctures: true } : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places })) : undefined,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,

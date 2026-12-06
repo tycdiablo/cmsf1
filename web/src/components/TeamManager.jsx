@@ -1,3 +1,4 @@
+import LongRuns from './LongRuns';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useBase } from '../lib/data';
@@ -101,6 +102,7 @@ export default function TeamManager({ season, teamId, parcActive, onChange }) {
         {f('setups') && d.next && <SetupBlock d={d} drivers={drivers} circuit={b.circuit?.[d.next.circuit_id]} />}
         {(f('session_control') || f('tow')) && d.next && <PlanBlock d={d} drivers={drivers} sessions={sessions} busy={busy} call={call} control={f('session_control')} tow={f('tow')} />}
         {f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} parcActive={parcActive} call={call} />}
+        {d.next && <LongRuns raceId={d.next.id} drivers={drivers} />}
       </div>
     </div>
   );
