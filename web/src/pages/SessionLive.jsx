@@ -13,6 +13,7 @@ import SessionChat from '../components/SessionChat';
 import SessionMap from '../components/SessionMap';
 import SectorPanel from '../components/SectorPanel';
 import BossPanel from '../components/BossPanel';
+import TyreSets from '../components/TyreSets';
 import { useFlag } from '../lib/features';
 
 export const SESSION_LABEL = {
@@ -207,6 +208,7 @@ export default function SessionLive({ sim }) {
         )}
         {dashOn && phase !== 'pre' && phase !== 'anulada' && <p style={{ marginTop: 16 }}><Link className="btn" to={`/dashboard/${sim.id}`}>Abrir dashboard de la sesión</Link></p>}
         <p className="faint" style={{ marginTop: 20 }}>¿Querés comprobar que no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificar sesión</Link>.</p>
+        {phase === 'post' && <TyreSets simId={sim.id} info={info} />}
         <SessionChat raceId={sim.race_id} session={sim.session} />
       </div>
     </div>

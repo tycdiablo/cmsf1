@@ -1013,3 +1013,4 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 @media (max-width: 560px) { .lt-hide-s { display: none; } .lt-name { display: none; } }
 .lt-st.ret { background: var(--red); color: #fff; }
 .dash-clock .btn.dark, .dash-driver .btn.dark { color: var(--text); box-shadow: inset 0 0 0 1px var(--muted); }
+.lt-table th .ty { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 3px solid; font-size: .62rem; color: var(--text); }
