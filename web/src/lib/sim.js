@@ -179,17 +179,41 @@ export function useLivePositions(sim, active) {
 const SPLIT = [0.33, 0.35, 0.32];
 const LAP_MUL = { out: 1.25, in: 1.2, cool: 1.14 };
 /**
- * Del estado en vivo a una posición en el mapa (fracción de vuelta). El tiempo de cada sector se estima con
- * los parciales ya publicados de ese piloto; nunca se muestra un sector que todavía no empezó en la transmisión.
+ * Del estado en vivo a una posición en el mapa (fracción de vuelta).
+ * Con el plan del sector en curso ('ls' inicio de vuelta, 'sm' parciales, 't0'/'te' inicio y fin del sector) el auto
+ * avanza a su ritmo real. Si la transmisión ya pasó el último dato del motor, sigue andando con los parciales de la
+ * vuelta anterior en vez de quedarse quieto; cuando llega el dato nuevo, se corrige sin saltos grandes.
  */
 export function livePlace(car, t, lastSecs, baseMs) {
   if (car.w !== 'track' || car.t0 == null) return null;
-  let s = car.s ?? 0, t0 = Number(car.t0);
-  const secMs = (k) => (lastSecs?.[k] ?? baseMs * SPLIT[k]) * (LAP_MUL[car.k] ?? 1);
-  if (t0 > t) { // ese sector todavía no empezó en la transmisión: queda al final del anterior
-    if (s === 0) return { progress: 0.995, kind: car.k === 'out' ? 'out' : car.k === 'in' ? 'in' : 'fly' };
-    s -= 1; t0 = t - secMs(s) * 0.99;
+  const kind = car.k === 'out' ? 'out' : car.k === 'in' ? 'in' : 'fly';
+  const mul = LAP_MUL[car.k] ?? 1;
+  const est = (k) => Number(car.sm?.[k]) || (lastSecs?.[k] ?? baseMs * SPLIT[k]) * mul;
+  const s = car.s ?? 0, t0 = Number(car.t0);
+  if (car.te != null && car.ls != null && Array.isArray(car.sm)) {
+    const te = Number(car.te);
+    // Límites de sector de esta vuelta: los ya hechos con sus parciales reales, el actual con t0/te
+    const b = [Number(car.ls)];
+    for (let k = 0; k < s; k++) b.push(k === s - 1 ? t0 : b[k] + est(k));
+    b.push(te);
+    for (let k = s + 1; k < 3; k++) b.push(b[k] + est(k));
+    if (t < b[0]) { // todavía en el final de la vuelta anterior (en la transmisión)
+      const f = 1 - (b[0] - t) / est(2);
+      return { progress: Math.max(2 / 3, (2 + Math.max(0, f)) / 3) % 1, kind };
+    }
+    for (let k = 0; k < 3; k++) {
+      if (t < b[k + 1]) return { progress: (k + (t - b[k]) / Math.max(1, b[k + 1] - b[k])) / 3, kind };
+    }
+    // Pasó el final de la vuelta según el plan: sigue con la vuelta siguiente estimada (como mucho medio sector)
+    const over = Math.min(0.5, (t - b[3]) / est(0));
+    return { progress: over / 3, kind };
   }
-  const frac = Math.max(0, Math.min(0.99, (t - t0) / secMs(s)));
-  return { progress: (s + frac) / 3, kind: car.k === 'out' ? 'out' : car.k === 'in' ? 'in' : 'fly' };
+  // Sin plan (estado viejo): estimación por los parciales publicados
+  let ss = s, tt = t0;
+  if (tt > t) {
+    if (ss === 0) return { progress: 0.995, kind };
+    ss -= 1; tt = t - est(ss) * 0.99;
+  }
+  const frac = Math.max(0, Math.min(0.99, (t - tt) / est(ss)));
+  return { progress: (ss + frac) / 3, kind };
 }
