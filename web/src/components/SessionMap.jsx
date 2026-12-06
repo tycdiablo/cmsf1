@@ -5,6 +5,7 @@ import { buildSchedule, locate } from '../lib/stints';
 import { isLight } from '../lib/format';
 import { useFlag } from '../lib/features';
 import { useMapView } from '../lib/mapview';
+import DrsZones from './DrsZones';
 import MapControls from './MapControls';
 
 /** Reloj de transmisión para mover los autos con fluidez (sólo mientras la sesión está en vivo). */
@@ -86,6 +87,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
         <svg ref={view.svgRef} {...view.handlers} viewBox={view.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`}>
           <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
           <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
+          <DrsZones d={track.d} zones={circuit?.drs_zones} scale={scale} />
           {start && <rect x={start.x - 3 * scale} y={start.y - 14 * scale} width={6 * scale} height={28 * scale} className="track-start" />}
           {dots.map((c) => {
             const d = info[c.id];

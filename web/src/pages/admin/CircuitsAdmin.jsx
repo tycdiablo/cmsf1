@@ -4,12 +4,17 @@ import { useBase } from '../../lib/data';
 import { slugify } from '../../lib/format';
 import { Loading } from '../../components/ui';
 import { useSaver, Field, clean } from './shared';
+import DrsZones from '../../components/DrsZones';
 
-function TrackPreview({ path, viewBox }) {
+function TrackPreview({ path, viewBox, drs }) {
+  let zones = [];
+  try { zones = JSON.parse(drs || '[]'); } catch { /* JSON incompleto mientras se escribe */ }
+  const vb = (viewBox || '0 0 1000 600').split(/[\s,]+/).map(Number);
+  const scale = Math.max(vb[2] || 1000, vb[3] || 600) / 1000;
   if (!path) return <div className="track-preview slot" style={{ minHeight: 0 }}>Sin trazado cargado</div>;
   return (
     <div className="track-preview">
-      <svg viewBox={viewBox || '0 0 1000 600'} role="img" aria-label="Vista previa del trazado" preserveAspectRatio="xMidYMid meet"><path d={path} /></svg>
+      <svg viewBox={viewBox || '0 0 1000 600'} role="img" aria-label="Vista previa del trazado" preserveAspectRatio="xMidYMid meet"><path d={path} /><DrsZones d={path} zones={zones} scale={scale} /></svg>
     </div>
   );
 }
@@ -108,7 +113,8 @@ export default function CircuitsAdmin() {
           <Field id="cov" label={`Dificultad de adelantar: ${edit.overtaking}`} hint="0 = muy fácil, 100 = Mónaco."><input id="cov" type="range" min="0" max="100" value={edit.overtaking} onChange={set('overtaking')} /></Field>
           <div className="field">
             <span className="lbl">Trazado 2D</span>
-            <TrackPreview path={edit.layout_path} viewBox={edit.layout_viewbox} />
+            <TrackPreview path={edit.layout_path} viewBox={edit.layout_viewbox} drs={edit.drs_zones} />
+            <p className="faint" style={{ fontSize: '0.8rem', margin: '4px 0 0' }}>En verde, las zonas de DRS. Cada cambio del trazado o de las zonas guarda una versión nueva: las sesiones ya corridas siguen mostrando la versión con la que se corrieron.</p>
             <label className="btn small dark" style={{ cursor: 'pointer', justifySelf: 'start', marginTop: 8 }}>
               Subir SVG<input type="file" accept=".svg,image/svg+xml" className="sr-only" onChange={(e) => e.target.files[0] && fromSvg(e.target.files[0])} />
             </label>

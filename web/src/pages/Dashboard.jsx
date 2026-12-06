@@ -15,6 +15,8 @@ import MapControls from '../components/MapControls';
 import DriverTelemetry from '../components/DriverTelemetry';
 import SectorPanel from '../components/SectorPanel';
 import { SESSION_LABEL, isRaceSession } from './SessionLive';
+import DrsZones from '../components/DrsZones';
+import { circuitForSim } from '../lib/circuit';
 import TimingBoard, { StatusStrip, RaceControl } from '../components/TimingBoard';
 
 const PovCam = lazy(() => import('../components/PovCam'));
@@ -46,7 +48,7 @@ function DashboardInner({ sim, flags }) {
   const base = useBase();
   const feed = useFeed(sim);
   const extra = useQuery(`dashextra:${sim.id}`, async () => ({
-    circuit: await supabase.from('circuits').select('*').eq('id', sim.races.circuit_id).single().then(must),
+    circuit: await circuitForSim(sim),
   }), [sim.id]);
   const isRace = isRaceSession(sim.session);
   const startMs = new Date(sim.starts_at).getTime(), endMs = new Date(sim.ends_at).getTime();
@@ -215,6 +217,7 @@ function DashboardInner({ sim, flags }) {
               <svg ref={view.svgRef} {...view.handlers} viewBox={view.viewBox} role="img" aria-label={`Mapa de ${circuit?.name ?? 'la pista'} con la posición de cada auto`}>
                 <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
                 <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
+                <DrsZones d={track.d} zones={circuit?.drs_zones} scale={scale} />
                 {opts.micro && len > 0 && Array.from({ length: MICRO }, (_, m) => (
                   <path key={m} d={track.d} pathLength="1000" className={'micro ' + (microColors?.[m] ?? 'idle')} style={{ strokeWidth: 10 * scale, strokeDasharray: `${1000 / MICRO - 3} ${1000 - 1000 / MICRO + 3}`, strokeDashoffset: -(m * 1000) / MICRO }} />
                 ))}

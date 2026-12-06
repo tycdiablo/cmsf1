@@ -13,6 +13,8 @@ import Countdown from '../components/Countdown';
 import SessionLive, { isRaceSession } from './SessionLive';
 import SessionChat from '../components/SessionChat';
 import DashLink from '../components/DashLink';
+import DrsZones from '../components/DrsZones';
+import { circuitForSim } from '../lib/circuit';
 import BossPanel from '../components/BossPanel';
 
 // ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
@@ -78,6 +80,7 @@ function TrackMap({ circuit, cars, info, highlight }) {
       <svg viewBox={track.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`}>
         <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
         <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
+        <DrsZones d={track.d} zones={circuit?.drs_zones} scale={scale} />
         {start && <rect x={start.x - 3 * scale} y={start.y - 14 * scale} width={6 * scale} height={28 * scale} className="track-start" />}
         {dots.map((c) => {
           const d = info[c.id];
@@ -205,7 +208,7 @@ function RaceLive() {
   const [follow, toggleFollow] = useFollow();
   const extra = useQuery(sim ? `simextra:${sim.id}` : null, async () => {
     const [circuit, quali, settings, results] = await Promise.all([
-      supabase.from('circuits').select('*').eq('id', sim.races.circuit_id).single().then(must),
+      circuitForSim(sim),
       supabase.from('qualifying_results').select('*').eq('sim_id', sim.id).order('pos').then(must),
       supabase.from('settings').select('summary_every_laps').single().then(must),
       supabase.from('race_results').select('*').eq('race_id', sim.race_id).eq('session', sim.session).then(must),

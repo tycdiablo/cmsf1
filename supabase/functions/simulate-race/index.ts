@@ -137,6 +137,9 @@ Deno.serve(async (req) => {
     // Las sesiones "de una" (instantáneas) siguen con el sellado previo del motor v8.
     const live = !!liveFlag?.enabled && (isRace || mode === 'progresiva');
     if (!circuit) return fail('La carrera no tiene circuito.');
+    // Versión del trazado con la que se corre esta sesión (editar el circuito después no la cambia)
+    const { data: cv } = await admin.from('circuit_versions').select('id').eq('circuit_id', circuit.id).order('version', { ascending: false }).limit(1).maybeSingle();
+    const circuitVersion = cv?.id ?? null;
     if (!entries?.length) return fail(pretest ? 'El test no tiene pilotos.' : 'La temporada no tiene pilotos inscriptos.');
     const teamIds = [...new Set(entries.map((e: any) => e.team_id))].sort((a, b) => a - b);
     const { data: cars } = await admin.from('car_attributes').select('*').eq('season_id', pretest?.season_id ?? race.season_id).in('team_id', teamIds);
@@ -196,7 +199,8 @@ Deno.serve(async (req) => {
         base_lap_ms: baseLap, kind: circuit.kind,
         overtaking: circuit.overtaking, pit_loss_ms: Math.round(Number(circuit.pit_loss_s ?? 21) * 1000),
         corners, turns: circuit.turns ?? 14,
-        ...(live && physicsOn.drs ? { drs_zones: circuit.drs_zones ?? 2 } : {}),
+        // Cantidad de zonas de DRS (las cargadas en Panel → Circuitos; si no hay, 2)
+        ...(live && physicsOn.drs ? { drs_zones: Array.isArray(circuit.drs_zones) && circuit.drs_zones.length ? Math.min(4, circuit.drs_zones.length) : 2 } : {}),
       },
       weather: {
         air_c: air, track_c: Math.round((air + 6 + rnd() * 14) * 10) / 10, wind_kmh: Math.round(rnd() * 25),
@@ -229,7 +233,7 @@ Deno.serve(async (req) => {
         },
       });
       if (error) return fail(error.message);
-      await admin.from('race_sims').update({ live: true }).eq('id', simId);
+      await admin.from('race_sims').update({ live: true, circuit_version_id: circuitVersion }).eq('id', simId);
       if (penalties.length) await admin.rpc('mark_penalties_applied', { p_race: race.id, p_ids: penalties.map((x: any) => x.id) });
       if (cronSecret) await admin.from('race_sessions').update({ last_auto_error: null }).eq('race_id', race.id).eq('session', session);
       return json({ sim_id: simId, race_id: race.id, input_hash: inputHash, starts_at: startsAt, live: true });
@@ -273,6 +277,7 @@ Deno.serve(async (req) => {
       },
     });
     if (error) return fail(error.message);
+    if (circuitVersion) await admin.from('race_sims').update({ circuit_version_id: circuitVersion }).eq('id', simId);
     if (penalties.length) await admin.rpc('mark_penalties_applied', { p_race: race.id, p_ids: penalties.map((x: any) => x.id) });
     if (cronSecret) await admin.from('race_sessions').update({ last_auto_error: null }).eq('race_id', race.id).eq('session', session);
     return json({ sim_id: simId, race_id: race.id, input_hash: inputHash, starts_at: startsAt, ends_at: endsAt });

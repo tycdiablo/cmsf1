@@ -435,7 +435,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       if (ph.evo) dMs -= Math.min(S.rubber ?? 0, 30) * 22 * SECTOR_SPLIT[s];
       // DRS (regla del segundo en la detección) y aire sucio / rebufo
       if (close && w.wet < 0.2) {
-        const zones = input.circuit.drs_zones ?? 1;
+        const z = input.circuit.drs_zones ?? 1, zones = Array.isArray(z) ? z.length : Number(z) || 0;
         if (ph.drs && s === 0 && lap > 2 && zones > 0) { st.drs = true; dMs -= 180 * zones; }
         if (ph.dirty) {
           if (s === 1) { dMs += 140; st.wearX = Math.round(((st.wearX ?? 0) + 0.15) * 1000) / 1000; }

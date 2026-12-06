@@ -9,7 +9,8 @@ insert into public.feature_flags (key, label, description, enabled) values
   ('track_evolution', 'Evolución de pista', 'Con las vueltas se acumula goma en la línea y la pista mejora; la lluvia la lava.', false)
 on conflict (key) do nothing;
 
-alter table public.circuits add column if not exists drs_zones smallint not null default 2 check (drs_zones between 0 and 4);
+-- (circuits.drs_zones ya existía como lista de zonas {desde, hasta}: el motor usa la cantidad; sin zonas, 2)
+alter table public.circuits add column if not exists drs_zones jsonb not null default '[]';
 
 alter table private.live_decisions drop constraint live_decisions_kind_check;
 alter table private.live_decisions add constraint live_decisions_kind_check

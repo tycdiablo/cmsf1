@@ -68,6 +68,17 @@ export function lapMicro(row, prof, driverId) {
   const lapMs = row.lap_ms;
   if (!lapMs) return null;
   const w = prof.share.map((s, m) => s * (1 + noise(`${driverId}:${row.lap}:${m}`) * 0.014));
+  // Con los parciales reales del motor (motor en vivo): cada sector suma exacto lo que dio el motor
+  if (Array.isArray(row.secs) && row.secs.length === 3) {
+    const per = MICRO / 3, out = [];
+    for (let k = 0; k < 3; k++) {
+      const part = w.slice(k * per, (k + 1) * per), sum = part.reduce((a, b) => a + b, 0);
+      const ms = part.map((x) => Math.round((x / sum) * row.secs[k]));
+      ms[per - 1] += row.secs[k] - ms.reduce((a, b) => a + b, 0);
+      out.push(...ms);
+    }
+    return out;
+  }
   const sum = w.reduce((a, b) => a + b, 0);
   const out = w.map((x) => Math.round((x / sum) * lapMs));
   out[MICRO - 1] += lapMs - out.reduce((a, b) => a + b, 0);

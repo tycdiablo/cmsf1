@@ -14,6 +14,7 @@ import SessionMap from '../components/SessionMap';
 import SectorPanel from '../components/SectorPanel';
 import BossPanel from '../components/BossPanel';
 import TyreSets from '../components/TyreSets';
+import { circuitForSim } from '../lib/circuit';
 import { useFlag } from '../lib/features';
 
 export const SESSION_LABEL = {
@@ -54,7 +55,7 @@ export default function SessionLive({ sim }) {
   const now = useClock(feed.offset);
   const extra = useQuery(`sessextra:${sim.id}`, async () => ({
     results: await supabase.from('qualifying_results').select('*').eq('sim_id', sim.id).order('pos').then(must),
-    circuit: await supabase.from('circuits').select('*').eq('id', sim.races.circuit_id).single().then(must),
+    circuit: await circuitForSim(sim),
     // ¿Es un test de pretemporada? (su carrera de apoyo está en la temporada oculta de pruebas)
     test: await supabase.from('pretests').select('id, name, season_id').eq('race_id', sim.race_id).maybeSingle().then((r) => r.data ?? null, () => null),
   }), [sim.id]);
