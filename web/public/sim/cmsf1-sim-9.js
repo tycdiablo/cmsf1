@@ -251,7 +251,7 @@ function autoPlan(seed, c, ctx, input) {
 
 // ───────────────────────── Estado inicial ─────────────────────────
 
-export function initState(input, seed) {
+function initRace(input, seed) {
   const ctx = context(input, seed);
   const ids = Object.keys(ctx.cars).map(Number).sort((a, b) => a - b);
   // Grilla: la de la clasificación si la hubo; si no, una vuelta lanzada por piloto (se conoce antes de largar)
@@ -287,15 +287,17 @@ export function initState(input, seed) {
 // Registro: [{ id, t, driver_id, kind, value }] ordenado por (t, id). Vale desde el sector que empieza en t o después.
 function activeDecisions(decisions, id, t) {
   const mine = (decisions ?? []).filter((d) => d.driver_id === id && d.t <= t);
-  let box = null, pace = null, plan = null, boxT = -1;
+  let box = null, pace = null, plan = null, boxT = -1, manual = false, go = null, goT = -1;
   for (const d of mine) {
-    if (d.kind === 'auto') { box = null; pace = null; plan = null; continue; }
+    if (d.kind === 'auto') { box = null; pace = null; plan = null; manual = false; go = null; continue; }
+    if (d.kind === 'manual') manual = true;
     if (d.kind === 'box') { box = d.value ?? {}; boxT = d.t; }
     if (d.kind === 'cancel_box') { box = null; }
     if (d.kind === 'pace') pace = d.value;
     if (d.kind === 'plan') plan = d.value;
+    if (d.kind === 'go') { go = d.value ?? {}; goT = d.t; }
   }
-  return { box, boxT, pace, plan };
+  return { box, boxT, pace, plan, manual, go, goT };
 }
 
 // ───────────────────────── Avance ─────────────────────────
@@ -304,7 +306,7 @@ function activeDecisions(decisions, id, t) {
  * Avanza la carrera hasta `horizon` (ms desde la largada). Devuelve lo nuevo (vueltas, eventos, clima)
  * y deja `state` listo para seguir. Todo lo devuelto ocurrió en t <= horizon.
  */
-export function advance(state, input, seed, decisions, horizon) {
+function advanceRace(state, input, seed, decisions, horizon) {
   const ctx = context(input, seed);
   const out = { laps: [], events: [], weather: [] };
   if (state.done) return out;
@@ -380,6 +382,7 @@ export function advance(state, input, seed, decisions, horizon) {
       let want = null;
       const need = bestTyreFor(w.wet);
       if (dec.box && dec.boxT !== st.usedBoxT) want = dec.box.tyre ?? need ?? nextDry(st);
+      else if (dec.manual) want = null; // "Lo decido yo": la IA no para por su cuenta
       else if (need && st.tyre !== need && (DRY.includes(st.tyre) || (need === 'W' && st.tyre === 'I'))) {
         st.rainCall += 1;
         if (st.rainCall >= 2 || rngFor(seed, KEY.pit, st.id, lap).chance(0.35 + cc.car.pit_crew / 200)) want = need;
@@ -557,6 +560,250 @@ export function advance(state, input, seed, decisions, horizon) {
   }
 }
 
+
+// ═════════════════════════ Prácticas, tests y clasificación en tiempo real ═════════════════════════
+// Cada auto alterna boxes ↔ pista. En pista hace vueltas de salida, rápidas, de enfriamiento y de entrada,
+// sector por sector. La IA arma sus tandas; un jefe en "Lo decido yo" las manda él (salir, vuelta rápida,
+// tanda larga, entrar a boxes, compuesto).
+
+const isSession = (input) => /^(practica|clasificacion)/.test(input.race?.session ?? '');
+const KIND_MUL = { out: 1.25, push: 1, long: 1, cool: 1.14, in: 1.2 };
+
+/** Tandas de la sesión: práctica = una; clasificación = Q1/Q2/Q3 (mismos cortes que muestra la página). */
+function sessionSegments(input) {
+  const f = input.format ?? {};
+  const base = input.circuit.base_lap_ms;
+  if (input.race.session.startsWith('practica')) { const d = f.duration_ms ?? 1800000; return [{ name: 'FP', seg: 0, start: 0, end: d, flag: d + base, keep: 0 }]; }
+  const n = input.drivers.length;
+  const cut2 = n > 15 ? n - Math.ceil((n - 10) / 2) : n;
+  const list = cut2 === n ? [[1, Math.min(10, n)], [3, 0]] : [[1, cut2], [2, Math.min(10, cut2)], [3, 0]];
+  const durs = [f.q1_ms ?? 360000, f.q2_ms ?? 300000, f.q3_ms ?? 240000];
+  let start = 0;
+  return list.map(([seg, keep]) => {
+    const s = { name: 'Q' + seg, seg, start, end: start + durs[seg - 1], keep, base };
+    s.flag = s.end + base;
+    start = s.flag + (f.break_ms ?? 60000);
+    return s;
+  });
+}
+
+/** Tandas que arma la IA para un piloto en una tanda de la sesión (intención privada: nunca se publica). */
+function autoRuns(seed, id, segIdx, seg, quali, dry) {
+  const r = rngFor(seed, KEY.plan, id, segIdx + 100);
+  const dur = seg.end - seg.start;
+  if (quali) {
+    // Una salida temprana con dos intentos (rápida, enfriamiento, rápida) y, si da el tiempo, otra al final
+    const two = dur >= 3.6 * (seg.base ?? 90000) || r.chance(0.5);
+    return [
+      { at: seg.start + Math.round(r.u() * dur * 0.22), push: two ? 2 : 1, kind: 'push', tyre: dry ? 'S' : null },
+      { at: seg.start + Math.round(dur * 0.62 + r.u() * dur * 0.1), push: 1, kind: 'push', tyre: dry ? 'S' : null },
+    ];
+  }
+  const n = r.int(3, 5);
+  return [...Array(n)].map((_, k) => {
+    const long = r.chance(0.35);
+    return { at: seg.start + Math.round(((k + r.u() * 0.7) / n) * dur * 0.88), push: long ? r.int(5, 9) : r.int(2, 4), kind: long ? 'long' : 'push', tyre: dry ? pick(r, long ? ['M', 'H'] : ['S', 'M']) : null };
+  });
+}
+
+function initSession(input, seed) {
+  const ctx = context(input, seed);
+  const segs = sessionSegments(input);
+  const quali = !input.race.session.startsWith('practica');
+  const dry = !bestTyreFor(ctx.weather[0].wet);
+  const cars = {};
+  for (const id of Object.keys(ctx.cars).map(Number).sort((a, b) => a - b)) {
+    cars[id] = { id, where: 'garage', runs: autoRuns(seed, id, 0, segs[0], quali, dry), run: null, lapKind: null, pushLeft: 0, sec: 0,
+      tStart: null, tEnd: null, lapStart: null, tyre: null, age: 0, laps: 0, attempt: 0, best: null, segBest: {}, out: false, elim: false,
+      lastGoT: -1, lastBoxT: -1, note: null, pend: [] };
+  }
+  return { v: 9, kind: 'session', t: 0, seq: 0, segs, segIdx: 0, segDone: [], cars, done: false, results: null, quali: null, fastest: { ms: null, id: null }, wxLap: 0, red: 0 };
+}
+
+function advanceSession(S, input, seed, decisions, horizon) {
+  const ctx = context(input, seed);
+  const out = { laps: [], events: [], weather: [] };
+  if (S.done) return out;
+  const quali = !input.race.session.startsWith('practica');
+  const ev = (t, kind, text, drivers = []) => out.events.push({ seq: S.seq++, t: Math.max(0, Math.round(t)), lap: 0, kind, text, drivers });
+  const label = input.race.session === 'practica1' ? 'Práctica 1' : input.race.session === 'practica2' ? 'Práctica 2' : input.race.session === 'practica3' ? 'Práctica 3' : 'Clasificación';
+  if (S.seq === 0 && horizon >= 0) ev(0, 'session', quali ? '🟢 Arranca la Q1. Pista abierta.' : `🟢 Arranca la ${label}. Pista abierta.`);
+  const wxAt = (t) => ctx.weather[Math.min(ctx.weather.length - 1, Math.max(0, Math.floor(t / ctx.base)))];
+
+  for (let guard = 0; guard < 200000; guard++) {
+    const seg = S.segs[S.segIdx];
+    if (!seg) break;
+    // Próximo suceso: fin/comienzo de sector, salida de boxes o cierre de la tanda
+    let next = { t: seg.flag, what: 'flag' };
+    if ((S.opened ?? 0) < S.segIdx && seg.start <= next.t) next = { t: seg.start, what: 'open' };
+    for (const c of Object.values(S.cars)) {
+      if (c.out || c.elim) continue;
+      if (c.where === 'track') {
+        const isEnd = c.tEnd !== null, t = isEnd ? c.tEnd : c.tStart;
+        if (t < next.t || (t === next.t && !['flag', 'open'].includes(next.what) && c.id < next.c?.id)) next = { t, what: isEnd ? 'end' : 'start', c };
+      } else {
+        const lv = leaveTime(c, seg);
+        if (lv !== null && lv <= seg.end && (lv < next.t || (lv === next.t && !['flag', 'open'].includes(next.what) && c.id < next.c?.id))) next = { t: lv, what: 'leave', c };
+      }
+    }
+    if (next.t > horizon) break;
+    if (next.what === 'open') { S.opened = S.segIdx; ev(seg.start, 'session', `🟢 Arranca la ${seg.name}.`); continue; }
+    if (next.what === 'flag') { if (!closeSegment(seg)) break; continue; }
+    if (next.what === 'leave') leave(next.c, next.t, seg);
+    else if (next.what === 'start') startSec(next.c, seg);
+    else endSec(next.c, seg);
+  }
+  S.t = Math.max(S.t, horizon);
+  return out;
+
+  // Cuándo sale de boxes: orden del jefe ("go") o la próxima tanda de la IA (si está en automático)
+  function leaveTime(c, seg) {
+    const goes = (decisions ?? []).filter((d) => d.driver_id === c.id && d.kind === 'go' && d.t > c.lastGoT && d.t >= (c.garageAt ?? 0) && d.t < seg.end);
+    const manualNow = (t) => activeDecisions(decisions, c.id, t).manual;
+    if (goes.length) return Math.max(goes[0].t, seg.start, c.inSince ?? 0);
+    const run = c.runs.find((r) => !r.done && r.at >= seg.start);
+    if (!run) return null;
+    const t = Math.max(run.at, c.inSince ?? 0, seg.start);
+    return manualNow(t) ? null : t;
+  }
+
+  function leave(c, t, seg) {
+    const go = (decisions ?? []).filter((d) => d.driver_id === c.id && d.kind === 'go' && d.t > c.lastGoT && d.t <= t).pop();
+    const w = wxAt(t);
+    const need = bestTyreFor(w.wet);
+    let run;
+    if (go) { c.lastGoT = go.t; const v = go.value ?? {}; run = { kind: v.kind === 'long' ? 'long' : 'push', push: Math.max(1, Math.min(15, Number(v.laps) || (v.kind === 'long' ? 6 : quali ? 1 : 3))), tyre: v.tyre ?? null, manual: true }; }
+    else { run = c.runs.find((r) => !r.done && r.at >= seg.start); run.done = true; }
+    const tyre = (run.tyre && TYRES[run.tyre] ? run.tyre : null) ?? need ?? (quali ? 'S' : 'M');
+    if (tyre !== c.tyre) c.age = 0;
+    c.tyre = tyre; c.where = 'track'; c.run = run; c.pushLeft = run.push; c.lapKind = 'out'; c.sec = 0; c.tStart = t; c.tEnd = null; c.lapStart = t;
+    if (run.manual) ev(t, 'radio', `📻 ${ctx.cars[c.id].name} sale a pista con ${TYRES[tyre].name}s${run.kind === 'long' ? ' para una tanda larga' : ''}. Orden del jefe de equipo.`, [c.id]);
+  }
+
+  function startSec(c, seg) {
+    const cc = ctx.cars[c.id], p = cc.profile, t0 = c.tStart, s = c.sec;
+    const w = wxAt(t0);
+    // Clima publicado una vez por "vuelta" de reloj de sesión
+    const wl = Math.floor(t0 / ctx.base) + 1;
+    if (wl > S.wxLap) { S.wxLap = wl; const est = w.rain > 0 ? 100 : clamp(Math.round((input.weather?.rain_prob ?? 0) * 0.7 + Math.max(0, w.humidity - 60) * 0.8 + w.wet * 40), 0, 100); out.weather.push({ ...w, lap: wl, rain_prob: est, flag: 'verde', t: Math.round(t0) }); }
+    const dec = activeDecisions(decisions, c.id, t0);
+    // Al empezar una vuelta: ¿qué vuelta es? (orden de boxes, fin de tanda o de la sesión)
+    if (s === 0 && c.lapKind !== 'out') {
+      const boxNow = dec.box && dec.boxT > c.lastBoxT;
+      if (boxNow) c.lastBoxT = dec.boxT;
+      if (boxNow || t0 >= seg.end || c.pushLeft <= 0) c.lapKind = c.lapKind === 'in' ? 'in' : (c.pushLeft <= 0 && c.run?.kind === 'push' && quali && !boxNow && t0 < seg.end && c.run.push > 1 ? 'cool' : 'in');
+      else c.lapKind = c.run?.kind === 'long' ? 'long' : quali && c.prevKind === 'push' ? 'cool' : 'push';
+    }
+    const rng = rngFor(seed, KEY.lap, c.id, 1000 + (c.n ?? 0), s);
+    const fuel = c.run?.kind === 'long' ? 1800 : quali ? 0 : 900;
+    const evo = -Math.min(900, t0 / 1000 * 0.25); // la pista mejora con las vueltas (goma en la línea)
+    const pushMs = c.lapKind === 'push' && quali ? -1200 - (S.segs[S.segIdx].seg || 0) * 140 : 0;
+    const lapMs = (ctx.base - cc.carDelta - (p.pace - 70) * ctx.k.driver + TYRES[c.tyre].offset + wetPenalty(c.tyre, w.wet) + w.wet * 6500
+      + TYRES[c.tyre].deg * c.age * 3 + fuel + evo + pushMs) * KIND_MUL[c.lapKind];
+    let t = lapMs * SECTOR_SPLIT[s] + rng.n() * ctx.k.sigma * (1.5 - p.consistency / 100) * 0.42;
+    c.note = null; c.pend = [];
+    if (c.lapKind === 'push' || c.lapKind === 'long') {
+      if (rng.chance(p.errorRate * 2 * (1 + 2 * w.wet))) { t += 900 + rng.u() * 2500; c.note = rng.chance(0.45) ? 'deleted' : 'error'; }
+      else if (rng.chance((0.03 + w.wet * 0.03) / 3)) c.note = 'deleted';
+      if (rng.chance(p.errorRate * 0.12 * (1 + 2 * w.wet))) c.note = 'crash';
+      else if (rng.chance(0.0005)) c.note = 'failure';
+    }
+    c.flags = c.flags ?? {};
+    if (c.note === 'deleted') c.flags.deleted = true;
+    c.tEnd = Math.round(Math.max(t0 + 1000, t0 + (c.note === 'crash' ? t * 0.6 : c.note === 'failure' ? t * 0.5 : t)));
+  }
+
+  function endSec(c, seg) {
+    const cc = ctx.cars[c.id], t1 = c.tEnd, s = c.sec;
+    const ir = rngFor(seed, KEY.inc, c.id, 1000 + (c.n ?? 0), s);
+    if (c.note === 'crash' || c.note === 'failure') {
+      c.out = true; c.where = 'garage'; c.tEnd = null;
+      ev(t1, c.note === 'crash' ? 'crash' : 'dnf', c.note === 'crash' ? `💥 ${cc.name} pierde el auto en ${corner(ir, ctx.circuit)} y termina contra las barreras. Se le termina la sesión.` : `🔧 ${cc.name} se para en la pista con un problema técnico.`, [c.id]);
+      ev(t1, 'red', '🟥 Bandera roja mientras retiran el auto.');
+      out.laps.push({ lap: ++c.attempt, driver_id: c.id, lap_ms: null, total_ms: Math.round(t1), tyre: c.tyre, tyre_age: c.age, pits: 0, status: seg.name, pen_ms: 0, segment: seg.name, deleted: true });
+      return;
+    }
+    if (c.note === 'error') ev(t1, 'spin', `🌀 ${cc.name} se pasa de largo en ${corner(ir, ctx.circuit)}.`, [c.id]);
+    if (s < 2) { c.sec = s + 1; c.tStart = t1; c.tEnd = null; return; }
+    // Fin de vuelta
+    const lapMs = t1 - c.lapStart, kind = c.lapKind;
+    c.age += 1; c.n = (c.n ?? 0) + 1;
+    const timed = kind === 'push' || kind === 'long';
+    if (timed) {
+      c.pushLeft -= 1; c.laps += 1;
+      const deleted = !!c.flags?.deleted;
+      out.laps.push({ lap: ++c.attempt, driver_id: c.id, lap_ms: lapMs, total_ms: Math.round(t1), tyre: c.tyre, tyre_age: c.age, pits: 0, status: seg.name, pen_ms: 0, segment: seg.name, deleted });
+      if (deleted) ev(t1, 'limits', `🏳️ Le borran la vuelta a ${cc.name} (${fmtLap(lapMs)}) por límites de pista.`, [c.id]);
+      else {
+        const key = seg.name;
+        if (c.segBest[key] == null || lapMs < c.segBest[key]) c.segBest[key] = lapMs;
+        if (c.best === null || lapMs < c.best) c.best = lapMs;
+        const segTop = Object.values(S.cars).reduce((m, x) => (x.id !== c.id && x.segBest[key] != null && (m === null || x.segBest[key] < m) ? x.segBest[key] : m), null);
+        if (segTop === null || lapMs < segTop) ev(t1, 'fastest', quali ? `⏱️ ${cc.name} se pone primero en la ${seg.name}: ${fmtLap(lapMs)}.` : `⏱️ ${cc.name} marca el mejor tiempo: ${fmtLap(lapMs)} (${TYRES[c.tyre].name}).`, [c.id]);
+      }
+    }
+    c.flags = {}; c.prevKind = kind;
+    if (kind === 'in') { c.where = 'garage'; c.garageAt = t1; c.inSince = t1 + (quali ? 20000 : 45000); c.tStart = null; c.tEnd = null; c.lapKind = null; return; }
+    c.lapKind = kind === 'out' ? (c.run?.kind === 'long' ? 'long' : 'push') : kind;
+    c.sec = 0; c.tStart = t1; c.tEnd = null; c.lapStart = t1;
+  }
+
+  // Cierre de una tanda: eliminados, próxima tanda o fin de la sesión
+  function closeSegment(seg) {
+    // Si alguien sigue en una vuelta empezada antes de la bandera, se espera a que la termine
+    if (Object.values(S.cars).some((c) => !c.out && !c.elim && c.where === 'track' && c.lapKind !== 'in')) {
+      for (const c of Object.values(S.cars)) if (c.where === 'track' && !c.out && c.tEnd === null && c.sec === 0) c.lapKind = 'in';
+      // seguimos procesando hasta que todos estén en vuelta de entrada o en boxes
+      const pending = Object.values(S.cars).filter((c) => !c.out && !c.elim && c.where === 'track' && c.lapKind !== 'in');
+      if (pending.length) { seg.flag = Math.min(...pending.map((c) => c.tEnd ?? c.tStart)) + 1; return true; }
+    }
+    const key = seg.name;
+    const field = Object.values(S.cars).filter((c) => !c.elim);
+    const ranked = field.map((c) => ({ c, t: c.segBest[key] ?? null })).sort((x, y) => (x.t ?? 9e9) - (y.t ?? 9e9) || x.c.id - y.c.id);
+    for (const c of Object.values(S.cars)) if (c.where === 'track') { c.where = 'garage'; c.tStart = null; c.tEnd = null; }
+    S.segDone.push(seg.name);
+    if (seg.keep) {
+      const gone = ranked.slice(seg.keep).map((x) => x.c);
+      for (const c of gone) c.elim = true;
+      ev(seg.flag, 'session', gone.length ? `🏁 Termina la ${seg.name}. Eliminados: ${gone.map((c) => ctx.cars[c.id].name).join(', ')}.` : `🏁 Termina la ${seg.name}. Pasan todos.`, gone.map((c) => c.id));
+      S.segIdx += 1;
+      const nx = S.segs[S.segIdx];
+      const dry = !bestTyreFor(wxAt(nx.start).wet);
+      for (const c of Object.values(S.cars)) if (!c.elim && !c.out) { c.runs = autoRuns(seed, c.id, S.segIdx, nx, true, dry); c.inSince = nx.start; }
+      return true;
+    }
+    // Fin de la sesión
+    S.done = true;
+    if (quali) {
+      const order = [];
+      for (let i = S.segs.length - 1; i >= 0; i--) {
+        const k = S.segs[i].name;
+        const inSeg = Object.values(S.cars).filter((c) => !order.includes(c.id) && (i === S.segs.length - 1 ? !c.elim : true))
+          .sort((a, b) => (a.segBest[k] ?? 9e9) - (b.segBest[k] ?? 9e9) || a.id - b.id);
+        for (const c of inSeg) if (!order.includes(c.id)) order.push(c.id);
+      }
+      const q = (c, n) => c.segBest['Q' + n] ?? null;
+      S.quali = order.map((id, i) => { const c = S.cars[id]; const best = q(c, 3) ?? q(c, 2) ?? q(c, 1); return { pos: i + 1, driver_id: id, q1: q(c, 1), q2: q(c, 2), q3: q(c, 3), best, laps: c.laps }; });
+      const pole = S.quali[0];
+      ev(seg.flag, 'finish', `🏆 ¡${ctx.cars[pole.driver_id].name} se queda con la pole position! ${fmtLap(pole.best ?? 0)}.`, [pole.driver_id]);
+    } else {
+      const ranked2 = Object.values(S.cars).sort((a, b) => (a.best ?? 9e9) - (b.best ?? 9e9) || a.id - b.id);
+      S.quali = ranked2.map((c, i) => ({ pos: i + 1, driver_id: c.id, q1: null, q2: null, q3: null, best: c.best, laps: c.laps }));
+      ev(seg.flag, 'finish', '🏁 Bandera a cuadros: termina la sesión.');
+    }
+    S.results = S.quali.map((r) => ({ driver_id: r.driver_id, team_id: ctx.cars[r.driver_id].team_id, position: r.pos, pos: r.pos, status: 'fin', time_ms: r.best, best_ms: r.best }));
+    S.finishT = seg.flag;
+    S.t = seg.flag;
+    return false;
+  }
+}
+
+// ───────────────────────── Puntos de entrada (carrera o sesión) ─────────────────────────
+export function initState(input, seed) { return isSession(input) ? initSession(input, seed) : initRace(input, seed); }
+export function advance(state, input, seed, decisions, horizon) {
+  return state.kind === 'session' ? advanceSession(state, input, seed, decisions, horizon) : advanceRace(state, input, seed, decisions, horizon);
+}
+
 /** Carrera completa desde la semilla y el registro de decisiones: es lo que corre /verificar. */
 export function replay(input, seed, decisions) {
   const state = initState(input, seed);
@@ -567,6 +814,6 @@ export function replay(input, seed, decisions) {
 /** Forma común del resultado (la misma que usan /verificar y el hash de salida). */
 export function toOutput(state, all) {
   const laps = [...all.laps].sort((a, b) => a.lap - b.lap || a.total_ms - b.total_ms || a.driver_id - b.driver_id);
-  return { engine: ENGINE_VERSION, laps, events: all.events, weather: all.weather, results: state.results ?? [],
-    fastest: state.fastest?.id ? { driver_id: state.fastest.id, lap: state.fastest.lap, ms: state.fastest.ms } : null, laps_total: state.L };
+  return { engine: ENGINE_VERSION, laps, events: all.events, weather: all.weather, results: state.results ?? [], quali: state.quali ?? [],
+    fastest: state.fastest?.id ? { driver_id: state.fastest.id, lap: state.fastest.lap, ms: state.fastest.ms } : null, laps_total: state.kind === 'session' ? 0 : state.L };
 }

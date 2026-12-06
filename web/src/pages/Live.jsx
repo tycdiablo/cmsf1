@@ -13,6 +13,7 @@ import Countdown from '../components/Countdown';
 import SessionLive, { isRaceSession } from './SessionLive';
 import SessionChat from '../components/SessionChat';
 import DashLink from '../components/DashLink';
+import BossPanel from '../components/BossPanel';
 
 // ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
 function useNow(offset, fps = 30) {
@@ -402,6 +403,7 @@ function RaceLive() {
             <Conditions wx={wx} lap={leaderLap} total={total} flag={flag} />
           </div>
           <Tower rows={towerRows} info={info} highlight={highlight} mode={mode} setMode={setMode} fastestId={fastestId} collapsed={collapsed} setCollapsed={setCollapsed} />
+          <BossPanel sim={sim} info={info} />
 
           <section className="live-feed" aria-labelledby="mam">
             <div className="section-head" style={{ marginBottom: 8 }}>

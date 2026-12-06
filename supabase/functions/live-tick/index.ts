@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
         const full = replay(L.input, L.seed, L.decisions);
         payload.results = full.results;
         payload.fastest = full.fastest;
+        payload.quali = full.quali; // prácticas y clasificación: tabla oficial
         payload.output_hash = await outputHash(full);
         payload.laps_total = full.laps_total;
         payload.end_ms = state.finishT ?? horizon;

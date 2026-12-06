@@ -126,8 +126,9 @@ Deno.serve(async (req) => {
     // Sesión de prueba corta: se puede limitar la cantidad de pilotos (ej. 3)
     const maxDrivers = body.action === 'test' && Number(body.max_drivers) ? Math.max(1, Math.round(Number(body.max_drivers))) : null;
     const entries = maxDrivers ? (entriesAll ?? []).slice(0, maxDrivers) : entriesAll;
-    // Motor en tiempo real (flag live_engine): por ahora carreras y sprints; prácticas y qualy siguen con el sellado previo
-    const live = !!liveFlag?.enabled && isRace;
+    // Motor en tiempo real (flag live_engine): carreras, sprints, prácticas, tests y clasificación "en vivo".
+    // Las sesiones "de una" (instantáneas) siguen con el sellado previo del motor v8.
+    const live = !!liveFlag?.enabled && (isRace || mode === 'progresiva');
     if (!circuit) return fail('La carrera no tiene circuito.');
     if (!entries?.length) return fail(pretest ? 'El test no tiene pilotos.' : 'La temporada no tiene pilotos inscriptos.');
     const teamIds = [...new Set(entries.map((e: any) => e.team_id))].sort((a, b) => a - b);

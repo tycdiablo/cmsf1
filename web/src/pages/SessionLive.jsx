@@ -12,6 +12,7 @@ import Countdown from '../components/Countdown';
 import SessionChat from '../components/SessionChat';
 import SessionMap from '../components/SessionMap';
 import SectorPanel from '../components/SectorPanel';
+import BossPanel from '../components/BossPanel';
 import { useFlag } from '../lib/features';
 
 export const SESSION_LABEL = {
@@ -160,6 +161,7 @@ export default function SessionLive({ sim }) {
                   {segs.length > 1 && <span className="segs">{segs.map((s) => <i key={s.name} className={s.name === cur?.name ? 'on' : t > s.flag ? 'done' : ''}>{s.name}</i>)}</span>}
                 </div>
               )}
+              {phase === 'live' && <BossPanel sim={sim} info={info} />}
               {phase === 'post' && official.length ? (
                 <ResultsTable official={official} info={info} quali={sim.session.startsWith('clasificacion')} onPick={sectorsOn ? pick : null} picked={picked} />
               ) : (

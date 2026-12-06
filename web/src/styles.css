@@ -947,3 +947,19 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
   .tower th { white-space: normal; }
   .tower td .who > span:last-child { white-space: normal; line-height: 1.15; }
 }
+
+/* Muro de boxes (panel del jefe en vivo) */
+.boss-panel { border-left: 3px solid var(--red); }
+.boss-cars { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.boss-car { background: var(--panel-2); border-radius: 8px; padding: 10px; border-top: 3px solid var(--team, var(--line)); display: grid; gap: 8px; min-width: 0; }
+.boss-car header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.boss-tyre-row { display: flex; gap: 10px; align-items: center; }
+.boss-tyre { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 4px solid; font-weight: 800; font-size: 0.8rem; flex: none; }
+.boss-life { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.boss-life .bar { height: 6px; background: var(--panel); border-radius: 3px; overflow: hidden; }
+.boss-life .bar span { display: block; height: 100%; }
+.boss-life small { color: var(--muted); font-size: 0.75rem; }
+.boss-mode { width: 100%; }
+.boss-mode button { flex: 1; }
+.boss-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.boss-actions select, .boss-actions input { min-width: 0; }

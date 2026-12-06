@@ -1,5 +1,5 @@
 // Pruebas del motor en tiempo real (cmsf1-sim/9).  Uso: node src/sim/live.test.mjs
-import { initState, advance, replay, toOutput, outputHash, ENGINE_VERSION } from './live.js';
+import { initState, advance, replay, toOutput, outputHash, ENGINE_VERSION, fmtLap } from './live.js';
 
 const fail = (m) => { console.error('✗ ' + m); process.exit(1); };
 const ok = (m) => console.log('✓ ' + m);
@@ -81,4 +81,35 @@ ok(`carreras con Safety Car: ${sc}/${seeds.length}, abandonos totales: ${dnf}`);
     if (ints.every((x) => x <= 400)) { seen = true; ok(`Safety Car: intervalos en la vuelta ${lap}: ${ints.map((x) => (x / 1000).toFixed(1)).join(' ')}`); break; }
   }
   if (!seen) console.log('… no apareció un Safety Car con la fila armada en estas semillas (no es error)');
+}
+
+// 5) Prácticas y clasificación en tiempo real
+for (const session of ['practica1', 'clasificacion']) {
+  const base = makeInput(16, 1);
+  const input = { ...base, race: { ...base.race, session }, format: session === 'practica1' ? { duration_ms: 20 * 60000 } : { q1_ms: 300000, q2_ms: 240000, q3_ms: 200000, break_ms: 60000 } };
+  const dec = [
+    { id: 1, t: 30000, driver_id: 4, kind: 'manual' },
+    { id: 2, t: 90000, driver_id: 4, kind: 'go', value: { tyre: 'S', kind: 'push', laps: 2 } },
+    { id: 3, t: 200000, driver_id: 4, kind: 'box' },
+  ];
+  for (const seed of seeds.slice(0, 3)) {
+    const full = replay(input, seed, dec);
+    let state = JSON.parse(JSON.stringify(initState(input, seed)));
+    const acc = { laps: [], events: [], weather: [] };
+    let h = -1, step = 0;
+    while (!state.done && step < 100000) {
+      h += 2000 + ((step * 7919) % 7000); step++;
+      const got = advance(state, input, seed, dec, h);
+      for (const x of got.laps) { if (x.total_ms > h) fail('vuelta del futuro en ' + session); acc.laps.push(x); }
+      for (const x of got.events) { if (x.t > h) fail(`evento del futuro en ${session}: ${x.text}`); acc.events.push(x); }
+      state = JSON.parse(JSON.stringify(state));
+    }
+    const chunked = toOutput(state, acc);
+    if ((await outputHash(full)) !== (await outputHash(chunked))) fail(`${session}: de a pedacitos ≠ de una`);
+    if (JSON.stringify(full.quali) !== JSON.stringify(chunked.quali)) fail(`${session}: tabla distinta`);
+    if (full.quali.length !== 16 || !full.quali[0].best) fail(`${session}: tabla incompleta`);
+    const mine = full.laps.filter((x) => x.driver_id === 4);
+    const radio = full.events.find((e) => e.drivers?.includes(4) && e.kind === 'radio');
+    ok(`${session} semilla ${seed.slice(0, 6)}: ${full.laps.length} vueltas cronometradas, pole/mejor ${fmtLap(full.quali[0].best)} · piloto en manual: ${mine.length} vueltas, salió por orden: ${!!radio}`);
+  }
 }
