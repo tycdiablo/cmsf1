@@ -139,6 +139,7 @@ export default function SessionLive({ sim }) {
           </div>
           {phase === 'live' && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
           {phase === 'post' && <span className="tag">Terminada</span>}
+          {dashOn && phase !== 'anulada' && <Link className="btn small dark" to={`/dashboard/${sim.id}`}>Dashboard en vivo</Link>}
         </div>
       </header>
       <div className="wrap section" style={{ paddingTop: 16 }}>
@@ -150,11 +151,11 @@ export default function SessionLive({ sim }) {
             <p className="muted" style={{ marginTop: 12 }}>Sesión ya simulada y sellada: <span className="code hash">{sim.input_hash}</span></p>
           </div>
         )}
-        {phase === 'pre' && isTest && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={NO_LAPS} offset={feed.offset} live={false} highlight={highlight} />}
+        {phase === 'pre' && extra.data && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={NO_LAPS} offset={feed.offset} live={false} highlight={highlight} />}
         {phase !== 'pre' && phase !== 'anulada' && (
           <div className="grid side">
             <div>
-              {isTest && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={feed.laps} offset={feed.offset} live={phase === 'live'} highlight={highlight} />}
+              {extra.data && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={feed.laps} offset={feed.offset} live={phase === 'live'} highlight={highlight} />}
               {phase === 'live' && (
                 <div className="session-clock">
                   <span>{clockLabel}</span>
@@ -206,7 +207,6 @@ export default function SessionLive({ sim }) {
             </section>
           </div>
         )}
-        {dashOn && phase !== 'pre' && phase !== 'anulada' && <p style={{ marginTop: 16 }}><Link className="btn" to={`/dashboard/${sim.id}`}>Abrir dashboard de la sesión</Link></p>}
         <p className="faint" style={{ marginTop: 20 }}>¿Querés comprobar que no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificar sesión</Link>.</p>
         {phase === 'post' && <TyreSets simId={sim.id} info={info} />}
         <SessionChat raceId={sim.race_id} session={sim.session} />

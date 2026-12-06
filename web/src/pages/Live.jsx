@@ -358,6 +358,7 @@ function RaceLive() {
           {phase === 'live' && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
           {phase === 'post' && <span className="tag">Terminada</span>}
           {phase === 'anulada' && <span className="tag red">Anulada</span>}
+          {phase !== 'anulada' && <DashLink simId={sim.id} small />}
         </div>
       </header>
 
@@ -458,7 +459,6 @@ function RaceLive() {
             <section className="live-strats">
               <h2 className="h2">Posiciones vuelta a vuelta</h2>
               <PositionsChart byDriver={byDriver} info={info} total={total} n={gridIds.length} />
-              <DashLink simId={sim.id} />
               <p className="muted">¿Querés comprobar que la carrera no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificala acá</Link>.</p>
             </section>
           )}
