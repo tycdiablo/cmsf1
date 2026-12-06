@@ -15,6 +15,7 @@ import SessionChat from '../components/SessionChat';
 import DashLink from '../components/DashLink';
 import DrsZones from '../components/DrsZones';
 import { circuitForSim } from '../lib/circuit';
+import { usePosChanges, PosArrow } from '../lib/posChanges';
 import BossPanel from '../components/BossPanel';
 
 // ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
@@ -100,6 +101,7 @@ function TrackMap({ circuit, cars, info, highlight }) {
 
 // ───────────────── Torre
 function Tower({ rows, info, highlight, mode, setMode, fastestId, collapsed, setCollapsed }) {
+  const moves = usePosChanges(rows.filter((r) => r.status !== 'dnf').map((r) => r.id));
   return (
     <section className="tower-live" aria-label="Torre de tiempos">
       <div className="tower-head">
@@ -119,7 +121,7 @@ function Tower({ rows, info, highlight, mode, setMode, fastestId, collapsed, set
           const tyre = TYRE[r.row?.tyre ?? 'M'];
           return (
             <li key={r.id} className={(hl ? 'hl ' : '') + (r.status === 'dnf' ? 'out' : '')} style={{ '--team': d?.color }}>
-              <span className="p">{r.status === 'dnf' ? '' : i + 1}</span>
+              <span className="p">{r.status === 'dnf' ? '' : i + 1}<PosArrow dir={moves[r.id]} /></span>
               <span className="bar" aria-hidden="true" />
               <span className="n"><Name name={d?.name} />{r.id === fastestId && <span className="fl" title="Vuelta rápida">VR</span>}{r.pen > 0 && <span className="pen">+{r.pen / 1000}s</span>}</span>
               <span className="g">{gap}</span>

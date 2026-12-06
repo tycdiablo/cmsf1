@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { TYRE, fmtMs } from '../lib/sim';
 import { sectorClass } from '../lib/telemetry';
 import { Name } from './ui';
+import { usePosChanges, PosArrow } from '../lib/posChanges';
 
 const FLAG = {
   verde: ['Pista libre', 'green'], sc: ['Safety Car', 'yellow'], vsc: ['Virtual Safety Car', 'yellow'],
@@ -99,6 +100,7 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
     });
   }, [order, laps, sec, t < 0 ? -1 : Math.floor(t / 1000), isRace, cars, pitting]);
 
+  const moves = usePosChanges(rows.filter((r) => !r.dnf).map((r) => r.id));
   if (t < 0) return <p className="muted">La tabla arranca con la sesión.</p>;
   return (
     <div className="lt-wrap">
@@ -120,7 +122,7 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
             return (
               <tr key={r.id} className={(picked === r.id ? 'picked ' : '') + (r.dnf ? 'out' : '')} style={{ '--team': d?.color }} tabIndex={0}
                 onClick={() => onPick(r.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(r.id); } }}>
-                <td className="lt-pos">{r.dnf ? '—' : r.pos}</td>
+                <td className="lt-pos">{r.dnf ? '—' : r.pos}<PosArrow dir={moves[r.id]} /></td>
                 <td><span className="lt-drv"><span className="lt-bar" /><b className="lt-code">{code(d?.name)}</b><span className="lt-name"><Name name={d?.name} /></span></span></td>
                 <td className="lt-hide-s">{r.status && <span className={'lt-st ' + r.status.toLowerCase()}>{r.status}</span>}</td>
                 <td><span className="lt-tyre">

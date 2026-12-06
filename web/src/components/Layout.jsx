@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
+import { usePageTitle } from '../lib/title';
 import Logo from './Logo';
 import { useAuth } from '../lib/auth';
 import { useLiveRace } from '../lib/live';
@@ -49,6 +50,7 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
   const { session, me, isAdmin } = useAuth();
   const loc = useLocation();
+  usePageTitle(loc.pathname);
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [loc.pathname]);
   const live = useLiveRace();
 

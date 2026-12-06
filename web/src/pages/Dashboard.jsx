@@ -17,6 +17,7 @@ import SectorPanel from '../components/SectorPanel';
 import { SESSION_LABEL, isRaceSession } from './SessionLive';
 import DrsZones from '../components/DrsZones';
 import { circuitForSim } from '../lib/circuit';
+import SessionChat from '../components/SessionChat';
 import TimingBoard, { StatusStrip, RaceControl } from '../components/TimingBoard';
 
 const PovCam = lazy(() => import('../components/PovCam'));
@@ -178,7 +179,7 @@ function DashboardInner({ sim, flags }) {
         <div className="wrap">
           <div>
             <p className="kicker">Dashboard · {b.season[sim.races.season_id]?.name}{circuit ? ` · ${circuit.name}` : ''}</p>
-            <h1 className="h1">{label}</h1>
+            <h1 className="h1" data-title={`Dashboard · ${label} · ${sim.races.name}`}>{label}</h1>
             <p className="kicker" style={{ margin: 0 }}>{sim.races.name}</p>
           </div>
           <div className="btn-row">
@@ -272,6 +273,7 @@ function DashboardInner({ sim, flags }) {
           </aside>
         </div>
       </div>
+      <SessionChat raceId={sim.race_id} session={sim.session} />
     </div>
   );
 }

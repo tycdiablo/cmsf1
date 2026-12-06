@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { useFeed, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { useFeed, TYRE, fmtMs, BROADCAST_DELAY_MS, lapsByDriver } from '../lib/sim';
+import { buildSchedule, locate } from '../lib/stints';
 import { buildText, waLink } from '../lib/whatsapp';
 import { isLight } from '../lib/format';
 import { useAuth } from '../lib/auth';
@@ -128,6 +129,22 @@ export default function SessionLive({ sim }) {
   const copy = async () => { try { await navigator.clipboard.writeText(text()); setCopied('ok'); setTimeout(() => setCopied(''), 2000); } catch { setCopied('error'); } };
 
   const remaining = phase === 'live' && cur ? (t < cur.start ? cur.start - t : cur.end - t) : 0;
+  // Reloj: "cuánto falta" o "cuánto va" (se recuerda la elección)
+  const [clockMode, setClockMode] = useState(() => { try { return localStorage.getItem('cmsf1-clock') ?? 'left'; } catch { return 'left'; } });
+  const flipClock = () => { const n = clockMode === 'left' ? 'elapsed' : 'left'; setClockMode(n); try { localStorage.setItem('cmsf1-clock', n); } catch { /* sin storage */ } };
+  const elapsed = phase === 'live' && cur ? Math.max(0, t - cur.start) : 0;
+  // OUT LAP / IN LAP de cada piloto en este momento (la vuelta rápida no lleva etiqueta)
+  const byDriverLaps = useMemo(() => lapsByDriver(feed.laps), [feed.laps]);
+  const tSec = Math.floor(t / 1000);
+  const lapKind = useMemo(() => {
+    if (phase !== 'live') return {};
+    const out = {};
+    for (const d of sim.input.drivers) {
+      const at = locate(buildSchedule(byDriverLaps.get(d.id) ?? [], sim.input.circuit.base_lap_ms, d.id), t);
+      if (at?.kind === 'out' || at?.kind === 'in') out[d.id] = at.kind;
+    }
+    return out;
+  }, [byDriverLaps, tSec, phase]); // eslint-disable-line react-hooks/exhaustive-deps
   const clockLabel = phase !== 'live' || !cur ? '' : t < cur.start ? `Arranca la ${cur.name} en` : t < cur.end ? `${cur.name === 'FP' ? 'Termina en' : `${cur.name} · quedan`}` : 'Bandera a cuadros: últimas vueltas';
 
   return (
@@ -136,7 +153,7 @@ export default function SessionLive({ sim }) {
         <div className="wrap">
           <div>
             <p className="kicker">{isTest ? b.season[extra.data.test.season_id]?.name : <>{b.season[sim.races.season_id]?.name} · Ronda {sim.races.round}</>}{extra.data?.circuit ? ` · ${extra.data.circuit.name}` : ''}</p>
-            <h1 className="h1">{label}</h1>
+            <h1 className="h1" data-title={`${label} · ${isTest ? extra.data?.test?.name ?? '' : sim.races.name}`}>{label}</h1>
             <p className="kicker" style={{ margin: 0 }}>{isTest ? extra.data.test.name : sim.races.name}</p>
           </div>
           {phase === 'live' && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
@@ -160,8 +177,12 @@ export default function SessionLive({ sim }) {
               {extra.data && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={feed.laps} offset={feed.offset} live={phase === 'live'} highlight={highlight} />}
               {phase === 'live' && (
                 <div className="session-clock">
-                  <span>{clockLabel}</span>
-                  {t < (cur?.end ?? 0) && <b>{mmss(remaining)}</b>}
+                  <span>{t >= (cur?.start ?? 0) && t < (cur?.end ?? 0) && clockMode === 'elapsed' ? `${cur.name === 'FP' ? 'Transcurrido' : `${cur.name} · van`}` : clockLabel}</span>
+                  {t < (cur?.end ?? 0) && (
+                    <button type="button" className="clock-flip" onClick={flipClock} title={clockMode === 'left' ? 'Ver cuánto va' : 'Ver cuánto falta'} aria-label={clockMode === 'left' ? 'Mostrar tiempo transcurrido' : 'Mostrar tiempo que falta'}>
+                      <b>{mmss(clockMode === 'elapsed' && t >= cur.start ? elapsed : remaining)}</b><small>{clockMode === 'elapsed' && t >= cur.start ? 'transcurrido' : 'falta'} ⇄</small>
+                    </button>
+                  )}
                   {segs.length > 1 && <span className="segs">{segs.map((s) => <i key={s.name} className={s.name === cur?.name ? 'on' : t > s.flag ? 'done' : ''}>{s.name}</i>)}</span>}
                 </div>
               )}
@@ -177,7 +198,7 @@ export default function SessionLive({ sim }) {
                       <li key={r.id} className={(danger ? 'danger ' : '') + (crashed.has(r.id) ? 'out' : '') + (sectorsOn ? ' pickable' : '') + (picked === r.id ? ' picked' : '')} style={{ '--team': info[r.id]?.color }}
                         {...(sectorsOn ? { onClick: () => pick(r.id), role: 'button', tabIndex: 0, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(r.id); } }, title: 'Ver tiempos de sector' } : {})}>
                         <span className="p">{i + 1}</span><span className="bar" />
-                        <span className="n"><Name name={info[r.id]?.name} /><small>{info[r.id]?.team?.name}</small></span>
+                        <span className="n"><Name name={info[r.id]?.name} />{lapKind[r.id] && <em className={'lapkind ' + lapKind[r.id]}>{lapKind[r.id] === 'out' ? 'OUT LAP' : 'IN LAP'}</em>}<small>{info[r.id]?.team?.name}</small></span>
                         <span className="tm">{r.best ? fmtMs(r.best) : '—'}</span>
                         <span className="g">{r.best && top && i > 0 ? `+${((r.best - top) / 1000).toFixed(3)}` : ''}</span>
                         <span className="l" title="Vueltas">{r.laps}</span>

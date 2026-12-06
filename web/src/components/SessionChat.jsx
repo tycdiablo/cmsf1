@@ -52,6 +52,8 @@ export default function SessionChat({ raceId, session }) {
   const [panel, setPanel] = useState(false);
   const [stickers, setStickers] = useState([]);
   const [rec, setRec] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(0);
   const lastId = useRef(0);
   const list = useRef(null);
   const recorder = useRef(null);
@@ -75,7 +77,11 @@ export default function SessionChat({ raceId, session }) {
     return () => clearInterval(t);
   }, [load]);
 
-  useEffect(() => { const el = list.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length]);
+  useEffect(() => { const el = list.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length, open]);
+  // Mientras está abierto, todo lo que llega queda leído; cerrado, cuenta los mensajes nuevos de los demás
+  useEffect(() => { if (open && msgs.length) setSeen(msgs[msgs.length - 1].id); }, [open, msgs]);
+  useEffect(() => { if (!seen && msgs.length) setSeen(msgs[msgs.length - 1].id); }, [msgs, seen]);
+  const unread = open ? 0 : msgs.filter((m) => m.id > seen && m.user_id !== auth?.user?.id).length;
 
   const loadStickers = useCallback(async () => {
     const { data } = await supabase.from('chat_stickers').select('*').order('id', { ascending: false }).limit(60);
@@ -157,7 +163,13 @@ export default function SessionChat({ raceId, session }) {
 
   if (!raceId || !session) return null;
   return (
-    <section className="chat panel" aria-label="Chat de la sesión">
+    <>
+    <button type="button" className={'chat-fab' + (open ? ' on' : '')} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Cerrar el chat' : `Abrir el chat${unread ? ` (${unread} sin leer)` : ''}`}>
+      <span aria-hidden="true">{open ? '×' : '💬'}</span>
+      {unread > 0 && <b className="chat-unread">{unread > 99 ? '99+' : unread}</b>}
+    </button>
+    {open && (
+    <section className="chat panel chat-float" aria-label="Chat de la sesión">
       <h2 className="h3 chat-title">Chat</h2>
       <ul className="chat-list" ref={list} aria-live="polite">
         {!msgs.length && <li className="faint chat-empty">Todavía no escribió nadie. Rompé el hielo.</li>}
@@ -192,5 +204,7 @@ export default function SessionChat({ raceId, session }) {
         </>
       )}
     </section>
+    )}
+    </>
   );
 }
