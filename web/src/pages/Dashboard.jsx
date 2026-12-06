@@ -18,6 +18,7 @@ import { SESSION_LABEL, isRaceSession } from './SessionLive';
 import DrsZones from '../components/DrsZones';
 import { circuitForSim } from '../lib/circuit';
 import { carAlerts } from '../lib/carAlerts';
+import LapCompare from '../components/LapCompare';
 import SessionChat from '../components/SessionChat';
 import TimingBoard, { StatusStrip, RaceControl } from '../components/TimingBoard';
 
@@ -269,6 +270,7 @@ function DashboardInner({ sim, flags }) {
                 {!showTele && !showSec && !showPov && <p className="muted">Las vistas del piloto están desactivadas por los admins.</p>}
               </section>
             )}
+            <div style={{ marginTop: 16 }}><LapCompare sec={sec} prof={prof} info={info} drivers={sim.input.drivers} t={t < 0 ? 0 : t} /></div>
           </div>
 
           <aside>
