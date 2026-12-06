@@ -157,9 +157,26 @@ function DashboardInner({ sim, flags }) {
     for (const r of feed.laps.values()) if (r.total_ms <= t && r.lap_ms && !r.deleted && (!best.has(r.driver_id) || r.lap_ms < best.get(r.driver_id).lap_ms)) best.set(r.driver_id, r);
     return ids.slice().sort((a, c) => (best.get(a)?.lap_ms ?? 9e9) - (best.get(c)?.lap_ms ?? 9e9) || a - c);
   }, [cars, feed.laps, isRace, t < 0 ? -1 : Math.floor(t / 2000)]);
-  const focus = picked ?? (isRace ? order[0] : null);
+  const focus = picked ?? order.find((id) => liveLaps?.[id] && !['in', 'out'].includes(liveLaps[id].kind)) ?? order[0] ?? null;
+  const liveFocus = liveLaps?.[focus];
   const microColors = useMemo(() => {
     if (!sec || focus == null || t < 0) return null;
+    // Motor en vivo: la vuelta en curso todavía no está publicada; se arma con los sectores que ya cerró
+    // (y lo recorrido del que está corriendo), repartidos en sus microsectores según el trazado.
+    if (liveFocus && prof && !['in', 'out'].includes(liveFocus.kind)) {
+      const per = MICRO / 3;
+      const pbs = sec.byDriver.get(focus)?.filter((r) => r.micro) ?? [];
+      return Array.from({ length: MICRO }, (_, m) => {
+        const k = Math.floor(m / per);
+        const total = liveFocus.done[k] ?? (k === liveFocus.cur ? liveFocus.proj : null);
+        if (total == null) return null;
+        if (k === liveFocus.cur && m - k * per >= Math.floor(liveFocus.frac * per)) return null;
+        const w = prof.share.slice(k * per, (k + 1) * per), sum = w.reduce((a, b) => a + b, 0);
+        const ms = (prof.share[m] / sum) * total;
+        const pb = Math.min(...pbs.map((r) => r.micro[m]), Infinity);
+        return sectorClass(ms, sec.bestMicro[m], pb) || 'yellow';
+      });
+    }
     const rows = byDriver.get(focus) ?? [];
     const row = rows.find((r) => r.lap_ms && r.total_ms - r.lap_ms <= t && t < r.total_ms);
     if (!row) return null;
@@ -172,7 +189,7 @@ function DashboardInner({ sim, flags }) {
       const pb = Math.min(...pbs.map((r) => r.micro[m]), Infinity);
       return sectorClass(mine.micro[m], sec.bestMicro[m], pb) || 'yellow';
     });
-  }, [sec, focus, byDriver, t < 0 ? -1 : Math.floor(t / 400)]);
+  }, [sec, focus, byDriver, prof, liveFocus?.cur, liveFocus?.done.join(), t < 0 ? -1 : Math.floor(t / 400)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Eventos
   const shown = feed.events.filter((e) => t >= 0 && e.t <= t);
@@ -207,6 +224,7 @@ function DashboardInner({ sim, flags }) {
           </div>
           <div className="btn-row">
             <Link className="btn small dark" to={`/vivo?sim=${sim.id}`}>Volver a la transmisión</Link>
+            <button type="button" className="btn small dark" onClick={() => window.dispatchEvent(new Event('cmsf1-open-chat'))}>💬 Chat de la sesión</button>
           </div>
         </div>
       </header>

@@ -58,6 +58,9 @@ export default function SessionChat({ raceId, session }) {
   const list = useRef(null);
   const recorder = useRef(null);
 
+  // Otros botones de la página (por ejemplo el del dashboard) pueden abrir el chat
+  useEffect(() => { const h = () => setOpen(true); window.addEventListener('cmsf1-open-chat', h); return () => window.removeEventListener('cmsf1-open-chat', h); }, []);
+
   const load = useCallback(async () => {
     if (!raceId || !session) return;
     const q = supabase.from('session_chat').select('*').eq('race_id', raceId).eq('session', session);
