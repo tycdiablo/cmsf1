@@ -196,7 +196,9 @@ export function livePlace(car, t, lastSecs, baseMs) {
     const b = [Number(car.ls)];
     for (let k = 0; k < s; k++) b.push(k === s - 1 ? t0 : b[k] + est(k));
     b.push(te);
-    for (let k = s + 1; k < 3; k++) b.push(b[k] + est(k));
+    // Los sectores que faltan: parciales de la vuelta anterior, al ritmo que lleva en este sector (salida, entrada, ataque…)
+    const pace = Number(car.sm[s]) > 0 ? Math.max(0.7, Math.min(1.6, (te - t0) / Number(car.sm[s]))) : 1;
+    for (let k = s + 1; k < 3; k++) b.push(b[k] + est(k) * pace);
     if (t < b[0]) { // todavía en el final de la vuelta anterior (en la transmisión)
       const f = 1 - (b[0] - t) / est(2);
       return { progress: Math.max(2 / 3, (2 + Math.max(0, f)) / 3) % 1, kind };
