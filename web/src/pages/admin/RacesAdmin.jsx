@@ -5,6 +5,7 @@ import { useQuery, must } from '../../lib/useQuery';
 import { fmtDateTime, statusLabel } from '../../lib/format';
 import { Loading } from '../../components/ui';
 import { useSaver, Field, clean } from './shared';
+import DangerDelete from './DangerDelete';
 
 // Los inputs datetime-local se interpretan SIEMPRE en hora argentina (UTC-3).
 const toArgInput = (iso) => {
@@ -21,6 +22,7 @@ export default function RacesAdmin() {
   const season = sid ?? b?.current?.id;
   const races = useRaces(season);
   const [edit, setEdit] = useState(null);
+  const [danger, setDanger] = useState(null); // { kind, id }
   const st = useQuery('settings', async () => supabase.from('settings').select('*').single().then(must));
   const settings = st.data;
   const s = useSaver();
@@ -44,7 +46,7 @@ export default function RacesAdmin() {
     const ok = edit.id ? await s.run(() => supabase.from('races').update(row).eq('id', edit.id)) : await s.run(() => supabase.from('races').insert(row));
     if (ok) { setEdit(null); races.reload(); }
   };
-  const del = async (r) => { if (confirm(`¿Borrar ${r.name}? Queda en el registro.`) && await s.run(() => supabase.from('races').delete().eq('id', r.id), 'Borrada.')) races.reload(); };
+  const del = (r) => setDanger({ kind: 'race', id: r.id });
   const next = (races.data.at(-1)?.round ?? 0) + 1;
 
   return (
@@ -55,9 +57,13 @@ export default function RacesAdmin() {
             {b.seasons.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
           {!isHist && <button className="btn" onClick={() => setEdit({ round: next, name: '', circuit_id: '', starts_at: '', laps: '', sprint: false, status: 'programada' })}>Agregar carrera</button>}
+          {!isHist && races.data.length > 0 && <button className="btn ghost small" onClick={() => setDanger({ kind: 'clear', id: season })}>Vaciar temporada</button>}
+          <button className="btn ghost small" onClick={() => setDanger({ kind: 'season', id: season })}>Borrar temporada</button>
         </div>
         {isHist && <p className="muted">Temporada importada: el calendario no se edita desde acá.</p>}
         {s.msg}
+        {danger && <DangerDelete kind={danger.kind} id={danger.id} onClose={() => setDanger(null)}
+          onDone={() => { const wasSeason = danger.kind === 'season'; setDanger(null); if (wasSeason) { setSid(null); base.reload?.(); } races.reload(); }} />}
         <div className="list-admin">
           {races.data.map((r) => (
             <div key={r.id}>
@@ -67,7 +73,7 @@ export default function RacesAdmin() {
               {!isHist && (
                 <span className="btn-row">
                   <button className="btn small dark" onClick={() => setEdit({ ...r, starts_at: toArgInput(r.starts_at), sprint_at: toArgInput(r.sprint_at), circuit_id: r.circuit_id ?? '', laps: r.laps ?? '', notes: r.notes ?? '' })}>Editar</button>
-                  {r.status === 'programada' && <button className="btn small ghost" onClick={() => del(r)}>Borrar</button>}
+                  <button className="btn small ghost" onClick={() => del(r)}>Borrar</button>
                 </span>
               )}
             </div>
