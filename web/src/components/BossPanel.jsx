@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth';
 import { useFlag } from '../lib/features';
 
 const TYRES = { S: ['Blando', '#e10600'], M: ['Medio', '#ffd400'], H: ['Duro', '#f4f4f7'], I: ['Intermedio', '#39b54a'], W: ['Lluvia', '#2b7bd8'] };
+const ERS = { recharge: 'Recargar', balanced: 'Balanceado', attack: 'Ataque' };
 const PACE = [['push', 'Atacar'], ['normal', 'Normal'], ['conserve', 'Cuidar gomas']];
 
 function Tyre({ t }) {
@@ -80,6 +81,13 @@ export default function BossPanel({ sim, info }) {
                   </div>
                 )}
               </div>
+              {(c.battery != null || c.brakes != null) && (
+                <p className="boss-sets">
+                  {c.battery != null && <span title="Batería del ERS">🔋 {c.battery}%{c.ers ? ` · ${ERS[c.ers] ?? c.ers}` : ''}</span>}
+                  {c.brakes != null && <span title="Temperatura de frenos (más de 70 pierde frenada)" style={{ color: c.brakes > 80 ? 'var(--red)' : undefined }}>🛑 Frenos {c.brakes}%</span>}
+                  {c.drs && <span>DRS</span>}
+                </p>
+              )}
               {c.sets && (
                 <p className="boss-sets" aria-label="Juegos nuevos que quedan">
                   Juegos nuevos: {Object.entries(TYRES).map(([k, [n, col]]) => <span key={k} title={n}><i style={{ background: col }} />{c.sets[k] ?? 0}</span>)}
@@ -98,6 +106,11 @@ export default function BossPanel({ sim, info }) {
                   {c.box_pending
                     ? <button className="btn small ghost" disabled={busy} onClick={() => send(c.driver_id, 'cancel_box', null, 'Parada cancelada.')}>Cancelar parada</button>
                     : <button className="btn small" disabled={busy} onClick={() => send(c.driver_id, 'box', { tyre: fo.tyre }, `${name} para al final de esta vuelta.`)}>Box, box</button>}
+                  {c.battery != null && (
+                    <div className="seg" role="group" aria-label="ERS">
+                      {Object.entries(ERS).map(([k, l]) => <button key={k} className={c.ers === k ? 'on' : ''} disabled={busy} onClick={() => send(c.driver_id, 'ers', k, `ERS: ${l.toLowerCase()}.`)}>{l}</button>)}
+                    </div>
+                  )}
                   <div className="seg" role="group" aria-label="Ritmo">
                     {PACE.map(([k, l]) => <button key={k} className={c.pace === k ? 'on' : ''} disabled={busy} onClick={() => send(c.driver_id, 'pace', k, `Ritmo: ${l.toLowerCase()}.`)}>{l}</button>)}
                   </div>

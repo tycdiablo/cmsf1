@@ -150,3 +150,36 @@ for (const session of ['practica1', 'clasificacion']) {
   if (o.tyres) fail('sin juegos no debería informar tyres');
   ok('sin juegos configurados, el motor se comporta igual que antes');
 }
+
+// 7) Física (neumáticos, frenos, ERS, DRS, aire sucio, evolución de pista)
+{
+  const physics = { tyre: true, brakes: true, ers: true, drs: true, dirty: true, evo: true };
+  let sumDelta = 0, n = 0, sameTop = 0;
+  for (const [i, seed] of seeds.entries()) {
+    const base = makeInput(16, 14, { rel: 40 });
+    const input = { ...base, physics, circuit: { ...base.circuit, drs_zones: 2 }, weather: { ...base.weather, track_c: 20 + i * 8 } };
+    const full = replay(input, seed, [{ id: 1, t: 100000, driver_id: 4, kind: 'ers', value: 'attack' }]);
+    let state = JSON.parse(JSON.stringify(initState(input, seed)));
+    const acc = { laps: [], events: [], weather: [] };
+    let h = -1, step = 0;
+    while (!state.done && step < 100000) {
+      h += 3000 + ((step * 7919) % 6000); step++;
+      const got = advance(state, input, seed, [{ id: 1, t: 100000, driver_id: 4, kind: 'ers', value: 'attack' }], h);
+      for (const x of got.laps) { if (x.total_ms > h) fail('vuelta del futuro con física'); acc.laps.push(x); }
+      for (const x of got.events) { if (x.t > h) fail('evento del futuro con física'); acc.events.push(x); }
+      acc.weather.push(...got.weather);
+      state = JSON.parse(JSON.stringify(state));
+    }
+    if ((await outputHash(full)) !== (await outputHash(toOutput(state, acc)))) fail(`física semilla ${i}: de a pedacitos ≠ de una`);
+    // Calibración: misma carrera sin física → tiempos parecidos y mismo tipo de orden
+    const plain = replay(base, seed, []);
+    const avg = (o) => { const v = o.laps.filter((x) => x.lap_ms && x.lap > 1).map((x) => x.lap_ms); return v.reduce((a, b) => a + b, 0) / v.length; };
+    sumDelta += avg(full) - avg(plain); n++;
+    const top = (o) => o.results.slice(0, 5).map((r) => r.driver_id);
+    sameTop += top(full).filter((x) => top(plain).includes(x)).length;
+    if (!state.cars[4].ers && !Object.values(state.cars).some((c) => c.ers)) fail('ERS sin estado');
+  }
+  ok(`física: de a pedacitos = de una; diferencia media de vuelta vs. sin física ${(sumDelta / n / 1000).toFixed(3)} s; top 5 compartido ${sameTop}/${n * 5}`);
+  if (Math.abs(sumDelta / n) > 1500) fail('la física cambia demasiado el ritmo medio (descalibra la liga)');
+  if (sameTop < n * 2) fail('la física desordena demasiado la liga');
+}

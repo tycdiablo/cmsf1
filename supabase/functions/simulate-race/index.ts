@@ -124,6 +124,12 @@ Deno.serve(async (req) => {
       admin.from('feature_flags').select('enabled').eq('key', 'live_engine').maybeSingle(),
       admin.from('feature_flags').select('enabled').eq('key', 'tyre_allocation').maybeSingle(),
     ]);
+    // Física del motor en vivo: qué partes están prendidas queda congelado en las entradas (entra al hash)
+    const { data: physFlags } = await admin.from('feature_flags').select('key, enabled')
+      .in('key', ['car_physics', 'tyre_model', 'ers_modes', 'drs_rules', 'dirty_air', 'track_evolution']);
+    const pf = (k: string) => !!physFlags?.find((x: any) => x.key === k)?.enabled;
+    const physicsAll = { brakes: pf('car_physics'), tyre: pf('tyre_model'), ers: pf('ers_modes'), drs: pf('drs_rules'), dirty: pf('dirty_air'), evo: pf('track_evolution') };
+    const physicsOn = Object.fromEntries(Object.entries(physicsAll).filter(([, v]) => v));
     // Sesión de prueba corta: se puede limitar la cantidad de pilotos (ej. 3)
     const maxDrivers = body.action === 'test' && Number(body.max_drivers) ? Math.max(1, Math.round(Number(body.max_drivers))) : null;
     const entries = maxDrivers ? (entriesAll ?? []).slice(0, maxDrivers) : entriesAll;
@@ -181,6 +187,7 @@ Deno.serve(async (req) => {
       strategies: strategies.length ? strategies.map((x: any) => ({ driver_id: x.driver_id, plan: x.plan })) : undefined,
       custom_strategies: customStrategies.length ? customStrategies.map((x: any) => ({ driver_id: x.driver_id, start: x.start, stops: x.stops })) : undefined,
       plans: plans.length ? plans.map((x: any) => ({ session: x.session, driver_id: x.driver_id, mode: x.mode, runs: x.runs, tow_for: x.tow_for ?? null, tow_seg: x.tow_seg ?? null })) : undefined,
+      physics: live && Object.keys(physicsOn).length ? physicsOn : undefined,
       tyre_sets: tyreSets,
       tyre_used: tyreUsed && Object.keys(tyreUsed).length ? tyreUsed : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places })) : undefined,
@@ -189,6 +196,7 @@ Deno.serve(async (req) => {
         base_lap_ms: baseLap, kind: circuit.kind,
         overtaking: circuit.overtaking, pit_loss_ms: Math.round(Number(circuit.pit_loss_s ?? 21) * 1000),
         corners, turns: circuit.turns ?? 14,
+        ...(live && physicsOn.drs ? { drs_zones: circuit.drs_zones ?? 2 } : {}),
       },
       weather: {
         air_c: air, track_c: Math.round((air + 6 + rnd() * 14) * 10) / 10, wind_kmh: Math.round(rnd() * 25),

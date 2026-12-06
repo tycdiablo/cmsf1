@@ -24,6 +24,8 @@ export const ENGINE_VERSION = 'cmsf1-sim/9';
 
 const DRY = ['S', 'M', 'H'];
 const SECTOR_SPLIT = [0.33, 0.35, 0.32];
+/** Temperatura de pista ideal de cada compuesto de seco (°C); ±8 °C sin penalización. */
+const TYRE_WINDOW = { S: 26, M: 34, H: 42 };
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 
 // ───── Copia congelada de las utilidades del motor v8 (no depende de engine.js, que puede cambiar) ─────
@@ -320,17 +322,18 @@ function initRace(input, seed) {
 // Registro: [{ id, t, driver_id, kind, value }] ordenado por (t, id). Vale desde el sector que empieza en t o después.
 function activeDecisions(decisions, id, t) {
   const mine = (decisions ?? []).filter((d) => d.driver_id === id && d.t <= t);
-  let box = null, pace = null, plan = null, boxT = -1, manual = false, go = null, goT = -1;
+  let box = null, pace = null, plan = null, boxT = -1, manual = false, go = null, goT = -1, ers = null;
   for (const d of mine) {
-    if (d.kind === 'auto') { box = null; pace = null; plan = null; manual = false; go = null; continue; }
+    if (d.kind === 'auto') { box = null; pace = null; plan = null; manual = false; go = null; ers = null; continue; }
     if (d.kind === 'manual') manual = true;
     if (d.kind === 'box') { box = d.value ?? {}; boxT = d.t; }
     if (d.kind === 'cancel_box') { box = null; }
     if (d.kind === 'pace') pace = d.value;
     if (d.kind === 'plan') plan = d.value;
     if (d.kind === 'go') { go = d.value ?? {}; goT = d.t; }
+    if (d.kind === 'ers') ers = ['recharge', 'balanced', 'attack'].includes(d.value) ? d.value : null;
   }
-  return { box, boxT, pace, plan, manual, go, goT };
+  return { box, boxT, pace, plan, manual, go, goT, ers };
 }
 
 // ───────────────────────── Avance ─────────────────────────
@@ -391,12 +394,55 @@ function advanceRace(state, input, seed, decisions, horizon) {
     const fuel = (1 - (lap - 1) / L) * (2600 - cc.car.efficiency * 6);
     const life = TYRES[st.tyre].life * L;
     const paceDeg = st.pace === 'push' ? 1.4 : st.pace === 'conserve' ? 0.65 : 1;
-    const degMs = TYRES[st.tyre].deg * ctx.degScale * cc.wearF * paceDeg * st.age * (1 + (w.track_c - 30) * 0.012);
+    const degMs = TYRES[st.tyre].deg * ctx.degScale * cc.wearF * paceDeg * (st.age + (st.wearX ?? 0)) * (1 + (w.track_c - 30) * 0.012);
     const cliff = st.age > life ? (st.age - life) * 380 * cc.wearF : 0;
     let lapMs = ctx.base - cc.carDelta - (p.pace - 70) * ctx.k.driver + fuel + TYRES[st.tyre].offset + degMs + cliff
       + wetPenalty(st.tyre, w.wet) + w.wet * 6500 + st.damage + (st.pace === 'push' ? -260 : st.pace === 'conserve' ? 320 : 0);
     let t = lapMs * SECTOR_SPLIT[s] + rng.n() * ctx.k.sigma * (1.5 - p.consistency / 100) * (lap === 1 ? 2.6 : 1) * 0.58;
     if (lap === 1 && s === 0) t += 2200 + (st.grid - 1) * 55;
+    // ── Física (sólo si las entradas de la sesión la traen: input.physics; si no, igual que antes)
+    const ph = input.physics;
+    st.drs = false;
+    if (ph) {
+      const prevCar = S.secLast[s];
+      const gapAhead = prevCar && prevCar.id !== st.id && !S.cars[prevCar.id].out && prevCar.tStart != null ? t0 - prevCar.tStart : null;
+      const close = flag === 'verde' && gapAhead !== null && gapAhead >= 0 && gapAhead < 1000;
+      let dMs = 0;
+      // Neumático fuera de su ventana de temperatura: menos grip y, si está muy caliente, más desgaste
+      if (ph.tyre && DRY.includes(st.tyre)) {
+        const off = w.track_c - TYRE_WINDOW[st.tyre];
+        dMs += Math.max(0, Math.abs(off) - 8) * 35 * SECTOR_SPLIT[s];
+        if (off > 8) st.wearX = Math.round(((st.wearX ?? 0) + (off - 8) * 0.004) * 1000) / 1000;
+      }
+      // Frenos calientes: fade y, al límite, falla
+      if (ph.brakes) {
+        if (st.brk === undefined) st.brk = 30;
+        if (st.brk > 70) dMs += (st.brk - 70) * 25 * SECTOR_SPLIT[s];
+      }
+      // ERS: ataque gasta batería y gana tiempo; recarga al revés. En automático decide la IA.
+      if (ph.ers) {
+        if (st.bat === undefined) st.bat = 100;
+        let mode = dec.ers ?? (dec.manual ? 'balanced' : close && st.bat > 40 ? 'attack' : st.bat < 25 ? 'recharge' : 'balanced');
+        if (mode === 'attack' && st.bat <= 0) mode = 'balanced';
+        st.ers = mode;
+        if (flag === 'verde') {
+          dMs += (mode === 'attack' ? -350 : mode === 'recharge' ? 250 : 0) * SECTOR_SPLIT[s];
+          st.bat = clamp(st.bat + (mode === 'attack' ? -6 : mode === 'recharge' ? 5 : 0), 0, 100);
+        } else st.bat = clamp(st.bat + 4, 0, 100);
+      }
+      // Evolución de pista: más goma en la línea, más rápido (se lava con lluvia)
+      if (ph.evo) dMs -= Math.min(S.rubber ?? 0, 30) * 22 * SECTOR_SPLIT[s];
+      // DRS (regla del segundo en la detección) y aire sucio / rebufo
+      if (close && w.wet < 0.2) {
+        const zones = input.circuit.drs_zones ?? 1;
+        if (ph.drs && s === 0 && lap > 2 && zones > 0) { st.drs = true; dMs -= 180 * zones; }
+        if (ph.dirty) {
+          if (s === 1) { dMs += 140; st.wearX = Math.round(((st.wearX ?? 0) + 0.15) * 1000) / 1000; }
+          else if (s === 0 && !st.drs) dMs -= 70;
+        }
+      }
+      t += dMs;
+    }
     st.note = null; st.pend = [];
     if (flag === 'verde') {
       const errMul = st.pace === 'push' ? 1.4 : 1;
@@ -408,6 +454,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       } else if (rng.chance((0.006 + w.wet * 0.01) / 3)) st.note = 'limits';
     }
     if (!st.note && rng.chance((0.018 + (100 - cc.car.reliability) * 0.0006) / L / 3)) st.note = 'failure';
+    if (!st.note && ph?.brakes && st.brk > 85 && rngFor(seed, KEY.flag, st.id, lap, s + 20).chance((st.brk - 85) * 0.002)) { st.note = 'failure'; st.brakeFail = true; }
     if (flag === 'SC' || flag === 'VSC') t = Math.max(t, ctx.base * (flag === 'SC' ? 1.38 : 1.3) * SECTOR_SPLIT[s]);
 
     // Boxes: se decide al empezar el último sector (vuelta de entrada)
@@ -458,7 +505,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
         const lapped = aSt.laps < st.laps;
         const orng = rngFor(seed, KEY.ot, st.id, lap, s);
         let pOt = lapped ? 0.95 : 0.16 + clamp((aEnd - end) / 1000, 0, 3) * 0.22 + (ctx.circuit.overtaking - 50) / 200
-          + (p.attack - ctx.cars[ahead.id].profile.defend) / 250 + (s === 0 && lap > 2 && w.wet < 0.2 ? 0.12 : 0);
+          + (p.attack - ctx.cars[ahead.id].profile.defend) / 250 + (ph?.drs ? (st.drs ? 0.22 : 0) : s === 0 && lap > 2 && w.wet < 0.2 ? 0.12 : 0);
         if (aSt.pitThisLap && s === 2) pOt = 0.97;
         if (st.pitThisLap && s === 2) pOt = 0.03;
         if (!lapped && orng.chance(0.004 * (1 + w.wet * 2) + (lap === 1 ? 0.007 : 0))) {
@@ -473,7 +520,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       }
     }
     st.tEnd = Math.round(Math.max(end, t0 + 1000));
-    S.secLast[s] = { id: st.id, tEnd: st.tEnd };
+    S.secLast[s] = { id: st.id, tEnd: st.tEnd, tStart: t0 };
   }
 
   function nextDry(st) {
@@ -492,7 +539,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
     if (st.note === 'crash' || st.note === 'failure') {
       st.out = true; st.outLap = lap;
       if (st.note === 'crash') { st.reason = 'accidente'; ev(t1, lap, 'crash', `💥 ¡Accidente de ${cc.name} en ${corner(ir, ctx.circuit)}! Abandona.`, { drivers: [st.id] }); }
-      else { st.reason = pick(ir, ['motor', 'caja de cambios', 'hidráulica', 'frenos', 'suspensión', 'MGU-K']); ev(t1, lap, 'dnf', `🔧 ${cc.name} abandona por falla de ${st.reason}.`, { drivers: [st.id] }); }
+      else { st.reason = st.brakeFail ? 'frenos' : pick(ir, ['motor', 'caja de cambios', 'hidráulica', 'frenos', 'suspensión', 'MGU-K']); ev(t1, lap, 'dnf', `🔧 ${cc.name} abandona por falla de ${st.reason}.`, { drivers: [st.id] }); }
       out.laps.push({ lap, driver_id: st.id, lap_ms: null, total_ms: Math.round(t1), tyre: st.tyre, tyre_age: st.age, pits: st.pits, status: 'dnf', pen_ms: st.penMs, pos: null, gap_ms: null, int_ms: null });
       neutralize(st, cc, t1, lap, st.note === 'crash' ? 'crash' : 'stopped');
       st.tEnd = null;
@@ -510,9 +557,14 @@ function advanceRace(state, input, seed, decisions, horizon) {
     // Fin de vuelta
     const lapMs = t1 - st.lapStart;
     st.laps = lap; st.sec = 0; st.tStart = t1; st.tEnd = null; st.lapStart = t1; st.age += 1;
+    if (input.physics?.brakes) {
+      const heat = (st.pace === 'push' ? 14 : st.pace === 'conserve' ? 5 : 9) + (ctx.circuit.kind === 'lento' ? 4 : ctx.circuit.kind === 'velocidad' ? -2 : 0);
+      st.brk = clamp((st.brk ?? 30) + heat - (S.flag.kind === 'verde' ? 10 : 18), 0, 100);
+    }
     const pit = st.pitThisLap;
     if (pit) {
       const from = st.tyre;
+      if (st.wearX) st.wearX = 0;
       if (st.bag) { returnSet(st.bag, from, st.age); const got = takeSet(st.bag, pit.to, true); pit.to = got.tyre; st.tyre = got.tyre; st.age = got.age; }
       else { st.tyre = pit.to; st.age = 0; }
       if (!st.used.includes(pit.to)) st.used.push(pit.to); st.pits += 1; st.rainCall = 0; st.stuck = 0;
@@ -536,7 +588,10 @@ function advanceRace(state, input, seed, decisions, horizon) {
       status: 'run', pen_ms: st.penMs, pos, gap_ms: t1 - cr.first, int_ms: cr.last === null ? 0 : t1 - cr.last };
     cr.n += 1; cr.last = t1;
     if (lap === 1 && st.grid - pos >= 3) ev(t1, 1, 'start', `🚀 Gran largada de ${cc.name}: de P${st.grid} a P${pos}.`, { drivers: [st.id] });
-    if (pos === 1) S.leaderLap = lap;
+    if (pos === 1) {
+      S.leaderLap = lap;
+      if (input.physics?.evo) { const wl = ctx.weather[Math.min(lap, ctx.weather.length) - 1]; S.rubber = wl.wet < 0.2 ? (S.rubber ?? 0) + 1 : Math.max(0, (S.rubber ?? 0) - 4); }
+    }
     // Bandera a cuadros: el líder completa la distancia; los demás terminan la vuelta en curso
     if (S.finishT === null && lap >= L) S.finishT = t1;
     if (S.finishT !== null) { st.done = true; st.finalT = t1; row.status = 'fin'; }
@@ -745,7 +800,8 @@ function advanceSession(S, input, seed, decisions, horizon) {
     const evo = -Math.min(900, t0 / 1000 * 0.25); // la pista mejora con las vueltas (goma en la línea)
     const pushMs = c.lapKind === 'push' && quali ? -1200 - (S.segs[S.segIdx].seg || 0) * 140 : 0;
     const lapMs = (ctx.base - cc.carDelta - (p.pace - 70) * ctx.k.driver + TYRES[c.tyre].offset + wetPenalty(c.tyre, w.wet) + w.wet * 6500
-      + TYRES[c.tyre].deg * c.age * 3 + fuel + evo + pushMs) * KIND_MUL[c.lapKind];
+      + TYRES[c.tyre].deg * c.age * 3 + fuel + evo + pushMs
+      + (input.physics?.tyre && DRY.includes(c.tyre) ? Math.max(0, Math.abs(w.track_c - TYRE_WINDOW[c.tyre]) - 8) * 35 : 0)) * KIND_MUL[c.lapKind];
     let t = lapMs * SECTOR_SPLIT[s] + rng.n() * ctx.k.sigma * (1.5 - p.consistency / 100) * 0.42;
     c.note = null; c.pend = [];
     if (c.lapKind === 'push' || c.lapKind === 'long') {
