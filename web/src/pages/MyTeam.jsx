@@ -65,6 +65,8 @@ export default function MyTeam() {
   const teamId = me?.team_id;
   const modeQ = useQuery(teamId && season ? `rdmode:${teamId}:${season.id}` : null, async () =>
     supabase.from('team_rd_mode').select('manual').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must), [teamId, season?.id]);
+  // Por defecto decide el jefe: la IA sólo desarrolla si el equipo eligió "Automático"
+  const rdManual = modeQ.data?.manual ?? true;
   const q = useQuery(teamId && season ? `myteam:${teamId}:${season.id}` : null, async () => {
     const [fin, ledger, projects, catalog, car, avg, races, settings, penalties, entries] = await Promise.all([
       supabase.from('team_finances').select('*').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must),
@@ -184,11 +186,11 @@ export default function MyTeam() {
             {fl('rd_auto') && (
               <div className="panel pad rd-mode">
                 <div className="seg" role="group" aria-label="Quién decide el desarrollo">
-                  <button className={!modeQ.data?.manual ? 'on' : ''} aria-pressed={!modeQ.data?.manual} disabled={busy} onClick={() => call(() => supabase.rpc('rd_set_mode', { p_manual: false }), 'La IA del equipo se encarga del desarrollo.').then(() => modeQ.reload())}>Automático (IA)</button>
-                  <button className={modeQ.data?.manual ? 'on' : ''} aria-pressed={!!modeQ.data?.manual} disabled={busy} onClick={() => call(() => supabase.rpc('rd_set_mode', { p_manual: true }), 'Ahora el desarrollo lo decidís vos.').then(() => modeQ.reload())}>Lo decido yo</button>
+                  <button className={!rdManual ? 'on' : ''} aria-pressed={!rdManual} disabled={busy} onClick={() => call(() => supabase.rpc('rd_set_mode', { p_manual: false }), 'La IA del equipo se encarga del desarrollo.').then(() => modeQ.reload())}>Automático (IA)</button>
+                  <button className={rdManual ? 'on' : ''} aria-pressed={rdManual} disabled={busy} onClick={() => call(() => supabase.rpc('rd_set_mode', { p_manual: true }), 'Ahora el desarrollo lo decidís vos.').then(() => modeQ.reload())}>Lo decido yo</button>
                 </div>
                 <p className="faint" style={{ margin: '8px 0 0', fontSize: '0.85rem' }}>
-                  {modeQ.data?.manual
+                  {rdManual
                     ? 'Vos elegís qué se diseña, cuándo y cómo. La IA no gasta nada.'
                     : 'La IA del equipo instala lo que está listo y arranca una mejora por vez, sin gastar más del 30 % del saldo ni pasarse del tope o del límite de motor. Podés seguir empezando mejoras a mano.'}
                 </p>

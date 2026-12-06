@@ -183,10 +183,15 @@ Deno.serve(async (req) => {
     // Cupo de juegos nuevos que se pueden estrenar en esta sesión (como en la F1)
     const newMax = live && tyreFlag?.enabled ? settings.tyre_new_limits?.[session] : null;
     // Tandas largas de las prácticas: en carrera (y sprint) cada piloto cuida mejor los compuestos que probó
-    let prep: any;
+    let prep: any, practice: any;
     if (live && isRace) {
       const { data: lr } = await admin.rpc('long_run_data', { p_race: race.id });
       if (lr && Object.keys(lr).length) prep = lr;
+    }
+    // Conocimiento de pista: vueltas cronometradas en las prácticas (clasificación, sprint y carrera)
+    if (live && !session.startsWith('practica')) {
+      const { data: pl } = await admin.rpc('practice_laps_data', { p_race: race.id });
+      if (pl && Object.keys(pl).length) practice = pl;
     }
 
     // Entradas congeladas (todo esto entra al hash)
@@ -203,6 +208,7 @@ Deno.serve(async (req) => {
       tyre_used: tyreUsed && Object.keys(tyreUsed).length ? tyreUsed : undefined,
       tyre_rules: newMax && Object.keys(newMax).length ? { new_max: newMax } : undefined,
       prep,
+      practice,
       // "Lo decido yo" no vuelve solo a boxes en prácticas y gomas pasadas de vida pueden pinchar (motor en vivo)
       features: live ? { manual_hold: true, punctures: true } : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places })) : undefined,

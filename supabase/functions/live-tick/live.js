@@ -259,7 +259,7 @@ function context(input, seed) {
     const form = rng.n() * base * 0.0026;
     cars[d.id] = {
       id: d.id, name: d.name, team_id: d.team_id, team: teamName[d.team_id] ?? '', profile: driverProfile(d.rating), car,
-      carDelta: (carScore(car, circuit.kind) - 50) * k.car + setup[d.team_id] + form, wearF: 1.3 - (car.tyre_wear / 100) * 0.6,
+      carDelta: (carScore(car, circuit.kind) - 50) * k.car + setup[d.team_id] + form + knowledge(input, d.id, base), wearF: 1.3 - (car.tyre_wear / 100) * 0.6,
       ...(input.prep?.[d.id] ? { prep: input.prep[d.id] } : {}),
     };
   }
@@ -337,6 +337,16 @@ function initRace(input, seed) {
  * mejor conoce cómo se gasta y lo cuida en carrera (hasta −12% de degradación con 12 vueltas o más de datos).
  * Sólo si la carrera trae input.prep; si no, factor 1 (igual que siempre).
  */
+/**
+ * Conocimiento de pista (input.practice = vueltas cronometradas de cada piloto en las prácticas del finde):
+ * en la clasificación y la carrera, hasta 0,2 % más rápido por vuelta con 40 vueltas o más. Sin el dato, 0.
+ */
+function knowledge(input, id, base) {
+  if (!input.practice) return 0;
+  const n = Number(input.practice[id]) || 0;
+  return base * 0.002 * Math.min(1, n / 40);
+}
+
 function prepF(cc, tyre) {
   if (!cc.prep) return 1;
   const n = Number(cc.prep[tyre]) || 0;
