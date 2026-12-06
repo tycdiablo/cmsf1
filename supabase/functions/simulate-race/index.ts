@@ -115,13 +115,14 @@ Deno.serve(async (req) => {
       }
     }
 
-    const [{ data: circuit }, { data: entriesAll }, { data: teams }, { data: liveFlag }] = await Promise.all([
+    const [{ data: circuit }, { data: entriesAll }, { data: teams }, { data: liveFlag }, { data: tyreFlag }] = await Promise.all([
       admin.from('circuits').select('*').eq('id', race.circuit_id).single(),
       pretest
         ? admin.from('pretest_drivers').select('driver_id, team_id, drivers(id, name, rating, number, attrs)').eq('pretest_id', pretest.id)
         : admin.from('season_entries').select('driver_id, team_id, drivers(id, name, rating, number, attrs)').eq('season_id', race.season_id),
       admin.from('teams').select('id, name'),
       admin.from('feature_flags').select('enabled').eq('key', 'live_engine').maybeSingle(),
+      admin.from('feature_flags').select('enabled').eq('key', 'tyre_allocation').maybeSingle(),
     ]);
     // Sesión de prueba corta: se puede limitar la cantidad de pilotos (ej. 3)
     const maxDrivers = body.action === 'test' && Number(body.max_drivers) ? Math.max(1, Math.round(Number(body.max_drivers))) : null;
@@ -161,6 +162,16 @@ Deno.serve(async (req) => {
       : session.startsWith('clasificacion') ? { q1_ms: Math.round(avail * 0.4), q2_ms: Math.round(avail * 0.33), q3_ms: Math.round(avail * 0.27), break_ms: 60000 }
       : undefined;
 
+    // Juegos de neumáticos del fin de semana (sólo motor en vivo): lo que le quedó a cada piloto en la última sesión
+    let tyreSets: any, tyreUsed: any;
+    if (live && tyreFlag?.enabled) {
+      const alloc = settings.tyre_allocation ?? { S: 8, M: 3, H: 2, I: 4, W: 3 };
+      const { data: usage } = await admin.from('tyre_usage').select('driver_id, new_left, used, saved_at, race_sims!inner(status)')
+        .eq('race_id', race.id).neq('race_sims.status', 'anulada').order('saved_at', { ascending: true });
+      tyreSets = { default: alloc }; tyreUsed = {};
+      for (const u of usage ?? []) { tyreSets[u.driver_id] = u.new_left; tyreUsed[u.driver_id] = u.used; }
+    }
+
     // Entradas congeladas (todo esto entra al hash)
     const input = {
       engine: live ? LIVE_ENGINE : ENGINE_VERSION,
@@ -170,6 +181,8 @@ Deno.serve(async (req) => {
       strategies: strategies.length ? strategies.map((x: any) => ({ driver_id: x.driver_id, plan: x.plan })) : undefined,
       custom_strategies: customStrategies.length ? customStrategies.map((x: any) => ({ driver_id: x.driver_id, start: x.start, stops: x.stops })) : undefined,
       plans: plans.length ? plans.map((x: any) => ({ session: x.session, driver_id: x.driver_id, mode: x.mode, runs: x.runs, tow_for: x.tow_for ?? null, tow_seg: x.tow_seg ?? null })) : undefined,
+      tyre_sets: tyreSets,
+      tyre_used: tyreUsed && Object.keys(tyreUsed).length ? tyreUsed : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places })) : undefined,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,

@@ -19,7 +19,7 @@ export default function RulesAdmin() {
       setF({ ...st.data, season_name: season.name, points_race: season.points_race.join(', '), points_sprint: season.points_sprint.join(', '), fastest_lap_point: season.fastest_lap_point, rules: season.rules ?? '',
         prize_race: (st.data.prize_race ?? []).map((n) => n / 1e6).join(', '), prize_sprint: (st.data.prize_sprint ?? []).map((n) => n / 1e6).join(', '),
         prize_season: (st.data.prize_season ?? []).map((n) => n / 1e6).join(', '), start_funds: (st.data.start_funds ?? 0) / 1e6,
-        repair_cost: (st.data.repair_cost ?? 0) / 1e6 });
+        repair_cost: (st.data.repair_cost ?? 0) / 1e6, tyre_allocation: { S: 8, M: 3, H: 2, I: 4, W: 3, ...(st.data.tyre_allocation ?? {}) } });
     }
   }, [st.data, season, f]);
   if (!f) return <Loading />;
@@ -38,6 +38,7 @@ export default function RulesAdmin() {
         start_funds: Math.round(Number(f.start_funds) * 1e6), repair_cost: Math.round(Number(f.repair_cost) * 1e6),
         prize_race: millions(f.prize_race), prize_sprint: millions(f.prize_sprint), prize_season: millions(f.prize_season),
         tunnel_hours_base: Number(f.tunnel_hours_base), pu_limit: Number(f.pu_limit), pu_grid_penalty: Number(f.pu_grid_penalty),
+        tyre_allocation: Object.fromEntries(Object.entries(f.tyre_allocation).map(([k, v]) => [k, Math.max(0, Math.min(20, Math.round(Number(v) || 0)))])),
       }).eq('id', true);
       if (a.error) throw a.error;
       const b = await supabase.from('seasons').update({ name: f.season_name.trim(), points_race: pr, points_sprint: ps, fastest_lap_point: f.fastest_lap_point, rules: f.rules.trim() || null }).eq('id', season.id);
@@ -91,6 +92,13 @@ export default function RulesAdmin() {
           <Field id="th2" label="Horas de túnel base por período" hint="El 1.º recibe el 70 %, el último el 115 %."><input id="th2" type="number" min="0" value={f.tunnel_hours_base} onChange={set('tunnel_hours_base')} /></Field>
           <Field id="pl2" label="Límite de componentes de motor"><input id="pl2" type="number" min="1" max="20" value={f.pu_limit} onChange={set('pu_limit')} /></Field>
           <Field id="pg2" label="Penalización si se pasa (lugares)"><input id="pg2" type="number" min="0" max="20" value={f.pu_grid_penalty} onChange={set('pu_grid_penalty')} /></Field>
+        </div>
+        <h3 className="h3" style={{ marginTop: 16 }}>Juegos de neumáticos por fin de semana</h3>
+        <p className="faint" style={{ marginTop: 0 }}>Cuántos juegos de cada compuesto tiene cada piloto para todo el fin de semana (prácticas, qualy y carrera). Se aplica con la función "Juegos de neumáticos por fin de semana" prendida y el motor en vivo. Un cambio vale para las sesiones que se programen después.</p>
+        <div className="form-row">
+          {[['S', 'Blandos'], ['M', 'Medios'], ['H', 'Duros'], ['I', 'Intermedios'], ['W', 'Lluvia']].map(([k, l]) => (
+            <Field key={k} id={'ty' + k} label={l}><input id={'ty' + k} type="number" min="0" max="20" value={f.tyre_allocation[k]} onChange={(e) => setF({ ...f, tyre_allocation: { ...f.tyre_allocation, [k]: e.target.value } })} /></Field>
+          ))}
         </div>
       </section>
       <div><button className="btn" disabled={s.busy}>Guardar reglamento</button></div>

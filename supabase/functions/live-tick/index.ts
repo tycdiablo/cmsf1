@@ -44,6 +44,7 @@ Deno.serve(async (req) => {
         payload.results = full.results;
         payload.fastest = full.fastest;
         payload.quali = full.quali; // prácticas y clasificación: tabla oficial
+        payload.tyres_left = full.tyres ?? null;
         payload.output_hash = await outputHash(full);
         payload.laps_total = full.laps_total;
         payload.end_ms = state.finishT ?? horizon;
@@ -51,6 +52,8 @@ Deno.serve(async (req) => {
       }
       const { data: r, error: e2 } = await admin.rpc('live_commit', { p: payload });
       if (e2) throw new Error(e2.message);
+      // Juegos de neumáticos que le quedan a cada piloto para el resto del fin de semana
+      if (state.done && r === 'ok' && payload.tyres_left?.length) await admin.rpc('live_save_tyres', { p_sim: sim_id, p_tyres: payload.tyres_left });
       report.push({ sim_id, horizon, laps: got.laps.length, events: got.events.length, done: !!state.done, commit: r });
     } catch (e) {
       const msg = (e as Error).message ?? String(e);

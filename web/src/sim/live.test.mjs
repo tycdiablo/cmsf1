@@ -113,3 +113,40 @@ for (const session of ['practica1', 'clasificacion']) {
     ok(`${session} semilla ${seed.slice(0, 6)}: ${full.laps.length} vueltas cronometradas, pole/mejor ${fmtLap(full.quali[0].best)} · piloto en manual: ${mine.length} vueltas, salió por orden: ${!!radio}`);
   }
 }
+
+// 6) Juegos de neumáticos por fin de semana
+{
+  const alloc = { S: 3, M: 2, H: 2, I: 2, W: 1 };
+  const total = (x) => Object.values(x.new_left).reduce((a, b) => a + b, 0) + Object.values(x.used).reduce((a, b) => a + b.length, 0);
+  for (const session of ['practica1', 'clasificacion', 'carrera']) {
+    const base = makeInput(12, session === 'carrera' ? 12 : 1);
+    const input = { ...base, race: { ...base.race, session }, tyre_sets: { default: alloc },
+      ...(session === 'practica1' ? { format: { duration_ms: 25 * 60000 } } : session === 'clasificacion' ? { format: { q1_ms: 300000, q2_ms: 240000, q3_ms: 200000, break_ms: 60000 } } : {}) };
+    for (const seed of seeds.slice(0, 2)) {
+      const full = replay(input, seed, []);
+      let state = JSON.parse(JSON.stringify(initState(input, seed)));
+      const acc = { laps: [], events: [], weather: [] };
+      let h = -1, step = 0;
+      while (!state.done && step < 100000) {
+        h += 2500 + ((step * 7919) % 6000); step++;
+        const got = advance(state, input, seed, [], h);
+        acc.laps.push(...got.laps); acc.events.push(...got.events); acc.weather.push(...got.weather);
+        state = JSON.parse(JSON.stringify(state));
+      }
+      const chunked = toOutput(state, acc);
+      if ((await outputHash(full)) !== (await outputHash(chunked))) fail(`${session} con juegos: de a pedacitos ≠ de una`);
+      if (JSON.stringify(full.tyres) !== JSON.stringify(chunked.tyres)) fail(`${session}: juegos distintos`);
+      if (!full.tyres?.length) fail(`${session}: no informa juegos`);
+      for (const x of full.tyres) {
+        if (Object.values(x.new_left).some((v) => v < 0)) fail('juegos negativos');
+        if (total(x) !== 10) fail(`${session}: se perdieron o aparecieron juegos (${total(x)})`);
+      }
+      const usedS = full.tyres.reduce((a, x) => a + (alloc.S - x.new_left.S), 0);
+      ok(`${session} con juegos: ${full.tyres.length} pilotos, blandos nuevos usados en total ${usedS}, de a pedacitos = de una`);
+    }
+  }
+  // Sin juegos en las entradas: resultado idéntico al de antes (no aparece "tyres")
+  const o = replay(makeInput(8, 6), seeds[0], []);
+  if (o.tyres) fail('sin juegos no debería informar tyres');
+  ok('sin juegos configurados, el motor se comporta igual que antes');
+}

@@ -171,6 +171,37 @@ function wetPenalty(tyre, w) {
 }
 function bestTyreFor(w) { return w > 0.65 ? 'W' : w > 0.2 ? 'I' : null; }
 
+// ───── Juegos de neumáticos por fin de semana (sólo si las entradas traen input.tyre_sets; si no, todo como antes)
+// bag = { n: juegos nuevos por compuesto, u: vueltas de cada juego usado }. Se sale con uno nuevo si hay y se pidió
+// uno nuevo; si no, con el usado más fresco; si no queda nada de ese compuesto, con el más parecido.
+const SET_ORDER = { S: ['S', 'M', 'H'], M: ['M', 'H', 'S'], H: ['H', 'M', 'S'], I: ['I', 'W'], W: ['W', 'I'] };
+function tyreBag(input, id) {
+  if (!input.tyre_sets) return null;
+  const n = input.tyre_sets[id] ?? input.tyre_sets.default ?? {};
+  const u = input.tyre_used?.[id] ?? {};
+  const bag = { n: {}, u: {} };
+  for (const k of ['S', 'M', 'H', 'I', 'W']) { bag.n[k] = Math.max(0, Math.round(Number(n[k]) || 0)); bag.u[k] = (u[k] ?? []).map((x) => Math.max(0, Math.round(Number(x) || 0))); }
+  return bag;
+}
+function takeSet(bag, want, fresh) {
+  for (const t of SET_ORDER[want] ?? [want]) {
+    const used = bag.u[t];
+    if (bag.n[t] > 0 && (fresh || !used.length)) { bag.n[t] -= 1; return { tyre: t, age: 0 }; }
+    if (used.length) { used.sort((a, b) => a - b); return { tyre: t, age: used.shift() }; }
+  }
+  return { tyre: want, age: 0 }; // sin ningún juego parecido: caso extremo, el auto no se queda sin gomas
+}
+function returnSet(bag, tyre, age) {
+  if (!bag || !tyre) return;
+  if (age <= 0) bag.n[tyre] += 1; else bag.u[tyre].push(age);
+}
+function bagLeft(c) {
+  const n = { ...c.bag.n }, u = Object.fromEntries(Object.entries(c.bag.u).map(([k, v]) => [k, [...v]]));
+  if (c.tyre) { if ((c.age ?? 0) <= 0) n[c.tyre] += 1; else u[c.tyre].push(c.age); }
+  for (const k of Object.keys(u)) u[k].sort((a, b) => a - b);
+  return { driver_id: c.id, new_left: n, used: u };
+}
+
 /** Clima vuelta a vuelta. Sale de la semilla y NUNCA se guarda ni se publica por adelantado. */
 function weatherTimeline(seed, base, laps) {
   const rng = rngFor(seed, KEY.wx);
@@ -274,9 +305,11 @@ function initRace(input, seed) {
   grid.forEach((id, i) => {
     const c = ctx.cars[id];
     const plan = autoPlan(seed, c, ctx, input);
-    const tyre = bestTyreFor(ctx.weather[0].wet) ?? plan[0].tyre;
+    const bag = tyreBag(input, id);
+    const first = bag ? takeSet(bag, bestTyreFor(ctx.weather[0].wet) ?? plan[0].tyre, true) : null;
+    const tyre = first ? first.tyre : bestTyreFor(ctx.weather[0].wet) ?? plan[0].tyre;
     cars[id] = { id, grid: i + 1, laps: 0, sec: 0, tStart: i * 260, tEnd: null, lapStart: i * 260, secMs: [0, 0, 0],
-      tyre, age: 0, used: [tyre], pits: 0, plan, stint: 0, pitThisLap: null, out: false, outLap: null, reason: null,
+      tyre, age: first ? first.age : 0, used: [tyre], ...(bag ? { bag } : {}), pits: 0, plan, stint: 0, pitThisLap: null, out: false, outLap: null, reason: null,
       penMs: 0, warnings: 0, damage: 0, best: null, stuck: 0, rainCall: 0, done: false, finalT: null, pace: 'normal' };
   });
   return { v: 9, L: ctx.L, t: 0, seq: 0, grid, cars, flag: { kind: 'verde', untilLap: 0, since: 0 }, red: false,
@@ -481,7 +514,9 @@ function advanceRace(state, input, seed, decisions, horizon) {
     const pit = st.pitThisLap;
     if (pit) {
       const from = st.tyre;
-      st.tyre = pit.to; st.age = 0; if (!st.used.includes(pit.to)) st.used.push(pit.to); st.pits += 1; st.rainCall = 0; st.stuck = 0;
+      if (st.bag) { returnSet(st.bag, from, st.age); const got = takeSet(st.bag, pit.to, true); pit.to = got.tyre; st.tyre = got.tyre; st.age = got.age; }
+      else { st.tyre = pit.to; st.age = 0; }
+      if (!st.used.includes(pit.to)) st.used.push(pit.to); st.pits += 1; st.rainCall = 0; st.stuck = 0;
       if (st.plan[st.stint + 1]?.tyre === pit.to || DRY.includes(pit.to)) st.stint = Math.min(st.stint + 1, st.plan.length - 1);
       st.outLapRest = pit.rest;
       ev(t1, lap, 'pit', `🛞 ${cc.name} entra a boxes: ${TYRES[from].name} → ${TYRES[pit.to].name} (${(pit.stop / 1000).toFixed(1)} s)${pit.slow ? '. Parada lenta, pierde tiempo' : ''}${pit.manual ? '. Decisión del jefe de equipo' : ''}.`, { drivers: [st.id] });
@@ -617,6 +652,8 @@ function initSession(input, seed) {
     cars[id] = { id, where: 'garage', runs: autoRuns(seed, id, 0, segs[0], quali, dry), run: null, lapKind: null, pushLeft: 0, sec: 0,
       tStart: null, tEnd: null, lapStart: null, tyre: null, age: 0, laps: 0, attempt: 0, best: null, segBest: {}, out: false, elim: false,
       lastGoT: -1, lastBoxT: -1, note: null, pend: [] };
+    const bag = tyreBag(input, id);
+    if (bag) cars[id].bag = bag;
   }
   return { v: 9, kind: 'session', t: 0, seq: 0, segs, segIdx: 0, segDone: [], cars, done: false, results: null, quali: null, fastest: { ms: null, id: null }, wxLap: 0, red: 0 };
 }
@@ -675,8 +712,17 @@ function advanceSession(S, input, seed, decisions, horizon) {
     let run;
     if (go) { c.lastGoT = go.t; const v = go.value ?? {}; run = { kind: v.kind === 'long' ? 'long' : 'push', push: Math.max(1, Math.min(15, Number(v.laps) || (v.kind === 'long' ? 6 : quali ? 1 : 3))), tyre: v.tyre ?? null, manual: true }; }
     else { run = c.runs.find((r) => !r.done && r.at >= seg.start); run.done = true; }
-    const tyre = (run.tyre && TYRES[run.tyre] ? run.tyre : null) ?? need ?? (quali ? 'S' : 'M');
-    if (tyre !== c.tyre) c.age = 0;
+    let tyre = (run.tyre && TYRES[run.tyre] ? run.tyre : null) ?? need ?? (quali ? 'S' : 'M');
+    if (c.bag) {
+      // Vuelta rápida: juego nuevo si queda. Tanda larga con el mismo compuesto: sigue con el que tiene puesto.
+      const fresh = run.kind === 'push';
+      if (!(c.tyre === tyre && !fresh && c.age < 12)) {
+        returnSet(c.bag, c.tyre, c.age);
+        const got = takeSet(c.bag, tyre, fresh);
+        if (got.tyre !== tyre) ev(t, 'radio', `📻 ${ctx.cars[c.id].name} no tiene más juegos de ${TYRES[tyre].name}s: sale con ${TYRES[got.tyre].name}s.`, [c.id]);
+        tyre = got.tyre; c.age = got.age;
+      }
+    } else if (tyre !== c.tyre) c.age = 0;
     c.tyre = tyre; c.where = 'track'; c.run = run; c.pushLeft = run.push; c.lapKind = 'out'; c.sec = 0; c.tStart = t; c.tEnd = null; c.lapStart = t;
     if (run.manual) ev(t, 'radio', `📻 ${ctx.cars[c.id].name} sale a pista con ${TYRES[tyre].name}s${run.kind === 'long' ? ' para una tanda larga' : ''}. Orden del jefe de equipo.`, [c.id]);
   }
@@ -816,5 +862,6 @@ export function replay(input, seed, decisions) {
 export function toOutput(state, all) {
   const laps = [...all.laps].sort((a, b) => a.lap - b.lap || a.total_ms - b.total_ms || a.driver_id - b.driver_id);
   return { engine: ENGINE_VERSION, laps, events: all.events, weather: all.weather, results: state.results ?? [], quali: state.quali ?? [],
-    fastest: state.fastest?.id ? { driver_id: state.fastest.id, lap: state.fastest.lap, ms: state.fastest.ms } : null, laps_total: state.kind === 'session' ? 0 : state.L };
+    fastest: state.fastest?.id ? { driver_id: state.fastest.id, lap: state.fastest.lap, ms: state.fastest.ms } : null, laps_total: state.kind === 'session' ? 0 : state.L,
+    ...(Object.values(state.cars).some((c) => c.bag) ? { tyres: Object.values(state.cars).filter((c) => c.bag).map(bagLeft).sort((a, b) => a.driver_id - b.driver_id) } : {}) };
 }
