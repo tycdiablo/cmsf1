@@ -80,6 +80,11 @@ export default function BossPanel({ sim, info }) {
                   </div>
                 )}
               </div>
+              {c.sets && (
+                <p className="boss-sets" aria-label="Juegos nuevos que quedan">
+                  Juegos nuevos: {Object.entries(TYRES).map(([k, [n, col]]) => <span key={k} title={n}><i style={{ background: col }} />{c.sets[k] ?? 0}</span>)}
+                </p>
+              )}
               <div className="seg boss-mode" role="group" aria-label={`Modo de ${name}`}>
                 <button className={!c.manual ? 'on' : ''} aria-pressed={!c.manual} disabled={busy || c.is_out} onClick={() => send(c.driver_id, 'auto', null, `${name} vuelve a automático (IA).`)}>Automático (IA)</button>
                 <button className={c.manual ? 'on' : ''} aria-pressed={c.manual} disabled={busy || c.is_out} onClick={() => send(c.driver_id, 'manual', null, `Ahora decidís vos por ${name}.`)}>Lo decido yo</button>
@@ -88,7 +93,7 @@ export default function BossPanel({ sim, info }) {
                 <div className="boss-actions">
                   <label className="sr-only" htmlFor={`bt${c.driver_id}`}>Compuesto</label>
                   <select id={`bt${c.driver_id}`} value={fo.tyre} onChange={(e) => setF(c.driver_id, 'tyre', e.target.value)}>
-                    {Object.entries(TYRES).map(([k, [n]]) => <option key={k} value={k}>{n}</option>)}
+                    {Object.entries(TYRES).map(([k, [n]]) => <option key={k} value={k}>{n}{c.sets ? ` (${c.sets[k] ?? 0} nuevos)` : ''}</option>)}
                   </select>
                   {c.box_pending
                     ? <button className="btn small ghost" disabled={busy} onClick={() => send(c.driver_id, 'cancel_box', null, 'Parada cancelada.')}>Cancelar parada</button>
@@ -105,7 +110,7 @@ export default function BossPanel({ sim, info }) {
               ) : (
                 <div className="boss-actions">
                   <select aria-label="Compuesto" value={fo.tyre} onChange={(e) => setF(c.driver_id, 'tyre', e.target.value)}>
-                    {Object.entries(TYRES).map(([k, [n]]) => <option key={k} value={k}>{n}</option>)}
+                    {Object.entries(TYRES).map(([k, [n]]) => <option key={k} value={k}>{n}{c.sets ? ` (${c.sets[k] ?? 0} nuevos)` : ''}</option>)}
                   </select>
                   <select aria-label="Tanda" value={fo.kind} onChange={(e) => setF(c.driver_id, 'kind', e.target.value)}>
                     <option value="push">Vuelta rápida</option>
