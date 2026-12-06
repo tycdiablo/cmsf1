@@ -123,16 +123,6 @@ export default function SessionLive({ sim }) {
   const out = [...eliminated].filter((id) => !rows.some((r) => r.id === id));
   const top = rows[0]?.best;
 
-  if (base.error) return <div className="wrap section"><ErrorBox error={base.error} /></div>;
-  if (!b) return <div className="wrap section"><Loading rows={8} /></div>;
-
-  const official = extra.data?.results ?? [];
-  const items = shown.map((e) => ({ type: 'event', e: { ...e, lap: e.lap || '' }, seq: e.seq, key: 'e' + e.seq }));
-  const resultText = official.length ? `🏁 *Resultado · ${label}*\n` + official.slice(0, 10).map((r) => `${r.pos}. ${info[r.driver_id]?.name} ${fmtMs(r.q3_ms ?? r.q2_ms ?? r.q1_ms ?? r.best_ms)}`).join('\n') : '';
-  const text = () => buildText(isTest ? sim.races.name : `${sim.races.name} · ${label}`, [...items, ...(resultText ? [{ type: 'summary', text: resultText }] : [])]).replace(/\*V\* · /g, '');
-  const copy = async () => { try { await navigator.clipboard.writeText(text()); setCopied('ok'); setTimeout(() => setCopied(''), 2000); } catch { setCopied('error'); } };
-
-  const remaining = phase === 'live' && cur ? (t < cur.start ? cur.start - t : cur.end - t) : 0;
   // Reloj: "cuánto falta" o "cuánto va" (se recuerda la elección)
   const [clockMode, setClockMode] = useState(() => { try { return localStorage.getItem('cmsf1-clock') ?? 'left'; } catch { return 'left'; } });
   const flipClock = () => { const n = clockMode === 'left' ? 'elapsed' : 'left'; setClockMode(n); try { localStorage.setItem('cmsf1-clock', n); } catch { /* sin storage */ } };
@@ -149,6 +139,16 @@ export default function SessionLive({ sim }) {
     }
     return out;
   }, [byDriverLaps, tSec, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (base.error) return <div className="wrap section"><ErrorBox error={base.error} /></div>;
+  if (!b) return <div className="wrap section"><Loading rows={8} /></div>;
+
+  const official = extra.data?.results ?? [];
+  const items = shown.map((e) => ({ type: 'event', e: { ...e, lap: e.lap || '' }, seq: e.seq, key: 'e' + e.seq }));
+  const resultText = official.length ? `🏁 *Resultado · ${label}*\n` + official.slice(0, 10).map((r) => `${r.pos}. ${info[r.driver_id]?.name} ${fmtMs(r.q3_ms ?? r.q2_ms ?? r.q1_ms ?? r.best_ms)}`).join('\n') : '';
+  const text = () => buildText(isTest ? sim.races.name : `${sim.races.name} · ${label}`, [...items, ...(resultText ? [{ type: 'summary', text: resultText }] : [])]).replace(/\*V\* · /g, '');
+  const copy = async () => { try { await navigator.clipboard.writeText(text()); setCopied('ok'); setTimeout(() => setCopied(''), 2000); } catch { setCopied('error'); } };
+
+  const remaining = phase === 'live' && cur ? (t < cur.start ? cur.start - t : cur.end - t) : 0;
   const clockLabel = phase !== 'live' || !cur ? '' : t < cur.start ? `Arranca la ${cur.name} en` : t < cur.end ? `${cur.name === 'FP' ? 'Termina en' : `${cur.name} · quedan`}` : 'Bandera a cuadros: últimas vueltas';
 
   return (
@@ -204,36 +204,7 @@ export default function SessionLive({ sim }) {
                   </>}
                 </section>
               )}
-              {phase === 'post' && official.length ? (
-                <ResultsTable official={official} info={info} quali={sim.session.startsWith('clasificacion')} onPick={sectorsOn ? pick : null} picked={picked} />
-              ) : (
-                <ol className="timing">
-                  {rows.map((r, i) => {
-                    const danger = cur?.keep && i >= cur.keep;
-                    return (
-                      <li key={r.id} className={(danger ? 'danger ' : '') + (crashed.has(r.id) ? 'out' : '') + (sectorsOn ? ' pickable' : '') + (picked === r.id ? ' picked' : '')} style={{ '--team': info[r.id]?.color }}
-                        {...(sectorsOn ? { onClick: () => pick(r.id), role: 'button', tabIndex: 0, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(r.id); } }, title: 'Ver tiempos de sector' } : {})}>
-                        <span className="p">{i + 1}</span><span className="bar" />
-                        <span className="n"><Name name={info[r.id]?.name} />{lapKind[r.id] && <em className={'lapkind ' + lapKind[r.id]}>{lapKind[r.id] === 'out' ? 'OUT LAP' : 'IN LAP'}</em>}<small>{info[r.id]?.team?.name}</small></span>
-                        <span className="tm">{r.best ? fmtMs(r.best) : '—'}</span>
-                        <span className="g">{r.best && top && i > 0 ? `+${((r.best - top) / 1000).toFixed(3)}` : ''}</span>
-                        <span className="l" title="Vueltas">{r.laps}</span>
-                        {r.tyre && <span className="ty" style={{ borderColor: TYRE[r.tyre]?.color }}>{TYRE[r.tyre]?.short}</span>}
-                      </li>
-                    );
-                  })}
-                  {out.map((id) => (
-                    <li key={id} className="elim" style={{ '--team': info[id]?.color }}>
-                      <span className="p" /><span className="bar" /><span className="n"><Name name={info[id]?.name} /><small>Eliminado</small></span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-              {sectorsOn && picked && <SectorPanel driverId={picked} info={info} laps={feed.laps} circuit={extra.data?.circuit} onClose={() => setPicked(null)} />}
-              {sectorsOn && !picked && phase !== 'pre' && <p className="faint" style={{ fontSize: '0.85rem' }}>Tocá un piloto para ver sus tiempos de sector.</p>}
-              {cur?.keep > 0 && phase === 'live' && <p className="faint" style={{ fontSize: '0.85rem' }}>En rojo: zona de eliminación de la {cur.name}.</p>}
-            </div>
-            <section>
+              <section className="session-feed">
               <h2 className="h2">Minuto a minuto</h2>
               <div className="btn-row wa-tools" style={{ margin: '8px 0' }}>
                 <button className="btn small" onClick={copy}>{copied === 'ok' ? 'Copiado' : 'Copiar'}</button>
@@ -245,6 +216,39 @@ export default function SessionLive({ sim }) {
                 ))}
               </ol>
             </section>
+            </div>
+            <section className="session-table" aria-label="Tiempos">
+              <h2 className="h2">Tiempos</h2>
+                {phase === 'post' && official.length ? (
+                  <ResultsTable official={official} info={info} quali={sim.session.startsWith('clasificacion')} onPick={sectorsOn ? pick : null} picked={picked}
+                    detail={(id) => <SectorPanel driverId={id} info={info} laps={feed.laps} circuit={extra.data?.circuit} onClose={() => setPicked(null)} />} />
+                ) : (
+                  <ol className="timing">
+                    {rows.map((r, i) => {
+                      const danger = cur?.keep && i >= cur.keep;
+                      return [
+                        <li key={r.id} className={(danger ? 'danger ' : '') + (crashed.has(r.id) ? 'out' : '') + (sectorsOn ? ' pickable' : '') + (picked === r.id ? ' picked' : '')} style={{ '--team': info[r.id]?.color }}
+                          {...(sectorsOn ? { onClick: () => pick(r.id), role: 'button', tabIndex: 0, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(r.id); } }, title: 'Ver tiempos de sector' } : {})}>
+                          <span className="p">{i + 1}</span><span className="bar" />
+                          <span className="n"><Name name={info[r.id]?.name} />{lapKind[r.id] && <em className={'lapkind ' + lapKind[r.id]}>{lapKind[r.id] === 'out' ? 'OUT LAP' : 'IN LAP'}</em>}<small>{info[r.id]?.team?.name}</small></span>
+                          <span className="tm">{r.best ? fmtMs(r.best) : '—'}</span>
+                          <span className="g">{r.best && top && i > 0 ? `+${((r.best - top) / 1000).toFixed(3)}` : ''}</span>
+                          <span className="l" title="Vueltas">{r.laps}</span>
+                          {r.tyre && <span className="ty" style={{ borderColor: TYRE[r.tyre]?.color }}>{TYRE[r.tyre]?.short}</span>}
+                        </li>,
+                        sectorsOn && picked === r.id && <li key={'sec' + r.id} className="sector-row"><div className="sector-wrap"><SectorPanel driverId={r.id} info={info} laps={feed.laps} circuit={extra.data?.circuit} onClose={() => setPicked(null)} /></div></li>,
+                      ];
+                    })}
+                    {out.map((id) => (
+                      <li key={id} className="elim" style={{ '--team': info[id]?.color }}>
+                        <span className="p" /><span className="bar" /><span className="n"><Name name={info[id]?.name} /><small>Eliminado</small></span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {sectorsOn && !picked && phase !== 'pre' && <p className="faint" style={{ fontSize: '0.85rem' }}>Tocá un piloto para ver sus tiempos de sector.</p>}
+                {cur?.keep > 0 && phase === 'live' && <p className="faint" style={{ fontSize: '0.85rem' }}>En rojo: zona de eliminación de la {cur.name}.</p>}
+            </section>
           </div>
         )}
         <p className="faint" style={{ marginTop: 20 }}>¿Querés comprobar que no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificar sesión</Link>.</p>
@@ -255,21 +259,22 @@ export default function SessionLive({ sim }) {
   );
 }
 
-function ResultsTable({ official, info, quali, onPick, picked }) {
+function ResultsTable({ official, info, quali, onPick, picked, detail }) {
   return (
     <div className="table-scroll">
       <table className="tower">
         <thead><tr><th scope="col"><span className="sr-only">Posición</span></th><th scope="col">Piloto</th>
           {quali ? <><th className="num">Q1</th><th className="num hide-sm">Q2</th><th className="num">Q3</th></> : <><th className="num">Mejor vuelta</th><th className="num">Vueltas</th></>}</tr></thead>
         <tbody>
-          {official.map((q) => (
+          {official.map((q) => [
             <tr key={q.driver_id} className={onPick ? 'pickable' + (picked === q.driver_id ? ' picked' : '') : ''} {...(onPick ? { onClick: () => onPick(q.driver_id), tabIndex: 0, onKeyDown: (e) => { if (e.key === 'Enter') onPick(q.driver_id); }, title: 'Ver tiempos de sector' } : {})}>
               <td style={{ width: 46 }}><span className={'pos' + (q.pos === 1 ? ' p1' : '')}>{q.pos}</span></td>
               <td><div className="who"><span className="stripe" style={{ '--team': info[q.driver_id]?.color }} /><span><Name name={info[q.driver_id]?.name} /></span></div></td>
               {quali ? <><td className="num">{fmtMs(q.q1_ms)}</td><td className="num hide-sm">{q.q2_ms ? fmtMs(q.q2_ms) : ''}</td><td className="num">{q.q3_ms ? fmtMs(q.q3_ms) : ''}</td></>
                 : <><td className="num">{fmtMs(q.best_ms)}</td><td className="num">{q.laps}</td></>}
-            </tr>
-          ))}
+            </tr>,
+            onPick && picked === q.driver_id && detail && <tr key={'sec' + q.driver_id} className="sector-row"><td colSpan={quali ? 5 : 4}><div className="sector-wrap">{detail(q.driver_id)}</div></td></tr>,
+          ])}
         </tbody>
       </table>
     </div>

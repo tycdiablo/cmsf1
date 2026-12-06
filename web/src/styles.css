@@ -1037,3 +1037,13 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .lapkind.in { background: #ffd400; color: #15151e; }
 .setup-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .setup-ai { margin-top: 10px; }
+.sector-row { list-style: none; display: block !important; padding: 0 !important; } .sector-row > td { padding: 0 !important; } .sector-row .panel { margin: 6px 0 10px; }
+.session-table { min-width: 0; }
+.session-table .table-scroll { overflow-x: auto; max-width: 100%; }
+.session-table .tower { table-layout: fixed; width: 100%; }
+.session-table .tower th:first-child, .session-table .tower td:first-child { width: 46px; }
+.session-table .tower .num { width: 84px; }
+.session-table .who span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sector-row > td > *, .sector-row > * { max-width: 100%; overflow-x: auto; box-sizing: border-box; }
+.sector-wrap { width: 100%; max-width: calc(100vw - 32px); overflow-x: auto; } .sector-row > td { overflow: hidden; }
+.table-scroll, .sector-wrap, .lt-wrap { position: relative; }
