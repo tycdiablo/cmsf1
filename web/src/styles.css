@@ -1035,3 +1035,5 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .lapkind { font-style: normal; font-size: .62rem; font-weight: 800; margin-left: 6px; padding: 1px 5px; border-radius: 3px; vertical-align: middle; }
 .lapkind.out { background: #2b7bd8; color: #fff; }
 .lapkind.in { background: #ffd400; color: #15151e; }
+.setup-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.setup-ai { margin-top: 10px; }

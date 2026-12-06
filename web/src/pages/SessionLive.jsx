@@ -15,6 +15,7 @@ import SessionMap from '../components/SessionMap';
 import SectorPanel from '../components/SectorPanel';
 import BossPanel from '../components/BossPanel';
 import TyreSets from '../components/TyreSets';
+import SetupEditor from '../components/SetupEditor';
 import { StatusStrip } from '../components/TimingBoard';
 import { circuitForSim } from '../lib/circuit';
 import { useFlag } from '../lib/features';
@@ -79,6 +80,9 @@ export default function SessionLive({ sim }) {
   const [copied, setCopied] = useState('');
   const sectorsOn = useFlag('sector_times');
   const dashOn = useFlag('race_dashboard');
+  const setupsOn = useFlag('setups');
+  const myDrivers = me?.team_id && ['jefe', 'admin'].includes(me.role) ? sim.input.drivers.filter((d) => d.team_id === me.team_id).map((d) => ({ id: d.id, name: d.name })) : [];
+  const [setupOpen, setSetupOpen] = useState(false);
   const [picked, setPicked] = useState(null);
   const pick = (id) => setPicked((p) => (p === id ? null : id));
 
@@ -188,6 +192,18 @@ export default function SessionLive({ sim }) {
               )}
               {phase === 'live' && feed.weather?.length > 0 && <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={false} clock={mmss(Math.max(0, t))} />}
               {phase === 'live' && <BossPanel sim={sim} info={info} />}
+              {setupsOn && myDrivers.length > 0 && sim.session.startsWith('practica') && phase !== 'post' && phase !== 'anulada' && (
+                <section className="panel pad" style={{ marginBottom: 16 }} aria-labelledby="setup-h">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <h2 id="setup-h" className="h3" style={{ margin: 0 }}>Setup de tus autos</h2>
+                    <button type="button" className="btn small ghost" onClick={() => setSetupOpen(!setupOpen)} aria-expanded={setupOpen}>{setupOpen ? 'Cerrar' : 'Ajustar setup'}</button>
+                  </div>
+                  {setupOpen && <>
+                    <p className="faint" style={{ fontSize: '0.85rem' }}>Lo que guardes vale para las próximas sesiones del fin de semana (esta ya largó con el setup anterior). Se congela al arrancar la clasificación.</p>
+                    <SetupEditor raceId={sim.race_id} drivers={myDrivers} circuit={extra.data?.circuit} compact />
+                  </>}
+                </section>
+              )}
               {phase === 'post' && official.length ? (
                 <ResultsTable official={official} info={info} quali={sim.session.startsWith('clasificacion')} onPick={sectorsOn ? pick : null} picked={picked} />
               ) : (

@@ -8,6 +8,7 @@
 //   radio         (admin)  radio de equipo acorde al radio_style del piloto
 //   team_tips     (jefe/admin) sugerencias para el jefe de su equipo (sección Mi equipo)
 //   team_brief    (jefe/admin) resumen en JSON del equipo, pensado para que lo lea un agente (p. ej. Claude)
+//   setup_help    (jefe/admin) propone un setup para un piloto suyo según el circuito y la opinión del piloto (no guarda nada)
 // Si el modelo está saturado prueba con otros (GEMINI_FALLBACK_MODELS opcional).
 // Secrets: GEMINI_API_KEY (+ GEMINI_MODEL opcional), PEXELS_API_KEY o UNSPLASH_ACCESS_KEY.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
@@ -170,6 +171,42 @@ Deno.serve(async (req) => {
       const r = await gemini(`Sos el ingeniero de datos del jefe de equipo. Con este resumen de su equipo, dale entre 4 y 6 sugerencias concretas y priorizadas para las próximas carreras (estrategia, inversión en I+D, motor, plata, penalizaciones pendientes, duelo entre sus pilotos). Cada una en una oración corta y accionable, con el porqué. No inventes datos.\n\nDatos (JSON):\n${JSON.stringify(brief)}`,
         { type: 'OBJECT', properties: { tips: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['tips'] }, 0.6);
       return json({ tips: r.tips ?? [] });
+    }
+
+    if (kind === 'setup_help') {
+      if (!isAdmin && prof?.role !== 'jefe') return json({ error: 'Sólo para jefes de equipo.' }, 403);
+      const raceId = Number(body.race_id), driverId = Number(body.driver_id);
+      if (!raceId || !driverId) return json({ error: 'Falta la carrera o el piloto.' }, 400);
+      // La opinión del piloto se pide con la sesión del usuario: la base valida que el piloto sea de su equipo
+      const userDb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
+        global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
+      const { data: fb, error: fe } = await userDb.rpc('setup_feedback', { p_race: raceId, p_driver: driverId });
+      if (fe) return json({ error: fe.message }, 403);
+      const [{ data: race }, { data: drv }] = await Promise.all([
+        admin.from('races').select('name, circuits(name, slug, kind, overtaking, laps, turns, length_km)').eq('id', raceId).single(),
+        admin.from('drivers').select('name').eq('id', driverId).single(),
+      ]);
+      const KEYS = ['front_wing', 'rear_wing', 'ride_height', 'suspension', 'differential', 'brake_bias', 'tyre_pressure', 'gearing'];
+      const cur = Object.fromEntries(KEYS.map((k) => [k, Math.max(0, Math.min(100, Math.round(Number(body.current?.[k] ?? 50))))]));
+      const r = await gemini(`Sos el ingeniero de pista de un equipo de F1 simulada. Proponé un setup para ${drv?.name ?? 'el piloto'} en ${race?.name ?? 'la próxima carrera'}.
+Cada parámetro va de 0 a 100 (50 = neutro):
+- front_wing / rear_wing: más alto = más carga y grip en curva, menos velocidad punta.
+- ride_height: más alto = más tolerante a pianos y baches (callejeros, lluvia), menos carga.
+- suspension: más alto = más rígida, mejor en curvas rápidas y circuitos lisos.
+- differential: más alto = más tracción a la salida, más subviraje en la entrada.
+- brake_bias: más alto = frenada más adelante.
+- tyre_pressure: más alto = menos resistencia pero menos grip y más desgaste.
+- gearing: más alto = marchas largas para rectas largas.
+Circuito: ${JSON.stringify(race?.circuits ?? {})} (kind: velocidad = rectas largas, lento = curvas lentas, mixto = intermedio).
+Setup actual: ${JSON.stringify(cur)}.
+Opinión del piloto sobre el setup guardado (si "available" es false todavía no probó el auto; "subir/bajar" con "poco" ≈ 5-10 puntos y "mucho" ≈ 15-25): ${JSON.stringify(fb)}.
+Si hay opinión del piloto, priorizala. Si no, partí del tipo de circuito. Devolvé los 8 valores, el preset más parecido y una explicación corta (2 o 3 oraciones, rioplatense) de qué cambiaste y por qué. No inventes datos ni digas que conocés el ideal secreto del piloto.`,
+        { type: 'OBJECT', properties: {
+          values: { type: 'OBJECT', properties: Object.fromEntries(KEYS.map((k) => [k, { type: 'NUMBER' }])), required: KEYS },
+          preset: { type: 'STRING', enum: ['velocidad', 'equilibrado', 'carga', 'callejero', 'lluvia'] },
+          explanation: { type: 'STRING' } }, required: ['values', 'explanation'] }, 0.4);
+      const values = Object.fromEntries(KEYS.map((k) => [k, Math.max(0, Math.min(100, Math.round(Number(r.values?.[k] ?? cur[k]))))]));
+      return json({ values, preset: r.preset ?? null, explanation: String(r.explanation ?? '').slice(0, 600) });
     }
 
     if (!isAdmin) return json({ error: 'Sólo los admins pueden usar esta ayuda.' }, 403);

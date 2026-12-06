@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useBase } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { useFlags } from '../lib/features';
+import SetupEditor from './SetupEditor';
 import { TYRE } from '../lib/sim';
 import { Loading, Name } from './ui';
 
@@ -97,7 +98,7 @@ export default function TeamManager({ season, teamId, parcActive, onChange }) {
 
         {(f('setups') || f('session_control') || f('tow') || f('race_strategy')) && !d.next && <Block title="Fin de semana"><p className="muted">No hay una próxima carrera cargada.</p></Block>}
 
-        {f('setups') && d.next && <SetupBlock d={d} drivers={drivers} busy={busy} call={call} />}
+        {f('setups') && d.next && <SetupBlock d={d} drivers={drivers} circuit={b.circuit?.[d.next.circuit_id]} />}
         {(f('session_control') || f('tow')) && d.next && <PlanBlock d={d} drivers={drivers} sessions={sessions} busy={busy} call={call} control={f('session_control')} tow={f('tow')} />}
         {f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} parcActive={parcActive} call={call} />}
       </div>
@@ -147,37 +148,10 @@ function PartsBlock({ d, canMake, cat, busy, parcActive, call }) {
 }
 
 // ───────────── Setup
-function SetupBlock({ d, drivers, busy, call }) {
-  const [driver, setDriver] = useState(drivers[0]?.id ?? '');
-  const saved = d.setups.find((s) => s.driver_id === Number(driver))?.setup;
-  const [vals, setVals] = useState({});
-  const [fb, setFb] = useState(null);
-  useEffect(() => { setVals(Object.fromEntries(SETUP.map(([k]) => [k, saved?.[k] ?? 50]))); setFb(null); }, [driver, saved]);
-  if (!drivers.length) return null;
-  const feedback = async () => {
-    const r = await call(() => supabase.rpc('setup_feedback', { p_race: d.next.id, p_driver: Number(driver) }), 'El piloto dio su opinión.');
-    if (r && r !== true) setFb(r);
-  };
+function SetupBlock({ d, drivers, circuit }) {
   return (
-    <Block title="Setup del auto" hint="Cada piloto tiene su punto ideal en cada parámetro (es secreto). Probá en las prácticas y pedile su opinión. Un buen setup mejora el rendimiento; uno malo lo empeora. Se congela cuando arranca la clasificación (parc fermé).">
-      <div className="field"><label htmlFor="su-d">Piloto</label>
-        <select id="su-d" value={driver} onChange={(e) => setDriver(e.target.value)}>{drivers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
-      <div className="setup-grid">
-        {SETUP.map(([k, label]) => (
-          <div key={k} className="field">
-            <label htmlFor={'su-' + k}>{label}: <b>{vals[k] ?? 50}</b></label>
-            <input id={'su-' + k} type="range" min="0" max="100" value={vals[k] ?? 50} onChange={(e) => setVals({ ...vals, [k]: Number(e.target.value) })} />
-            {fb?.available && fb.hints?.[k] && <span className={'hint fb-' + fb.hints[k].dir}>{fb.hints[k].dir === 'ok' ? 'El piloto: está bien así.' : `El piloto: ${HINT[fb.hints[k].dir]} ${fb.hints[k].mag}.`}</span>}
-          </div>
-        ))}
-      </div>
-      {fb && !fb.available && <p className="muted">El piloto todavía no probó el auto: la opinión se habilita después de la primera práctica.</p>}
-      {fb?.available && <p className="muted">Sensación general con el setup guardado: <strong>{fb.band}</strong>.</p>}
-      <div className="btn-row">
-        <button className="btn" disabled={busy} onClick={() => call(() => supabase.rpc('save_setup', { p_race: d.next.id, p_driver: Number(driver), p_values: vals }), 'Setup guardado.')}>Guardar setup</button>
-        <button className="btn ghost" disabled={busy} onClick={feedback}>Pedir opinión al piloto</button>
-        <button className="btn small dark" onClick={() => setVals(Object.fromEntries(SETUP.map(([k]) => [k, 50])))}>Volver al centro</button>
-      </div>
+    <Block title="Setup del auto" hint="Cada piloto tiene su punto ideal en cada parámetro (es secreto). Arrancá de un preset, probá en las prácticas, pedile su opinión al piloto o ayuda a la IA. Un buen setup mejora el rendimiento; uno malo lo empeora. Se congela cuando arranca la clasificación (parc fermé). También lo podés ajustar desde la página en vivo de las prácticas.">
+      <SetupEditor raceId={d.next.id} drivers={drivers} circuit={circuit} />
     </Block>
   );
 }
