@@ -69,3 +69,21 @@ La pantalla para dar órdenes desde la página en vivo es la etapa 2.
 - `supabase/functions/simulate-race/index.ts` — crea la carrera en vivo cuando la flag está prendida
 - `supabase/migrations/20261206000024_motor_en_vivo.sql` — tablas, RPC, reloj de 5 s
 - `web/src/pages/Verify.jsx` — verificación del motor v9
+
+## Cómo se despliegan `live-tick` y `simulate-race` (desde el 6/12/2026)
+
+Las dos funciones se despliegan con un `index.ts` mínimo que importa el código del repositorio público
+**fijado a un commit** por jsDelivr, por ejemplo:
+
+```ts
+import { initState, advance, replay, outputHash, ENGINE_VERSION } from 'https://cdn.jsdelivr.net/gh/tycdiablo/cmsf1@<sha>/supabase/functions/live-tick/live.js';
+```
+
+Así no hay que pegar 60 KB a mano (y no hay riesgo de copiar mal el motor). Para actualizar: commit + push, y
+volver a desplegar cambiando sólo el `<sha>`. El commit fijado no cambia aunque cambie el repositorio.
+
+Reglas para tocar el motor:
+- **Nunca** desplegar un cambio de motor con una sesión en vivo (`race_sims.status = 'en_vivo'`).
+- Todo comportamiento nuevo va atado a un campo nuevo de las entradas (`input.features`, `input.tyre_rules`,
+  `input.prep`…), así las sesiones viejas se recalculan igual.
+- Antes de desplegar: avanzar una sesión de a 5 s (como en vivo) y comparar con `replay` (tiene que dar igual).
