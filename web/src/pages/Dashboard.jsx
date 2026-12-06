@@ -20,6 +20,7 @@ import { circuitForSim } from '../lib/circuit';
 import { carAlerts } from '../lib/carAlerts';
 import LapCompare from '../components/LapCompare';
 import SessionChat from '../components/SessionChat';
+import BossPanel from '../components/BossPanel';
 import TimingBoard, { StatusStrip, RaceControl } from '../components/TimingBoard';
 
 const PovCam = lazy(() => import('../components/PovCam'));
@@ -289,7 +290,9 @@ function DashboardInner({ sim, flags }) {
             <div style={{ marginTop: 16 }}><LapCompare sec={sec} prof={prof} info={info} drivers={sim.input.drivers} t={t < 0 ? 0 : t} /></div>
           </div>
 
-          <aside>
+          <aside className="dash-side">
+            {/* Muro de boxes: sólo lo ve el jefe de cada equipo, con sus propios pilotos, mientras la sesión está en vivo */}
+            {!replay && !finished && <BossPanel sim={sim} info={info} />}
             <RaceControl events={feed.events.filter((e) => { const c = catOf(e.kind); return c === 'general' || opts[c]; })} t={t < 0 ? -1 : t} mmss={mmss} />
           </aside>
         </div>

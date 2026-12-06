@@ -1072,3 +1072,7 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .strat-scale { display: flex; justify-content: space-between; font-size: .72rem; margin-bottom: 10px; }
 .strat-notes { margin: 10px 0 0; padding-left: 18px; font-size: .85rem; color: var(--muted); display: grid; gap: 4px; }
 .strat-notes .warn { color: var(--text); }
+
+/* Muro de boxes dentro del dashboard: en la columna lateral, un auto debajo del otro */
+.dash-side .boss-panel { margin-bottom: 16px; }
+.dash-side .boss-cars { grid-template-columns: 1fr; }
