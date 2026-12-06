@@ -15,6 +15,7 @@ import MapControls from '../components/MapControls';
 import DriverTelemetry from '../components/DriverTelemetry';
 import SectorPanel from '../components/SectorPanel';
 import { SESSION_LABEL, isRaceSession } from './SessionLive';
+import TimingBoard, { StatusStrip, RaceControl } from '../components/TimingBoard';
 
 const PovCam = lazy(() => import('../components/PovCam'));
 
@@ -151,7 +152,6 @@ function DashboardInner({ sim, flags }) {
   // ── Eventos
   const shown = feed.events.filter((e) => t >= 0 && e.t <= t);
   const catOf = (k) => Object.keys(CATS).find((c) => CATS[c].includes(k)) ?? 'general';
-  const feedList = [...shown].filter((e) => { const c = catOf(e.kind); return c === 'general' || opts[c]; }).reverse().slice(0, 80);
   const recent = (cat, ms) => new Set(shown.filter((e) => CATS[cat].includes(e.kind) && e.t > t - ms).flatMap((e) => e.drivers ?? []));
   const pitting = opts.pits ? recent('pits', 25000) : new Set();
   const warned = opts.incidents ? new Set([...recent('incidents', 30000)]) : new Set();
@@ -168,8 +168,6 @@ function DashboardInner({ sim, flags }) {
   const sel = picked != null ? info[picked] : null;
   const selCar = cars.find((c) => c.id === picked);
   const showTele = flags.dashboard_telemetry?.enabled, showPov = flags.dashboard_pov?.enabled, showSec = flags.sector_times?.enabled && !isRace;
-  const lastTyre = (id) => { const rows = byDriver.get(id) ?? []; for (let i = rows.length - 1; i >= 0; i--) if (rows[i].total_ms - (rows[i].lap_ms ?? 0) <= t) return rows[i].tyre; return null; };
-  const bestOf = (id) => (byDriver.get(id) ?? []).filter((r) => r.total_ms <= t && r.lap_ms && !r.deleted).reduce((m, r) => Math.min(m, r.lap_ms), Infinity);
   const maxSlider = finished ? maxT : Math.max(0, Date.now() + feed.offset - startMs - BROADCAST_DELAY_MS);
 
   return (
@@ -206,6 +204,11 @@ function DashboardInner({ sim, flags }) {
           </div>
         </div>
 
+        <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={isRace} total={sim.input.circuit.laps}
+          lap={cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} />
+        <section className="panel lt-panel" aria-label="Tabla de tiempos">
+          <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={(id) => setPicked(picked === id ? null : id)} />
+        </section>
         <div className="grid side">
           <div>
             <div className="track-map dash-map">
@@ -262,31 +265,7 @@ function DashboardInner({ sim, flags }) {
           </div>
 
           <aside>
-            <h2 className="h2">{isRace ? 'Posiciones' : 'Tiempos'}</h2>
-            <ol className="timing dash-tower">
-              {order.map((id, i) => {
-                const d = info[id], ty = lastTyre(id), best = bestOf(id);
-                const c = cars.find((x) => x.id === id);
-                return (
-                  <li key={id} className={(picked === id ? 'picked ' : '') + 'pickable' + (c?.kind === 'dnf' ? ' out' : '')} style={{ '--team': d?.color }} role="button" tabIndex={0}
-                    onClick={() => setPicked(picked === id ? null : id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPicked(picked === id ? null : id); } }}>
-                    <span className="p">{i + 1}</span><span className="bar" />
-                    <span className="n"><Name name={d?.name} /><small>{d?.team?.name}</small></span>
-                    <span className="tm">{isRace ? (c ? `V${Math.min(Math.floor(c.laps) + 1, sim.input.circuit.laps)}` : '') : Number.isFinite(best) ? fmtMs(best) : '—'}</span>
-                    <span className="g">{pitting.has(id) ? 'BOX' : ''}</span>
-                    <span className="l" />
-                    {ty ? <span className="ty" style={{ borderColor: TYRE[ty]?.color }}>{TYRE[ty]?.short}</span> : <span />}
-                  </li>
-                );
-              })}
-            </ol>
-            <h2 className="h2" style={{ marginTop: 20 }}>Minuto a minuto</h2>
-            <ol className="feed dash-feed">
-              {feedList.map((e) => (
-                <li key={e.seq} className={'k-' + e.kind}><span className="lap">{mmss(e.t)}</span><span>{e.text}</span></li>
-              ))}
-              {!feedList.length && <li><span /><span className="muted">Sin novedades todavía.</span></li>}
-            </ol>
+            <RaceControl events={feed.events.filter((e) => { const c = catOf(e.kind); return c === 'general' || opts[c]; })} t={t < 0 ? -1 : t} mmss={mmss} />
           </aside>
         </div>
       </div>
