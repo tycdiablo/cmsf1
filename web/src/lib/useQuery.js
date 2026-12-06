@@ -32,7 +32,8 @@ export function useQuery(key, fn, deps = []) {
 
   useEffect(() => { run(); }, [run]);
 
-  return { ...state, reload: () => { cache.delete(key); return run(); } };
+  // refresh: vuelve a pedir sin vaciar la caché (no muestra "cargando")
+  return { ...state, reload: () => { cache.delete(key); return run(); }, refresh: run };
 }
 
 /** Lanza el error de Supabase si lo hay y devuelve data. */

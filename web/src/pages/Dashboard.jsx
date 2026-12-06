@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { findSim, useFeed, lapsByDriver, carStates, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { findSim, useLiveRefresh, useFeed, lapsByDriver, carStates, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
 import { trackFor } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
@@ -38,6 +38,7 @@ export default function Dashboard() {
   const { simId } = useParams();
   const flags = useFlags();
   const sim = useQuery(`dashsim:${simId ?? 'auto'}`, () => findSim(simId), [simId]);
+  useLiveRefresh(sim);
   if (flags.loading || sim.loading) return <div className="wrap section"><Loading rows={8} /></div>;
   if (!flags.data?.race_dashboard?.enabled) {
     return <div className="wrap section"><h1 className="display h2">Dashboard no disponible</h1><p className="muted">Esta función está desactivada por los admins.</p><Link className="btn" to="/vivo">Ir a la transmisión</Link></div>;

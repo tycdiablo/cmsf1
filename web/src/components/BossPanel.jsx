@@ -28,7 +28,7 @@ export default function BossPanel({ sim, info }) {
   const [form, setForm] = useState({});
   const race = sim.session === 'carrera' || sim.session === 'sprint';
   const running = sim.live && ['programada', 'en_vivo'].includes(sim.status) && sim.output_hash === 'pendiente';
-  const canSee = me && ['jefe', 'admin'].includes(me.role);
+  const canSee = me && ['jefe', 'admin'].includes(me.role) && !!me.team_id;
 
   useEffect(() => {
     if (!running || !canSee) return undefined;

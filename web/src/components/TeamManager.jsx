@@ -217,6 +217,13 @@ function PlanBlock({ d, drivers, sessions, busy, call, control, tow }) {
 }
 
 // ───────────── Estrategia de carrera
+// Vida aproximada de cada compuesto en vueltas de la carrera (misma proporción que usa el motor).
+const LIFE = { S: 0.3, M: 0.5, H: 0.72 };
+const PRESETS_STRAT = {
+  una: { label: '1 parada', start: 'M', stops: [{ pct: 0.48, tyre: 'H' }] },
+  dos: { label: '2 paradas', start: 'S', stops: [{ pct: 0.3, tyre: 'M' }, { pct: 0.66, tyre: 'S' }] },
+  tres: { label: '3 paradas (agresiva)', start: 'S', stops: [{ pct: 0.24, tyre: 'S' }, { pct: 0.5, tyre: 'M' }, { pct: 0.76, tyre: 'S' }] },
+};
 function StrategyBlock({ d, drivers, b, busy, parcActive, call }) {
   const [driver, setDriver] = useState(drivers[0]?.id ?? '');
   const cur = d.strategies.find((s) => s.driver_id === Number(driver));
@@ -235,37 +242,63 @@ function StrategyBlock({ d, drivers, b, busy, parcActive, call }) {
   const upd = (i, k, v) => setStops(stops.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
   const lapOf = (pct) => Math.max(1, Math.round(total * pct));
   const stints = (() => { let t = start, prev = 0; const out = []; for (const s of stops) { out.push([t, prev + 1, lapOf(s.pct)]); t = s.tyre; prev = lapOf(s.pct); } out.push([t, prev + 1, total]); return out; })();
-  const valid = stops.every((s, i) => s.pct > (i ? stops[i - 1].pct + 0.05 : 0.05) && s.pct <= 0.92);
+  const ordered = stops.every((s, i) => s.pct > (i ? stops[i - 1].pct + 0.05 : 0.05) && s.pct <= 0.92);
+  const tooLong = stints.filter(([t, a, z]) => z - a + 1 > Math.round(LIFE[t] * total) + 2);
+  const oneCompound = new Set(stints.map(([t]) => t)).size < 2;
+  const name = drivers.find((x) => x.id === Number(driver))?.name;
+  const mode = cur ? (cur.plan === 'custom' ? 'armada por vos' : cur.plan === 'auto' ? 'automática (IA)' : `plan ${cur.plan}`) : 'automática (IA)';
   return (
-    <Block title="Estrategia de carrera" hint={`Antes de largar elegís neumáticos y paradas de cada piloto (la carrera tiene ${total} vueltas), o la dejás en automático y la calculan los ingenieros.`}>
-      <div className="field"><label htmlFor="st-d">Piloto</label>
-        <select id="st-d" value={driver} onChange={(e) => setDriver(e.target.value)}>{drivers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
-      <p className="muted" style={{ margin: '4px 0 8px' }}>Ahora: <strong>{cur ? (cur.plan === 'custom' ? 'a medida' : cur.plan === 'auto' ? 'automática' : `plan ${cur.plan}`) : 'automática'}</strong></p>
-      <div className="seg" role="group" aria-label="Modo de estrategia">
-        <button type="button" className={!custom ? 'on' : ''} onClick={() => setCustom(false)}>Automática (IA)</button>
-        <button type="button" className={custom ? 'on' : ''} onClick={() => setCustom(true)}>Armarla yo</button>
+    <Block title="Estrategia de carrera" hint={`Se elige antes de largar y queda congelada con el parc fermé. La carrera tiene ${total} vueltas. Si no armás nada, la calculan los ingenieros (IA). En plena carrera igual podés mandar a boxes desde el Muro de boxes de la transmisión.`}>
+      <div className="setup-top">
+        <div className="field"><label htmlFor="st-d">Piloto</label>
+          <select id="st-d" value={driver} onChange={(e) => setDriver(e.target.value)}>{drivers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+        <p className="muted" style={{ margin: 'auto 0 6px' }}>Estrategia guardada de {name}: <strong>{mode}</strong></p>
       </div>
+      <div className="seg" role="group" aria-label="Modo de estrategia" style={{ marginTop: 6 }}>
+        <button type="button" className={!custom ? 'on' : ''} aria-pressed={!custom} onClick={() => setCustom(false)}>Automática (IA)</button>
+        <button type="button" className={custom ? 'on' : ''} aria-pressed={custom} onClick={() => setCustom(true)}>La armo yo</button>
+      </div>
+      {!custom && <p className="faint" style={{ margin: '8px 0 0' }}>Los ingenieros eligen el plan más rápido según el circuito, el desgaste de tu auto y la temperatura, y lo ajustan con Safety Car o lluvia.</p>}
       {custom && (
         <div style={{ marginTop: 12 }}>
-          <div className="run-row"><strong>Salida</strong>
-            <label>Neumático<select value={start} onChange={(e) => setStart(e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name}</option>)}</select></label></div>
+          <div className="btn-row" style={{ marginBottom: 10 }}>
+            <span className="faint">Empezar desde:</span>
+            {Object.entries(PRESETS_STRAT).map(([k, p]) => <button key={k} type="button" className="btn small ghost" onClick={() => { setStart(p.start); setStops(p.stops.map((x) => ({ ...x }))); }}>{p.label}</button>)}
+          </div>
+          {/* La carrera de punta a punta, con cada stint en el color de su neumático */}
+          <div className="strat-bar" role="img" aria-label={stints.map(([t, a, z]) => `${TYRE[t].name} vueltas ${a} a ${z}`).join(', ')}>
+            {stints.map(([t, a, z], i) => (
+              <span key={i} style={{ flex: z - a + 1, background: TYRE[t].color }} className={tooLong.some((x) => x[1] === a) ? 'over' : ''}>
+                <b>{TYRE[t].short}</b><small>{z - a + 1}v</small>
+              </span>
+            ))}
+          </div>
+          <div className="strat-scale faint"><span>V1</span><span>V{Math.round(total / 2)}</span><span>V{total}</span></div>
+          <div className="run-row"><strong>Largada</strong>
+            <label>Neumático<select value={start} onChange={(e) => setStart(e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name} (aguanta ~{Math.round(LIFE[t] * total)} v)</option>)}</select></label></div>
           {stops.map((s, i) => (
             <div key={i} className="run-row">
               <strong>Parada {i + 1}</strong>
-              <label>Vuelta {lapOf(s.pct)} de {total}<input type="range" min="5" max="92" value={Math.round(s.pct * 100)} onChange={(e) => upd(i, 'pct', Number(e.target.value) / 100)} /></label>
+              <label>En la vuelta <b>{lapOf(s.pct)}</b><input type="range" min="5" max="92" value={Math.round(s.pct * 100)} onChange={(e) => upd(i, 'pct', Number(e.target.value) / 100)} aria-label={`Vuelta de la parada ${i + 1}`} /></label>
               <label>Pone<select value={s.tyre} onChange={(e) => upd(i, 'tyre', e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name}</option>)}</select></label>
               <button type="button" className="btn small ghost" disabled={stops.length < 2} onClick={() => setStops(stops.filter((_, j) => j !== i))}>Quitar</button>
             </div>
           ))}
           {stops.length < 3 && <button type="button" className="btn small dark" onClick={() => setStops([...stops, { pct: Math.min(0.9, (stops[stops.length - 1]?.pct ?? 0.3) + 0.2), tyre: 'S' }])}>Agregar parada</button>}
-          <p className="faint" style={{ margin: '8px 0 0' }}>{stints.map(([t, a, z]) => `${TYRE[t].name} (V${a}–${z})`).join(' → ')}</p>
-          {!valid && <p className="msg err">Las paradas tienen que estar en orden y separadas.</p>}
+          <ul className="strat-notes">
+            <li>Cada parada cuesta el tiempo de entrar y salir de boxes (más o menos 20 segundos según el circuito y tu pit crew).</li>
+            {tooLong.map(([t, a, z]) => <li key={a} className="warn">⚠️ El stint de {TYRE[t].name.toLowerCase()} de las vueltas {a} a {z} es más largo de lo que aguanta (~{Math.round(LIFE[t] * total)} v): al final va a perder mucho ritmo.</li>)}
+            {oneCompound && <li className="warn">⚠️ Usás un solo compuesto en seco: si no llueve, el equipo agrega una parada al final para cumplir la regla de los dos compuestos.</li>}
+            {!ordered && <li className="warn">⚠️ Las paradas tienen que ir en orden y separadas al menos unas vueltas.</li>}
+            <li>Si llueve, el equipo pone intermedios o de lluvia aunque no esté en el plan. Con Safety Car puede adelantar una parada si conviene.</li>
+          </ul>
         </div>
       )}
       <div className="btn-row" style={{ marginTop: 12 }}>
         {custom
-          ? <button className="btn" disabled={busy || parcActive || !valid} onClick={() => call(() => supabase.rpc('set_custom_strategy', { p_race: d.next.id, p_driver: Number(driver), p_start: start, p_stops: stops }), 'Estrategia guardada.')}>Guardar estrategia</button>
-          : <button className="btn" disabled={busy || parcActive} onClick={() => call(() => supabase.rpc('set_strategy', { p_race: d.next.id, p_driver: Number(driver), p_plan: 'auto' }), 'Estrategia en automático.')}>Dejar en automático</button>}
+          ? <button className="btn" disabled={busy || parcActive || !ordered} onClick={() => call(() => supabase.rpc('set_custom_strategy', { p_race: d.next.id, p_driver: Number(driver), p_start: start, p_stops: stops }), `Estrategia de ${name} guardada.`)}>Guardar estrategia de {name}</button>
+          : <button className="btn" disabled={busy || parcActive} onClick={() => call(() => supabase.rpc('set_strategy', { p_race: d.next.id, p_driver: Number(driver), p_plan: 'auto' }), `${name}: estrategia automática.`)}>Dejar a {name} en automático</button>}
+        {parcActive && <span className="faint">Parc fermé: ya no se puede cambiar.</span>}
       </div>
     </Block>
   );

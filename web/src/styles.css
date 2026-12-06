@@ -1064,3 +1064,11 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .cmp-sector { stroke: var(--line); stroke-dasharray: 3 4; }
 .cmp-zero { stroke: var(--muted); stroke-width: 1; }
 .cmp-axis { fill: var(--muted); font-size: 10px; }
+.strat-bar { display: flex; height: 34px; border-radius: 6px; overflow: hidden; margin: 6px 0 2px; border: 1px solid var(--line); }
+.strat-bar span { display: flex; align-items: center; justify-content: center; gap: 4px; color: #15151e; font-size: .78rem; min-width: 0; border-right: 2px solid var(--panel); }
+.strat-bar span:last-child { border-right: 0; }
+.strat-bar span.over { background-image: repeating-linear-gradient(45deg, transparent 0 6px, rgba(0,0,0,.25) 6px 9px) !important; }
+.strat-bar small { opacity: .75; }
+.strat-scale { display: flex; justify-content: space-between; font-size: .72rem; margin-bottom: 10px; }
+.strat-notes { margin: 10px 0 0; padding-left: 18px; font-size: .85rem; color: var(--muted); display: grid; gap: 4px; }
+.strat-notes .warn { color: var(--text); }

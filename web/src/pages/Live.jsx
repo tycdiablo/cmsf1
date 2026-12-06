@@ -4,7 +4,7 @@ import { useBase, useStandings, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { findSim, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { findSim, useLiveRefresh, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import { isLight } from '../lib/format';
 import DriverOfDay from '../components/DriverOfDay';
@@ -205,6 +205,7 @@ function RaceLive() {
   const base = useBase();
   const { me, isAdmin } = useAuth();
   const simQ = useQuery(`sim:${params.get('sim') ?? 'auto'}`, () => findSim(params.get('sim')), [params.get('sim')]);
+  useLiveRefresh(simQ);
   const sim = simQ.data;
   const feed = useFeed(sim);
   const now = useNow(feed.offset);
@@ -502,6 +503,7 @@ function QualiTable({ quali, info }) {
 export default function Live() {
   const [params] = useSearchParams();
   const simQ = useQuery(`sim:${params.get('sim') ?? 'auto'}`, () => findSim(params.get('sim')), [params.get('sim')]);
+  useLiveRefresh(simQ);
   if (simQ.data && !isRaceSession(simQ.data.session)) return <SessionLive sim={simQ.data} />;
   return <RaceLive />;
 }

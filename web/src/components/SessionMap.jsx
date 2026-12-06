@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BROADCAST_DELAY_MS, lapsByDriver } from '../lib/sim';
+import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace } from '../lib/sim';
 import { trackFor } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { isLight } from '../lib/format';
@@ -56,10 +56,21 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
   }
   const missing = live && !ahead.current && t > 5 * 60000;
 
+  // Motor en vivo: la posición sale del estado actual de la sesión (no de vueltas ya terminadas)
+  const positions = useLivePositions(sim, live);
+  const lastSecs = useMemo(() => {
+    const m = {};
+    for (const r of laps.values()) if (r.secs && (!m[r.driver_id] || r.total_ms > m[r.driver_id].t)) m[r.driver_id] = { t: r.total_ms, secs: r.secs };
+    return m;
+  }, [laps]);
   const cars = [];
   const garage = [];
   for (const d of sim.input.drivers) {
-    const at = len && t >= 0 && !missing ? locate(schedule[d.id], t) : null;
+    let at = null;
+    if (positions && len && t >= 0) {
+      const car = positions.cars.find((x) => x.id === d.id);
+      at = car ? livePlace(car, t, lastSecs[d.id]?.secs, baseMs) : null;
+    } else at = len && t >= 0 && !missing ? locate(schedule[d.id], t) : null;
     if (at) cars.push({ id: d.id, ...at }); else garage.push(d.id);
   }
   const dots = len ? cars.map((c) => {
@@ -104,7 +115,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
             );
           })}
         </svg>
-        {missing && <p className="faint map-note">Los autos todavía no se pueden mostrar en vivo: falta aplicar la migración 21 en la base de datos.</p>}
+        {missing && !positions && <p className="faint map-note">Los autos todavía no se pueden mostrar en vivo: falta aplicar la migración 21 en la base de datos.</p>}
         {track.reference && <p className="faint map-note">Trazado de referencia: este circuito todavía no tiene su SVG propio cargado.</p>}
         {!track.own && !track.reference && <p className="faint map-note">Trazado provisorio: este circuito todavía no tiene su SVG cargado.</p>}
       </div>

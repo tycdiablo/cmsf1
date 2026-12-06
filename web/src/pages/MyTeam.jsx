@@ -243,24 +243,6 @@ export default function MyTeam() {
                 {ATTRS.map(([k, l]) => <div key={k}><dt>{l}</dt><dd>{d.car?.[k] ?? 50}<small className="faint"> / prom. {d.avg?.[k] ?? 50}</small></dd></div>)}
               </dl>
             </section>
-            {d.next && (
-              <section className="panel pad">
-                <h2 className="h3">Estrategia · {d.next.name}</h2>
-                {d.entries.map((e) => {
-                  const cur = d.strategies.find((s) => s.driver_id === e.driver_id)?.plan ?? 'auto';
-                  return (
-                    <div className="field" key={e.driver_id} style={{ marginTop: 10 }}>
-                      <label htmlFor={`st${e.driver_id}`}><Name name={b.driver[e.driver_id]?.name} /></label>
-                      <select id={`st${e.driver_id}`} value={cur} disabled={busy || parc?.active}
-                        onChange={(ev) => call(() => supabase.rpc('set_strategy', { p_race: d.next.id, p_driver: e.driver_id, p_plan: ev.target.value }), 'Estrategia guardada.')}>
-                        {Object.entries(PLAN_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                      </select>
-                    </div>
-                  );
-                })}
-                <p className="faint" style={{ fontSize: '0.8rem' }}>Si llueve, el equipo cambia a intermedios o lluvia igual. Con Safety Car se adelantan las paradas si conviene.</p>
-              </section>
-            )}
             {d.penalties.length > 0 && (
               <section className="panel pad"><h2 className="h3">Penalizaciones pendientes</h2>
                 {d.penalties.map((p) => <p key={p.id} className="msg err">{p.places} lugares en la grilla: {p.reason}</p>)}

@@ -585,7 +585,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
     const cr = (S.cross[lap] ??= { first: t1, last: null, n: 0 });
     const pos = cr.n + 1;
     const row = { lap, driver_id: st.id, lap_ms: lapMs, total_ms: t1, tyre: st.tyre, tyre_age: st.age, pits: st.pits,
-      status: 'run', pen_ms: st.penMs, pos, gap_ms: t1 - cr.first, int_ms: cr.last === null ? 0 : t1 - cr.last };
+      status: 'run', pen_ms: st.penMs, pos, gap_ms: t1 - cr.first, int_ms: cr.last === null ? 0 : t1 - cr.last, secs: [...st.secMs] };
     cr.n += 1; cr.last = t1;
     if (lap === 1 && st.grid - pos >= 3) ev(t1, 1, 'start', `🚀 Gran largada de ${cc.name}: de P${st.grid} a P${pos}.`, { drivers: [st.id] });
     if (pos === 1) {
@@ -826,6 +826,8 @@ function advanceSession(S, input, seed, decisions, horizon) {
       return;
     }
     if (c.note === 'error') ev(t1, 'spin', `🌀 ${cc.name} se pasa de largo en ${corner(ir, ctx.circuit)}.`, [c.id]);
+    c.secMs = c.secMs ?? [0, 0, 0];
+    c.secMs[s] = t1 - c.tStart;
     if (s < 2) { c.sec = s + 1; c.tStart = t1; c.tEnd = null; return; }
     // Fin de vuelta
     const lapMs = t1 - c.lapStart, kind = c.lapKind;
@@ -834,7 +836,7 @@ function advanceSession(S, input, seed, decisions, horizon) {
     if (timed) {
       c.pushLeft -= 1; c.laps += 1;
       const deleted = !!c.flags?.deleted;
-      out.laps.push({ lap: ++c.attempt, driver_id: c.id, lap_ms: lapMs, total_ms: Math.round(t1), tyre: c.tyre, tyre_age: c.age, pits: 0, status: seg.name, pen_ms: 0, segment: seg.name, deleted });
+      out.laps.push({ lap: ++c.attempt, driver_id: c.id, lap_ms: lapMs, total_ms: Math.round(t1), tyre: c.tyre, tyre_age: c.age, pits: 0, status: seg.name, pen_ms: 0, segment: seg.name, deleted, secs: [...c.secMs] });
       if (deleted) ev(t1, 'limits', `🏳️ Le borran la vuelta a ${cc.name} (${fmtLap(lapMs)}) por límites de pista.`, [c.id]);
       else {
         const key = seg.name;

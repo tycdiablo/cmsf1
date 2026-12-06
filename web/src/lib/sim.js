@@ -60,7 +60,9 @@ export function useFeed(sim) {
       if (!error && data) {
         const rtt = Date.now() - t0;
         st.offset = new Date(data.now).getTime() - (t0 + rtt / 2);
-        if (st.sess && data.until) st.since = data.until;
+        // Con margen: el motor en vivo guarda cada vuelta unos segundos después de la hora en que ocurrió,
+        // así que pedir sólo "desde la última consulta" se salteaba vueltas (los autos desaparecían del mapa).
+        if (st.sess && data.until) st.since = new Date(new Date(data.until).getTime() - 30000).toISOString();
         for (const r of data.laps) { st.laps.set(`${r.lap}:${r.driver_id}`, r); if (r.lap > st.maxLap) st.maxLap = r.lap; }
         for (const e of data.events) { st.events.push(e); st.seq = Math.max(st.seq, e.seq); }
         for (const w of data.weather) st.weather.set(w.lap, w);
@@ -142,4 +144,52 @@ export function fmtMs(ms) {
 export function fmtGapS(ms) {
   if (ms == null) return '';
   return `+${(ms / 1000).toFixed(1)}`;
+}
+
+/**
+ * Sesiones del motor en vivo: la hora de fin y el estado se conocen recién cuando terminan.
+ * Mientras están en vivo, se vuelve a leer la sesión cada 10 s (así deja de decir "En vivo" al terminar).
+ */
+export function useLiveRefresh(q) {
+  const live = !!q.data?.live && q.data?.output_hash === 'pendiente';
+  useEffect(() => {
+    if (!live) return undefined;
+    const t = setInterval(() => q.refresh?.(), 10000);
+    return () => clearInterval(t);
+  }, [live, q.data?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** Posición actual de cada auto en una sesión del motor en vivo (en boxes / en pista, vuelta y sector). */
+export function useLivePositions(sim, active) {
+  const [pos, setPos] = useState(null);
+  useEffect(() => {
+    if (!sim?.live || !active) { setPos(null); return undefined; }
+    let alive = true, timer;
+    const tick = async () => {
+      const { data } = await supabase.rpc('live_positions', { p_sim: sim.id });
+      if (alive && data) setPos(data);
+      if (alive) timer = setTimeout(tick, 3000);
+    };
+    tick();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [sim?.id, sim?.live, active]);
+  return pos;
+}
+
+const SPLIT = [0.33, 0.35, 0.32];
+const LAP_MUL = { out: 1.25, in: 1.2, cool: 1.14 };
+/**
+ * Del estado en vivo a una posición en el mapa (fracción de vuelta). El tiempo de cada sector se estima con
+ * los parciales ya publicados de ese piloto; nunca se muestra un sector que todavía no empezó en la transmisión.
+ */
+export function livePlace(car, t, lastSecs, baseMs) {
+  if (car.w !== 'track' || car.t0 == null) return null;
+  let s = car.s ?? 0, t0 = Number(car.t0);
+  const secMs = (k) => (lastSecs?.[k] ?? baseMs * SPLIT[k]) * (LAP_MUL[car.k] ?? 1);
+  if (t0 > t) { // ese sector todavía no empezó en la transmisión: queda al final del anterior
+    if (s === 0) return { progress: 0.995, kind: car.k === 'out' ? 'out' : car.k === 'in' ? 'in' : 'fly' };
+    s -= 1; t0 = t - secMs(s) * 0.99;
+  }
+  const frac = Math.max(0, Math.min(0.99, (t - t0) / secMs(s)));
+  return { progress: (s + frac) / 3, kind: car.k === 'out' ? 'out' : car.k === 'in' ? 'in' : 'fly' };
 }
