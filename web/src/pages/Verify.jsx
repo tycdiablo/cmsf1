@@ -89,7 +89,7 @@ function SimCheck({ sim }) {
       <p className="muted" style={{ marginTop: 4 }}>{STATUS[sim.status]} · largada {fmtDateTime(sim.starts_at)} · simulada por {sim.created_by_name ?? 'un admin'} · motor {sim.engine_version}</p>
       <dl className="hashes">
         <div><dt>Hash publicado antes de largar (semilla + entradas)</dt><dd className="code">{sim.input_hash}</dd></div>
-        <div><dt>Huella del resultado, también publicada antes</dt><dd className="code">{sim.output_hash}</dd></div>
+        <div><dt>{sim.live ? 'Huella del resultado (en tiempo real se publica al terminar)' : 'Huella del resultado, también publicada antes'}</dt><dd className="code">{sim.output_hash}</dd></div>
         <div><dt>Semilla</dt><dd className="code">{sim.seed ?? `Se publica cuando termina la transmisión (${fmtDateTime(sim.ends_at)}).`}</dd></div>
       </dl>
       {sim.status === 'anulada' && <p className="msg err">Anulada antes de largar: {sim.cancel_reason}</p>}
@@ -99,6 +99,7 @@ function SimCheck({ sim }) {
           {!res ? <Loading rows={3} /> : res.error ? <p className="msg err">{res.error}</p> : (
             <ol className="checks">
               <Check ok={res.hashIn} title="La semilla y las entradas dan el hash publicado">Nadie cambió pilotos, valoraciones, autos ni clima después de sellar la carrera.</Check>
+              {sim.live && <Check ok={res.hashOut} title={`Las órdenes de los jefes (${(sim.input.decisions ?? []).length}) están en el registro y dan la misma carrera`}>Corrida en tiempo real: cada orden quedó registrada con el instante en que llegó y vale desde el sector siguiente.</Check>}
               <Check ok={res.hashOut} title={`El simulador da exactamente la misma carrera (${res.ms} ms)`}>Corrida acá mismo, con el mismo código que usa el servidor. Ganador: {res.winner}.</Check>
               {res.laps !== undefined && <Check ok={res.laps} title={`Las ${res.lapCount} vueltas transmitidas coinciden una por una`} />}
               {res.results !== undefined && <Check ok={res.results} title="El resultado oficial coincide">{res.results === null ? 'Todavía no se cargó el resultado oficial.' : null}</Check>}
@@ -122,7 +123,7 @@ export default function Verify() {
   return (
     <>
       <PageHead title="Verificar carrera">
-        <p className="lede">Cada carrera se simula entera antes de largar y se sella con una huella (hash) que se publica en ese momento. Al terminar se publica la semilla: con eso, esta página vuelve a correr la carrera en tu navegador y la compara con lo que se transmitió.</p>
+        <p className="lede">Antes de largar se publica una huella (hash) de la semilla y las entradas. Al terminar se publican la semilla y, en las carreras en tiempo real, el registro de órdenes de los jefes: con eso, esta página vuelve a correr la carrera en tu navegador y la compara con lo que se transmitió.</p>
       </PageHead>
       <div className="wrap section" style={{ paddingTop: 16 }}>
         <div className="grid side">
