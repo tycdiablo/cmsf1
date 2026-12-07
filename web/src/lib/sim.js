@@ -211,7 +211,7 @@ export function liveLap(car, t) {
  * avanza a su ritmo real. Si la transmisión ya pasó el último dato del motor, sigue andando con los parciales de la
  * vuelta anterior en vez de quedarse quieto; cuando llega el dato nuevo, se corrige sin saltos grandes.
  */
-export function livePlace(car, t, lastSecs, baseMs) {
+export function livePlace(car, t, lastSecs, baseMs, pitOutAt = null) {
   if (car.w !== 'track' || car.t0 == null) return null;
   const kind = car.k === 'out' ? 'out' : car.k === 'in' ? 'in' : 'fly';
   const mul = LAP_MUL[car.k] ?? 1;
@@ -230,8 +230,19 @@ export function livePlace(car, t, lastSecs, baseMs) {
       const f = 1 - (b[0] - t) / est(2);
       return { progress: Math.max(2 / 3, (2 + Math.max(0, f)) / 3) % 1, kind };
     }
+    // Paradas en boxes (carrera): la vuelta de entrada va normal hasta la entrada de boxes y el resto del tiempo
+    // lo pasa en la calle de boxes; la de salida, al revés. Así el auto no "se arrastra" por la pista.
+    const normal = (k) => (k >= s ? Number(car.sm?.[k]) : Number(lastSecs?.[k])) || baseMs * SPLIT[k];
+    const seg = (k) => {
+      const D = normal(k), R = Math.max(1, b[k + 1] - b[k]), dt = t - b[k];
+      const pitIn = k === 2 && k === s && car.pin && R > D + 2000;
+      const pitOut = k === 0 && pitOutAt != null && Math.abs(pitOutAt - b[0]) < 4000 && R > D + 2000;
+      if (pitIn) return dt < 0.85 * D ? { f: dt / D } : { f: 0.85 + 0.15 * (dt - 0.85 * D) / Math.max(1, R - 0.85 * D), pit: true };
+      if (pitOut) { const P = R - 0.85 * D; return dt < P ? { f: 0.15 * dt / P, pit: true } : { f: 0.15 + 0.85 * (dt - P) / (0.85 * D) }; }
+      return { f: dt / R };
+    };
     for (let k = 0; k < 3; k++) {
-      if (t < b[k + 1]) return { progress: (k + (t - b[k]) / Math.max(1, b[k + 1] - b[k])) / 3, kind };
+      if (t < b[k + 1]) { const g = seg(k); return { progress: (k + Math.max(0, Math.min(1, g.f))) / 3, kind, ...(g.pit ? { pit: true } : {}) }; }
     }
     // Pasó el final de la vuelta según el plan: sigue con la vuelta siguiente estimada (como mucho medio sector)
     const over = Math.min(0.5, (t - b[3]) / est(0));

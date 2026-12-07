@@ -4,7 +4,7 @@ import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
-import { trackFor } from '../lib/track';
+import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
 import { useFlags } from '../lib/features';
@@ -117,14 +117,20 @@ function DashboardInner({ sim, flags }) {
     for (const r of feed.laps.values()) if (r.secs && (!m[r.driver_id] || r.total_ms > m[r.driver_id].t)) m[r.driver_id] = { t: r.total_ms, secs: r.secs };
     return m;
   }, [feed.laps]);
+  // Última parada en boxes de cada auto (para dibujar la salida por la calle de boxes)
+  const pitOut = useMemo(() => {
+    const m = {};
+    for (const e of feed.events) if (e.kind === 'pit' && e.t <= t) for (const id of e.drivers ?? []) m[id] = e.t;
+    return m;
+  }, [feed.events, Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
   const cars = useMemo(() => {
     if (t < 0) return [];
     if (positions && !replay) {
       return positions.cars.map((c) => {
         if (c.w === 'out' || c.w === 'fin') return isRace ? { id: c.id, frac: 0, laps: c.lap, kind: c.w === 'out' ? 'dnf' : 'fin', lap: c.lap } : null;
-        const at = livePlace(c, freezeT(positions, t), lastSecs[c.id]?.secs, baseMs);
+        const at = livePlace(c, freezeT(positions, t), lastSecs[c.id]?.secs, baseMs, isRace ? pitOut[c.id] ?? null : null);
         if (!at) return null;
-        return { id: c.id, frac: at.progress, laps: c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: c.lap + 1 };
+        return { id: c.id, frac: at.progress, laps: c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: c.lap + 1, pit: !!at.pit };
       }).filter(Boolean);
     }
     if (isRace) return carStates(byDriver, t, ids).map((c) => ({ id: c.id, frac: ((c.progress % 1) + 1) % 1, laps: c.progress, kind: c.status === 'dnf' ? 'dnf' : c.status === 'fin' ? 'fin' : 'run', lap: c.lap }));
@@ -132,7 +138,7 @@ function DashboardInner({ sim, flags }) {
       const at = locate(buildSchedule(byDriver.get(id) ?? [], baseMs, id), t);
       return at ? { id, frac: ((at.progress % 1) + 1) % 1, laps: at.progress, kind: at.kind } : null;
     }).filter(Boolean);
-  }, [byDriver, t, isRace, positions, replay, lastSecs]);
+  }, [byDriver, t, isRace, positions, replay, lastSecs, pitOut]);
 
   // Vuelta en curso de cada auto (sectores en tiempo real en la tabla)
   const liveTyres = positions && !replay ? Object.fromEntries(positions.cars.filter((c) => c.tyre).map((c) => [c.id, c.tyre])) : null;
@@ -144,7 +150,7 @@ function DashboardInner({ sim, flags }) {
   const vb = track.viewBox.split(/[\s,]+/).map(Number);
   const scale = Math.max(vb[2], vb[3]) / 1000;
   const dots = len ? cars.filter((c) => c.kind !== 'dnf').map((c) => {
-    const p = pathRef.current.getPointAtLength(c.frac * len);
+    const p = trackPoint(pathRef.current, len, c.frac, c.pit ? 22 * scale : 0);
     return { ...c, x: p.x, y: p.y };
   }) : [];
   const view = useMapView(track.viewBox, dots, !!flags.map_zoom?.enabled);
@@ -260,6 +266,7 @@ function DashboardInner({ sim, flags }) {
               <svg ref={view.svgRef} {...view.handlers} viewBox={view.viewBox} role="img" aria-label={`Mapa de ${circuit?.name ?? 'la pista'} con la posición de cada auto`}>
                 <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
                 <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
+                {isRace && len > 0 && <polyline points={pitLanePath(pathRef.current, len, 22 * scale)} className="pit-lane" style={{ strokeWidth: 8 * scale }} />}
                 <DrsZones d={track.d} zones={circuit?.drs_zones} scale={scale} />
                 {opts.micro && len > 0 && Array.from({ length: MICRO }, (_, m) => (
                   <path key={m} d={track.d} pathLength="1000" className={'micro ' + (microColors?.[m] ?? 'idle')} style={{ strokeWidth: 10 * scale, strokeDasharray: `${1000 / MICRO - 3} ${1000 - 1000 / MICRO + 3}`, strokeDashoffset: -(m * 1000) / MICRO }} />
@@ -275,7 +282,7 @@ function DashboardInner({ sim, flags }) {
                       <text y={4 * scale / dz} fontSize={10 * scale / dz} fill={light ? '#15151e' : '#fff'}>{d?.number ?? code(d?.name).slice(0, 2)}</text>
                       {opts.names && <text x={r + 4 * scale / dz} y={4 * scale / dz} fontSize={11 * scale / dz} className="car-label">{code(d?.name)}</text>}
                       {warned.has(c.id) && <text y={-r - 3 * scale / dz} fontSize={14 * scale / dz} className="car-flag">⚠️</text>}
-                      {pitting.has(c.id) && <text y={-r - 3 * scale / dz} fontSize={10 * scale / dz} className="car-badge">BOX</text>}
+                      {(pitting.has(c.id) || c.pit) && <text y={-r - 3 * scale / dz} fontSize={10 * scale / dz} className="car-badge">BOX</text>}
                       {limited.has(c.id) && <text x={r + 4 * scale / dz} y={-8 * scale / dz} fontSize={9 * scale / dz} className="car-badge">LÍMITES</text>}
                     </g>
                   );

@@ -16,7 +16,7 @@ import DashLink from '../components/DashLink';
 import DrsZones from '../components/DrsZones';
 import { circuitForSim } from '../lib/circuit';
 import { carAlerts } from '../lib/carAlerts';
-import { trackFor } from '../lib/track';
+import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { usePosChanges, PosArrow } from '../lib/posChanges';
 import BossPanel from '../components/BossPanel';
 
@@ -73,7 +73,7 @@ function TrackMap({ circuit, cars, info, highlight, events, t }) {
   const vb = track.viewBox.split(/[\s,]+/).map(Number);
   const scale = Math.max(vb[2], vb[3]) / 1000;
   const dots = len ? cars.filter((c) => c.status !== 'dnf' || alerts.mech.has(c.id)).map((c) => {
-    const p = pathRef.current.getPointAtLength((c.progress % 1) * len);
+    const p = trackPoint(pathRef.current, len, c.progress % 1, c.pit ? 22 * scale : 0);
     return { ...c, x: p.x, y: p.y };
   }) : [];
   // Los resaltados se dibujan arriba
@@ -84,16 +84,18 @@ function TrackMap({ circuit, cars, info, highlight, events, t }) {
       <svg viewBox={track.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`}>
         <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
         <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
+        {len > 0 && <polyline points={pitLanePath(pathRef.current, len, 22 * scale)} className="pit-lane" style={{ strokeWidth: 8 * scale }} />}
         <DrsZones d={track.d} zones={circuit?.drs_zones} scale={scale} />
         {start && <rect x={start.x - 3 * scale} y={start.y - 14 * scale} width={6 * scale} height={28 * scale} className="track-start" />}
         {dots.map((c) => {
           const d = info[c.id];
           const hl = highlight.has(d?.team_id);
           return (
-            <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={'car' + (hl ? ' hl' : '') + (alerts.pit.has(c.id) ? ' pit' : alerts.inc.has(c.id) ? ' inc' : '')}>
+            <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={'car' + (hl ? ' hl' : '') + (alerts.pit.has(c.id) || c.pit ? ' pit' : alerts.inc.has(c.id) ? ' inc' : '')}>
               {alerts.mech.has(c.id) && <g className="smoke" aria-hidden="true"><circle r={10 * scale} cy={-14 * scale} /><circle r={13 * scale} cx={6 * scale} cy={-26 * scale} /><circle r={16 * scale} cx={-4 * scale} cy={-40 * scale} /></g>}
               <circle r={(hl ? 15 : 12) * scale} fill={d?.color ?? '#888'} stroke={d?.light ? '#15151e' : '#fff'} strokeWidth={2 * scale} />
               <text y={4.5 * scale} fontSize={11 * scale} fill={d?.light ? '#15151e' : '#fff'}>{d?.num}</text>
+              {c.pit && <text y={-17 * scale} fontSize={9 * scale} className="car-badge">BOX</text>}
             </g>
           );
         })}
@@ -286,10 +288,12 @@ function RaceLive() {
     const lastSecs = {};
     for (const r of feed.laps.values()) if (r.secs && (!lastSecs[r.driver_id] || r.total_ms > lastSecs[r.driver_id].t)) lastSecs[r.driver_id] = { t: r.total_ms, secs: r.secs };
     const pos = Object.fromEntries(towerRows.map((r) => [r.id, r]));
+    const pitOut = {};
+    for (const e of feed.events) if (e.kind === 'pit' && e.t <= simT) for (const id of e.drivers ?? []) pitOut[id] = e.t;
     return livePos.cars.map((c) => {
       if (c.w === 'out') return { ...(pos[c.id] ?? {}), id: c.id, status: 'dnf', progress: c.lap };
-      const at = livePlace(c, freezeT(livePos, simT), lastSecs[c.id]?.secs, sim.input.circuit.base_lap_ms);
-      return { ...(pos[c.id] ?? {}), id: c.id, status: c.w === 'fin' ? 'fin' : 'run', progress: c.lap + (at?.progress ?? 0) };
+      const at = livePlace(c, freezeT(livePos, simT), lastSecs[c.id]?.secs, sim.input.circuit.base_lap_ms, pitOut[c.id] ?? null);
+      return { ...(pos[c.id] ?? {}), id: c.id, status: c.w === 'fin' ? 'fin' : 'run', progress: c.lap + (at?.progress ?? 0), pit: !!at?.pit };
     });
   }, [livePos, towerRows, feed.laps, Math.floor(simT / 200)]); // eslint-disable-line react-hooks/exhaustive-deps
 

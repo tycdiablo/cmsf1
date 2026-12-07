@@ -1078,3 +1078,5 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .dash-side .boss-cars { grid-template-columns: 1fr; }
 /* Sector que se está corriendo: delta en vivo */
 .lt-sec.lt-live { background: color-mix(in srgb, currentColor 12%, transparent); border-radius: 4px; }
+/* Calle de boxes (al costado de la recta principal) */
+.pit-lane { fill: none; stroke: color-mix(in srgb, var(--text, #fff) 22%, transparent); stroke-dasharray: 6 4; stroke-linecap: round; }
