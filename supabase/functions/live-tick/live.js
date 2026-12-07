@@ -109,6 +109,23 @@ export function carScore(car, kind) {
 }
 
 /** Neumáticos. offset = ms respecto del medio; life = fracción de la carrera completa antes del "cliff". */
+/**
+ * Desgaste realista (input.features.tyre_wear): cada goma se gasta un % por vuelta según el compuesto (~2 % el medio),
+ * el ritmo (atacar gasta más, cuidar menos), la temperatura de pista respecto de su ventana y el auto (I+D de neumáticos).
+ * La vuelta pierde tiempo según el desgaste y, pasado ~70 %, se cae de golpe (y cerca del 90 % puede pinchar).
+ */
+const WEAR_BASE = { S: 2.7, M: 1.95, H: 1.4, I: 2.1, W: 1.6 };
+const WEAR_MS = { S: 30, M: 26, H: 22, I: 24, W: 20 }; // ms por cada 1 % de desgaste
+function wearPerLap(tyre, kind, trackC, wearF, extra = 1) {
+  const kindMul = { push: 1.25, long: 1, cool: 0.55, out: 0.45, in: 0.5, race_push: 1.3, race_normal: 1, race_conserve: 0.7 }[kind] ?? 1;
+  const win = TYRE_WINDOW[tyre];
+  const temp = win == null ? 1 : 1 + Math.max(0, trackC - (win + 6)) * 0.03 + Math.max(0, (win - 10) - trackC) * 0.012;
+  return (WEAR_BASE[tyre] ?? 2) * kindMul * temp * (0.75 + 0.5 * ((wearF - 0.7) / 0.6)) * extra;
+}
+const wearMs = (tyre, wear) => wear * (WEAR_MS[tyre] ?? 25) + (wear > 70 ? (wear - 70) * 90 : 0);
+/** Un juego usado de `age` vueltas: desgaste estimado (para cuando se vuelve a poner) */
+const usedWear = (tyre, age) => Math.round(Math.max(0, age) * (WEAR_BASE[tyre] ?? 2) * 0.9 * 10) / 10;
+
 /** Vueltas típicas de cada goma en prácticas y qualy antes de caerse (las mismas que muestra el muro de boxes). */
 const SESSION_LIFE = { S: 8, M: 13, H: 18, I: 12, W: 15 };
 export const TYRES = {
@@ -432,8 +449,9 @@ function advanceRace(state, input, seed, decisions, horizon) {
     const fuel = (1 - (lap - 1) / L) * (2600 - cc.car.efficiency * 6);
     const life = TYRES[st.tyre].life * L;
     const paceDeg = st.pace === 'push' ? 1.4 : st.pace === 'conserve' ? 0.65 : 1;
-    const degMs = TYRES[st.tyre].deg * ctx.degScale * cc.wearF * paceDeg * (st.age + (st.wearX ?? 0)) * (1 + (w.track_c - 30) * 0.012) * prepF(cc, st.tyre);
-    const cliff = st.age > life ? (st.age - life) * 380 * cc.wearF : 0;
+    const tw = input.features?.tyre_wear;
+    const degMs = tw ? wearMs(st.tyre, (st.wear ?? 0) + (st.wearX ?? 0) * 2) : TYRES[st.tyre].deg * ctx.degScale * cc.wearF * paceDeg * (st.age + (st.wearX ?? 0)) * (1 + (w.track_c - 30) * 0.012) * prepF(cc, st.tyre);
+    const cliff = tw ? 0 : st.age > life ? (st.age - life) * 380 * cc.wearF : 0;
     let lapMs = ctx.base - cc.carDelta - (p.pace - 70) * ctx.k.driver + fuel + TYRES[st.tyre].offset + degMs + cliff
       + wetPenalty(st.tyre, w.wet) + w.wet * 6500 + st.damage + (st.pace === 'push' ? -260 : st.pace === 'conserve' ? 320 : 0);
     let t = lapMs * SECTOR_SPLIT[s] + rng.n() * ctx.k.sigma * (1.5 - p.consistency / 100) * (lap === 1 ? 2.6 : 1) * 0.58;
@@ -496,9 +514,9 @@ function advanceRace(state, input, seed, decisions, horizon) {
     // Pinchazos (input.features.punctures): con la goma pasada de su vida útil, cada sector puede pinchar.
     // Si llega a boxes despacio cambia y sigue; si no llega, abandona.
     if (input.features?.punctures && st.limp) t += SECTOR_SPLIT[s] * ctx.base * 0.55;
-    else if (input.features?.punctures && !st.note && st.age > life) {
+    else if (input.features?.punctures && !st.note && (tw ? (st.wear ?? 0) > 88 : st.age > life)) {
       const pr = rngFor(seed, KEY.inc, st.id, lap, s + 40);
-      if (pr.chance(Math.min(0.3, 0.02 * (st.age - life)))) {
+      if (pr.chance(Math.min(0.3, 0.02 * (tw ? ((st.wear ?? 0) - 88) / 2 : st.age - life)))) {
         if (pr.chance(0.75)) { st.limp = true; t += SECTOR_SPLIT[s] * ctx.base * 0.7; st.pend.push(['incident', `💥 ¡Pinchazo de ${cc.name}! Vuelve despacio a boxes con la goma destrozada.`, [st.id]]); }
         else { st.note = 'failure'; st.punctOut = true; }
       }
@@ -522,7 +540,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
           const target = st.plan[st.stint].until;
           const cheap = S.flag.kind !== 'verde' && lap >= target - 4;
           const undercut = st.stuck >= 3 && lap >= target - 2 && lap >= 3 && rngFor(seed, KEY.pit, st.id, lap, 1).chance(0.4);
-          if (lap >= target || cheap || undercut || st.age > life + 2) want = nextStint.tyre;
+          if (lap >= target || cheap || undercut || (tw ? (st.wear ?? 0) > 72 : st.age > life + 2)) want = nextStint.tyre;
         }
         if (!want && lap === L - 2 && st.used.length === 1 && DRY.includes(st.tyre) && w.wet < 0.08) want = DRY.find((x) => x !== st.tyre && x !== 'H') ?? 'M';
       }
@@ -607,6 +625,10 @@ function advanceRace(state, input, seed, decisions, horizon) {
     // Fin de vuelta
     const lapMs = t1 - st.lapStart;
     st.laps = lap; st.sec = 0; st.tStart = t1; st.tEnd = null; st.lapStart = t1; st.age += 1;
+    if (input.features?.tyre_wear) {
+      const wl = ctx.weather[Math.min(lap, ctx.weather.length) - 1];
+      st.wear = Math.round(((st.wear ?? 0) + wearPerLap(st.tyre, 'race_' + (st.pace ?? 'normal'), wl.track_c, cc.wearF, prepF(cc, st.tyre)) * (S.flag.kind === 'verde' ? 1 : 0.4)) * 10) / 10;
+    }
     if (input.physics?.brakes) {
       const heat = (st.pace === 'push' ? 14 : st.pace === 'conserve' ? 5 : 9) + (ctx.circuit.kind === 'lento' ? 4 : ctx.circuit.kind === 'velocidad' ? -2 : 0);
       st.brk = clamp((st.brk ?? 30) + heat - (S.flag.kind === 'verde' ? 10 : 18), 0, 100);
@@ -617,6 +639,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       if (st.wearX) st.wearX = 0;
       if (st.bag) { if (!st.limp) returnSet(st.bag, from, st.age); const got = takeSet(st.bag, pit.to, !pit.used); pit.to = got.tyre; st.tyre = got.tyre; st.age = got.age; }
       else { st.tyre = pit.to; st.age = 0; }
+      if (input.features?.tyre_wear) st.wear = usedWear(st.tyre, st.age);
       if (!st.used.includes(pit.to)) st.used.push(pit.to); st.pits += 1; st.rainCall = 0; st.stuck = 0;
       if (st.plan[st.stint + 1]?.tyre === pit.to || DRY.includes(pit.to)) st.stint = Math.min(st.stint + 1, st.plan.length - 1);
       st.outLapRest = pit.rest;
@@ -697,6 +720,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
         const from = c.tyre;
         if (c.bag) { returnSet(c.bag, c.tyre, c.age); const got = takeSet(c.bag, want, true); c.tyre = got.tyre; c.age = got.age; }
         else { c.tyre = want; c.age = 0; }
+        if (input.features?.tyre_wear) c.wear = usedWear(c.tyre, c.age);
         if (!c.used.includes(c.tyre)) c.used.push(c.tyre);
         if (c.wearX) c.wearX = 0;
         ev(t + 1, lap, 'pit', `🛞 ${ctx.cars[c.id].name} cambia neumáticos durante la bandera roja: ${TYRES[from].name} → ${TYRES[c.tyre].name}.`, { drivers: [c.id] });
@@ -902,8 +926,15 @@ function advanceSession(S, input, seed, decisions, horizon) {
         const got = takeSet(c.bag, tyre, fresh);
         if (got.tyre !== tyre) ev(t, 'radio', `📻 ${ctx.cars[c.id].name} no tiene más juegos de ${TYRES[tyre].name}s: sale con ${TYRES[got.tyre].name}s.`, [c.id]);
         tyre = got.tyre; c.age = got.age;
+        if (input.features?.tyre_wear) c.wear = usedWear(tyre, got.age);
       }
-    } else if (tyre !== c.tyre) c.age = 0;
+    } else if (tyre !== c.tyre) { c.age = 0; if (input.features?.tyre_wear) c.wear = 0; }
+    if (input.features?.tyre_wear && c.wear == null) c.wear = usedWear(tyre, c.age);
+    // Las órdenes de boxes que ya existían cuando sale quedan cumplidas (si no, vuelve a entrar en la primera vuelta)
+    if (input.features?.box_once) {
+      const lastBox = (decisions ?? []).filter((d) => d.driver_id === c.id && d.kind === 'box' && d.t <= t).pop();
+      if (lastBox && lastBox.t > c.lastBoxT) c.lastBoxT = lastBox.t;
+    }
     c.tyre = tyre; c.where = 'track'; c.run = run; c.pushLeft = run.push; c.lapKind = 'out'; c.sec = 0; c.tStart = t; c.tEnd = null; c.lapStart = t;
     if (run.manual) ev(t, 'radio', `📻 ${ctx.cars[c.id].name} sale a pista con ${TYRES[tyre].name}s${run.kind === 'long' ? ' para una tanda larga' : ''}. Orden del jefe de equipo.`, [c.id]);
   }
@@ -933,7 +964,7 @@ function advanceSession(S, input, seed, decisions, horizon) {
     const evo = -Math.min(900, t0 / 1000 * 0.25); // la pista mejora con las vueltas (goma en la línea)
     const pushMs = c.lapKind === 'push' && quali ? -1200 - (S.segs[S.segIdx].seg || 0) * 140 : 0;
     const lapMs = (ctx.base - cc.carDelta - (p.pace - 70) * ctx.k.driver + TYRES[c.tyre].offset + wetPenalty(c.tyre, w.wet) + w.wet * 6500
-      + TYRES[c.tyre].deg * c.age * 3 + fuel + evo + pushMs
+      + (input.features?.tyre_wear ? wearMs(c.tyre, c.wear ?? 0) : TYRES[c.tyre].deg * c.age * 3) + fuel + evo + pushMs
       + (input.physics?.tyre && DRY.includes(c.tyre) ? Math.max(0, Math.abs(w.track_c - TYRE_WINDOW[c.tyre]) - 8) * 35 : 0)) * KIND_MUL[c.lapKind];
     let t = lapMs * SECTOR_SPLIT[s] + rng.n() * ctx.k.sigma * (1.5 - p.consistency / 100) * 0.42;
     c.note = null; c.pend = [];
@@ -947,10 +978,11 @@ function advanceSession(S, input, seed, decisions, horizon) {
     if (input.features?.punctures && c.tyre) {
       const life = SESSION_LIFE[c.tyre] ?? 14;
       if (c.limp) t += lapMs * SECTOR_SPLIT[s] * 0.55;
-      else if (c.age > life) {
-        t += (c.age - life) * 220 * SECTOR_SPLIT[s];
+      else if (input.features?.tyre_wear ? (c.wear ?? 0) > 88 : c.age > life) {
+        if (!input.features?.tyre_wear) t += (c.age - life) * 220 * SECTOR_SPLIT[s];
         const pr = rngFor(seed, KEY.inc, c.id, 5000 + (c.n ?? 0), s);
-        if (!['crash', 'failure'].includes(c.note) && pr.chance(Math.min(0.3, 0.02 * (c.age - life)))) {
+        const over = input.features?.tyre_wear ? ((c.wear ?? 0) - 88) / 2 : c.age - life;
+        if (!['crash', 'failure'].includes(c.note) && pr.chance(Math.min(0.3, 0.02 * over))) {
           if (pr.chance(0.75)) { c.limp = true; c.lapKind = 'in'; t += lapMs * SECTOR_SPLIT[s] * 0.7; ev(t0, 'incident', `💥 ¡Pinchazo de ${cc.name}! Vuelve despacio a boxes.`, [c.id]); }
           else { c.note = 'failure'; c.punctOut = true; }
         }
@@ -983,6 +1015,7 @@ function advanceSession(S, input, seed, decisions, horizon) {
     // Fin de vuelta
     const lapMs = t1 - c.lapStart, kind = c.lapKind;
     c.age += 1; c.n = (c.n ?? 0) + 1;
+    if (input.features?.tyre_wear) c.wear = Math.round(((c.wear ?? 0) + wearPerLap(c.tyre, kind, wxAt(t1).track_c, cc.wearF)) * 10) / 10;
     const timed = kind === 'push' || kind === 'long';
     if (timed) {
       c.pushLeft -= 1; c.laps += 1;

@@ -21,6 +21,8 @@ import { carAlerts } from '../lib/carAlerts';
 import LapCompare from '../components/LapCompare';
 import SessionChat from '../components/SessionChat';
 import BossPanel from '../components/BossPanel';
+import SetupEditor from '../components/SetupEditor';
+import { useAuth } from '../lib/auth';
 import TimingBoard, { StatusStrip, RaceControl } from '../components/TimingBoard';
 
 const PovCam = lazy(() => import('../components/PovCam'));
@@ -50,6 +52,7 @@ export default function Dashboard() {
 }
 
 function DashboardInner({ sim, flags }) {
+  const { me } = useAuth();
   const base = useBase();
   const feed = useFeed(sim);
   const extra = useQuery(`dashextra:${sim.id}`, async () => ({
@@ -141,6 +144,8 @@ function DashboardInner({ sim, flags }) {
   }, [byDriver, t, isRace, positions, replay, lastSecs, pitOut]);
 
   // Vuelta en curso de cada auto (sectores en tiempo real en la tabla)
+  // Pilotos del equipo del jefe (para el setup desde el dashboard)
+  const myDrivers = me?.team_id && ['jefe', 'admin'].includes(me?.role) ? sim.input.drivers.filter((d) => d.team_id === me.team_id).map((d) => ({ id: d.id, name: d.name })) : [];
   const liveTyres = positions && !replay ? Object.fromEntries(positions.cars.filter((c) => c.tyre).map((c) => [c.id, c.tyre])) : null;
   const liveLaps = positions && !replay && t >= 0 ? Object.fromEntries(positions.cars.map((c) => [c.id, liveLap(c, t)])) : null;
 
@@ -322,6 +327,13 @@ function DashboardInner({ sim, flags }) {
           <aside className="dash-side">
             {/* Muro de boxes: sólo lo ve el jefe de cada equipo, con sus propios pilotos, mientras la sesión está en vivo */}
             {!replay && !finished && <BossPanel sim={sim} info={info} />}
+            {!replay && !finished && !isRace && myDrivers.length > 0 && (
+              <section className="panel pad" style={{ marginBottom: 16 }} aria-labelledby="dash-setup-h">
+                <h2 id="dash-setup-h" className="h3" style={{ marginTop: 0 }}>Setup del auto</h2>
+                <p className="faint" style={{ marginTop: 0, fontSize: '0.82rem' }}>Vale para las próximas salidas y sesiones. Se congela 5 minutos antes de la clasificación (parc fermé).</p>
+                <SetupEditor raceId={sim.race_id} drivers={myDrivers} circuit={circuit} compact />
+              </section>
+            )}
             <RaceControl events={feed.events.filter((e) => { const c = catOf(e.kind); return c === 'general' || opts[c]; })} t={t < 0 ? -1 : t} mmss={mmss} />
           </aside>
         </div>

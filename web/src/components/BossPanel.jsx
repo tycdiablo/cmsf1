@@ -151,6 +151,7 @@ export default function BossPanel({ sim, info }) {
               ) : c.on_track ? (
                 <div className="boss-actions">
                   {c.box_pending ? <span className="faint">Entra a boxes al terminar la vuelta.</span>
+                    : c.lap_kind === 'in' ? <span className="faint">Está volviendo a boxes en esta vuelta.</span>
                     : <><button className="btn small" disabled={busy} onClick={() => send(c.driver_id, 'box', null, `${name} entra a boxes al terminar la vuelta.`)}>Entrar a boxes</button>
                       <span className="faint" style={{ fontSize: '0.8rem' }}>Si le pediste un número de vueltas, vuelve solo al terminarlas; si no, sigue hasta que lo llames. Ojo: con la goma pasada de vida puede pinchar.</span></>}
                 </div>
