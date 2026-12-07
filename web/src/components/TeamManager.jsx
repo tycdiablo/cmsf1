@@ -83,11 +83,11 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     <div className="manager" style={{ marginTop: 32 }}>
       <h2 className="display h2">Gestión del equipo</h2>
       <p className="muted" style={{ marginTop: 0 }}>Todo esto es opcional: lo que no toques lo decide la IA de los ingenieros.{d.next ? ` Próxima carrera: ${d.next.name}.` : ''}</p>
-      {parcActive && <div className="msg err" role="status"><strong>Parc fermé{parcUntil ? ` hasta que termine ${parcUntil}` : ''}.</strong> Las mejoras en uso, las piezas y el setup quedan congelados hasta que termina la carrera. La estrategia de carrera sí se puede cambiar hasta que se arma la carrera. Las órdenes en vivo (boxes, rebufo, dejar pasar) se dan desde la transmisión.</div>}
+      {parcActive && <div className="msg err" role="status"><strong>Parc fermé{parcUntil ? ` hasta que termine ${parcUntil}` : ''}.</strong> No se pueden instalar, prender ni apagar mejoras ni montar o sacar piezas, y el setup queda congelado hasta que termina la carrera. Sí podés diseñar mejoras nuevas, fabricar piezas y cambiar la estrategia de carrera (hasta que se arma la carrera). Las órdenes en vivo (boxes, rebufo, dejar pasar) se dan desde la transmisión.</div>}
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
       <div className="grid" style={{ gap: 16 }}>
         {f('upgrade_toggle') && (
-          <Block title="Mejoras instaladas" hint="Elegí cuáles usa el auto. Una mejora apagada no suma rendimiento (pero la plata ya está gastada). Se puede cambiar fuera del parc fermé.">
+          <Block title="Mejoras instaladas" hint={parcActive ? "Parc fermé: las mejoras quedan como están hasta que termine la carrera (no se pueden prender, apagar ni agregar)." : "Elegí cuáles usa el auto. Una mejora apagada no suma rendimiento (pero la plata ya está gastada). Se puede cambiar fuera del parc fermé."}>
             {!installed.length ? <p className="muted">Todavía no instalaste ninguna mejora.</p> : (
               <ul className="toggles">
                 {installed.map((p) => (
@@ -132,7 +132,7 @@ function PartsBlock({ d, canMake, cat, busy, parcActive, call }) {
               {canMake.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select></div>
           <div className="field"><label htmlFor="pm-qty">Unidades</label><input id="pm-qty" type="number" min="1" max="4" value={qty} onChange={(e) => setQty(Number(e.target.value))} /></div>
-          <button className="btn" disabled={busy || parcActive || !sel} onClick={() => call(() => supabase.rpc('part_make', { p_catalog: Number(sel), p_qty: qty }), 'Fabricación en marcha.')}>
+          <button className="btn" disabled={busy || !sel} onClick={() => call(() => supabase.rpc('part_make', { p_catalog: Number(sel), p_qty: qty }), 'Fabricación en marcha.')}>
             Fabricar{c ? ` · $ ${((Math.round(c.cost * 0.15) * qty) / 1e6).toFixed(2)} M` : ''}
           </button>
         </div>

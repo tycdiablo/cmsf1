@@ -140,7 +140,7 @@ export default function MyTeam() {
 
       <div className="wrap section" style={{ paddingTop: 16 }}>
         {parc?.active && (
-          <div className="msg err" role="status"><strong>Parc fermé.</strong> Hasta que termine {d.next.name} no se puede empezar, cancelar ni instalar mejoras. La estrategia de carrera sí se puede cambiar.</div>
+          <div className="msg err" role="status"><strong>Parc fermé.</strong> Hasta que termine {d.next.name} no se pueden instalar, prender ni apagar mejoras ni montar piezas. Sí podés diseñar mejoras nuevas, fabricar piezas y cambiar la estrategia de carrera.</div>
         )}
         {parc && !parc.active && (
           <p className="muted">Parc fermé para {d.next.name}: {fmtDateTime(new Date(parc.from).toISOString())}. Faltan <Countdown to={new Date(parc.from).toISOString()} compact /></p>
@@ -177,8 +177,8 @@ export default function MyTeam() {
                         {p.status === 'lista' && `${p.outcome_label} Lista para instalar.`}
                       </p>
                       <div className="btn-row" style={{ marginTop: 8 }}>
-                        {p.status === 'lista' && <button className="btn small" disabled={busy || parc?.active} onClick={() => call(() => supabase.rpc('rd_install', { p_project: p.id }), `${c?.name} instalada.`)}>Instalar</button>}
-                        {p.status === 'diseño' && <button className="btn small ghost" disabled={busy || parc?.active} onClick={() => confirm('¿Cancelar? Se recupera la mitad de lo invertido.') && call(() => supabase.rpc('rd_cancel', { p_project: p.id }), 'Proyecto cancelado.')}>Cancelar</button>}
+                        {p.status === 'lista' && <button className="btn small" disabled={busy || parc?.active} title={parc?.active ? 'Parc fermé: se instala cuando termina la carrera' : undefined} onClick={() => call(() => supabase.rpc('rd_install', { p_project: p.id }), `${c?.name} instalada.`)}>{parc?.active ? 'Instalar (parc fermé)' : 'Instalar'}</button>}
+                        {p.status === 'diseño' && <button className="btn small ghost" disabled={busy} onClick={() => confirm('¿Cancelar? Se recupera la mitad de lo invertido.') && call(() => supabase.rpc('rd_cancel', { p_project: p.id }), 'Proyecto cancelado.')}>Cancelar</button>}
                       </div>
                     </li>
                   );
@@ -219,7 +219,7 @@ export default function MyTeam() {
                 const cost = (c) => Math.round(c.cost * (pace === 'acelerado' ? 1.4 : pace === 'cuidadoso' ? 0.8 : 1));
                 const kt = pace === 'acelerado' ? 0.6 : pace === 'cuidadoso' ? 1.4 : 1;
                 const hours = next ? Math.round(next.tunnel_hours * (1 - 0.1 * Number(fin.infra?.tunnel ?? 0))) : 0;
-                const why = !next ? 'Nivel máximo' : inProgress ? 'Ya hay un proyecto en curso' : parc?.active ? 'Parc fermé'
+                const why = !next ? 'Nivel máximo' : inProgress ? 'Ya hay un proyecto en curso'
                   : cost(next) > fin.balance ? 'No alcanza la plata' : fin.spent + cost(next) > cap ? 'Supera el tope' : hours > fin.tunnel_hours ? 'Faltan horas de túnel' : '';
                 return (
                   <div key={part} className="rd-part">
