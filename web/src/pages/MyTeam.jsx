@@ -82,7 +82,7 @@ export default function MyTeam() {
     ]);
     const next = races.find((r) => r.status !== 'terminada' && r.starts_at && new Date(r.starts_at) > Date.now() - 3 * 3600000);
     const strategies = next ? await supabase.from('race_strategies').select('*').eq('race_id', next.id).then(must) : [];
-    const quali = next ? await supabase.from('race_sessions').select('starts_at').eq('race_id', next.id).like('session', 'clasificacion%').order('starts_at').limit(1).then(must) : [];
+    const quali = next ? await supabase.from('race_sessions').select('starts_at').eq('race_id', next.id).in('session', ['clasificacion', 'clasificacion_sprint']).order('starts_at').limit(1).then(must) : [];
     return { fin, ledger, projects, catalog, car, avg, next, settings, penalties, entries, strategies, qualiAt: quali[0]?.starts_at ?? null };
   }, [teamId, season?.id]);
 
