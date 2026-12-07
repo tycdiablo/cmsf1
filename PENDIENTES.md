@@ -91,3 +91,12 @@ Notas:
 - Los parciales de sector, los microsectores y la telemetría se **reconstruyen** del tiempo de vuelta y del trazado (el motor no guarda parciales): siempre dan lo mismo para la misma vuelta y suman el tiempo oficial.
 - Los autos del dashboard salen del mismo cálculo de posiciones del mapa 2D.
 - Sin SVG de circuito se usa el trazado de referencia/provisorio, y también en la vista 3D.
+
+## CMS F1 Simulador (Libre Corsa) — estado al 7/12/2026
+- Hecho: página /simulador, paquete CMS F1 (web/public/paquete-simulador/cmsf1-pack.zip) con las 20 pinturas del LC26
+  generadas por scripts/simulador/build-pack.cjs (re-generar cuando cambien equipos, colores o números:
+  actualizar scripts/simulador/drivers.json desde season_entries+teams+drivers y volver a comprimir el .zip).
+- Límite: la versión web oficial (librecorsa.org) no acepta mods; el paquete se usa en la app de escritorio.
+- Siguiente paso: versión propia "CMS F1 Simulador" en el navegador (fork AGPL de github.com/librecorsa/librecorsa,
+  publicado con su código) con las pinturas incluidas de fábrica y los nombres de los pilotos de la liga en los autos
+  de la IA. Es un proyecto aparte (Next.js + Cloudflare, ~150 MB, contenido de pistas alojado aparte).

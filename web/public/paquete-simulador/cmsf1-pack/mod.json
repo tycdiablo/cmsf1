@@ -1,0 +1,214 @@
+{
+  "format": 1,
+  "id": "cmsf1.temporada",
+  "name": "CM'S F1 — pinturas de la temporada",
+  "version": "2026.12.07",
+  "description": "Las pinturas de los 20 pilotos de la liga CM'S F1 en el LC26 Prototype: colores de cada equipo, número y nombre.",
+  "credit": {
+    "author": "CM'S F1",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "skins": [
+    {
+      "car": "lc26",
+      "id": "cmsf1-nachoklz-66",
+      "name": "Nachoklz #66 · Brembo Motors",
+      "swatch": [
+        "#be4141",
+        "#404040"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-futbolero-cai-85",
+      "name": "Futbolero CAI #85 · Brembo Motors",
+      "swatch": [
+        "#be4141",
+        "#404040"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-tyc-careta-13",
+      "name": "TyC Careta #13 · Careta Speed",
+      "swatch": [
+        "#00fbff",
+        "#ffffff"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-tyc-fuego-99",
+      "name": "TyC Fuego #99 · Careta Speed",
+      "swatch": [
+        "#00fbff",
+        "#ffffff"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-tyc-pancho-12",
+      "name": "TyC Pancho #12 · Cheto Legacy",
+      "swatch": [
+        "#1f5bff",
+        "#0a2463"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-cartero-posting-27",
+      "name": "Cartero Posting #27 · Cheto Legacy",
+      "swatch": [
+        "#1f5bff",
+        "#0a2463"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-tyc-diablo-1",
+      "name": "TyC Diablo #1 · Inferno Diablo",
+      "swatch": [
+        "#e1131f",
+        "#6e0a10"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-tyc-real-3",
+      "name": "TyC Real #3 · Inferno Diablo",
+      "swatch": [
+        "#e1131f",
+        "#6e0a10"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-mundo-cuervo-77",
+      "name": "Mundo Cuervo #77 · La Banda de Los Cuervos",
+      "swatch": [
+        "#383838",
+        "#ffffff"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-hinchada-c-f-c-98",
+      "name": "Hinchada C.F.C #98 · La Banda de Los Cuervos",
+      "swatch": [
+        "#383838",
+        "#ffffff"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-tyc-micho-7",
+      "name": "TyC Micho #7 · Micho Speed",
+      "swatch": [
+        "#74a7ff",
+        "#ffffff"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-la-armenioneta-19",
+      "name": "La Armenioneta #19 · Micho Speed",
+      "swatch": [
+        "#74a7ff",
+        "#ffffff"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-merentielismo-16",
+      "name": "Merentielismo #16 · RB Boca",
+      "swatch": [
+        "#ffd500",
+        "#0005a3"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-porro-sport-67",
+      "name": "Porro Sport #67 · RB Boca",
+      "swatch": [
+        "#ffd500",
+        "#0005a3"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-pou-sovietico-33",
+      "name": "Pou Soviético #33 · Redonditos F1 Team",
+      "swatch": [
+        "#6b1a2b",
+        "#401d26"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-shitposting-bloque-44",
+      "name": "Shitposting Bloque #44 · Redonditos F1 Team",
+      "swatch": [
+        "#6b1a2b",
+        "#401d26"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-meme-futbol-10",
+      "name": "Meme Fútbol #10 · Speed Pasión",
+      "swatch": [
+        "#5c5c5c",
+        "#ebebeb"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-medinazo-86",
+      "name": "Medinazo #86 · Speed Pasión",
+      "swatch": [
+        "#5c5c5c",
+        "#ebebeb"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-gemini-22",
+      "name": "Gemini #22 · Turbo Tech",
+      "swatch": [
+        "#acfd0a",
+        "#404040"
+      ],
+      "atlas": "atlas.png"
+    },
+    {
+      "car": "lc26",
+      "id": "cmsf1-chat-gpt-47",
+      "name": "Chat GPT #47 · Turbo Tech",
+      "swatch": [
+        "#acfd0a",
+        "#404040"
+      ],
+      "atlas": "atlas.png"
+    }
+  ]
+}

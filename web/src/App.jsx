@@ -25,6 +25,7 @@ import Engines from './pages/Engines';
 import Sanctions from './pages/Sanctions';
 import Tools from './pages/Tools';
 import NotFound from './pages/NotFound';
+import Simulator from './pages/Simulator';
 import { Loading } from './components/ui';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="historia" element={<History />} />
         <Route path="verificar" element={<Verify />} />
         <Route path="prode" element={<Prode />} />
+        <Route path="simulador" element={<Simulator />} />
         <Route path="guias" element={<Guides />} />
         <Route path="guias/:slug" element={<Guides />} />
         <Route path="motores" element={<Engines />} />

@@ -14,6 +14,7 @@ const LINKS = [
   ['/equipos', 'Equipos'],
   ['/pilotos', 'Pilotos'],
   ['/prode', 'Prode'],
+  ['/simulador', 'Simulador'],
 ];
 const MORE = [
   ['/reglamento', 'Reglamento'],
