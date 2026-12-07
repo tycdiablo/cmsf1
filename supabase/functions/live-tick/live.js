@@ -912,7 +912,7 @@ function advanceSession(S, input, seed, decisions, horizon) {
     // Al empezar una vuelta: ¿qué vuelta es? (orden de boxes, fin de tanda o de la sesión)
     if (s === 0 && c.lapKind !== 'out') {
       const boxNow = dec.box && dec.boxT > c.lastBoxT;
-      if (boxNow) c.lastBoxT = dec.boxT;
+      if (boxNow) { c.lastBoxT = dec.boxT; if (input.features?.manual_hold) c.boxedByBoss = true; }
       // "Lo decido yo" (input.features.manual_hold): terminada la tanda pedida, sigue en pista hasta que el jefe lo llame
       const hold = input.features?.manual_hold && dec.manual && !c.limp;
       if (hold && !boxNow && t0 < seg.end && c.pushLeft <= 0) c.lapKind = c.run?.kind === 'long' ? 'long' : quali && c.prevKind === 'push' ? 'cool' : 'push';
@@ -992,6 +992,8 @@ function advanceSession(S, input, seed, decisions, horizon) {
     }
     c.flags = {}; c.prevKind = kind;
     if (kind === 'in' && c.limp) { c.limp = false; c.tyre = null; c.age = 0; } // el juego pinchado se tira
+    else if (kind === 'in' && input.features?.manual_hold && c.boxedByBoss) ev(t1, 'radio', `📻 ${cc.name} entra a boxes. Orden del jefe de equipo.`, [c.id]);
+    if (kind === 'in') c.boxedByBoss = false;
     if (kind === 'in') { c.where = 'garage'; c.garageAt = t1; c.inSince = t1 + (quali ? 20000 : 45000); c.tStart = null; c.tEnd = null; c.lapKind = null; return; }
     c.lapKind = kind === 'out' ? (c.run?.kind === 'long' ? 'long' : 'push') : kind;
     c.sec = 0; c.tStart = t1; c.tEnd = null; c.lapStart = t1;
