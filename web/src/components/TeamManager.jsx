@@ -44,13 +44,15 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
       supabase.from('settings').select('race_distance_pct, parc_ferme_hours').single().then(must),
     ]);
     const next = races.find((r) => r.status !== 'terminada');
-    const [sessions, setups, plans, strategies] = next ? await Promise.all([
+    const [sessions, setups, plans, strategies, tyres, alloc] = next ? await Promise.all([
       supabase.from('race_sessions').select('session, starts_at').eq('race_id', next.id).then(must),
       supabase.from('car_setups').select('*').eq('race_id', next.id).then(must).catch(() => []),
       supabase.from('session_plans').select('*').eq('race_id', next.id).then(must).catch(() => []),
       supabase.from('race_strategies').select('*').eq('race_id', next.id).then(must).catch(() => []),
-    ]) : [[], [], [], []];
-    return { projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings };
+      supabase.from('tyre_usage').select('driver_id, session, new_left, used, saved_at, race_sims!inner(status)').eq('race_id', next.id).neq('race_sims.status', 'anulada').order('saved_at').then(must).catch(() => []),
+      supabase.from('settings').select('tyre_allocation').single().then(must).then((x) => x.tyre_allocation).catch(() => null),
+    ]) : [[], [], [], [], [], null];
+    return { projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc };
   }, [teamId, season.id]);
 
   const call = async (fn, ok) => {
@@ -100,6 +102,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
 
         {(f('setups') || f('session_control') || f('tow') || f('race_strategy')) && !d.next && <Block title="Fin de semana"><p className="muted">No hay una próxima carrera cargada.</p></Block>}
 
+        {d.next && drivers.length > 0 && <TyresBlock d={d} drivers={drivers} />}
         {f('setups') && d.next && <SetupBlock d={d} drivers={drivers} circuit={b.circuit?.[d.next.circuit_id]} />}
         {(f('session_control') || f('tow')) && d.next && <PlanBlock d={d} drivers={drivers} sessions={sessions} busy={busy} call={call} control={f('session_control')} tow={f('tow')} />}
         {f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} parcActive={parcActive} call={call} />}
@@ -146,6 +149,40 @@ function PartsBlock({ d, canMake, cat, busy, parcActive, call }) {
           })}
         </ul>
       )}
+    </Block>
+  );
+}
+
+// ───────────── Neumáticos del fin de semana
+const TY = [['S', 'Blando', '#e10600'], ['M', 'Medio', '#ffd400'], ['H', 'Duro', '#d9d9e0'], ['I', 'Intermedio', '#39b54a'], ['W', 'Lluvia', '#2b7bd8']];
+const SESS_NAME = { practica1: 'P1', practica2: 'P2', practica3: 'P3', practica4: 'P4', practica5: 'P5', clasificacion: 'Qualy', clasificacion_sprint: 'Qualy sprint', sprint: 'Sprint', carrera: 'Carrera' };
+function TyresBlock({ d, drivers }) {
+  const alloc = d.alloc ?? { S: 8, M: 3, H: 2, I: 4, W: 3 };
+  return (
+    <Block title="Neumáticos del fin de semana" hint={`Juegos que le quedan a cada piloto para ${d.next.name}. Cada uno arranca el fin de semana con ${TY.map(([k, n]) => `${alloc[k] ?? 0} ${n.toLowerCase()}${(alloc[k] ?? 0) === 1 ? '' : 's'}`).join(', ')}. Los usados se pueden volver a poner (con el desgaste que tengan).`}>
+      <div className="tyre-left">
+        {drivers.map((dr) => {
+          const last = [...(d.tyres ?? [])].filter((u) => u.driver_id === dr.id).pop();
+          const n = last?.new_left ?? alloc;
+          const used = last?.used ?? {};
+          return (
+            <div key={dr.id} className="tyre-left-row">
+              <strong>{dr.name}</strong>
+              <small className="faint">{last ? `Después de ${SESS_NAME[last.session] ?? last.session}` : 'Todavía no usó ninguno'}</small>
+              <ul>
+                {TY.map(([k, name, col]) => (
+                  <li key={k} title={`${name}: ${n[k] ?? 0} nuevos${(used[k] ?? []).length ? `, usados con ${used[k].join(', ')} vueltas` : ''}`}>
+                    <i style={{ background: col }} aria-hidden="true" />
+                    <span>{name}</span>
+                    <b>{n[k] ?? 0}</b><small className="faint">nuevos</small>
+                    {(used[k] ?? []).length > 0 && <small className="faint">+ {used[k].length} usado{used[k].length === 1 ? '' : 's'} ({used[k].map((a) => `${a}v`).join(', ')})</small>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
     </Block>
   );
 }

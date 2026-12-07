@@ -38,6 +38,7 @@ export default function History() {
                   <span className="muted">{n} grandes premios{s.suspended && <> · <span className="tag">Suspendida</span></>}</span>
                 </div>
                 {s.notes && <p className="muted" style={{ marginTop: 0 }}>{s.notes}</p>}
+                <div className="table-scroll">
                 <table className="tower">
                   <tbody>
                     {d.map((r, i) => (
@@ -49,6 +50,7 @@ export default function History() {
                     ))}
                   </tbody>
                 </table>
+                </div>
                 {c && <p style={{ margin: '12px 0' }}>Constructores: <Link to={`/equipos/${b.team[c.team_id].slug}`} style={{ fontWeight: 700 }}>{teamIn(b.team[c.team_id], s.number).name}</Link> <span className="muted">{s.champion_team_id ? '(campeón decretado' : '('}{cRow?.official_total ? `${s.champion_team_id ? ', ' : ''}${fmtPts(cRow.points)} pts oficiales)` : `${s.champion_team_id ? ', ' : ''}recalculado con los resultados)`}</span></p>}
                 <div className="btn-row">
                   <Link className="btn small" to={`/clasificacion?temporada=${s.id}`}>Tabla completa</Link>
