@@ -19,12 +19,13 @@ const json = (body: unknown, status = 200) =>
 const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 
-// Los atributos detallados del piloto (drivers.attrs) mueven la valoración que usa el motor.
+// Los atributos detallados del piloto (drivers.attrs) mueven la valoración que usa el motor, comparados contra la
+// propia valoración (no contra 50: así todos los de atributos altos quedaban en 100).
 // Misma fórmula que web/src/lib/attrs.js → effectiveRating. Sin atributos cargados, queda la valoración pública.
 function effectiveRating(rating: number, attrs: Record<string, number> | null) {
   if (!attrs || !Object.keys(attrs).length) return rating;
-  const g = (k: string) => (Number.isFinite(Number(attrs[k])) && attrs[k] != null ? Number(attrs[k]) : 50);
-  const delta = (g('pace') - 50) * 0.35 + (g('qualy') - 50) * 0.1 + (g('consistency') - 50) * 0.1 + (g('overtaking') - 50) * 0.05;
+  const g = (k: string) => (Number.isFinite(Number(attrs[k])) && attrs[k] != null ? Number(attrs[k]) : rating);
+  const delta = (g('pace') - rating) * 0.35 + (g('qualy') - rating) * 0.1 + (g('consistency') - rating) * 0.1 + (g('overtaking') - rating) * 0.05;
   return Math.max(1, Math.min(100, Math.round(rating + delta)));
 }
 

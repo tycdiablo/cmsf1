@@ -23,11 +23,14 @@ export function attrsOf(driver) {
 export const hasAttrs = (driver) => Object.values(attrsOf(driver)).some((v) => v != null);
 
 /** Misma fórmula que usa la simulación (supabase/functions/simulate-race). */
+// Los atributos se comparan contra la propia valoración del piloto (no contra 50): un piloto de 90 con ritmo 92 gana un
+// poquito y uno con ritmo 85 pierde un poquito. Antes se medían contra 50 y todos los pilotos con atributos altos
+// quedaban topeados en 100 en la simulación.
 export function effectiveRating(rating, attrs) {
   const a = attrs ?? {};
-  const g = (k) => (Number.isFinite(Number(a[k])) && a[k] != null ? Number(a[k]) : 50);
+  const g = (k) => (Number.isFinite(Number(a[k])) && a[k] != null ? Number(a[k]) : rating);
   if (!Object.keys(a).length) return rating;
-  const delta = (g('pace') - 50) * 0.35 + (g('qualy') - 50) * 0.1 + (g('consistency') - 50) * 0.1 + (g('overtaking') - 50) * 0.05;
+  const delta = (g('pace') - rating) * 0.35 + (g('qualy') - rating) * 0.1 + (g('consistency') - rating) * 0.1 + (g('overtaking') - rating) * 0.05;
   return clamp(rating + delta, 1, 100);
 }
 
