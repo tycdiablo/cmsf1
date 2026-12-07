@@ -210,7 +210,7 @@ Deno.serve(async (req) => {
       prep,
       practice,
       // "Lo decido yo" no vuelve solo a boxes en prácticas, gomas pasadas de vida pueden pinchar y hay banderas rojas (motor en vivo)
-      features: live ? { manual_hold: true, punctures: true, red_flags: true } : undefined,
+      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true } : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places })) : undefined,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,

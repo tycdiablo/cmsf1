@@ -881,7 +881,13 @@ function advanceSession(S, input, seed, decisions, horizon) {
     const w = wxAt(t);
     const need = bestTyreFor(w.wet);
     let run;
-    if (go) { c.lastGoT = go.t; const v = go.value ?? {}; run = { kind: v.kind === 'long' ? 'long' : 'push', push: Math.max(1, Math.min(15, Number(v.laps) || (v.kind === 'long' ? 6 : quali ? 1 : 3))), tyre: v.tyre ?? null, manual: true, ...(['new', 'used', 'keep'].includes(v.set) ? { set: v.set } : {}) }; }
+    if (go) {
+      c.lastGoT = go.t; const v = go.value ?? {};
+      // input.features.run_laps: el jefe pide N vueltas (hace exactamente N y vuelve) o ninguna (sigue hasta que lo llame)
+      const asked = Math.round(Number(v.laps) || 0);
+      const push = input.features?.run_laps ? (asked > 0 ? Math.min(60, asked) : 999) : Math.max(1, Math.min(15, Number(v.laps) || (v.kind === 'long' ? 6 : quali ? 1 : 3)));
+      run = { kind: v.kind === 'long' ? 'long' : 'push', push, tyre: v.tyre ?? null, manual: true, ...(input.features?.run_laps && !(asked > 0) ? { open: true } : {}), ...(['new', 'used', 'keep'].includes(v.set) ? { set: v.set } : {}) };
+    }
     else { run = c.runs.find((r) => !r.done && r.at >= seg.start); run.done = true; }
     let tyre = (run.tyre && TYRES[run.tyre] ? run.tyre : null) ?? need ?? (quali ? 'S' : 'M');
     if (c.bag) {
@@ -913,7 +919,8 @@ function advanceSession(S, input, seed, decisions, horizon) {
       const boxNow = dec.box && dec.boxT > c.lastBoxT;
       if (boxNow) { c.lastBoxT = dec.boxT; if (input.features?.manual_hold) c.boxedByBoss = true; }
       // "Lo decido yo" (input.features.manual_hold): terminada la tanda pedida, sigue en pista hasta que el jefe lo llame
-      const hold = input.features?.manual_hold && dec.manual && !c.limp;
+      // Con run_laps sólo sigue sin parar si el jefe no dijo cuántas vueltas (o si venía en una tanda de la IA)
+      const hold = input.features?.manual_hold && dec.manual && !c.limp && (!input.features?.run_laps || !c.run?.manual || !!c.run?.open);
       if (hold && !boxNow && t0 < seg.end && c.pushLeft <= 0) c.lapKind = c.run?.kind === 'long' ? 'long' : quali && c.prevKind === 'push' ? 'cool' : 'push';
       else if (boxNow || t0 >= seg.end || c.pushLeft <= 0 || c.limp) c.lapKind = c.lapKind === 'in' ? 'in' : (c.pushLeft <= 0 && c.run?.kind === 'push' && quali && !boxNow && t0 < seg.end && c.run.push > 1 ? 'cool' : 'in');
       else c.lapKind = c.run?.kind === 'long' ? 'long' : quali && c.prevKind === 'push' ? 'cool' : 'push';

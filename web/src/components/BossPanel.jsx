@@ -55,7 +55,7 @@ export default function BossPanel({ sim, info }) {
     setMsg(error ? { err: true, t: error.message } : { t: ok });
     if (!error) window.dispatchEvent(new Event('cmsf1-boss-refresh'));
   };
-  const f = (id) => form[id] ?? { tyre: race ? 'M' : 'S', kind: 'push', laps: 3, set: 'new' };
+  const f = (id) => form[id] ?? { tyre: race ? 'M' : 'S', kind: 'push', laps: '', set: 'new' };
   const setF = (id, k, v) => setForm({ ...form, [id]: { ...f(id), [k]: v } });
 
   return (
@@ -151,7 +151,7 @@ export default function BossPanel({ sim, info }) {
                 <div className="boss-actions">
                   {c.box_pending ? <span className="faint">Entra a boxes al terminar la vuelta.</span>
                     : <><button className="btn small" disabled={busy} onClick={() => send(c.driver_id, 'box', null, `${name} entra a boxes al terminar la vuelta.`)}>Entrar a boxes</button>
-                      <span className="faint" style={{ fontSize: '0.8rem' }}>Sigue en pista hasta que lo llames. Ojo: con la goma pasada de vida puede pinchar.</span></>}
+                      <span className="faint" style={{ fontSize: '0.8rem' }}>Si le pediste un número de vueltas, vuelve solo al terminarlas; si no, sigue hasta que lo llames. Ojo: con la goma pasada de vida puede pinchar.</span></>}
                 </div>
               ) : (
                 <div className="boss-actions">
@@ -169,8 +169,9 @@ export default function BossPanel({ sim, info }) {
                     <option value="push">Vuelta rápida</option>
                     {!sim.session.startsWith('clasificacion') && <option value="long">Tanda larga</option>}
                   </select>
-                  <input aria-label="Vueltas" type="number" min="1" max="15" value={fo.laps} onChange={(e) => setF(c.driver_id, 'laps', e.target.value)} style={{ width: 56 }} />
-                  <button className="btn small" disabled={busy} onClick={() => send(c.driver_id, 'go', { tyre: fo.set === 'keep' && c.tyre ? c.tyre : fo.tyre, kind: fo.kind, laps: Number(fo.laps) || 1, ...(bag ? { set: fo.set === 'keep' && !c.tyre ? 'new' : fo.set } : {}) }, `${name} sale a pista.`)}>Salir a pista</button>
+                  <input aria-label="Vueltas (vacío: hasta que lo llames)" title="Cuántas vueltas con tiempo hace antes de volver a boxes. Vacío: sigue hasta que lo llames." placeholder="Vueltas" type="number" min="1" max="60" value={fo.laps} onChange={(e) => setF(c.driver_id, 'laps', e.target.value)} style={{ width: 80 }} />
+                  <button className="btn small" disabled={busy} onClick={() => send(c.driver_id, 'go', { tyre: fo.set === 'keep' && c.tyre ? c.tyre : fo.tyre, kind: fo.kind, laps: Math.min(60, Math.max(0, Math.round(Number(fo.laps) || 0))) || null, ...(bag ? { set: fo.set === 'keep' && !c.tyre ? 'new' : fo.set } : {}) }, Number(fo.laps) > 0 ? `${name} sale a pista: ${Math.round(Number(fo.laps))} vueltas y vuelve a boxes.` : `${name} sale a pista y sigue hasta que lo llames.`)}>Salir a pista</button>
+                  <small className="faint" style={{ flexBasis: '100%' }}>Vueltas: cuántas vueltas con tiempo hace y vuelve solo a boxes. Si lo dejás vacío, sigue en pista hasta que lo llames con "Entrar a boxes".</small>
                 </div>
               ))}
             </article>
