@@ -2,3 +2,10 @@
   Access-Control-Allow-Origin: *
   Content-Type: application/javascript; charset=utf-8
   Cache-Control: public, max-age=300
+
+# Política de seguridad de contenido (CSP). Está en modo informe: el navegador avisa en la consola lo que bloquearía,
+# pero no bloquea nada. Cuando no aparezcan avisos, cambiar "Content-Security-Policy-Report-Only" por
+# "Content-Security-Policy" para que se aplique.
+/*
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https://ksbhhczhjxorextqynjc.supabase.co; font-src 'self' data:; connect-src 'self' https://ksbhhczhjxorextqynjc.supabase.co wss://ksbhhczhjxorextqynjc.supabase.co; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Permissions-Policy: camera=(), geolocation=(), microphone=(self)
