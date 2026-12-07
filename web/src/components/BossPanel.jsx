@@ -63,6 +63,7 @@ export default function BossPanel({ sim, info }) {
       <h2 id="boss-h" className="h3" style={{ marginTop: 0 }}>Muro de boxes</h2>
       <p className="faint" style={{ margin: '0 0 10px', fontSize: '0.85rem' }}>
         Cada piloto va en automático hasta que elegís <b>Lo decido yo</b>. Las órdenes valen desde el sector siguiente y quedan registradas.
+        {sim.session.startsWith('clasificacion') && <> En la qualy, con <b>Lo decido yo</b> tenés que mandarlo a pista en <b>cada tanda (Q1, Q2 y Q3)</b>: si no, se queda en boxes.</>}
       </p>
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
       <div className="boss-cars">
