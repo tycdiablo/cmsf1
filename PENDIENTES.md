@@ -57,9 +57,11 @@ Ver `docs/RECOMENDACIONES-SIMULACION.md` para el diseño de cada punto.
 - Gravedad de los choques (Safety Car según gravedad y rapidez para retirar el auto), choques múltiples, descripción detallada de cada choque y reparación proporcional al daño.
 - Adelantamientos y simulación más realistas; paradas en boxes realistas (limitador, malas paradas, radios en criollo).
 - Más incidentes con lluvia y en circuitos como Jeddah / Mónaco; más probabilidad e intensidad de lluvia en Interlagos.
-- Órdenes de equipo en vivo; arranque desde el pitlane por romper parc fermé (hoy sólo queda registrado como sanción).
+- ~~Órdenes de equipo en vivo~~ → hecho (7/12): rebufo en prácticas/qualy y «dejá pasar a tu compañero» en carrera (`input.features.team_orders`).
+- Arranque desde el pitlane por romper parc fermé (hoy sólo queda registrado como sanción).
 - Tests de pre y post temporada con circuitos y tiempos personalizados.
-- Aplicar automáticamente al resultado las sanciones de tiempo y de posiciones en carrera (hoy quedan registradas y se aplican a mano).
+- ~~Aplicar automáticamente al resultado las sanciones de tiempo y de posiciones~~ → hecho (7/12): al aplicar o revocar una sanción «tiempo» o «posiciones_carrera» de una carrera ya corrida se reordena el resultado y se recalculan los puntos. El premio en plata ya pagado no se toca. Multas y puntos siguen a mano.
+- Choques: ~~rotura de piezas~~ → hecho (7/12): cada accidente en carrera le saca 40 puntos de estado a las piezas montadas del equipo. Falta gravedad/choques múltiples/reparación proporcional.
 - Los atributos del motor (potencia, durabilidad, etc.) se guardan y se muestran, pero todavía no modifican el auto en la simulación.
 - Radios de equipo por IA dentro de la transmisión (el campo `radio_style` y la función `ai-assist` `radio` ya están listos).
 

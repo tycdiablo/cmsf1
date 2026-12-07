@@ -87,3 +87,7 @@ Reglas para tocar el motor:
 - Todo comportamiento nuevo va atado a un campo nuevo de las entradas (`input.features`, `input.tyre_rules`,
   `input.prep`…), así las sesiones viejas se recalculan igual.
 - Antes de desplegar: avanzar una sesión de a 5 s (como en vivo) y comparar con `replay` (tiene que dar igual).
+
+`input.features` vigentes: `manual_hold`, `punctures`, `red_flags`, `run_laps`, `tyre_wear`, `box_once`, `team_orders`
+(órdenes `tow` con `{for}` en prácticas/qualy y `let_pass` con `{for}` en carrera; `live_decide` valida compañero,
+sin autos en el medio y menos de 2 s; el motor vuelve a chequear al aplicarla y la orden vence a las 2 vueltas).
