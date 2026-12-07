@@ -702,6 +702,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       if (st.bag) { if (!st.limp) returnSet(st.bag, from, st.age); const got = takeSet(st.bag, pit.to, !pit.used); pit.to = got.tyre; st.tyre = got.tyre; st.age = got.age; }
       else { st.tyre = pit.to; st.age = 0; }
       if (input.features?.tyre_wear) st.wear = usedWearIn(input, st.tyre, st.age, st.id);
+      if (input.features?.wear_v2) delete st.wearRate; // goma nueva: hasta completar una vuelta no hay ritmo de desgaste propio
       if (!st.used.includes(pit.to)) st.used.push(pit.to); st.pits += 1; st.rainCall = 0; st.stuck = 0;
       if (st.plan[st.stint + 1]?.tyre === pit.to || DRY.includes(pit.to)) st.stint = Math.min(st.stint + 1, st.plan.length - 1);
       st.outLapRest = pit.rest;
@@ -783,6 +784,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
         if (c.bag) { returnSet(c.bag, c.tyre, c.age); const got = takeSet(c.bag, want, true); c.tyre = got.tyre; c.age = got.age; }
         else { c.tyre = want; c.age = 0; }
         if (input.features?.tyre_wear) c.wear = usedWearIn(input, c.tyre, c.age, c.id);
+        if (input.features?.wear_v2) delete c.wearRate;
         if (!c.used.includes(c.tyre)) c.used.push(c.tyre);
         if (c.wearX) c.wearX = 0;
         ev(t + 1, lap, 'pit', `🛞 ${ctx.cars[c.id].name} cambia neumáticos durante la bandera roja: ${TYRES[from].name} → ${TYRES[c.tyre].name}.`, { drivers: [c.id] });
@@ -989,8 +991,9 @@ function advanceSession(S, input, seed, decisions, horizon) {
         if (got.tyre !== tyre) ev(t, 'radio', `📻 ${ctx.cars[c.id].name} no tiene más juegos de ${TYRES[tyre].name}s: sale con ${TYRES[got.tyre].name}s.`, [c.id]);
         tyre = got.tyre; c.age = got.age;
         if (input.features?.tyre_wear) c.wear = usedWearIn(input, tyre, got.age, c.id);
+        if (input.features?.wear_v2) delete c.wearRate;
       }
-    } else if (tyre !== c.tyre) { c.age = 0; if (input.features?.tyre_wear) c.wear = 0; }
+    } else if (tyre !== c.tyre) { c.age = 0; if (input.features?.tyre_wear) c.wear = 0; if (input.features?.wear_v2) delete c.wearRate; }
     if (input.features?.tyre_wear && c.wear == null) c.wear = usedWearIn(input, tyre, c.age, c.id);
     // Las órdenes de boxes que ya existían cuando sale quedan cumplidas (si no, vuelve a entrar en la primera vuelta)
     if (input.features?.box_once) {
