@@ -221,7 +221,7 @@ export default function SessionLive({ sim }) {
               <h2 className="h2">Tiempos</h2>
                 {phase === 'post' && official.length ? (
                   <ResultsTable official={official} info={info} quali={sim.session.startsWith('clasificacion')} onPick={sectorsOn ? pick : null} picked={picked}
-                    detail={(id) => <SectorPanel driverId={id} info={info} laps={feed.laps} circuit={extra.data?.circuit} onClose={() => setPicked(null)} />} />
+                    detail={(id) => <SectorPanel driverId={id} info={info} laps={feed.laps} circuit={extra.data?.circuit} t={t} onClose={() => setPicked(null)} />} />
                 ) : (
                   <ol className="timing">
                     {rows.map((r, i) => {
@@ -236,7 +236,7 @@ export default function SessionLive({ sim }) {
                           <span className="l" title="Vueltas">{r.laps}</span>
                           {r.tyre && <span className="ty" style={{ borderColor: TYRE[r.tyre]?.color }}>{TYRE[r.tyre]?.short}</span>}
                         </li>,
-                        sectorsOn && picked === r.id && <li key={'sec' + r.id} className="sector-row"><div className="sector-wrap"><SectorPanel driverId={r.id} info={info} laps={feed.laps} circuit={extra.data?.circuit} onClose={() => setPicked(null)} /></div></li>,
+                        sectorsOn && picked === r.id && <li key={'sec' + r.id} className="sector-row"><div className="sector-wrap"><SectorPanel driverId={r.id} info={info} laps={feed.laps} circuit={extra.data?.circuit} t={t} onClose={() => setPicked(null)} /></div></li>,
                       ];
                     })}
                     {out.map((id) => (

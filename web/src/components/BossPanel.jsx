@@ -39,8 +39,11 @@ export default function BossPanel({ sim, info }) {
       if (alive) setCars(data ?? []);
     };
     load();
-    const t = setInterval(load, 5000);
-    return () => { alive = false; clearInterval(t); };
+    const t = setInterval(load, 4000);
+    // Si hay otro muro abierto en la página (dashboard y transmisión), cuando uno manda una orden se actualizan los dos
+    const h = () => load();
+    window.addEventListener('cmsf1-boss-refresh', h);
+    return () => { alive = false; clearInterval(t); window.removeEventListener('cmsf1-boss-refresh', h); };
   }, [sim.id, running, canSee]);
 
   if (!on || !running || !canSee || !cars?.length) return null;
@@ -50,7 +53,7 @@ export default function BossPanel({ sim, info }) {
     const { error } = await supabase.rpc('live_decide', { p_sim: sim.id, p_driver: driver, p_kind: kind, p_value: value });
     setBusy(false);
     setMsg(error ? { err: true, t: error.message } : { t: ok });
-    if (!error) { const { data } = await supabase.rpc('live_my_cars', { p_sim: sim.id }); setCars(data ?? []); }
+    if (!error) window.dispatchEvent(new Event('cmsf1-boss-refresh'));
   };
   const f = (id) => form[id] ?? { tyre: race ? 'M' : 'S', kind: 'push', laps: 3, set: 'new' };
   const setF = (id, k, v) => setForm({ ...form, [id]: { ...f(id), [k]: v } });
@@ -71,7 +74,12 @@ export default function BossPanel({ sim, info }) {
           const bag = c.sets?.n ? c.sets : c.sets ? { n: c.sets } : null;
           const capLeft = (k) => (bag?.cap?.[k] == null ? null : Math.max(0, bag.cap[k] - (bag.took?.[k] ?? 0)));
           const usedOf = (k) => bag?.u?.[k] ?? [];
-          const setLabel = (k) => `${TYRES[k][0]}${bag ? ` (${bag.n[k] ?? 0} nuevos${capLeft(k) != null ? `, ${capLeft(k)} a estrenar hoy` : ''}${usedOf(k).length ? `, ${usedOf(k).length} usados` : ''})` : ''}`;
+          // En prácticas/qualy el juego puesto vuelve a la bolsa al salir otra vez: cuenta como disponible
+          const fitted = (k) => (!race && c.tyre === k ? (c.age > 0 ? 'u' : 'n') : null);
+          const nNew = (k) => (bag?.n?.[k] ?? 0) + (fitted(k) === 'n' ? 1 : 0);
+          const nUsed = (k) => usedOf(k).length + (fitted(k) === 'u' ? 1 : 0);
+          const none = (k) => !!bag && nNew(k) + nUsed(k) === 0;
+          const setLabel = (k) => `${TYRES[k][0]}${bag ? (none(k) ? ' (no te quedan)' : ` (${nNew(k)} nuevos, ${nUsed(k)} usados)`) : ''}`;
           return (
             <article key={c.driver_id} className="boss-car" style={{ '--team': info?.[c.driver_id]?.color }}>
               <header>
@@ -106,6 +114,11 @@ export default function BossPanel({ sim, info }) {
                   )}
                 </>
               )}
+              {c.pending_go && (
+                <p className="msg ok" style={{ margin: 0, fontSize: '0.85rem' }}>
+                  ⏳ Orden pendiente: sale con {TYRES[c.pending_go.tyre]?.[0] ?? 'el compuesto elegido'}{c.pending_go.set === 'used' ? ' (usado)' : c.pending_go.set === 'keep' ? ' (el que tiene puesto)' : c.pending_go.set === 'new' ? ' (nuevo)' : ''}, {c.pending_go.kind === 'long' ? 'tanda larga' : 'vuelta rápida'}. Sale apenas pueda (en boxes, después de la vuelta de entrada).
+                </p>
+              )}
               <div className="seg boss-mode" role="group" aria-label={`Modo de ${name}`}>
                 <button className={!c.manual ? 'on' : ''} aria-pressed={!c.manual} disabled={busy || c.is_out} onClick={() => send(c.driver_id, 'auto', null, `${name} vuelve a automático (IA).`)}>Automático (IA)</button>
                 <button className={c.manual ? 'on' : ''} aria-pressed={c.manual} disabled={busy || c.is_out} onClick={() => send(c.driver_id, 'manual', null, `Ahora decidís vos por ${name}.`)}>Lo decido yo</button>
@@ -114,7 +127,7 @@ export default function BossPanel({ sim, info }) {
                 <div className="boss-actions">
                   <label className="sr-only" htmlFor={`bt${c.driver_id}`}>Compuesto</label>
                   <select id={`bt${c.driver_id}`} value={fo.tyre} onChange={(e) => setF(c.driver_id, 'tyre', e.target.value)}>
-                    {Object.keys(TYRES).map((k) => <option key={k} value={k}>{setLabel(k)}</option>)}
+                    {Object.keys(TYRES).map((k) => <option key={k} value={k} disabled={none(k)}>{setLabel(k)}</option>)}
                   </select>
                   {bag && (
                     <select aria-label="Juego" value={fo.set === 'keep' ? 'new' : fo.set} onChange={(e) => setF(c.driver_id, 'set', e.target.value)}>
@@ -143,7 +156,7 @@ export default function BossPanel({ sim, info }) {
               ) : (
                 <div className="boss-actions">
                   <select aria-label="Compuesto" value={fo.tyre} onChange={(e) => setF(c.driver_id, 'tyre', e.target.value)} disabled={fo.set === 'keep'}>
-                    {Object.keys(TYRES).map((k) => <option key={k} value={k}>{setLabel(k)}</option>)}
+                    {Object.keys(TYRES).map((k) => <option key={k} value={k} disabled={none(k)}>{setLabel(k)}</option>)}
                   </select>
                   {bag && (
                     <select aria-label="Juego" value={fo.set} onChange={(e) => setF(c.driver_id, 'set', e.target.value)}>

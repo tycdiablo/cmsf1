@@ -6,9 +6,6 @@ import { Loading } from '../../components/ui';
 import { useSaver, Field } from './shared';
 import { RulesText } from '../Rules';
 
-const NEW_SESS = [['practica1', 'Práctica 1'], ['practica2', 'Práctica 2'], ['practica3', 'Práctica 3'], ['clasificacion_sprint', 'Clasificación sprint'],
-  ['sprint', 'Sprint'], ['clasificacion', 'Clasificación'], ['carrera', 'Carrera']];
-
 export default function RulesAdmin() {
   const base = useBase();
   const st = useQuery('settings', async () => supabase.from('settings').select('*').single().then(must));
@@ -22,8 +19,7 @@ export default function RulesAdmin() {
       setF({ ...st.data, season_name: season.name, points_race: season.points_race.join(', '), points_sprint: season.points_sprint.join(', '), fastest_lap_point: season.fastest_lap_point, rules: season.rules ?? '',
         prize_race: (st.data.prize_race ?? []).map((n) => n / 1e6).join(', '), prize_sprint: (st.data.prize_sprint ?? []).map((n) => n / 1e6).join(', '),
         prize_season: (st.data.prize_season ?? []).map((n) => n / 1e6).join(', '), start_funds: (st.data.start_funds ?? 0) / 1e6,
-        repair_cost: (st.data.repair_cost ?? 0) / 1e6, tyre_allocation: { S: 8, M: 3, H: 2, I: 4, W: 3, ...(st.data.tyre_allocation ?? {}) },
-        tyre_new_limits: Object.fromEntries(NEW_SESS.map(([k]) => [k, { S: '', M: '', H: '', ...(st.data.tyre_new_limits?.[k] ?? {}) }])) });
+        repair_cost: (st.data.repair_cost ?? 0) / 1e6, tyre_allocation: { S: 8, M: 3, H: 2, I: 4, W: 3, ...(st.data.tyre_allocation ?? {}) } });
     }
   }, [st.data, season, f]);
   if (!f) return <Loading />;
@@ -43,8 +39,6 @@ export default function RulesAdmin() {
         prize_race: millions(f.prize_race), prize_sprint: millions(f.prize_sprint), prize_season: millions(f.prize_season),
         tunnel_hours_base: Number(f.tunnel_hours_base), pu_limit: Number(f.pu_limit), pu_grid_penalty: Number(f.pu_grid_penalty),
         tyre_allocation: Object.fromEntries(Object.entries(f.tyre_allocation).map(([k, v]) => [k, Math.max(0, Math.min(20, Math.round(Number(v) || 0)))])),
-        // Vacío = sin límite para ese compuesto en esa sesión
-        tyre_new_limits: Object.fromEntries(Object.entries(f.tyre_new_limits).map(([ss, v]) => [ss, Object.fromEntries(Object.entries(v).filter(([, n]) => n !== '' && n != null).map(([k, n]) => [k, Math.max(0, Math.min(20, Math.round(Number(n) || 0)))]))])),
       }).eq('id', true);
       if (a.error) throw a.error;
       const b = await supabase.from('seasons').update({ name: f.season_name.trim(), points_race: pr, points_sprint: ps, fastest_lap_point: f.fastest_lap_point, rules: f.rules.trim() || null }).eq('id', season.id);
@@ -100,27 +94,12 @@ export default function RulesAdmin() {
           <Field id="pg2" label="Penalización si se pasa (lugares)"><input id="pg2" type="number" min="0" max="20" value={f.pu_grid_penalty} onChange={set('pu_grid_penalty')} /></Field>
         </div>
         <h3 className="h3" style={{ marginTop: 16 }}>Juegos de neumáticos por fin de semana</h3>
-        <p className="faint" style={{ marginTop: 0 }}>Cuántos juegos de cada compuesto tiene cada piloto para todo el fin de semana (prácticas, qualy y carrera). Se aplica con la función "Juegos de neumáticos por fin de semana" prendida y el motor en vivo. Un cambio vale para las sesiones que se programen después.</p>
+        <p className="faint" style={{ marginTop: 0 }}>Cuántos juegos de cada compuesto tiene cada piloto para todo el fin de semana (prácticas, qualy y carrera). No hay límite por sesión: si un piloto se queda sin juegos de un compuesto, el muro de boxes no lo deja pedir ese compuesto. Se aplica con la función "Juegos de neumáticos por fin de semana" prendida y el motor en vivo. Un cambio vale para las sesiones que se programen después.</p>
         <div className="form-row">
           {[['S', 'Blandos'], ['M', 'Medios'], ['H', 'Duros'], ['I', 'Intermedios'], ['W', 'Lluvia']].map(([k, l]) => (
             <Field key={k} id={'ty' + k} label={l}><input id={'ty' + k} type="number" min="0" max="20" value={f.tyre_allocation[k]} onChange={(e) => setF({ ...f, tyre_allocation: { ...f.tyre_allocation, [k]: e.target.value } })} /></Field>
           ))}
         </div>
-        <h3 className="h3" style={{ marginTop: 16 }}>Juegos nuevos que se pueden estrenar por sesión</h3>
-        <p className="faint" style={{ marginTop: 0 }}>Como en la F1: cada sesión tiene un cupo de juegos nuevos por compuesto. Si se acaba, el auto sale con un usado de ese compuesto (o el más parecido). Vacío = sin límite. Intermedios y lluvia no tienen cupo.</p>
-        <div className="table-scroll"><table className="sessions-table">
-          <thead><tr><th scope="col">Sesión</th><th scope="col">Blandos</th><th scope="col">Medios</th><th scope="col">Duros</th></tr></thead>
-          <tbody>
-            {NEW_SESS.map(([k, l]) => (
-              <tr key={k}><th scope="row">{l}</th>
-                {['S', 'M', 'H'].map((t) => (
-                  <td key={t}><input aria-label={`${l}: ${t}`} type="number" min="0" max="20" style={{ width: 64 }} value={f.tyre_new_limits[k][t]}
-                    onChange={(e) => setF({ ...f, tyre_new_limits: { ...f.tyre_new_limits, [k]: { ...f.tyre_new_limits[k], [t]: e.target.value } } })} /></td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
       </section>
       <div><button className="btn" disabled={s.busy}>Guardar reglamento</button></div>
       <p className="faint">No existe ninguna pantalla para cambiar el rendimiento de un auto: sale sólo de las mejoras de I+D.</p>

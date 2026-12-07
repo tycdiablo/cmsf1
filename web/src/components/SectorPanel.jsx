@@ -10,11 +10,12 @@ const sec = (ms) => (ms == null ? '—' : (ms / 1000).toFixed(3));
  * Tiempos de sector del piloto elegido, vuelta por vuelta, al estilo F1:
  * violeta = mejor de la sesión, verde = mejor del piloto, amarillo = más lento que su mejor.
  */
-export default function SectorPanel({ driverId, info, laps, circuit, onClose }) {
+export default function SectorPanel({ driverId, info, laps, circuit, onClose, t = Infinity }) {
   const track = useMemo(() => trackFor(circuit), [circuit]);
   const prof = useMemo(() => trackProfile(track, { lengthKm: circuit?.length_km, baseLapMs: circuit?.base_lap_s ? circuit.base_lap_s * 1000 : null }), [track, circuit]);
   const data = useMemo(() => sessionSectors(laps, prof), [laps, prof]);
-  const rows = data.byDriver.get(driverId) ?? [];
+  // Sólo las vueltas que ya se vieron en la transmisión (el servidor publica unos segundos antes)
+  const rows = (data.byDriver.get(driverId) ?? []).filter((r) => r.total_ms <= t);
   const valid = rows.filter((r) => r.secs);
   const pb = [0, 1, 2].map((i) => Math.min(...valid.map((r) => r.secs[i]), Infinity));
   const ideal = valid.length ? pb.reduce((a, b) => a + b, 0) : null;
@@ -57,7 +58,7 @@ export default function SectorPanel({ driverId, info, laps, circuit, onClose }) 
               </tbody>
             </table>
           </div>
-          <p className="faint" style={{ fontSize: '0.8rem', margin: '8px 0 0' }}>Los parciales se reparten según el trazado y siempre suman el tiempo oficial de la vuelta.</p>
+          <p className="faint" style={{ fontSize: '0.8rem', margin: '8px 0 0' }}>{valid.some((r) => laps.get?.(`${r.lap}:${r.driver_id}`)?.secs) ? 'Parciales oficiales del motor, sector por sector.' : 'Parciales estimados según el trazado (suman el tiempo oficial de la vuelta).'}</p>
         </>
       )}
     </section>

@@ -298,7 +298,7 @@ function DashboardInner({ sim, flags }) {
                   <button type="button" className="btn small dark" onClick={() => setPicked(null)}>Soltar</button>
                 </div>
                 {tab === 'tele' && showTele && <DriverTelemetry prof={prof} driverId={picked} progress={selCar?.frac ?? 0} color={sel?.color} moving={!!selCar && !['dnf', 'fin', 'crash', 'stopped'].includes(selCar.kind)} />}
-                {tab === 'sect' && showSec && <SectorPanel driverId={picked} info={info} laps={feed.laps} circuit={circuit} onClose={() => setTab('tele')} />}
+                {tab === 'sect' && showSec && <SectorPanel driverId={picked} info={info} laps={feed.laps} circuit={circuit} t={t < 0 ? -1 : t} onClose={() => setTab('tele')} />}
                 {tab === 'pov' && showPov && (
                   <Suspense fallback={<Loading rows={5} />}>
                     <PovCam track={track} lengthKm={circuit?.length_km} carsRef={carsRef} info={info} followId={picked} showNames={!!opts.names}
