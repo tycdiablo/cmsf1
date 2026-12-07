@@ -7,7 +7,7 @@ export const FEED_CATS = [
   ['pit', 'Boxes', ['pit']],
   ['inc', 'Incidentes', ['crash', 'collision', 'spin', 'error', 'dnf', 'incident']],
   ['pen', 'Sanciones', ['penalty', 'limits']],
-  ['flag', 'Banderas', ['sc', 'vsc', 'red', 'green', 'finish', 'start', 'session', 'weather', 'fastest']],
+  ['flag', 'Banderas', ['sc', 'vsc', 'red', 'green', 'blue', 'finish', 'start', 'session', 'weather', 'fastest']],
   ['radio', 'Radios', ['radio']],
 ];
 
