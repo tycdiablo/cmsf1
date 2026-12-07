@@ -44,15 +44,18 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
       supabase.from('settings').select('race_distance_pct, parc_ferme_hours').single().then(must),
     ]);
     const next = races.find((r) => r.status !== 'terminada');
-    const [sessions, setups, plans, strategies, tyres, alloc] = next ? await Promise.all([
+    const [sessions, setups, plans, strategies, tyres, alloc, raceSims] = next ? await Promise.all([
       supabase.from('race_sessions').select('session, starts_at').eq('race_id', next.id).then(must),
       supabase.from('car_setups').select('*').eq('race_id', next.id).then(must).catch(() => []),
       supabase.from('session_plans').select('*').eq('race_id', next.id).then(must).catch(() => []),
       supabase.from('race_strategies').select('*').eq('race_id', next.id).then(must).catch(() => []),
       supabase.from('tyre_usage').select('driver_id, session, new_left, used, saved_at, race_sims!inner(status)').eq('race_id', next.id).neq('race_sims.status', 'anulada').order('saved_at').then(must).catch(() => []),
       supabase.from('settings').select('tyre_allocation').single().then(must).then((x) => x.tyre_allocation).catch(() => null),
-    ]) : [[], [], [], [], [], null];
-    return { projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc };
+      supabase.from('race_sims').select('id').eq('race_id', next.id).in('session', ['carrera', 'sprint']).neq('status', 'anulada').then(must).catch(() => []),
+    ]) : [[], [], [], [], [], null, []];
+    // La estrategia se puede cambiar hasta que se arma la sesión de la carrera (también en parc fermé)
+    const stratLocked = raceSims.length > 0;
+    return { projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, stratLocked };
   }, [teamId, season.id]);
 
   const call = async (fn, ok) => {
@@ -80,7 +83,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     <div className="manager" style={{ marginTop: 32 }}>
       <h2 className="display h2">Gestión del equipo</h2>
       <p className="muted" style={{ marginTop: 0 }}>Todo esto es opcional: lo que no toques lo decide la IA de los ingenieros.{d.next ? ` Próxima carrera: ${d.next.name}.` : ''}</p>
-      {parcActive && <div className="msg err" role="status"><strong>Parc fermé{parcUntil ? ` hasta que termine ${parcUntil}` : ''}.</strong> Las mejoras en uso, las piezas, el setup y la estrategia de carrera quedan congelados. Se ven igual, pero se vuelven a poder cambiar cuando termina la carrera. Las órdenes en vivo (boxes, rebufo, dejar pasar) se dan desde la transmisión.</div>}
+      {parcActive && <div className="msg err" role="status"><strong>Parc fermé{parcUntil ? ` hasta que termine ${parcUntil}` : ''}.</strong> Las mejoras en uso, las piezas y el setup quedan congelados hasta que termina la carrera. La estrategia de carrera sí se puede cambiar hasta que se arma la carrera. Las órdenes en vivo (boxes, rebufo, dejar pasar) se dan desde la transmisión.</div>}
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
       <div className="grid" style={{ gap: 16 }}>
         {f('upgrade_toggle') && (
@@ -105,7 +108,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
         {d.next && drivers.length > 0 && <TyresBlock d={d} drivers={drivers} />}
         {f('setups') && d.next && <SetupBlock d={d} drivers={drivers} circuit={b.circuit?.[d.next.circuit_id]} />}
         {(f('session_control') || f('tow')) && d.next && <PlanBlock d={d} drivers={drivers} sessions={sessions} busy={busy} call={call} control={f('session_control')} tow={f('tow')} />}
-        {f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} parcActive={parcActive} call={call} />}
+        {f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} locked={d.stratLocked} call={call} />}
         {d.next && <LongRuns raceId={d.next.id} drivers={drivers} />}
       </div>
     </div>
@@ -264,15 +267,16 @@ const PRESETS_STRAT = {
   dos: { label: '2 paradas', start: 'S', stops: [{ pct: 0.3, tyre: 'M' }, { pct: 0.66, tyre: 'S' }] },
   tres: { label: '3 paradas (agresiva)', start: 'S', stops: [{ pct: 0.24, tyre: 'S' }, { pct: 0.5, tyre: 'M' }, { pct: 0.76, tyre: 'S' }] },
 };
-function StrategyBlock({ d, drivers, b, busy, parcActive, call }) {
+function StrategyBlock({ d, drivers, b, busy, locked, call }) {
   const [driver, setDriver] = useState(drivers[0]?.id ?? '');
   const cur = d.strategies.find((s) => s.driver_id === Number(driver));
   const [start, setStart] = useState('M');
   const [stops, setStops] = useState([{ pct: 0.45, tyre: 'H' }]);
-  const [custom, setCustom] = useState(false);
+  // Se abre siempre el editor detallado (con la estrategia guardada, o 1 parada medio → duro para empezar)
+  const [custom, setCustom] = useState(true);
   useEffect(() => {
     const c = cur?.plan === 'custom' ? cur.custom : null;
-    setCustom(!!c); setStart(c?.start ?? 'M'); setStops(c?.stops?.length ? c.stops : [{ pct: 0.45, tyre: 'H' }]);
+    setCustom(true); setStart(c?.start ?? 'M'); setStops(c?.stops?.length ? c.stops : [{ pct: 0.48, tyre: 'H' }]);
   }, [driver, cur]);
   const total = useMemo(() => {
     const circ = b.circuit[d.next.circuit_id];
@@ -288,7 +292,7 @@ function StrategyBlock({ d, drivers, b, busy, parcActive, call }) {
   const name = drivers.find((x) => x.id === Number(driver))?.name;
   const mode = cur ? (cur.plan === 'custom' ? 'armada por vos' : cur.plan === 'auto' ? 'automática (IA)' : `plan ${cur.plan}`) : 'automática (IA)';
   return (
-    <Block title="Estrategia de carrera" hint={`Se elige antes de largar y queda congelada con el parc fermé. La carrera tiene ${total} vueltas. Si no armás nada, la calculan los ingenieros (IA). En plena carrera igual podés mandar a boxes desde el Muro de boxes de la transmisión.`}>
+    <Block title="Estrategia de carrera" hint={`Se puede cambiar hasta que se arma la carrera (también durante el parc fermé). La carrera tiene ${total} vueltas. Si no armás nada, la calculan los ingenieros (IA). En plena carrera igual podés mandar a boxes desde el Muro de boxes de la transmisión.`}>
       <div className="setup-top">
         <div className="field"><label htmlFor="st-d">Piloto</label>
           <select id="st-d" value={driver} onChange={(e) => setDriver(e.target.value)}>{drivers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
@@ -336,9 +340,9 @@ function StrategyBlock({ d, drivers, b, busy, parcActive, call }) {
       )}
       <div className="btn-row" style={{ marginTop: 12 }}>
         {custom
-          ? <button className="btn" disabled={busy || parcActive || !ordered} onClick={() => call(() => supabase.rpc('set_custom_strategy', { p_race: d.next.id, p_driver: Number(driver), p_start: start, p_stops: stops }), `Estrategia de ${name} guardada.`)}>Guardar estrategia de {name}</button>
-          : <button className="btn" disabled={busy || parcActive} onClick={() => call(() => supabase.rpc('set_strategy', { p_race: d.next.id, p_driver: Number(driver), p_plan: 'auto' }), `${name}: estrategia automática.`)}>Dejar a {name} en automático</button>}
-        {parcActive && <span className="faint">Parc fermé: ya no se puede cambiar.</span>}
+          ? <button className="btn" disabled={busy || locked || !ordered} onClick={() => call(() => supabase.rpc('set_custom_strategy', { p_race: d.next.id, p_driver: Number(driver), p_start: start, p_stops: stops }), `Estrategia de ${name} guardada.`)}>Guardar estrategia de {name}</button>
+          : <button className="btn" disabled={busy || locked} onClick={() => call(() => supabase.rpc('set_strategy', { p_race: d.next.id, p_driver: Number(driver), p_plan: 'auto' }), `${name}: estrategia automática.`)}>Dejar a {name} en automático</button>}
+        {locked && <span className="faint">La carrera ya está armada: la estrategia quedó fija. En carrera mandás a boxes desde el muro de boxes.</span>}
       </div>
     </Block>
   );

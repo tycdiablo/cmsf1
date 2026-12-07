@@ -140,7 +140,7 @@ export default function MyTeam() {
 
       <div className="wrap section" style={{ paddingTop: 16 }}>
         {parc?.active && (
-          <div className="msg err" role="status"><strong>Parc fermé.</strong> Hasta que termine {d.next.name} no se puede empezar, cancelar ni instalar nada, ni cambiar estrategias.</div>
+          <div className="msg err" role="status"><strong>Parc fermé.</strong> Hasta que termine {d.next.name} no se puede empezar, cancelar ni instalar mejoras. La estrategia de carrera sí se puede cambiar.</div>
         )}
         {parc && !parc.active && (
           <p className="muted">Parc fermé para {d.next.name}: {fmtDateTime(new Date(parc.from).toISOString())}. Faltan <Countdown to={new Date(parc.from).toISOString()} compact /></p>
