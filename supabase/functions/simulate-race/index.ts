@@ -213,6 +213,8 @@ Deno.serve(async (req) => {
       tyre_rules: newMax && Object.keys(newMax).length ? { new_max: newMax } : undefined,
       prep,
       practice,
+      // Vida de los juegos usados fijada por los admins para esta carrera (ej. [78, 86])
+      used_life: live && tyreSets && Array.isArray(race.used_tyre_life) && race.used_tyre_life.length === 2 ? race.used_tyre_life.map(Number) : undefined,
       // "Lo decido yo" no vuelve solo a boxes en prácticas, gomas pasadas de vida pueden pinchar y hay banderas rojas (motor en vivo)
       features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true } : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places })) : undefined,

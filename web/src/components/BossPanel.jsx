@@ -110,7 +110,7 @@ export default function BossPanel({ sim, info }) {
                   </p>
                   {Object.values(bag.u ?? {}).some((x) => x.length) && (
                     <p className="boss-sets" aria-label="Juegos usados">
-                      Usados: {Object.entries(TYRES).filter(([k]) => usedOf(k).length).map(([k, [n, col]]) => <span key={k} title={`${n} usados: ${usedOf(k).join(', ')} vueltas`}><i style={{ background: col }} />{usedOf(k).map((a) => `${a}v`).join(' · ')}</span>)}
+                      Usados{Array.isArray(sim.input?.used_life) ? ` (llegan con ${sim.input.used_life[0]}–${sim.input.used_life[1]} % de vida)` : ''}: {Object.entries(TYRES).filter(([k]) => usedOf(k).length).map(([k, [n, col]]) => <span key={k} title={`${n} usados: ${usedOf(k).join(', ')} vueltas`}><i style={{ background: col }} />{usedOf(k).map((a) => `${a}v`).join(' · ')}</span>)}
                     </p>
                   )}
                 </>
