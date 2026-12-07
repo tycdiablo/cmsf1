@@ -5,6 +5,7 @@ import { useQuery, must } from '../lib/useQuery';
 import { teamIn } from '../lib/data';
 import { fmtMs, TYRE } from '../lib/sim';
 import { Pos, Stripe, DriverLink } from './ui';
+import ShareImageButton from './ShareImageButton';
 
 const LABEL = { practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5', clasificacion_sprint: 'Clasificación sprint', clasificacion: 'Clasificación' };
 const ORDER = Object.keys(LABEL);
@@ -52,6 +53,18 @@ export default function WeekendSessions({ race, b, season }) {
       <p style={{ margin: '0 0 10px', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Link className="btn small" to={`/vivo?sim=${cur.id}`}>Ver la repetición</Link>
         <Link className="btn small ghost" to={`/dashboard/${cur.id}`}>Dashboard: vueltas, sectores y telemetría</Link>
+        <ShareImageButton build={() => ({
+          title: race.name, subtitle: `${LABEL[cur.session]} · ${season.name}`, file: `${race.name}-${cur.session}`,
+          columns: quali ? ['Tiempo', 'Tanda'] : ['Mejor vuelta', 'Dif.'],
+          rows: list.map((r) => {
+            const t = teamOf(r.driver_id);
+            const seg = quali ? (r.q3_ms ? ['Q3', r.q3_ms] : r.q2_ms ? ['Q2', r.q2_ms] : ['Q1', r.q1_ms]) : null;
+            return {
+              pos: r.pos, name: b.driver[r.driver_id]?.name ?? '?', team: t?.name ?? '', color: t?.color_primary,
+              values: quali ? [seg[1] ? fmtMs(seg[1]) : '—', seg[0]] : [r.best_ms ? fmtMs(r.best_ms) : '—', r.pos === 1 ? '' : gap(r.best_ms, top)],
+            };
+          }),
+        })} />
       </p>
       <div className="table-scroll">
         <table className="tower">

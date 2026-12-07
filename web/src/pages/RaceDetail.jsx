@@ -9,6 +9,7 @@ import Countdown from '../components/Countdown';
 import DriverOfDay from '../components/DriverOfDay';
 import ProdeCard from '../components/ProdeCard';
 import WeekendSessions from '../components/WeekendSessions';
+import ShareImageButton from '../components/ShareImageButton';
 
 const ST = { dnf: 'Abandono', dns: 'No largó', dsq: 'Descalificado' };
 
@@ -68,6 +69,18 @@ export default function RaceDetail() {
                   <button role="tab" aria-selected={session === 'sprint'} className={session === 'sprint' ? 'on' : ''} onClick={() => setSession('sprint')}>Sprint</button>
                 </div>
               )}
+              <p style={{ margin: '0 0 10px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <ShareImageButton label="Compartir resultado como imagen" build={() => ({
+                  title: race.name, subtitle: `${session === 'sprint' ? 'Sprint' : 'Carrera'} · ${season.name}`, file: `${race.name}-${session}`,
+                  columns: ['Tiempo', 'Pts'],
+                  note: (() => { const f = rows.find((r) => r.fastest_lap); return f ? `⏱️ Vuelta rápida: ${b.driver[f.driver_id]?.name ?? ''}` : null; })(),
+                  rows: rows.map((r) => {
+                    const t = teamIn(b.team[r.team_id], season.number);
+                    return { pos: r.position ?? r.status.toUpperCase(), name: b.driver[r.driver_id]?.name ?? '?', team: t?.name ?? '', color: t?.color_primary,
+                      values: [r.position ? (r.time_text ?? '') : (ST[r.status] ?? ''), fmtPts(r.points)], dim: !r.position };
+                  }),
+                })} />
+              </p>
               <div className="table-scroll">
                 <table className="tower">
                   <thead><tr><th scope="col"><span className="sr-only">Posición</span></th><th scope="col">Piloto</th>{hasGrid && <th scope="col" className="num hide-sm">Largó</th>}<th scope="col" className="num">Puntos</th></tr></thead>
