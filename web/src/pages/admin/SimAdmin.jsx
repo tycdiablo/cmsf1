@@ -60,6 +60,7 @@ function SessionRow({ race, session, row, sim, onSaved, onSeal, onCancel, busy, 
             <span className="tag">{STATUS[sim.status]}</span>
             <Link className="btn small ghost" to={`/vivo?sim=${sim.id}`}>Ver</Link>
             {sim.status === 'programada' && <button className="btn small ghost" onClick={() => onCancel(sim, `${race.name} · ${LABEL[session]}`)}>Anular</button>}
+            {!(isRace(session) && sim.status === 'terminada') && <RepeatSession race={race} session={session} saver={saver} onSaved={onSaved} />}
           </>
         ) : (
           <>
@@ -69,6 +70,34 @@ function SessionRow({ race, session, row, sim, onSaved, onSeal, onCancel, busy, 
         )}
       </td>
     </tr>
+  );
+}
+
+/**
+ * Repetir una sesión que salió mal: la actual queda anulada (motivo público) y se vuelve a programar para el
+ * horario elegido; se arma sola. Una carrera o sprint ya terminada no se puede repetir (ya repartió puntos y premios).
+ */
+function RepeatSession({ race, session, saver, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [when, setWhen] = useState('');
+  const [reason, setReason] = useState('');
+  if (!open) return <button type="button" className="btn small ghost" onClick={() => setOpen(true)}>Repetir</button>;
+  const go = async () => {
+    const at = fromArg(when);
+    if (!at) { saver.setMsg({ err: true, t: 'Elegí fecha y hora (hora argentina).' }); return; }
+    const ok = await saver.run(async () => {
+      const { error } = await supabase.rpc('admin_repeat_session', { p_race: race.id, p_session: session, p_starts_at: at, p_reason: reason });
+      if (error) throw error;
+    }, `${LABEL[session]} reprogramada: se arma sola para el nuevo horario.`);
+    if (ok) { setOpen(false); onSaved(); }
+  };
+  return (
+    <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+      <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Nuevo horario (hora argentina)" />
+      <input placeholder="Motivo (público)" value={reason} onChange={(e) => setReason(e.target.value)} minLength={5} style={{ width: 150 }} aria-label="Motivo" />
+      <button type="button" className="btn small" disabled={saver.busy} onClick={go}>Repetir sesión</button>
+      <button type="button" className="btn small ghost" onClick={() => setOpen(false)}>Cancelar</button>
+    </span>
   );
 }
 
