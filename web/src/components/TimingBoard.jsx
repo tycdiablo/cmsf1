@@ -52,7 +52,7 @@ export function StatusStrip({ events, weather, t, isRace, lap, total, clock }) {
  * posición, piloto, estado, neumático (compuesto, vueltas y stints), vueltas, última y mejor vuelta,
  * diferencia y intervalo, sectores 1-2-3 con colores, paradas.
  */
-export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, pitting, picked, onPick, liveLaps }) {
+export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, pitting, picked, onPick, liveLaps, liveTyres }) {
   const rows = useMemo(() => {
     if (t < 0) return [];
     // Mejor vuelta y mejores sectores de la sesión hasta t (no "del futuro")
@@ -119,7 +119,8 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
         <tbody>
           {rows.map((r) => {
             const d = info[r.id];
-            const st = r.stints.at(-1);
+            // Neumático puesto ahora (motor en vivo); si no, el de la última vuelta publicada
+            const st = liveTyres?.[r.id] && liveTyres[r.id] !== r.stints.at(-1)?.tyre ? { tyre: liveTyres[r.id], laps: 0 } : r.stints.at(-1);
             return (
               <tr key={r.id} className={(picked === r.id ? 'picked ' : '') + (r.dnf ? 'out' : '')} style={{ '--team': d?.color }} tabIndex={0}
                 onClick={() => onPick(r.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(r.id); } }}>
@@ -128,7 +129,7 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
                 <td className="lt-hide-s">{r.status && <span className={'lt-st ' + r.status.toLowerCase()}>{r.status}</span>}</td>
                 <td><span className="lt-tyre">
                   {st?.tyre ? <span className="ty" style={{ borderColor: TYRE[st.tyre]?.color }} title={TYRE[st.tyre]?.name}>{TYRE[st.tyre]?.short}</span> : '—'}
-                  {r.last && <small>{r.last.tyre_age ?? st?.laps}v</small>}
+                  {r.last && st === r.stints.at(-1) && <small>{r.last.tyre_age ?? st?.laps}v</small>}
                   {r.stints.length > 1 && <span className="lt-stints" aria-label="Stints anteriores">{r.stints.slice(0, -1).map((x, k) => <i key={k} style={{ background: TYRE[x.tyre]?.color }} title={`${TYRE[x.tyre]?.name}: ${x.laps} v`} />)}</span>}
                 </span></td>
                 <td className="lt-hide-s mono">{isRace ? r.last?.lap ?? 0 : r.count}</td>

@@ -135,6 +135,7 @@ function DashboardInner({ sim, flags }) {
   }, [byDriver, t, isRace, positions, replay, lastSecs]);
 
   // Vuelta en curso de cada auto (sectores en tiempo real en la tabla)
+  const liveTyres = positions && !replay ? Object.fromEntries(positions.cars.filter((c) => c.tyre).map((c) => [c.id, c.tyre])) : null;
   const liveLaps = positions && !replay && t >= 0 ? Object.fromEntries(positions.cars.map((c) => [c.id, liveLap(c, t)])) : null;
 
   const pathRef = useRef(null);
@@ -251,7 +252,7 @@ function DashboardInner({ sim, flags }) {
         <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={isRace} total={sim.input.circuit.laps}
           lap={cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} />
         <section className="panel lt-panel" aria-label="Tabla de tiempos">
-          <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={(id) => setPicked(picked === id ? null : id)} liveLaps={liveLaps} />
+          <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={(id) => setPicked(picked === id ? null : id)} liveLaps={liveLaps} liveTyres={liveTyres} />
         </section>
         <div className="grid side">
           <div>
