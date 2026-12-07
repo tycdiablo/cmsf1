@@ -97,6 +97,12 @@ Notas:
   generadas por scripts/simulador/build-pack.cjs (re-generar cuando cambien equipos, colores o números:
   actualizar scripts/simulador/drivers.json desde season_entries+teams+drivers y volver a comprimir el .zip).
 - Límite: la versión web oficial (librecorsa.org) no acepta mods; el paquete se usa en la app de escritorio.
-- Siguiente paso: versión propia "CMS F1 Simulador" en el navegador (fork AGPL de github.com/librecorsa/librecorsa,
+- Hecho (7/12): simulador PROPIO integrado en /simulador (web/src/components/SimGame.jsx): carrera vista desde arriba
+  sobre el trazado real de cada circuito, física de F1 (la misma de la telemetría), IA con los 20 pilotos de la liga.
+- Libre Corsa no se puede meter en la página: librecorsa.org no deja mostrarse en marcos (frame-ancestors 'self' y un
+  cartel que manda al sitio) y una copia propia no trae autos ni circuitos (están cifrados en su R2). Para integrarlo
+  en 3D hace falta que el creador pase los archivos del LC26 y de los circuitos (o la clave del contenido) o que
+  permita mostrarlo en el dominio de CM'S F1.
+- Siguiente paso (con eso): versión propia "CMS F1 Simulador" en 3D (fork AGPL de github.com/librecorsa/librecorsa,
   publicado con su código) con las pinturas incluidas de fábrica y los nombres de los pilotos de la liga en los autos
   de la IA. Es un proyecto aparte (Next.js + Cloudflare, ~150 MB, contenido de pistas alojado aparte).
