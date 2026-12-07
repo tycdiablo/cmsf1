@@ -116,7 +116,7 @@ export default function BossPanel({ sim, info }) {
               )}
               {c.pending_go && (
                 <p className="msg ok" style={{ margin: 0, fontSize: '0.85rem' }}>
-                  ⏳ Orden pendiente: sale con {TYRES[c.pending_go.tyre]?.[0] ?? 'el compuesto elegido'}{c.pending_go.set === 'used' ? ' (usado)' : c.pending_go.set === 'keep' ? ' (el que tiene puesto)' : c.pending_go.set === 'new' ? ' (nuevo)' : ''}, {c.pending_go.kind === 'long' ? 'tanda larga' : 'vuelta rápida'}. Sale apenas pueda (en boxes, después de la vuelta de entrada).
+                  ⏳ Orden pendiente: sale con {TYRES[c.pending_go.tyre]?.[0] ?? 'el compuesto elegido'}{c.pending_go.set === 'used' ? ' (usado)' : c.pending_go.set === 'keep' ? ' (el que tiene puesto)' : c.pending_go.set === 'new' ? ' (nuevo)' : ''}, {c.pending_go.kind === 'long' ? 'tanda larga' : 'vuelta rápida'}, {c.pending_go.laps ? `${c.pending_go.laps} vueltas` : 'hasta que lo llames'}. Sale apenas pueda (en boxes, después de la vuelta de entrada).
                 </p>
               )}
               <div className="seg boss-mode" role="group" aria-label={`Modo de ${name}`}>
