@@ -7,5 +7,5 @@
 # pero no bloquea nada. Cuando no aparezcan avisos, cambiar "Content-Security-Policy-Report-Only" por
 # "Content-Security-Policy" para que se aplique.
 /*
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https://ksbhhczhjxorextqynjc.supabase.co; font-src 'self' data:; connect-src 'self' https://ksbhhczhjxorextqynjc.supabase.co wss://ksbhhczhjxorextqynjc.supabase.co; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-XnqozpYUYAu2ZKb7p2Hzlq32hsOR739gHEvb/nlR2vA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https://ksbhhczhjxorextqynjc.supabase.co; font-src 'self' data:; connect-src 'self' https://ksbhhczhjxorextqynjc.supabase.co wss://ksbhhczhjxorextqynjc.supabase.co; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
   Permissions-Policy: camera=(), geolocation=(), microphone=(self)
