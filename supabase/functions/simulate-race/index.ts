@@ -205,7 +205,7 @@ Deno.serve(async (req) => {
       format,
       grid,
       strategies: strategies.length ? strategies.map((x: any) => ({ driver_id: x.driver_id, plan: x.plan })) : undefined,
-      custom_strategies: customStrategies.length ? customStrategies.map((x: any) => ({ driver_id: x.driver_id, start: x.start, stops: x.stops })) : undefined,
+      custom_strategies: customStrategies.length ? customStrategies.map((x: any) => ({ driver_id: x.driver_id, start: x.start, ...(x.start_set ? { start_set: x.start_set } : {}), stops: x.stops })) : undefined,
       plans: plans.length ? plans.map((x: any) => ({ session: x.session, driver_id: x.driver_id, mode: x.mode, runs: x.runs, tow_for: x.tow_for ?? null, tow_seg: x.tow_seg ?? null })) : undefined,
       physics: live && Object.keys(physicsOn).length ? physicsOn : undefined,
       tyre_sets: tyreSets,

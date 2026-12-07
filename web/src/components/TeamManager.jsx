@@ -40,7 +40,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
       supabase.from('rd_catalog').select('*').order('area').order('part').order('level').then(must),
       supabase.from('part_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('id', { ascending: false }).then(must).catch(() => []),
       supabase.from('season_entries').select('driver_id').eq('season_id', season.id).eq('team_id', teamId).then(must),
-      supabase.from('races').select('id, name, round, starts_at, status, laps, circuit_id').eq('season_id', season.id).order('round').then(must),
+      supabase.from('races').select('id, name, round, starts_at, status, laps, circuit_id, used_tyre_life').eq('season_id', season.id).order('round').then(must),
       supabase.from('settings').select('race_distance_pct, parc_ferme_hours').single().then(must),
     ]);
     const next = races.find((r) => r.status !== 'terminada');
@@ -272,11 +272,12 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
   const cur = d.strategies.find((s) => s.driver_id === Number(driver));
   const [start, setStart] = useState('M');
   const [stops, setStops] = useState([{ pct: 0.45, tyre: 'H' }]);
+  const [startSet, setStartSet] = useState('new');
   // Se abre siempre el editor detallado (con la estrategia guardada, o 1 parada medio → duro para empezar)
   const [custom, setCustom] = useState(true);
   useEffect(() => {
     const c = cur?.plan === 'custom' ? cur.custom : null;
-    setCustom(true); setStart(c?.start ?? 'M'); setStops(c?.stops?.length ? c.stops : [{ pct: 0.48, tyre: 'H' }]);
+    setCustom(true); setStart(c?.start ?? 'M'); setStartSet(c?.start_set ?? 'new'); setStops(c?.stops?.length ? c.stops.map((x) => ({ ...x, set: x.set ?? 'new' })) : [{ pct: 0.48, tyre: 'H', set: 'new' }]);
   }, [driver, cur]);
   const total = useMemo(() => {
     const circ = b.circuit[d.next.circuit_id];
@@ -288,6 +289,29 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
   const stints = (() => { let t = start, prev = 0; const out = []; for (const s of stops) { out.push([t, prev + 1, lapOf(s.pct)]); t = s.tyre; prev = lapOf(s.pct); } out.push([t, prev + 1, total]); return out; })();
   const ordered = stops.every((s, i) => s.pct > (i ? stops[i - 1].pct + 0.05 : 0.05) && s.pct <= 0.92);
   const tooLong = stints.filter(([t, a, z]) => z - a + 1 > Math.round(LIFE[t] * total) + 2);
+  // Juegos que le quedan al piloto (después de la última sesión): ¿alcanza para esta estrategia?
+  const bagNow = (() => {
+    const last = [...(d.tyres ?? [])].filter((u) => u.driver_id === Number(driver)).pop();
+    const n = { ...(last?.new_left ?? d.alloc ?? { S: 8, M: 3, H: 2 }) };
+    const u = Object.fromEntries(DRY.map((k) => [k, [...(last?.used?.[k] ?? [])].sort((a, c) => a - c)]));
+    return { n, u };
+  })();
+  const usedLife = Array.isArray(d.next.used_tyre_life) && d.next.used_tyre_life.length === 2 ? d.next.used_tyre_life : null;
+  const setWarnings = (() => {
+    const n = { ...bagNow.n }, u = Object.fromEntries(DRY.map((k) => [k, [...bagNow.u[k]]])), out = [];
+    const plan = [{ tyre: start, set: startSet, what: 'la largada' }, ...stops.map((x, i) => ({ tyre: x.tyre, set: x.set ?? 'new', what: `la parada ${i + 1}` }))];
+    for (const { tyre: t, set, what } of plan) {
+      const nm = TYRE[t].name.toLowerCase();
+      if (set === 'used') {
+        if (u[t].length) u[t].shift();
+        else if ((n[t] ?? 0) > 0) { n[t] -= 1; out.push(`En ${what} pediste un ${nm} usado, pero no tiene ninguno: va a poner uno nuevo.`); }
+        else out.push(`En ${what} no le queda ningún juego de ${nm} (ni nuevo ni usado): el equipo va a poner el compuesto más parecido que tenga.`);
+      } else if ((n[t] ?? 0) > 0) n[t] -= 1;
+      else if (u[t].length) { const a = u[t].shift(); out.push(`En ${what} pediste un ${nm} nuevo, pero no le quedan: va a poner uno usado (de ${a} ${a === 1 ? 'vuelta' : 'vueltas'}).`); }
+      else out.push(`En ${what} no le queda ningún juego de ${nm} (ni nuevo ni usado): el equipo va a poner el compuesto más parecido que tenga.`);
+    }
+    return out;
+  })();
   const oneCompound = new Set(stints.map(([t]) => t)).size < 2;
   const name = drivers.find((x) => x.id === Number(driver))?.name;
   const mode = cur ? (cur.plan === 'custom' ? 'armada por vos' : cur.plan === 'auto' ? 'automática (IA)' : `plan ${cur.plan}`) : 'automática (IA)';
@@ -307,7 +331,7 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
         <div style={{ marginTop: 12 }}>
           <div className="btn-row" style={{ marginBottom: 10 }}>
             <span className="faint">Empezar desde:</span>
-            {Object.entries(PRESETS_STRAT).map(([k, p]) => <button key={k} type="button" className="btn small ghost" onClick={() => { setStart(p.start); setStops(p.stops.map((x) => ({ ...x }))); }}>{p.label}</button>)}
+            {Object.entries(PRESETS_STRAT).map(([k, p]) => <button key={k} type="button" className="btn small ghost" onClick={() => { setStart(p.start); setStartSet('new'); setStops(p.stops.map((x) => ({ ...x, set: 'new' }))); }}>{p.label}</button>)}
           </div>
           {/* La carrera de punta a punta, con cada stint en el color de su neumático */}
           <div className="strat-bar" role="img" aria-label={stints.map(([t, a, z]) => `${TYRE[t].name} vueltas ${a} a ${z}`).join(', ')}>
@@ -319,17 +343,21 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
           </div>
           <div className="strat-scale faint"><span>V1</span><span>V{Math.round(total / 2)}</span><span>V{total}</span></div>
           <div className="run-row"><strong>Largada</strong>
-            <label>Neumático<select value={start} onChange={(e) => setStart(e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name} (aguanta ~{Math.round(LIFE[t] * total)} v)</option>)}</select></label></div>
+            <label>Neumático<select value={start} onChange={(e) => setStart(e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name} (aguanta ~{Math.round(LIFE[t] * total)} v)</option>)}</select></label>
+            <label>Juego<select value={startSet} onChange={(e) => setStartSet(e.target.value)}><option value="new">Nuevo ({bagNow.n[start] ?? 0})</option><option value="used">Usado ({bagNow.u[start]?.length ?? 0})</option></select></label></div>
           {stops.map((s, i) => (
             <div key={i} className="run-row">
               <strong>Parada {i + 1}</strong>
               <label>En la vuelta <b>{lapOf(s.pct)}</b><input type="range" min="5" max="92" value={Math.round(s.pct * 100)} onChange={(e) => upd(i, 'pct', Number(e.target.value) / 100)} aria-label={`Vuelta de la parada ${i + 1}`} /></label>
               <label>Pone<select value={s.tyre} onChange={(e) => upd(i, 'tyre', e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name}</option>)}</select></label>
+              <label>Juego<select value={s.set ?? 'new'} onChange={(e) => upd(i, 'set', e.target.value)}><option value="new">Nuevo ({bagNow.n[s.tyre] ?? 0})</option><option value="used">Usado ({bagNow.u[s.tyre]?.length ?? 0})</option></select></label>
               <button type="button" className="btn small ghost" disabled={stops.length < 2} onClick={() => setStops(stops.filter((_, j) => j !== i))}>Quitar</button>
             </div>
           ))}
-          {stops.length < 3 && <button type="button" className="btn small dark" onClick={() => setStops([...stops, { pct: Math.min(0.9, (stops[stops.length - 1]?.pct ?? 0.3) + 0.2), tyre: 'S' }])}>Agregar parada</button>}
+          {stops.length < 3 && <button type="button" className="btn small dark" onClick={() => setStops([...stops, { pct: Math.min(0.9, (stops[stops.length - 1]?.pct ?? 0.3) + 0.2), tyre: 'S', set: 'new' }])}>Agregar parada</button>}
           <ul className="strat-notes">
+            {setWarnings.map((w, i) => <li key={'s' + i} className="warn">⚠️ {w}</li>)}
+            <li>Juegos que le quedan: {DRY.map((t) => `${TYRE[t].name.toLowerCase()} ${bagNow.n[t] ?? 0} nuevos${bagNow.u[t].length ? ` + ${bagNow.u[t].length} usados (${bagNow.u[t].map((a) => `${a}v`).join(', ')})` : ''}`).join(' · ')}.{usedLife ? ` En esta carrera los usados llegan con ${usedLife[0]}–${usedLife[1]} % de vida.` : ' Un usado arranca con el desgaste que ya tiene: dura menos que uno nuevo.'}</li>
             <li>Cada parada cuesta el tiempo de entrar y salir de boxes (más o menos 20 segundos según el circuito y tu pit crew).</li>
             {tooLong.map(([t, a, z]) => <li key={a} className="warn">⚠️ El stint de {TYRE[t].name.toLowerCase()} de las vueltas {a} a {z} es más largo de lo que aguanta (~{Math.round(LIFE[t] * total)} v): al final va a perder mucho ritmo.</li>)}
             {oneCompound && <li className="warn">⚠️ Usás un solo compuesto en seco: si no llueve, el equipo agrega una parada al final para cumplir la regla de los dos compuestos.</li>}
@@ -340,7 +368,7 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
       )}
       <div className="btn-row" style={{ marginTop: 12 }}>
         {custom
-          ? <button className="btn" disabled={busy || locked || !ordered} onClick={() => call(() => supabase.rpc('set_custom_strategy', { p_race: d.next.id, p_driver: Number(driver), p_start: start, p_stops: stops }), `Estrategia de ${name} guardada.`)}>Guardar estrategia de {name}</button>
+          ? <button className="btn" disabled={busy || locked || !ordered} onClick={() => call(() => supabase.rpc('set_custom_strategy', { p_race: d.next.id, p_driver: Number(driver), p_start: start, p_stops: stops.map((x) => ({ pct: x.pct, tyre: x.tyre, set: x.set ?? 'new' })), p_start_set: startSet }), `Estrategia de ${name} guardada.`)}>Guardar estrategia de {name}</button>
           : <button className="btn" disabled={busy || locked} onClick={() => call(() => supabase.rpc('set_strategy', { p_race: d.next.id, p_driver: Number(driver), p_plan: 'auto' }), `${name}: estrategia automática.`)}>Dejar a {name} en automático</button>}
         {locked && <span className="faint">La carrera ya está armada: la estrategia quedó fija. En carrera mandás a boxes desde el muro de boxes.</span>}
       </div>

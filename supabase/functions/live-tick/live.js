@@ -307,9 +307,11 @@ function autoPlan(seed, c, ctx, input) {
   if (ctx.sprint) return [{ tyre: 'M', until: L }];
   const custom = (input.custom_strategies ?? []).find((x) => x.driver_id === c.id);
   if (custom?.stops?.length) {
-    const stints = []; let tyre = custom.start, prev = 0;
-    for (const s of custom.stops) { const until = Math.min(L - 1, Math.max(prev + 1, Math.round(L * s.pct))); stints.push({ tyre, until }); tyre = s.tyre; prev = until; }
-    stints.push({ tyre, until: L });
+    // set: 'used' = el jefe eligió un juego usado para ese stint (si no, nuevo). Sólo viene en estrategias armadas con esa opción.
+    const stints = []; let tyre = custom.start, set = custom.start_set, prev = 0;
+    const st = (t, until, k) => ({ tyre: t, until, ...(k === 'used' ? { set: 'used' } : {}) });
+    for (const s of custom.stops) { const until = Math.min(L - 1, Math.max(prev + 1, Math.round(L * s.pct))); stints.push(st(tyre, until, set)); tyre = s.tyre; set = s.set; prev = until; }
+    stints.push(st(tyre, L, set));
     return stints;
   }
   const chosen = (input.strategies ?? []).find((x) => x.driver_id === c.id)?.plan;
@@ -354,7 +356,8 @@ function initRace(input, seed) {
     const c = ctx.cars[id];
     const plan = autoPlan(seed, c, ctx, input);
     const bag = tyreBag(input, id);
-    const first = bag ? takeSet(bag, bestTyreFor(ctx.weather[0].wet) ?? plan[0].tyre, true) : null;
+    const wetStart = bestTyreFor(ctx.weather[0].wet);
+    const first = bag ? takeSet(bag, wetStart ?? plan[0].tyre, !(plan[0].set === 'used' && !wetStart)) : null;
     const tyre = first ? first.tyre : bestTyreFor(ctx.weather[0].wet) ?? plan[0].tyre;
     cars[id] = { id, grid: i + 1, laps: 0, sec: 0, tStart: i * 260, tEnd: null, lapStart: i * 260, secMs: [0, 0, 0],
       tyre, age: first ? first.age : 0, used: [tyre], ...(bag ? { bag } : {}), pits: 0, plan, stint: 0, pitThisLap: null, out: false, outLap: null, reason: null,
@@ -603,7 +606,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
         const loss = (S.flag.kind === 'SC' ? 0.45 : S.flag.kind === 'VSC' ? 0.65 : 1) * ctx.circuit.pit_loss_ms;
         t += loss * 0.5 + stop;
         const manual = !!dec.box && dec.boxT !== st.usedBoxT;
-        st.pitThisLap = { to: want, stop: Math.round(stop), slow, manual, rest: Math.round(loss * 0.5), boxT: manual ? dec.boxT : null, ...(manual && dec.box.set === 'used' ? { used: true } : {}) };
+        st.pitThisLap = { to: want, stop: Math.round(stop), slow, manual, rest: Math.round(loss * 0.5), boxT: manual ? dec.boxT : null, ...((manual && dec.box.set === 'used') || (!manual && st.plan[st.stint + 1]?.tyre === want && st.plan[st.stint + 1]?.set === 'used') ? { used: true } : {}) };
       }
     }
     if (s === 0 && st.outLapRest) { t += st.outLapRest; st.outLapRest = 0; }
