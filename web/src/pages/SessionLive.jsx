@@ -21,7 +21,7 @@ import { circuitForSim } from '../lib/circuit';
 import { useFlag } from '../lib/features';
 
 export const SESSION_LABEL = {
-  practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3',
+  practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5',
   clasificacion: 'Clasificación', clasificacion_sprint: 'Clasificación sprint', sprint: 'Sprint', carrera: 'Carrera',
 };
 const NO_LAPS = new Map();

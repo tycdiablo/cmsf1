@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import { useQuery, must } from './useQuery';
 
 export const SESSION_NAME = {
-  practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3',
+  practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5',
   clasificacion: 'Clasificación', clasificacion_sprint: 'Clasificación sprint', sprint: 'Sprint', carrera: 'Carrera',
   test: 'Test de pretemporada',
 };

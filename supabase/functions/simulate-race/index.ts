@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
 
     const { data: settings } = await admin.from('settings').select('*').single();
     let raceId: number = body.race_id;
-    const SESSIONS = ['practica1', 'practica2', 'practica3', 'clasificacion', 'clasificacion_sprint', 'sprint', 'carrera'];
+    const SESSIONS = ['practica1', 'practica2', 'practica3', 'practica4', 'practica5', 'clasificacion', 'clasificacion_sprint', 'sprint', 'carrera'];
     const session: string = SESSIONS.includes(body.session) ? body.session : 'carrera';
     const isRace = session === 'carrera' || session === 'sprint';
 
@@ -168,7 +168,11 @@ Deno.serve(async (req) => {
     const dur = (sess?.duration_min ?? (session.startsWith('practica') ? 20 : 18)) * 60000;
     const avail = Math.max(6 * baseLap, dur - 2 * 60000 - 3 * baseLap);
     const format = session.startsWith('practica') ? { duration_ms: dur }
-      : session.startsWith('clasificacion') ? { q1_ms: Math.round(avail * 0.4), q2_ms: Math.round(avail * 0.33), q3_ms: Math.round(avail * 0.27), break_ms: 60000 }
+      // Tandas de la clasificación: los minutos que eligieron los admins, o un reparto del tiempo de la sesión
+      : session.startsWith('clasificacion') ? {
+        q1_ms: sess?.q1_min ? Math.round(Number(sess.q1_min) * 60000) : Math.round(avail * 0.4),
+        q2_ms: sess?.q2_min ? Math.round(Number(sess.q2_min) * 60000) : Math.round(avail * 0.33),
+        q3_ms: sess?.q3_min ? Math.round(Number(sess.q3_min) * 60000) : Math.round(avail * 0.27), break_ms: 60000 }
       : undefined;
 
     // Juegos de neumáticos del fin de semana (sólo motor en vivo): lo que le quedó a cada piloto en la última sesión

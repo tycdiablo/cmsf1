@@ -12,7 +12,7 @@ const SETUP = [
   ['front_wing', 'Alerón delantero'], ['rear_wing', 'Alerón trasero'], ['ride_height', 'Altura del auto'], ['suspension', 'Rigidez de suspensión'],
   ['differential', 'Diferencial'], ['brake_bias', 'Reparto de frenada'], ['tyre_pressure', 'Presión de neumáticos'], ['gearing', 'Relación de marchas'],
 ];
-const SESSIONS = { practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', clasificacion: 'Clasificación', clasificacion_sprint: 'Clasificación sprint' };
+const SESSIONS = { practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5', clasificacion: 'Clasificación', clasificacion_sprint: 'Clasificación sprint' };
 const HINT = { subir: 'subilo', bajar: 'bajalo', ok: 'está bien' };
 const DRY = ['S', 'M', 'H'];
 

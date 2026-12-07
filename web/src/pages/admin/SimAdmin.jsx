@@ -8,8 +8,14 @@ import { Loading } from '../../components/ui';
 import { useSaver, Field } from './shared';
 
 const STATUS = { programada: 'Sellada, por empezar', en_vivo: 'En vivo', terminada: 'Terminada', anulada: 'Anulada' };
-const LABEL = { practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', clasificacion_sprint: 'Clasificación sprint', sprint: 'Sprint', clasificacion: 'Clasificación', carrera: 'Carrera' };
-const sessionsOf = (r) => (r.sprint ? ['practica1', 'clasificacion_sprint', 'sprint', 'clasificacion', 'carrera'] : ['practica1', 'practica2', 'practica3', 'clasificacion', 'carrera']);
+const LABEL = { practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5', clasificacion_sprint: 'Clasificación sprint', sprint: 'Sprint', clasificacion: 'Clasificación', carrera: 'Carrera' };
+const ALL = ['practica1', 'practica2', 'practica3', 'practica4', 'practica5', 'clasificacion_sprint', 'sprint', 'clasificacion', 'carrera'];
+const baseSessions = (r) => (r.sprint ? ['practica1', 'clasificacion_sprint', 'sprint', 'clasificacion', 'carrera'] : ['practica1', 'practica2', 'practica3', 'clasificacion', 'carrera']);
+/** Las sesiones del fin de semana: las de siempre + las que los admins agregaron (por ejemplo una Práctica 4) */
+const sessionsOf = (r, rows, extra = []) => {
+  const have = new Set([...baseSessions(r), ...rows.filter((x) => x.race_id === r.id).map((x) => x.session), ...extra]);
+  return ALL.filter((k) => have.has(k));
+};
 const isRace = (x) => x === 'carrera' || x === 'sprint';
 // Los inputs datetime-local se interpretan siempre en hora argentina (UTC-3).
 const toArg = (iso) => (iso ? new Date(new Date(iso).getTime() - 3 * 3600000).toISOString().slice(0, 16) : '');
@@ -21,7 +27,9 @@ function SessionRow({ race, session, row, sim, onSaved, onSeal, onCancel, busy, 
   const [f, setF] = useState({
     starts_at: toArg(row?.starts_at ?? raceStart), mode: row?.mode ?? 'progresiva', auto: row?.auto ?? false,
     lead_minutes: row?.lead_minutes ?? 15, duration_min: row?.duration_min ?? (session.startsWith('practica') ? 20 : session.startsWith('clasificacion') ? 18 : ''),
+    q1_min: row?.q1_min ?? '', q2_min: row?.q2_min ?? '', q3_min: row?.q3_min ?? '',
   });
+  const isQuali = session.startsWith('clasificacion');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const save = async () => {
     const starts = fromArg(f.starts_at);
@@ -30,6 +38,7 @@ function SessionRow({ race, session, row, sim, onSaved, onSeal, onCancel, busy, 
       const r = await supabase.from('race_sessions').upsert({
         race_id: race.id, session, starts_at: starts, mode: isRace(session) ? 'progresiva' : f.mode, auto: f.auto,
         lead_minutes: Number(f.lead_minutes) || 15, duration_min: isRace(session) ? null : Number(f.duration_min) || null,
+        ...(isQuali ? { q1_min: Number(f.q1_min) || null, q2_min: Number(f.q2_min) || null, q3_min: Number(f.q3_min) || null } : {}),
       });
       if (r.error) throw r.error;
       if (isRace(session)) {
@@ -48,7 +57,14 @@ function SessionRow({ race, session, row, sim, onSaved, onSeal, onCancel, busy, 
         <select value={f.mode} onChange={set('mode')} disabled={sealed} aria-label="Modo">
           <option value="progresiva">En vivo (progresiva)</option><option value="instantanea">De una (instantánea)</option>
         </select>)}</td>
-      <td>{!isRace(session) && <input type="number" min="5" max="120" value={f.duration_min} onChange={set('duration_min')} disabled={sealed} style={{ width: 70 }} aria-label="Duración en minutos" />}</td>
+      <td>{!isRace(session) && <input type="number" min="5" max="120" value={f.duration_min} onChange={set('duration_min')} disabled={sealed} style={{ width: 70 }} aria-label="Duración en minutos" />}
+        {isQuali && (
+          <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }} title="Minutos de cada tanda. Vacío: se reparte la duración de la sesión.">
+            {['q1_min', 'q2_min', 'q3_min'].map((k, i) => (
+              <label key={k} className="faint" style={{ fontSize: '0.75rem' }}>Q{i + 1} <input type="number" min="1" max="60" step="0.5" value={f[k]} onChange={set(k)} disabled={sealed} style={{ width: 52 }} aria-label={`Minutos de la Q${i + 1}`} /></label>
+            ))}
+          </div>
+        )}</td>
       <td>
         <label className="check"><input type="checkbox" checked={f.auto} onChange={set('auto')} disabled={sealed} /> Sola</label>
         {f.auto && f.mode === 'progresiva' && <span className="faint" style={{ fontSize: '0.8rem' }}><input type="number" min="2" max="1440" value={f.lead_minutes} onChange={set('lead_minutes')} disabled={sealed} style={{ width: 60 }} aria-label="Minutos antes" /> min antes</span>}
@@ -117,6 +133,7 @@ export default function SimAdmin() {
   const s = useSaver();
   const [test, setTest] = useState({ circuit_id: '', minutes: 3, laps: 7, show_live: true, session: 'carrera', mode: 'progresiva', duration_min: 10, max_drivers: '' });
   const [cancel, setCancel] = useState(null);
+  const [extra, setExtra] = useState({}); // sesiones agregadas (todavía sin guardar) por carrera
   const q = useQuery(base.data ? `admin:sims:${base.data.current.id}` : null, async () => {
     const [races, sessions, sims] = await Promise.all([
       supabase.from('races').select('*').eq('season_id', base.data.current.id).order('round').then(must),
@@ -164,7 +181,7 @@ export default function SimAdmin() {
               <table className="sessions-table">
                 <thead><tr><th>Sesión</th><th>Horario (ARG)</th><th>Modo</th><th>Min.</th><th>Simulación automática</th><th /></tr></thead>
                 <tbody>
-                  {sessionsOf(r).map((session) => (
+                  {sessionsOf(r, q.data.sessions, extra[r.id]).map((session) => (
                     <SessionRow key={session} race={r} session={session} saver={s} busy={s.busy}
                       row={q.data.sessions.find((x) => x.race_id === r.id && x.session === session)}
                       sim={active(r.id, session)} onSaved={q.reload} onSeal={seal}
@@ -173,6 +190,20 @@ export default function SimAdmin() {
                 </tbody>
               </table>
             </div>
+            {(() => {
+              const missing = ALL.filter((k) => !sessionsOf(r, q.data.sessions, extra[r.id]).includes(k) && !isRace(k));
+              if (!missing.length) return null;
+              return (
+                <p className="btn-row" style={{ marginTop: 8 }}>
+                  <label className="faint" htmlFor={`add-${r.id}`} style={{ fontSize: '0.85rem' }}>Agregar sesión:</label>
+                  <select id={`add-${r.id}`} defaultValue="" onChange={(e) => { const v = e.target.value; if (v) setExtra({ ...extra, [r.id]: [...(extra[r.id] ?? []), v] }); e.target.value = ''; }}>
+                    <option value="">Elegí…</option>
+                    {missing.map((k) => <option key={k} value={k}>{LABEL[k]}</option>)}
+                  </select>
+                  <span className="faint" style={{ fontSize: '0.8rem' }}>Aparece como fila nueva: poné horario, duración y "Guardar".</span>
+                </p>
+              );
+            })()}
           </details>
         ))}
       </section>

@@ -6,7 +6,7 @@ import { teamIn } from '../lib/data';
 import { fmtMs, TYRE } from '../lib/sim';
 import { Pos, Stripe, DriverLink } from './ui';
 
-const LABEL = { practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', clasificacion_sprint: 'Clasificación sprint', clasificacion: 'Clasificación' };
+const LABEL = { practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5', clasificacion_sprint: 'Clasificación sprint', clasificacion: 'Clasificación' };
 const ORDER = Object.keys(LABEL);
 const gap = (ms, top) => (ms == null || top == null ? '' : ms === top ? '' : `+${((ms - top) / 1000).toFixed(3)}`);
 

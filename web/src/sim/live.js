@@ -828,7 +828,7 @@ function advanceSession(S, input, seed, decisions, horizon) {
   if (S.done) return out;
   const quali = !input.race.session.startsWith('practica');
   const ev = (t, kind, text, drivers = []) => out.events.push({ seq: S.seq++, t: Math.max(0, Math.round(t)), lap: 0, kind, text, drivers });
-  const label = input.race.session === 'practica1' ? 'Práctica 1' : input.race.session === 'practica2' ? 'Práctica 2' : input.race.session === 'practica3' ? 'Práctica 3' : 'Clasificación';
+  const label = /^practica\d$/.test(input.race.session) ? `Práctica ${input.race.session.slice(-1)}` : 'Clasificación';
   if (S.seq === 0 && horizon >= 0) ev(0, 'session', quali ? '🟢 Arranca la Q1. Pista abierta.' : `🟢 Arranca la ${label}. Pista abierta.`);
   const wxAt = (t) => ctx.weather[Math.min(ctx.weather.length - 1, Math.max(0, Math.floor(t / ctx.base)))];
 
