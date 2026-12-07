@@ -395,6 +395,11 @@ function advanceRace(state, input, seed, decisions, horizon) {
       const t = isEnd ? c.tEnd : c.tStart;
       if (!next || t < next.t || (t === next.t && (isEnd && !next.isEnd || (isEnd === next.isEnd && c.id < next.c.id)))) next = { c, t, isEnd };
     }
+    // Bandera roja de dirección de carrera (los admins), si la carrera la admite
+    if (input.features?.red_flags && next) {
+      const rd = (decisions ?? []).find((d) => d.kind === 'red' && d.t > (S.lastRedDec ?? -1));
+      if (rd && rd.t <= next.t && rd.t <= horizon) { S.lastRedDec = rd.t; raceRed(rd.t, Math.max(1, S.leaderLap), ' por decisión de dirección de carrera', Number(rd.value?.minutes) || 10); continue; }
+    }
     if (!next || next.t > horizon) break;
     const st = next.c, cc = ctx.cars[st.id];
     if (!next.isEnd) startSector(st, cc); else endSector(st, cc);
@@ -652,7 +657,11 @@ function advanceRace(state, input, seed, decisions, horizon) {
     const r = rngFor(seed, KEY.flag, st.id, lap).u();
     const lead = Math.max(S.leaderLap, lap);
     if (lap >= L) { ev(t, lap, 'vsc', `🟡 Bandera amarilla en el sector del abandono de ${cc.name}.`); return; }
-    if (kind === 'crash' && r < 0.08 && !S.red) {
+    if (input.features?.red_flags && kind === 'crash' && r < 0.08 && !(S.rfUntil != null && t < S.rfUntil)) {
+      raceRed(t, lap, ` por el accidente de ${cc.name}`, 8 + rngFor(seed, KEY.flag, st.id, lap, 77).u() * 4);
+      return;
+    }
+    if (!input.features?.red_flags && kind === 'crash' && r < 0.08 && !S.red) {
       S.red = true;
       ev(t, lap, 'red', '🟥 ¡Bandera roja! La carrera se detiene para reparar las barreras. Se relarga detrás del Safety Car.');
       S.flag = { kind: 'SC', untilLap: lead + 2, since: t };
@@ -663,6 +672,39 @@ function advanceRace(state, input, seed, decisions, horizon) {
       ev(t, lap, 'vsc', `🟡 Virtual Safety Car: hay un auto detenido (${cc.name}).`);
       S.flag = { kind: 'VSC', untilLap: Math.max(S.flag.untilLap, lead + 1), since: t };
     }
+  }
+
+  /**
+   * Bandera roja en carrera (input.features.red_flags): la carrera se detiene, todos esperan en boxes (pueden cambiar
+   * neumáticos sin perder tiempo) y se reanuda detrás del Safety Car. El reloj de cada auto se corre la duración
+   * de la pausa, así nadie gana ni pierde por dónde estaba.
+   */
+  function raceRed(t, lap, why, minutes) {
+    if (lap >= L) return;
+    const dur = Math.max(60000, Math.round(minutes * 60000));
+    S.red = true; S.rfFrom = t; S.rfUntil = t + dur; S.redTotal = (S.redTotal ?? 0) + dur;
+    ev(t, lap, 'red', `🟥 ¡Bandera roja${why}! La carrera se detiene. Se reanuda en aproximadamente ${Math.round(dur / 60000)} minutos detrás del Safety Car.`);
+    for (const c of Object.values(S.cars)) {
+      if (c.out || c.done) continue;
+      c.tStart += dur; if (c.tEnd !== null) c.tEnd += dur; c.lapStart += dur;
+      // Cambio de neumáticos gratis: la orden de boxes del jefe, o la IA si la goma está gastada
+      const dec = activeDecisions(decisions, c.id, t);
+      let want = null;
+      if (dec.box && dec.boxT !== c.usedBoxT) { want = dec.box.tyre ?? null; c.usedBoxT = dec.boxT; }
+      else if (!dec.manual && c.age > TYRES[c.tyre].life * L * 0.35) want = nextDry(c);
+      if (want && TYRES[want] && !c.pitThisLap) {
+        const from = c.tyre;
+        if (c.bag) { returnSet(c.bag, c.tyre, c.age); const got = takeSet(c.bag, want, true); c.tyre = got.tyre; c.age = got.age; }
+        else { c.tyre = want; c.age = 0; }
+        if (!c.used.includes(c.tyre)) c.used.push(c.tyre);
+        if (c.wearX) c.wearX = 0;
+        ev(t + 1, lap, 'pit', `🛞 ${ctx.cars[c.id].name} cambia neumáticos durante la bandera roja: ${TYRES[from].name} → ${TYRES[c.tyre].name}.`, { drivers: [c.id] });
+      }
+    }
+    for (const k of [0, 1, 2]) if (S.secLast[k]) { S.secLast[k].tStart += dur; if (S.secLast[k].tEnd != null) S.secLast[k].tEnd += dur; }
+    for (const cr of Object.values(S.cross)) { cr.first += dur; if (cr.last != null) cr.last += dur; }
+    S.flag = { kind: 'SC', untilLap: Math.max(S.leaderLap, lap) + 2, since: S.rfUntil };
+    ev(S.rfUntil, lap, 'sc', '🟡 Se reanuda la carrera detrás del Safety Car.');
   }
 
   // ── Resultado oficial
@@ -677,7 +719,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       ...classified.map(({ c, laps, time }, i) => {
         const down = lead.laps - laps;
         return { driver_id: c.id, team_id: ctx.cars[c.id].team_id, position: i + 1, status: 'fin', grid: c.grid, laps, time_ms: time, pen_ms: c.penMs, pits: c.pits, best_ms: c.best,
-          time_text: i === 0 ? fmtLap(time).replace(/^(\d+):/, (m, x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}:`) : down > 0 ? `+${down} ${down === 1 ? 'vuelta' : 'vueltas'}` : fmtGap(time - lead.time),
+          time_text: i === 0 ? fmtLap(time - (S.redTotal ?? 0)).replace(/^(\d+):/, (m, x) => `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}:`) : down > 0 ? `+${down} ${down === 1 ? 'vuelta' : 'vueltas'}` : fmtGap(time - lead.time),
           fastest_lap: c.id === S.fastest.id };
       }),
       ...retired.map((c) => ({ driver_id: c.id, team_id: ctx.cars[c.id].team_id, position: null, status: 'dnf', grid: c.grid, laps: c.outLap - 1,
@@ -782,7 +824,13 @@ function advanceSession(S, input, seed, decisions, horizon) {
         if (lv !== null && lv <= seg.end && (lv < next.t || (lv === next.t && !['flag', 'open'].includes(next.what) && c.id < next.c?.id))) next = { t: lv, what: 'leave', c };
       }
     }
+    // Bandera roja de dirección de carrera (los admins), si la sesión la admite
+    if (input.features?.red_flags) {
+      const rd = (decisions ?? []).find((d) => d.kind === 'red' && d.t > (S.lastRedDec ?? -1));
+      if (rd && rd.t <= next.t) next = { t: rd.t, what: 'red', d: rd };
+    }
     if (next.t > horizon) break;
+    if (next.what === 'red') { S.lastRedDec = next.d.t; sessionRed(next.t, ' por decisión de dirección de carrera', Number(next.d.value?.minutes) || 10, false); continue; }
     if (next.what === 'open') { S.opened = S.segIdx; ev(seg.start, 'session', `🟢 Arranca la ${seg.name}.`); continue; }
     if (next.what === 'flag') { if (!closeSegment(seg)) break; continue; }
     if (next.what === 'leave') leave(next.c, next.t, seg);
@@ -804,9 +852,28 @@ function advanceSession(S, input, seed, decisions, horizon) {
     const run = c.runs.find((r) => !r.done && r.at >= seg.start);
     let autoT = run ? Math.max(run.at, c.inSince ?? 0, seg.start) : null;
     if (autoT !== null && manualNow(autoT)) autoT = null;
-    if (goT === null) return autoT;
-    if (autoT === null || goT <= autoT) return goT;
-    return autoT;
+    let lv = goT === null ? autoT : autoT === null || goT <= autoT ? goT : autoT;
+    // Con bandera roja nadie sale de boxes hasta que se reanude
+    if (lv !== null && S.redUntil != null && lv >= S.redFrom && lv < S.redUntil) lv = S.redUntil;
+    return lv;
+  }
+
+  /** Bandera roja en prácticas/qualy: todos a boxes, se frena el reloj y se reanuda en unos minutos. */
+  function sessionRed(t, why, minutes, auto) {
+    const seg = S.segs[S.segIdx];
+    if (!seg || t >= seg.end || (S.redUntil != null && t < S.redUntil)) return;
+    let dur = Math.round(minutes * 60000);
+    if (auto) dur = Math.min(dur, Math.round((seg.end - seg.start) * 0.35));
+    dur = Math.max(60000, dur);
+    S.redFrom = t; S.redUntil = t + dur;
+    // El reloj se detiene: la tanda (y las que siguen) terminan más tarde
+    for (let i = S.segIdx; i < S.segs.length; i++) {
+      const g = S.segs[i];
+      if (i > S.segIdx) g.start += dur;
+      g.end += dur; g.flag += dur;
+    }
+    ev(t, 'red', `🟥 Bandera roja${why}. Todos a boxes. Se reanuda en aproximadamente ${Math.round(dur / 60000)} minutos.`);
+    ev(S.redUntil, 'green', '🟢 Se reanuda la sesión: pista abierta.');
   }
 
   function leave(c, t, seg) {
@@ -851,6 +918,8 @@ function advanceSession(S, input, seed, decisions, horizon) {
       else if (boxNow || t0 >= seg.end || c.pushLeft <= 0 || c.limp) c.lapKind = c.lapKind === 'in' ? 'in' : (c.pushLeft <= 0 && c.run?.kind === 'push' && quali && !boxNow && t0 < seg.end && c.run.push > 1 ? 'cool' : 'in');
       else c.lapKind = c.run?.kind === 'long' ? 'long' : quali && c.prevKind === 'push' ? 'cool' : 'push';
     }
+    // Bandera roja: la vuelta se aborta y vuelve despacio a boxes
+    if (S.redUntil != null && t0 >= S.redFrom && t0 < S.redUntil && c.lapKind !== 'in') c.lapKind = 'in';
     const rng = rngFor(seed, KEY.lap, c.id, 1000 + (c.n ?? 0), s);
     const fuel = c.run?.kind === 'long' ? 1800 : quali ? 0 : 900;
     const evo = -Math.min(900, t0 / 1000 * 0.25); // la pista mejora con las vueltas (goma en la línea)
@@ -891,7 +960,11 @@ function advanceSession(S, input, seed, decisions, horizon) {
       c.out = true; c.where = 'garage'; c.tEnd = null;
       if (c.punctOut) { ev(t1, 'dnf', `💥 ${cc.name} pincha y no llega a boxes: se le termina la sesión.`, [c.id]); out.laps.push({ lap: ++c.attempt, driver_id: c.id, lap_ms: null, total_ms: Math.round(t1), tyre: c.tyre, tyre_age: c.age, pits: 0, status: seg.name, pen_ms: 0, segment: seg.name, deleted: true }); return; }
       ev(t1, c.note === 'crash' ? 'crash' : 'dnf', c.note === 'crash' ? `💥 ${cc.name} pierde el auto en ${corner(ir, ctx.circuit)} y termina contra las barreras. Se le termina la sesión.` : `🔧 ${cc.name} se para en la pista con un problema técnico.`, [c.id]);
-      ev(t1, 'red', '🟥 Bandera roja mientras retiran el auto.');
+      if (input.features?.red_flags && c.note === 'crash') {
+        const rr = rngFor(seed, KEY.flag, c.id, 1000 + (c.n ?? 0), 77);
+        sessionRed(t1, ` por el accidente de ${cc.name}`, 8 + rr.u() * 4, true);
+      } else if (input.features?.red_flags) ev(t1, 'incident', `🟡 Bandera amarilla: retiran el auto de ${cc.name}.`, [c.id]);
+      else ev(t1, 'red', '🟥 Bandera roja mientras retiran el auto.');
       out.laps.push({ lap: ++c.attempt, driver_id: c.id, lap_ms: null, total_ms: Math.round(t1), tyre: c.tyre, tyre_age: c.age, pits: 0, status: seg.name, pen_ms: 0, segment: seg.name, deleted: true });
       return;
     }

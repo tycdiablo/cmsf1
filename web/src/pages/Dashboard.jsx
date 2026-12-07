@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, liveLap, useFeed, lapsByDriver, carStates, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
 import { trackFor } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
@@ -21,6 +21,7 @@ import { carAlerts } from '../lib/carAlerts';
 import LapCompare from '../components/LapCompare';
 import SessionChat from '../components/SessionChat';
 import BossPanel from '../components/BossPanel';
+import RedFlagButton from '../components/RedFlagButton';
 import TimingBoard, { StatusStrip, RaceControl } from '../components/TimingBoard';
 
 const PovCam = lazy(() => import('../components/PovCam'));
@@ -122,7 +123,7 @@ function DashboardInner({ sim, flags }) {
     if (positions && !replay) {
       return positions.cars.map((c) => {
         if (c.w === 'out' || c.w === 'fin') return isRace ? { id: c.id, frac: 0, laps: c.lap, kind: c.w === 'out' ? 'dnf' : 'fin', lap: c.lap } : null;
-        const at = livePlace(c, t, lastSecs[c.id]?.secs, baseMs);
+        const at = livePlace(c, freezeT(positions, t), lastSecs[c.id]?.secs, baseMs);
         if (!at) return null;
         return { id: c.id, frac: at.progress, laps: c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: c.lap + 1 };
       }).filter(Boolean);
@@ -225,6 +226,7 @@ function DashboardInner({ sim, flags }) {
           <div className="btn-row">
             <Link className="btn small dark" to={`/vivo?sim=${sim.id}`}>Volver a la transmisión</Link>
             <button type="button" className="btn small dark" onClick={() => window.dispatchEvent(new Event('cmsf1-open-chat'))}>💬 Chat de la sesión</button>
+            <RedFlagButton sim={sim} />
           </div>
         </div>
       </header>

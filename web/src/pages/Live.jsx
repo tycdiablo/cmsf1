@@ -4,7 +4,7 @@ import { useBase, useStandings, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import { isLight } from '../lib/format';
 import DriverOfDay from '../components/DriverOfDay';
@@ -19,6 +19,7 @@ import { carAlerts } from '../lib/carAlerts';
 import { trackFor } from '../lib/track';
 import { usePosChanges, PosArrow } from '../lib/posChanges';
 import BossPanel from '../components/BossPanel';
+import RedFlagButton from '../components/RedFlagButton';
 
 // ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
 function useNow(offset, fps = 30) {
@@ -288,7 +289,7 @@ function RaceLive() {
     const pos = Object.fromEntries(towerRows.map((r) => [r.id, r]));
     return livePos.cars.map((c) => {
       if (c.w === 'out') return { ...(pos[c.id] ?? {}), id: c.id, status: 'dnf', progress: c.lap };
-      const at = livePlace(c, simT, lastSecs[c.id]?.secs, sim.input.circuit.base_lap_ms);
+      const at = livePlace(c, freezeT(livePos, simT), lastSecs[c.id]?.secs, sim.input.circuit.base_lap_ms);
       return { ...(pos[c.id] ?? {}), id: c.id, status: c.w === 'fin' ? 'fin' : 'run', progress: c.lap + (at?.progress ?? 0) };
     });
   }, [livePos, towerRows, feed.laps, Math.floor(simT / 200)]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -428,6 +429,7 @@ function RaceLive() {
           </div>
           <Tower rows={towerRows} info={info} highlight={highlight} mode={mode} setMode={setMode} fastestId={fastestId} collapsed={collapsed} setCollapsed={setCollapsed} />
           <BossPanel sim={sim} info={info} />
+          <RedFlagButton sim={sim} />
 
           <section className="live-feed" aria-labelledby="mam">
             <div className="section-head" style={{ marginBottom: 8 }}>

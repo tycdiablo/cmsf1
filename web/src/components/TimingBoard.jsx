@@ -17,7 +17,7 @@ const code = (name) => { const w = (name ?? '').trim().split(/\s+/); return (w[w
 export function trackStatus(events, t) {
   let st = 'verde';
   for (const e of events) {
-    if (e.t > t) break;
+    if (e.t > t) continue; // los avisos vienen por orden de publicación, no siempre por hora
     if (e.kind === 'sc' || e.kind === 'vsc' || e.kind === 'red') st = e.kind;
     else if (e.kind === 'green' || (e.kind === 'session' && /arranca/i.test(e.text))) st = 'verde';
     else if (e.kind === 'finish') st = 'finish';

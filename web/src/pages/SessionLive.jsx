@@ -14,6 +14,7 @@ import SessionChat from '../components/SessionChat';
 import SessionMap from '../components/SessionMap';
 import SectorPanel from '../components/SectorPanel';
 import BossPanel from '../components/BossPanel';
+import RedFlagButton from '../components/RedFlagButton';
 import TyreSets from '../components/TyreSets';
 import SetupEditor from '../components/SetupEditor';
 import { StatusStrip } from '../components/TimingBoard';
@@ -192,6 +193,7 @@ export default function SessionLive({ sim }) {
               )}
               {phase === 'live' && feed.weather?.length > 0 && <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={false} clock={mmss(Math.max(0, t))} />}
               {phase === 'live' && <BossPanel sim={sim} info={info} />}
+              {phase === 'live' && <RedFlagButton sim={sim} />}
               {setupsOn && myDrivers.length > 0 && sim.session.startsWith('practica') && phase !== 'post' && phase !== 'anulada' && (
                 <section className="panel pad" style={{ marginBottom: 16 }} aria-labelledby="setup-h">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
