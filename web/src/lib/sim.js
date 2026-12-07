@@ -31,19 +31,24 @@ export async function findSim(simParam) {
   return last[0] ?? null;
 }
 
-/** La transmisión va unos segundos atrasada respecto del reloj del servidor, para que cada vuelta ya esté revelada cuando el auto la empieza. */
-export const BROADCAST_DELAY_MS = 6000;
+/**
+ * La transmisión va unos segundos atrasada respecto del reloj del servidor, para que cada vuelta ya esté revelada
+ * cuando el auto la empieza. El motor en vivo guarda el estado cada 5 s hasta "ahora menos 3 s" y la página lo pide
+ * cada 3 s: el dato más nuevo puede tener hasta ~11 s. Con menos retraso el mapa se adelantaba a lo que sabía y los
+ * autos se quedaban quietos y después saltaban.
+ */
+export const BROADCAST_DELAY_MS = 13000;
 
 /** Va pidiendo al servidor lo que ya se puede ver. Devuelve vueltas, eventos, clima y el desfase de reloj. */
 export function useFeed(sim) {
   const [feed, setFeed] = useState({ laps: new Map(), events: [], weather: [], offset: 0, loaded: false });
-  const ref = useRef({ maxLap: 0, seq: -1, laps: new Map(), events: [], weather: new Map(), offset: 0 });
+  const ref = useRef({ maxLap: 0, seq: -1, laps: new Map(), events: [], weather: new Map(), offset: 0, lastLap: new Map(), out: new Set() });
   useEffect(() => {
     if (!sim) return undefined;
     // Prácticas y clasificaciones: las vueltas se numeran por piloto, así que el cursor por número de vuelta
     // de la carrera se saltearía algunas. Esas sesiones se siguen por hora de revelado (live_feed_session).
     const bySession = sim.session !== 'carrera' && sim.session !== 'sprint';
-    ref.current = { maxLap: 0, seq: -1, laps: new Map(), events: [], weather: new Map(), offset: 0, since: null, sess: bySession };
+    ref.current = { maxLap: 0, seq: -1, laps: new Map(), events: [], weather: new Map(), offset: 0, since: null, sess: bySession, lastLap: new Map(), out: new Set() };
     let alive = true, timer;
     const tick = async () => {
       const st = ref.current;
@@ -54,7 +59,13 @@ export function useFeed(sim) {
         // Si la migración todavía no se aplicó, se sigue con la función de siempre (pidiendo todas las vueltas)
         if (res.error && (res.error.code === 'PGRST202' || res.error.code === '42883')) st.sess = false;
       }
-      if (!st.sess) res = await supabase.rpc('live_feed', { p_sim: sim.id, p_after_lap: bySession ? 0 : Math.max(0, st.maxLap - 1), p_after_seq: st.seq });
+          // Carrera: se piden las vueltas desde la última que completó el auto MÁS atrasado que sigue en carrera
+      // (no desde la del líder: si no, las vueltas de los doblados se perdían y aparecían a 10 vueltas o más).
+      if (!st.sess) {
+        const alive = [...st.lastLap.entries()].filter(([id]) => !st.out.has(id)).map(([, l]) => l);
+        const after = bySession || !alive.length ? 0 : Math.max(0, Math.min(...alive) - 1);
+        res = await supabase.rpc('live_feed', { p_sim: sim.id, p_after_lap: after, p_after_seq: st.seq });
+      }
       const { data, error } = res;
       if (!alive) return;
       if (!error && data) {
@@ -63,7 +74,11 @@ export function useFeed(sim) {
         // Con margen: el motor en vivo guarda cada vuelta unos segundos después de la hora en que ocurrió,
         // así que pedir sólo "desde la última consulta" se salteaba vueltas (los autos desaparecían del mapa).
         if (st.sess && data.until) st.since = new Date(new Date(data.until).getTime() - 30000).toISOString();
-        for (const r of data.laps) { st.laps.set(`${r.lap}:${r.driver_id}`, r); if (r.lap > st.maxLap) st.maxLap = r.lap; }
+        for (const r of data.laps) {
+          st.laps.set(`${r.lap}:${r.driver_id}`, r); if (r.lap > st.maxLap) st.maxLap = r.lap;
+          if (r.lap > (st.lastLap.get(r.driver_id) ?? 0)) st.lastLap.set(r.driver_id, r.lap);
+          if (r.status === 'dnf' || r.status === 'fin') st.out.add(r.driver_id);
+        }
         for (const e of data.events) { st.events.push(e); st.seq = Math.max(st.seq, e.seq); }
         for (const w of data.weather) st.weather.set(w.lap, w);
         setFeed({ laps: new Map(st.laps), events: [...st.events], weather: [...st.weather.values()].sort((a, b) => a.lap - b.lap), offset: st.offset, loaded: true });
@@ -78,6 +93,17 @@ export function useFeed(sim) {
     return () => { alive = false; clearTimeout(timer); };
   }, [sim?.id]);
   return feed;
+}
+
+/**
+ * Vuelta de la carrera (la del líder) en cada momento: sirve para numerar el minuto a minuto. Cada evento trae la
+ * vuelta del auto que lo protagoniza, y un doblado que para en boxes aparecía en "V22" después de eventos de la "V23".
+ */
+export function raceLapAt(laps) {
+  const first = [];
+  for (const r of laps.values()) if (r.lap && r.total_ms != null && (first[r.lap] == null || r.total_ms < first[r.lap])) first[r.lap] = r.total_ms;
+  const times = first.map((x, lap) => [lap, x]).filter(([, x]) => x != null).sort((a, b) => a[0] - b[0]);
+  return (t) => { let lap = 1; for (const [l, x] of times) { if (x < t) lap = l + 1; else break; } return lap; };
 }
 
 /** Vueltas agrupadas por piloto, ordenadas. */

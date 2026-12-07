@@ -1139,3 +1139,73 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .btn:disabled, .btn.ghost:disabled, .btn.dark:disabled { background: var(--line); color: var(--muted); box-shadow: none; opacity: 1; }
 .switch input:disabled { background: var(--line); filter: grayscale(1); }
 .switch input:disabled + span { color: var(--muted); }
+/* Autos en los mapas: si la posición se corrige un poco al llegar un dato nuevo, el punto se desliza en vez de saltar */
+.track-map g.car { transition: transform 0.35s linear; }
+.track-map.fast g.car { transition: none; }
+
+/* ── Dashboard (rediseño): arriba el estado y el reloj; mapa + tabla a la izquierda; panel con pestañas a la derecha */
+.dash-head .wrap { padding-top: 14px; padding-bottom: 14px; }
+.dash-head h1 { margin: 2px 0 0; }
+.dash-wrap { padding-top: 12px; }
+.dash-top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.dash-top .lt-strip { margin: 0; }
+.dash-top .dash-clock { gap: 8px; }
+.dash-top .dash-clock .mono { font-size: 1.15rem; }
+.dash-layout { display: flex; flex-direction: column; gap: 14px; }
+.dash-main { display: contents; }
+.dash-main > .track-map { order: 1; }
+.dash-mapopts { order: 2; }
+.dash-side { order: 3; }
+.dash-main > .lt-panel { order: 4; margin-bottom: 0; }
+@media (min-width: 1100px) {
+  .dash-layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; }
+  .dash-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .dash-side { position: sticky; top: 76px; max-height: calc(100vh - 92px); display: flex; flex-direction: column; }
+  .dash-side .dash-tabbody { overflow: auto; }
+  .dash-map svg { max-height: 58vh; }
+}
+.dash-mapopts { font-size: .88rem; }
+.dash-mapopts summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
+.dash-mapopts[open] summary { margin-bottom: 8px; }
+.dash-side { padding: 0; overflow: hidden; }
+.dash-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); background: var(--panel-2); scrollbar-width: none; }
+.dash-tabs::-webkit-scrollbar { display: none; }
+.dash-tabs button { flex: 1 0 auto; background: none; border: 0; color: var(--muted); font: inherit; font-size: .85rem; font-weight: 600; padding: 10px 12px; cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent; }
+.dash-tabs button.on { color: var(--text); border-bottom-color: var(--red); background: var(--panel); }
+.dash-tabbody { padding: 12px; min-height: 0; }
+.dash-tabbody .boss-panel { border-left: 0; padding: 0; background: none; box-shadow: none; }
+.dash-side .dash-driver { border: 0; }
+.lt-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 4px 8px; }
+.lt-head h2 { margin: 0; }
+/* Tabla simple por defecto: posición, piloto, neumático, última vuelta, diferencia e intervalo. Con "todas las columnas", el resto. */
+.lt-panel:not(.lt-full) .lt-hide-s, .lt-panel:not(.lt-full) .lt-hide-m { display: none; }
+.lt-panel:not(.lt-full) .map-note { display: none; }
+/* Minuto a minuto y resumen */
+.dfeed-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.dfeed-cats .chip { background: none; font: inherit; font-size: .8rem; }
+.dfeed-cats .chip small { opacity: .7; }
+.dfeed-list { margin: 0; }
+.dfeed-list li { grid-template-columns: 62px 1fr; }
+.dfeed-list .lap { display: flex; flex-direction: column; line-height: 1.15; }
+.dfeed-list .lap small { color: var(--faint); font-size: .72rem; font-weight: 400; }
+.dfeed-list li.hl { background: color-mix(in srgb, var(--red) 10%, transparent); }
+.rsum section + section { margin-top: 14px; }
+.rsum h3 { margin: 0 0 6px; }
+.rsum-fast { margin: 0 0 10px; font-weight: 600; }
+@media (max-width: 560px) {
+  .dash-top { flex-direction: column; align-items: stretch; }
+  .dash-tabs button { padding: 9px 10px; font-size: .8rem; }
+}
+.h4 { font-size: 1rem; font-weight: 700; margin: 0 0 6px; }
+.dash-head h1 { font-size: 1.5rem; }
+.dfeed-cats .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.dash-tabs button { flex: 1 1 auto; padding: 10px 8px; font-size: .8rem; }
+.dfeed-list li, .rsum .dfeed-list li { font-size: .86rem; padding: 7px 2px; }
+@media (max-width: 1099px) {
+  .dash-side .dash-tabbody { max-height: 65vh; overflow: auto; }
+}
+@media (max-width: 700px) {
+  .dash-top .lt-strip { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; }
+  .dash-top .lt-strip::-webkit-scrollbar { display: none; }
+  .dash-top .lt-card { flex: none; padding: 6px 10px; }
+}

@@ -4,8 +4,9 @@ import { useBase, useStandings, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS, raceLapAt } from '../lib/sim';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
+import Stints from '../components/Stints';
 import { isLight } from '../lib/format';
 import DriverOfDay from '../components/DriverOfDay';
 import { Loading, ErrorBox, Name } from '../components/ui';
@@ -49,7 +50,9 @@ function useFollow() {
 
 // ───────────────── Semáforo de largada: se prende una luz por segundo y se apagan todas juntas
 function Lights({ t }) {
-  const on = t < 0 ? 0 : t >= BROADCAST_DELAY_MS ? 0 : Math.min(5, Math.floor(t / 1000) + 1);
+  // Las luces se prenden en los últimos 6 segundos antes de la largada (una por segundo) y se apagan juntas
+  const lit = t - (BROADCAST_DELAY_MS - 6000);
+  const on = t < 0 || lit < 0 ? 0 : t >= BROADCAST_DELAY_MS ? 0 : Math.min(5, Math.floor(lit / 1000) + 1);
   const out = t >= BROADCAST_DELAY_MS;
   return (
     <div className="lights" role="img" aria-label={out ? 'Luces apagadas: largada' : `${on} de 5 luces encendidas`}>
@@ -91,7 +94,7 @@ function TrackMap({ circuit, cars, info, highlight, events, t }) {
           const d = info[c.id];
           const hl = highlight.has(d?.team_id);
           return (
-            <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={'car' + (hl ? ' hl' : '') + (alerts.pit.has(c.id) || c.pit ? ' pit' : alerts.inc.has(c.id) ? ' inc' : '')}>
+            <g key={c.id} style={{ transform: `translate(${c.x}px, ${c.y}px)` }} className={'car' + (hl ? ' hl' : '') + (alerts.pit.has(c.id) || c.pit ? ' pit' : alerts.inc.has(c.id) ? ' inc' : '')}>
               {alerts.mech.has(c.id) && <g className="smoke" aria-hidden="true"><circle r={10 * scale} cy={-14 * scale} /><circle r={13 * scale} cx={6 * scale} cy={-26 * scale} /><circle r={16 * scale} cx={-4 * scale} cy={-40 * scale} /></g>}
               <circle r={(hl ? 15 : 12) * scale} fill={d?.color ?? '#888'} stroke={d?.light ? '#15151e' : '#fff'} strokeWidth={2 * scale} />
               <text y={4.5 * scale} fontSize={11 * scale} fill={d?.light ? '#15151e' : '#fff'}>{d?.num}</text>
@@ -123,7 +126,7 @@ function Tower({ rows, info, highlight, mode, setMode, fastestId, collapsed, set
           const hl = highlight.has(d?.team_id);
           const last = r.last;
           const gap = r.status === 'dnf' ? 'OUT' : i === 0 ? (r.status === 'fin' ? 'GANADOR' : `V${Math.min(r.lap, r.total)}`) :
-            r.lapsDown > 0 ? `+${r.lapsDown} V` : `+${(Math.max(0, mode === 'int' ? r.intMs : r.gapMs) / 1000).toFixed(1)}`;
+            (mode === 'int' ? r.lapsDownInt : r.lapsDown) > 0 ? `+${mode === 'int' ? r.lapsDownInt : r.lapsDown} V` : `+${(Math.max(0, mode === 'int' ? r.intMs : r.gapMs) / 1000).toFixed(1)}`;
           const tyre = TYRE[r.row?.tyre ?? 'M'];
           return (
             <li key={r.id} className={(hl ? 'hl ' : '') + (r.status === 'dnf' ? 'out' : '')} style={{ '--team': d?.color }}>
@@ -157,33 +160,6 @@ function Conditions({ wx, lap, total, flag }) {
         <div><dt>Lluvia</dt><dd>{wx ? (wx.rain > 0 ? 'Llueve' : `${wx.rain_prob}%`) : '—'}</dd></div>
       </dl>
     </section>
-  );
-}
-
-// ───────────────── Estrategias (stints)
-function Stints({ byDriver, order, info, total }) {
-  return (
-    <div className="stints" role="img" aria-label="Neumáticos usados por cada piloto, vuelta por vuelta">
-      {order.map((id) => {
-        const rows = (byDriver.get(id) ?? []).filter((r) => r.status !== 'dnf');
-        const stints = [];
-        for (const r of rows) {
-          const cur = stints[stints.length - 1];
-          if (cur && cur.tyre === r.tyre && r.tyre_age > 1) cur.to = r.lap; else stints.push({ tyre: r.tyre, from: r.lap, to: r.lap });
-        }
-        return (
-          <div key={id} className="stint-row">
-            <span className="sn">{info[id]?.code}</span>
-            <span className="st">
-              {stints.map((s, i) => (
-                <i key={i} style={{ left: `${((s.from - 1) / total) * 100}%`, width: `${((s.to - s.from + 1) / total) * 100}%`, background: TYRE[s.tyre]?.color }} title={`${TYRE[s.tyre]?.name}: vueltas ${s.from}–${s.to}`} />
-              ))}
-            </span>
-          </div>
-        );
-      })}
-      <div className="stint-legend">{Object.entries(TYRE).map(([k, t]) => <span key={k}><i style={{ background: t.color }} />{t.name}</span>)}</div>
-    </div>
   );
 }
 
@@ -278,7 +254,9 @@ function RaceLive() {
       const gapMs = finished ? (s.last.total_ms + s.last.pen_ms) - (lead.last.total_ms + lead.last.pen_ms) : (lead.progress - s.progress) * lapT;
       const intMs = !prev ? 0 : finished && prev.status === 'fin' ? (s.last.total_ms + s.last.pen_ms) - (prev.last.total_ms + prev.last.pen_ms) : (prev.progress - s.progress) * lapT;
       const lapsDown = finished ? Math.max(0, (lead.last?.lap ?? 0) - (s.last?.lap ?? 0)) : Math.floor(lead.progress - s.progress);
-      return { ...s, pos: i + 1, total, pen: s.row?.pen_ms ?? 0, gapMs, intMs, lapsDown };
+      // Vueltas respecto del auto de adelante (para el modo intervalo)
+      const lapsDownInt = !prev ? 0 : finished && prev.status === 'fin' ? Math.max(0, (prev.last?.lap ?? 0) - (s.last?.lap ?? 0)) : Math.floor(prev.progress - s.progress);
+      return { ...s, pos: i + 1, total, pen: s.row?.pen_ms ?? 0, gapMs, intMs, lapsDown, lapsDownInt };
     });
   }, [byDriver, simT, phase, gridIds, total]);
   // Motor en vivo: el mapa usa dónde está cada auto ahora (no sólo vueltas ya terminadas)
@@ -308,13 +286,15 @@ function RaceLive() {
   // Minuto a minuto + resúmenes cada N vueltas
   const every = extra.data?.settings?.summary_every_laps ?? 5;
   const items = useMemo(() => {
-    const list = feed.events.filter((e) => phase === 'post' || e.t <= simT).map((e) => ({ type: 'event', e, lap: e.lap, key: 'e' + e.seq, seq: e.seq }));
+    // Cada evento con la vuelta de la carrera (la del líder) en ese momento, no la del auto que lo protagoniza
+    const lapAt = raceLapAt(feed.laps);
+    const list = feed.events.filter((e) => phase === 'post' || e.t <= simT).map((e) => { const lap = Math.min(total || Infinity, lapAt(e.t)); return { type: 'event', e: { ...e, lap }, lap, key: 'e' + e.seq, seq: e.seq }; });
     const driverMap = Object.fromEntries(Object.values(info).map((d) => [d.id, d]));
     for (let lap = every; lap < total; lap += every) {
       const rows = [...feed.laps.values()].filter((r) => r.lap === lap);
       const complete = rows.length && rows.every((r) => r.status === 'dnf' || r.total_ms <= simT) && rows.length >= towerRows.filter((r) => r.status !== 'dnf' || (r.row?.lap ?? 0) >= lap).length - 1;
       if (complete && phase !== 'pre') {
-        const after = feed.events.filter((e) => e.lap <= lap).at(-1)?.seq ?? -1;
+        const after = list.filter((x) => x.lap <= lap).at(-1)?.seq ?? -1;
         list.push({ type: 'summary', lap, key: 's' + lap, seq: after + 0.5, text: lapSummary(lap, rows, driverMap, total) });
       }
     }

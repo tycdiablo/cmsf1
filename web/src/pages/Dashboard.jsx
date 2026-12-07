@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, TYRE, fmtMs, BROADCAST_DELAY_MS } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt } from '../lib/sim';
 import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
@@ -23,7 +23,9 @@ import SessionChat from '../components/SessionChat';
 import BossPanel from '../components/BossPanel';
 import SetupEditor from '../components/SetupEditor';
 import { useAuth } from '../lib/auth';
-import TimingBoard, { StatusStrip, RaceControl } from '../components/TimingBoard';
+import TimingBoard, { StatusStrip } from '../components/TimingBoard';
+import DashFeed, { RaceSummary } from '../components/DashFeed';
+import Stints from '../components/Stints';
 
 const PovCam = lazy(() => import('../components/PovCam'));
 
@@ -33,7 +35,8 @@ const CATS = {
   pits: ['pit'],
   limits: ['limits'],
 };
-const OPTS = [['names', 'Nombres en pista'], ['micro', 'Microsectores'], ['radios', 'Radios'], ['incidents', 'Incidentes'], ['pits', 'Entradas a boxes'], ['limits', 'Límites de pista']];
+// Qué se dibuja sobre el mapa (el minuto a minuto tiene sus propios filtros)
+const OPTS = [['names', 'Nombres en pista'], ['micro', 'Microsectores'], ['incidents', 'Aviso de incidentes'], ['pits', 'Cartel BOX'], ['limits', 'Aviso de límites de pista']];
 const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600); return `${h ? h + ':' : ''}${String(Math.floor((s % 3600) / 60)).padStart(h ? 2 : 1, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const code = (name) => { const w = (name ?? '').trim().split(/\s+/); return (w[w.length - 1] ?? '').slice(0, 3).toUpperCase(); };
 
@@ -67,6 +70,11 @@ function DashboardInner({ sim, flags }) {
   const toggle = (k) => setOpts((o) => { const n = { ...o, [k]: !o[k] }; try { localStorage.setItem('cmsf1-dash', JSON.stringify(n)); } catch { /* sin storage */ } return n; });
   const [picked, setPicked] = useState(null);
   const [tab, setTab] = useState('tele');
+  // Panel de la derecha: minuto a minuto, resumen, neumáticos, piloto o muro de boxes (se recuerda)
+  const [side, setSideRaw] = useState(() => { try { return localStorage.getItem('cmsf1-dash-side') ?? ''; } catch { return ''; } });
+  const setSide = (k) => { setSideRaw(k); try { localStorage.setItem('cmsf1-dash-side', k); } catch { /* sin storage */ } };
+  const [fullTable, setFullTable] = useState(() => { try { return localStorage.getItem('cmsf1-dash-full') === '1'; } catch { return false; } });
+  const toggleFull = () => setFullTable((v) => { try { localStorage.setItem('cmsf1-dash-full', v ? '0' : '1'); } catch { /* sin storage */ } return !v; });
 
   // ── Reloj: en vivo o repetición
   const finished = sim.status === 'terminada' || Date.now() > endMs + BROADCAST_DELAY_MS || instant;
@@ -105,7 +113,7 @@ function DashboardInner({ sim, flags }) {
     const season = b.season[sim.races.season_id];
     return Object.fromEntries(sim.input.drivers.map((d) => {
       const team = teamIn(b.team[d.team_id], season?.number);
-      return [d.id, { ...d, team, color: team?.color_primary ?? '#888', slug: team?.slug }];
+      return [d.id, { ...d, team, color: team?.color_primary ?? '#888', slug: team?.slug, code: code(d.name) }];
     }));
   }, [b, sim.id]);
 
@@ -205,7 +213,6 @@ function DashboardInner({ sim, flags }) {
 
   // ── Eventos
   const shown = feed.events.filter((e) => t >= 0 && e.t <= t);
-  const catOf = (k) => Object.keys(CATS).find((c) => CATS[c].includes(k)) ?? 'general';
   const recent = (cat, ms) => new Set(shown.filter((e) => CATS[cat].includes(e.kind) && e.t > t - ms).flatMap((e) => e.drivers ?? []));
   const pitting = opts.pits ? recent('pits', 25000) : new Set();
   const alerts = carAlerts(feed.events, t);
@@ -224,50 +231,57 @@ function DashboardInner({ sim, flags }) {
   const selCar = cars.find((c) => c.id === picked);
   const showTele = flags.dashboard_telemetry?.enabled, showPov = flags.dashboard_pov?.enabled, showSec = flags.sector_times?.enabled && !isRace;
   const maxSlider = finished ? maxT : Math.max(0, Date.now() + feed.offset - startMs - BROADCAST_DELAY_MS);
+  const lapAt = raceLapAt(feed.laps);
+  const myTeam = new Set(me?.team_id ? [me.team_id] : []);
+  const isBoss = !replay && !finished && myDrivers.length > 0;
+  // Pestañas del panel de la derecha (la primera vez: el muro si sos jefe y la sesión está en vivo; si no, el minuto a minuto)
+  const TABS = [
+    ...(isBoss ? [['wall', 'Muro de boxes']] : []),
+    ['feed', 'Minuto a minuto'],
+    ['sum', isRace ? 'Resumen' : 'Dirección'],
+    ...(isRace ? [['tyres', 'Neumáticos']] : []),
+    ['driver', picked != null ? `Piloto · ${code(sel?.name)}` : 'Piloto'],
+  ];
+  const sideTab = TABS.some(([k]) => k === side) ? side : TABS[0][0];
+  const pick = (id) => { const next = picked === id ? null : id; setPicked(next); if (next != null) setSide('driver'); };
 
   return (
     <div className="live dash">
-      <header className="live-head">
+      <header className="live-head dash-head">
         <div className="wrap">
           <div>
             <p className="kicker">Dashboard · {b.season[sim.races.season_id]?.name}{circuit ? ` · ${circuit.name}` : ''}</p>
-            <h1 className="h1" data-title={`Dashboard · ${label} · ${sim.races.name}`}>{label}</h1>
-            <p className="kicker" style={{ margin: 0 }}>{sim.races.name}</p>
+            <h1 className="h3" data-title={`Dashboard · ${label} · ${sim.races.name}`}>{label} · {sim.races.name}</h1>
           </div>
           <div className="btn-row">
-            <Link className="btn small dark" to={`/vivo?sim=${sim.id}`}>Volver a la transmisión</Link>
-            <button type="button" className="btn small dark" onClick={() => window.dispatchEvent(new Event('cmsf1-open-chat'))}>💬 Chat de la sesión</button>
+            <Link className="btn small dark" to={`/vivo?sim=${sim.id}`}>Transmisión</Link>
+            <button type="button" className="btn small dark" onClick={() => window.dispatchEvent(new Event('cmsf1-open-chat'))}>💬 Chat</button>
           </div>
         </div>
       </header>
 
-      <div className="wrap section" style={{ paddingTop: 16 }}>
-        <div className="dash-bar">
-          <div className="dash-opts" role="group" aria-label="Qué mostrar">
-            {OPTS.map(([k, name]) => <label key={k} className={'chip' + (opts[k] ? ' on' : '')}><input type="checkbox" checked={!!opts[k]} onChange={() => toggle(k)} />{name}</label>)}
-          </div>
+      <div className="wrap section dash-wrap">
+        {/* Arriba, siempre a la vista: estado de pista, vuelta, clima y el reloj */}
+        <div className="dash-top">
+          <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={isRace} total={sim.input.circuit.laps}
+            lap={cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} />
           <div className="dash-clock">
-            <button type="button" className={'btn small' + (replay ? ' dark' : '')} onClick={() => { if (!replay) { rt.current = Math.max(0, t); } setReplay(!replay); setPlaying(true); }}>{replay ? (finished ? 'Repetición' : 'Volver al vivo') : 'Ir a repetición'}</button>
+            <b className="mono">{t < 0 ? 'Por largar' : mmss(t)}</b>
+            {!replay && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
+            <button type="button" className="btn small dark" onClick={() => { if (!replay) { rt.current = Math.max(0, t); } setReplay(!replay); setPlaying(true); }}>{replay ? (finished ? 'Repetición' : 'Volver al vivo') : 'Repetición'}</button>
             {replay && (
               <>
                 <button type="button" className="btn small dark" onClick={() => setPlaying(!playing)}>{playing ? 'Pausa' : 'Seguir'}</button>
-                <div className="seg">{[1, 4, 16, 64].map((s) => <button key={s} type="button" className={speed === s ? 'on' : ''} onClick={() => setSpeed(s)}>{s}×</button>)}</div>
+                <div className="seg">{[1, 4, 16, 64].map((x) => <button key={x} type="button" className={speed === x ? 'on' : ''} onClick={() => setSpeed(x)}>{x}×</button>)}</div>
                 <input type="range" aria-label="Tiempo de la sesión" min="0" max={Math.max(1, maxSlider)} value={Math.min(Math.max(0, t), maxSlider)} onChange={(e) => { rt.current = Number(e.target.value); setT(rt.current); }} />
               </>
             )}
-            <b className="mono">{t < 0 ? 'Por largar' : mmss(t)}</b>
-            {!replay && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
           </div>
         </div>
 
-        <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={isRace} total={sim.input.circuit.laps}
-          lap={cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} />
-        <section className="panel lt-panel" aria-label="Tabla de tiempos">
-          <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={(id) => setPicked(picked === id ? null : id)} liveLaps={liveLaps} liveTyres={liveTyres} />
-        </section>
-        <div className="grid side">
-          <div>
-            <div className="track-map dash-map">
+        <div className="dash-layout">
+          <div className="dash-main">
+            <div className={'track-map dash-map' + (replay && speed >= 16 ? ' fast' : '')}>
               <svg ref={view.svgRef} {...view.handlers} viewBox={view.viewBox} role="img" aria-label={`Mapa de ${circuit?.name ?? 'la pista'} con la posición de cada auto`}>
                 <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
                 <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
@@ -280,7 +294,7 @@ function DashboardInner({ sim, flags }) {
                 {dots.map((c) => {
                   const d = info[c.id], r = (c.id === picked ? 15 : 11) * scale / dz, light = isLight(d?.color);
                   return (
-                    <g key={c.id} transform={`translate(${c.x} ${c.y})`} className={'car' + (c.id === picked ? ' hl' : '') + (c.kind === 'in' || c.kind === 'out' ? ' slow' : '') + (alerts.pit.has(c.id) ? ' pit' : alerts.inc.has(c.id) ? ' inc' : '')} onClick={() => setPicked(c.id === picked ? null : c.id)} style={{ cursor: 'pointer' }}>
+                    <g key={c.id} style={{ transform: `translate(${c.x}px, ${c.y}px)`, cursor: 'pointer' }} className={'car' + (c.id === picked ? ' hl' : '') + (c.kind === 'in' || c.kind === 'out' ? ' slow' : '') + (alerts.pit.has(c.id) ? ' pit' : alerts.inc.has(c.id) ? ' inc' : '')} onClick={() => pick(c.id)}>
                       <title>{d?.name}</title>
                       {alerts.mech.has(c.id) && <g className="smoke" aria-hidden="true"><circle r={r * 0.8} cy={-r * 1.2} /><circle r={r} cx={r * 0.5} cy={-r * 2.2} /><circle r={r * 1.3} cx={-r * 0.3} cy={-r * 3.4} /></g>}
                       <circle r={r} fill={d?.color ?? '#888'} stroke={light ? '#15151e' : '#fff'} strokeWidth={2 * scale / dz} />
@@ -293,48 +307,85 @@ function DashboardInner({ sim, flags }) {
                   );
                 })}
               </svg>
+            </div>
+            <details className="dash-mapopts">
+              <summary>Opciones del mapa</summary>
+              <div className="dash-opts" role="group" aria-label="Qué mostrar en el mapa">
+                {OPTS.map(([k, name]) => <label key={k} className={'chip' + (opts[k] ? ' on' : '')}><input type="checkbox" checked={!!opts[k]} onChange={() => toggle(k)} />{name}</label>)}
+              </div>
               {opts.micro && <p className="faint map-note">Microsectores de {focus != null ? info[focus]?.name : 'ningún piloto'}: <i className="lg purple" /> mejor de la sesión · <i className="lg green" /> mejor propio · <i className="lg yellow" /> más lento.</p>}
               {track.reference && <p className="faint map-note">Trazado de referencia: este circuito todavía no tiene su SVG propio cargado.</p>}
               {!track.own && !track.reference && <p className="faint map-note">Trazado provisorio: este circuito todavía no tiene su SVG cargado.</p>}
-            </div>
-            <MapControls view={view} drivers={sim.input.drivers} info={info} />
+              <MapControls view={view} drivers={sim.input.drivers} info={info} />
+            </details>
 
-            {picked != null && (
-              <section className="panel pad dash-driver" style={{ '--team': sel?.color, marginTop: 16 }} aria-label={`Piloto ${sel?.name}`}>
-                <div className="row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                  <div><p className="kicker" style={{ margin: 0 }}>{sel?.team?.name}</p><h2 className="h3" style={{ margin: 0 }}><span className="sector-bar" /> <Name name={sel?.name} /></h2></div>
-                  <div className="seg" role="tablist">
-                    {showTele && <button role="tab" aria-selected={tab === 'tele'} className={tab === 'tele' ? 'on' : ''} onClick={() => setTab('tele')}>Telemetría</button>}
-                    {showSec && <button role="tab" aria-selected={tab === 'sect'} className={tab === 'sect' ? 'on' : ''} onClick={() => setTab('sect')}>Sectores</button>}
-                    {showPov && <button role="tab" aria-selected={tab === 'pov'} className={tab === 'pov' ? 'on' : ''} onClick={() => setTab('pov')}>Cámara delantera</button>}
-                  </div>
-                  <button type="button" className="btn small dark" onClick={() => setPicked(null)}>Soltar</button>
-                </div>
-                {tab === 'tele' && showTele && <DriverTelemetry prof={prof} driverId={picked} progress={selCar?.frac ?? 0} color={sel?.color} moving={!!selCar && !['dnf', 'fin', 'crash', 'stopped'].includes(selCar.kind)} />}
-                {tab === 'sect' && showSec && <SectorPanel driverId={picked} info={info} laps={feed.laps} circuit={circuit} t={t < 0 ? -1 : t} onClose={() => setTab('tele')} />}
-                {tab === 'pov' && showPov && (
-                  <Suspense fallback={<Loading rows={5} />}>
-                    <PovCam track={track} lengthKm={circuit?.length_km} carsRef={carsRef} info={info} followId={picked} showNames={!!opts.names}
-                      telemetry={(frac) => (showTele ? telemetryAt(prof, picked, frac) : null)} />
-                  </Suspense>
-                )}
-                {!showTele && !showSec && !showPov && <p className="muted">Las vistas del piloto están desactivadas por los admins.</p>}
-              </section>
-            )}
-            <div style={{ marginTop: 16 }}><LapCompare sec={sec} prof={prof} info={info} drivers={sim.input.drivers} t={t < 0 ? 0 : t} /></div>
+            <section className={'panel lt-panel' + (fullTable ? ' lt-full' : '')} aria-label="Tabla de tiempos">
+              <div className="lt-head">
+                <h2 className="h4">Tabla de tiempos</h2>
+                <button type="button" className="btn small ghost" aria-pressed={fullTable} onClick={toggleFull}>{fullTable ? 'Tabla simple' : 'Ver todas las columnas'}</button>
+              </div>
+              <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={pick} liveLaps={liveLaps} liveTyres={liveTyres} />
+            </section>
           </div>
 
-          <aside className="dash-side">
-            {/* Muro de boxes: sólo lo ve el jefe de cada equipo, con sus propios pilotos, mientras la sesión está en vivo */}
-            {!replay && !finished && <BossPanel sim={sim} info={info} />}
-            {!replay && !finished && !isRace && myDrivers.length > 0 && (
-              <section className="panel pad" style={{ marginBottom: 16 }} aria-labelledby="dash-setup-h">
-                <h2 id="dash-setup-h" className="h3" style={{ marginTop: 0 }}>Setup del auto</h2>
-                <p className="faint" style={{ marginTop: 0, fontSize: '0.82rem' }}>Vale para las próximas salidas y sesiones. Se congela 5 minutos antes de la clasificación (parc fermé).</p>
-                <SetupEditor raceId={sim.race_id} drivers={myDrivers} circuit={circuit} compact />
-              </section>
-            )}
-            <RaceControl events={feed.events.filter((e) => { const c = catOf(e.kind); return c === 'general' || opts[c]; })} t={t < 0 ? -1 : t} mmss={mmss} />
+          <aside className="dash-side panel" aria-label="Panel de la sesión">
+            <div className="dash-tabs" role="tablist">
+              {TABS.map(([k, name]) => <button key={k} type="button" role="tab" aria-selected={sideTab === k} className={sideTab === k ? 'on' : ''} onClick={() => setSide(k)}>{name}</button>)}
+            </div>
+            <div className="dash-tabbody">
+              {/* El muro queda montado aunque se cambie de pestaña: así no se pierden las órdenes a medio escribir */}
+              {isBoss && (
+                <div hidden={sideTab !== 'wall'}>
+                  <BossPanel sim={sim} info={info} />
+                  {!isRace && (
+                    <section className="panel pad" style={{ marginTop: 12 }} aria-labelledby="dash-setup-h">
+                      <h2 id="dash-setup-h" className="h3" style={{ marginTop: 0 }}>Setup del auto</h2>
+                      <p className="faint" style={{ marginTop: 0, fontSize: '0.82rem' }}>Vale para las próximas salidas y sesiones. Se congela 5 minutos antes de la clasificación (parc fermé).</p>
+                      <SetupEditor raceId={sim.race_id} drivers={myDrivers} circuit={circuit} compact />
+                    </section>
+                  )}
+                </div>
+              )}
+              {sideTab === 'feed' && <DashFeed events={feed.events} t={t} lapAt={lapAt} mmss={mmss} highlight={myTeam} info={info} />}
+              {sideTab === 'sum' && <RaceSummary events={feed.events} t={t} lapAt={lapAt} mmss={mmss} info={info} />}
+              {sideTab === 'tyres' && (
+                <>
+                  <p className="faint" style={{ marginTop: 0, fontSize: '0.82rem' }}>Neumáticos de cada piloto, vuelta por vuelta, en el orden actual.</p>
+                  <Stints byDriver={new Map([...byDriver].map(([id, rows]) => [id, rows.filter((r) => r.total_ms <= t)]))} order={order} info={info} total={sim.input.circuit.laps} />
+                </>
+              )}
+              {sideTab === 'driver' && (
+                picked == null ? (
+                  <>
+                    <p className="muted" style={{ marginTop: 0 }}>Tocá un piloto en el mapa o en la tabla para ver su telemetría{showSec ? ', sus sectores' : ''}{showPov ? ' y la cámara delantera' : ''}.</p>
+                    <LapCompare sec={sec} prof={prof} info={info} drivers={sim.input.drivers} t={t < 0 ? 0 : t} />
+                  </>
+                ) : (
+                  <section className="dash-driver" style={{ '--team': sel?.color }} aria-label={`Piloto ${sel?.name}`}>
+                    <div className="row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <div><p className="kicker" style={{ margin: 0 }}>{sel?.team?.name}</p><h2 className="h3" style={{ margin: 0 }}><span className="sector-bar" /> <Name name={sel?.name} /></h2></div>
+                      <button type="button" className="btn small dark" onClick={() => setPicked(null)}>Soltar</button>
+                    </div>
+                    <div className="seg" role="tablist" style={{ margin: '10px 0' }}>
+                      {showTele && <button role="tab" aria-selected={tab === 'tele'} className={tab === 'tele' ? 'on' : ''} onClick={() => setTab('tele')}>Telemetría</button>}
+                      {showSec && <button role="tab" aria-selected={tab === 'sect'} className={tab === 'sect' ? 'on' : ''} onClick={() => setTab('sect')}>Sectores</button>}
+                      {showPov && <button role="tab" aria-selected={tab === 'pov'} className={tab === 'pov' ? 'on' : ''} onClick={() => setTab('pov')}>Cámara</button>}
+                      <button role="tab" aria-selected={tab === 'cmp'} className={tab === 'cmp' ? 'on' : ''} onClick={() => setTab('cmp')}>Comparar</button>
+                    </div>
+                    {tab === 'tele' && showTele && <DriverTelemetry prof={prof} driverId={picked} progress={selCar?.frac ?? 0} color={sel?.color} moving={!!selCar && !['dnf', 'fin', 'crash', 'stopped'].includes(selCar.kind)} />}
+                    {tab === 'sect' && showSec && <SectorPanel driverId={picked} info={info} laps={feed.laps} circuit={circuit} t={t < 0 ? -1 : t} onClose={() => setTab('tele')} />}
+                    {tab === 'pov' && showPov && (
+                      <Suspense fallback={<Loading rows={5} />}>
+                        <PovCam track={track} lengthKm={circuit?.length_km} carsRef={carsRef} info={info} followId={picked} showNames={!!opts.names}
+                          telemetry={(frac) => (showTele ? telemetryAt(prof, picked, frac) : null)} />
+                      </Suspense>
+                    )}
+                    {tab === 'cmp' && <LapCompare sec={sec} prof={prof} info={info} drivers={sim.input.drivers} t={t < 0 ? 0 : t} />}
+                    {!showTele && !showSec && !showPov && tab !== 'cmp' && <p className="muted">Las vistas del piloto están desactivadas por los admins.</p>}
+                  </section>
+                )
+              )}
+            </div>
           </aside>
         </div>
       </div>

@@ -37,7 +37,7 @@ export function StatusStrip({ events, weather, t, isRace, lap, total, clock }) {
       {w && (
         <>
           <div className="lt-card"><small>Aire</small><b>{w.air_c}°</b></div>
-          <div className="lt-card"><small>Pista</small><b>{w.track_c}°</b></div>
+          <div className="lt-card"><small>Asfalto</small><b>{w.track_c}°</b></div>
           <div className="lt-card"><small>Humedad</small><b>{w.humidity}%</b></div>
           <div className="lt-card"><small>Viento</small><b>{w.wind_kmh} km/h <span className="wind" style={{ transform: `rotate(${w.wind_dir}deg)` }} aria-hidden="true">↑</span></b></div>
           <div className="lt-card"><small>{w.rain > 0 ? 'Lluvia' : 'Prob. lluvia'}</small><b>{w.rain > 0 ? `${w.rain}%` : `${w.rain_prob ?? 0}%`}</b></div>
@@ -87,6 +87,7 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
       }
       if (i === 0) top = Number.isFinite(best) ? best : null;
       const car = cars.find((c) => c.id === id);
+      const leadCar = cars.find((c) => c.id === order[0]), prevCar = i > 0 ? cars.find((c) => c.id === order[i - 1]) : null;
       const dnf = last?.status === 'dnf' || car?.kind === 'dnf';
       const status = dnf ? 'RET' : pitting.has(id) ? 'PIT' : STATUS[car?.kind] ?? (isRace ? '' : car ? '' : 'BOX');
       return {
@@ -96,6 +97,9 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
         secCls: lastSecs ? lastSecs.map((v, k) => (last.deleted ? '' : sectorClass(v, sessSec[k], pbSec[k]) || 'yellow')) : [],
         gap: isRace ? (dnf ? null : last?.gap_ms ?? null) : Number.isFinite(best) && top != null ? best - top : null,
         int: isRace ? (dnf ? null : last?.int_ms ?? null) : null,
+        // Doblados: vueltas de diferencia con el líder y con el auto de adelante (por lo que recorrió cada uno)
+        downLead: isRace && !dnf && car && leadCar ? Math.max(0, Math.floor(leadCar.laps - car.laps)) : 0,
+        downPrev: isRace && !dnf && car && prevCar ? Math.max(0, Math.floor(prevCar.laps - car.laps)) : 0,
         count: valid.length,
       };
     });
@@ -135,8 +139,8 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
                 <td className="lt-hide-s mono">{isRace ? r.last?.lap ?? 0 : r.count}</td>
                 <td className={'mono lt-time ' + r.lastCls}>{r.last?.lap_ms ? fmtMs(r.last.lap_ms) : '—'}</td>
                 <td className={'mono lt-time lt-hide-s ' + r.bestCls}>{Number.isFinite(r.best) ? fmtMs(r.best) : '—'}</td>
-                <td className="mono">{r.pos === 1 && !r.dnf ? (isRace ? 'Líder' : '') : gapTxt(r.gap)}</td>
-                {isRace && <td className="mono lt-hide-s">{r.pos === 1 ? '' : gapTxt(r.int)}</td>}
+                <td className="mono">{r.pos === 1 && !r.dnf ? (isRace ? 'Líder' : '') : r.downLead > 0 ? `+${r.downLead} V` : gapTxt(r.gap)}</td>
+                {isRace && <td className="mono lt-hide-s">{r.pos === 1 ? '' : r.downPrev > 0 ? `+${r.downPrev} V` : gapTxt(r.int)}</td>}
                 {liveCells(r, liveLaps?.[r.id]) ?? [0, 1, 2].map((k) => <td key={k} className={'mono lt-sec lt-hide-m ' + (r.secCls[k] ?? '')}>{s3(r.lastSecs?.[k])}</td>)}
                 <td className="lt-hide-s mono">{r.last?.pits ?? 0}</td>
               </tr>
