@@ -82,13 +82,15 @@ export default function MyTeam() {
     ]);
     const next = races.find((r) => r.status !== 'terminada' && r.starts_at && new Date(r.starts_at) > Date.now() - 3 * 3600000);
     const strategies = next ? await supabase.from('race_strategies').select('*').eq('race_id', next.id).then(must) : [];
-    return { fin, ledger, projects, catalog, car, avg, next, settings, penalties, entries, strategies };
+    const quali = next ? await supabase.from('race_sessions').select('starts_at').eq('race_id', next.id).like('session', 'clasificacion%').order('starts_at').limit(1).then(must) : [];
+    return { fin, ledger, projects, catalog, car, avg, next, settings, penalties, entries, strategies, qualiAt: quali[0]?.starts_at ?? null };
   }, [teamId, season?.id]);
 
   const parc = useMemo(() => {
     if (!q.data?.next) return null;
     const start = new Date(q.data.next.starts_at).getTime();
-    const from = start - q.data.settings.parc_ferme_hours * 3600000;
+    // Parc fermé: 5 minutos antes de la clasificación (o de la carrera si no hay clasificación)
+    const from = new Date(q.data.qualiAt ?? q.data.next.starts_at).getTime() - 5 * 60000;
     return { from, start, active: Date.now() >= from };
   }, [q.data]);
 

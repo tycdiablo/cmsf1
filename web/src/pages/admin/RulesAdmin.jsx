@@ -78,7 +78,7 @@ export default function RulesAdmin() {
       <section className="panel pad form">
         <h2 className="h3">Carreras</h2>
         <div className="form-row">
-          <Field id="pf" label="Parc fermé (horas antes)"><input id="pf" type="number" min="0" max="168" value={f.parc_ferme_hours} onChange={set('parc_ferme_hours')} /></Field>
+          <Field id="pf" label="Cierre del prode (horas antes de la carrera)" hint="El parc fermé (setups, estrategia y mejoras congelados) arranca solo 5 minutos antes de la clasificación."><input id="pf" type="number" min="0" max="168" value={f.parc_ferme_hours} onChange={set('parc_ferme_hours')} /></Field>
           <Field id="rd" label="Distancia (% de vueltas reales)" hint="Cada vuelta se transmite a ritmo real (~1:30), así que esto define cuánto dura la carrera: 28 % ≈ 16 vueltas ≈ 25 minutos."><input id="rd" type="number" min="5" max="100" value={f.race_distance_pct} onChange={set('race_distance_pct')} /></Field>
 
           <Field id="se" label="Resumen para WhatsApp cada N vueltas"><input id="se" type="number" min="1" max="50" value={f.summary_every_laps} onChange={set('summary_every_laps')} /></Field>

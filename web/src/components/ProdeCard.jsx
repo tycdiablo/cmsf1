@@ -6,7 +6,7 @@ import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { fmtDateTime } from '../lib/format';
 
-/** Pronóstico del podio de una carrera. Cierra cuando empieza el parc fermé. */
+/** Pronóstico del podio de una carrera. Cierra unas horas antes de la carrera (se configura en Reglas). */
 export default function ProdeCard({ race }) {
   const base = useBase();
   const { me } = useAuth();
@@ -42,7 +42,7 @@ export default function ProdeCard({ race }) {
     <section className="panel pad" aria-labelledby={`prode-${race.id}`}>
       <h2 id={`prode-${race.id}`} className="h3" style={{ marginTop: 0 }}>Prode · {race.name}</h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        {open ? (deadline ? <>Pronosticá el podio. Cierra el {fmtDateTime(deadline)}, cuando empieza el parc fermé.</> : <>Pronosticá el podio. Cierra cuando se confirme la fecha, al empezar el parc fermé.</>) : <>El prode de esta carrera cerró el {fmtDateTime(deadline)}.</>}
+        {open ? (deadline ? <>Pronosticá el podio. Cierra el {fmtDateTime(deadline)}.</> : <>Pronosticá el podio. Cierra antes de la carrera, cuando se confirme la fecha.</>) : <>El prode de esta carrera cerró el {fmtDateTime(deadline)}.</>}
         {' '}<Link to="/prode">Ranking y reglas</Link>
       </p>
       {!me ? <p><Link to="/cuenta">Iniciá sesión</Link> para jugar.</p> : open ? (

@@ -71,7 +71,7 @@ Desde la transmisión podés compartir el minuto a minuto por WhatsApp.
 
 *3. Piloto del Día y Prode* 🗳️
 • *Piloto del Día*: un voto por cuenta, desde la largada hasta 30 minutos después de la bandera a cuadros. Está en la transmisión y en la página de la carrera. Los porcentajes se ven cuando cierra.
-• *Prode*: pronosticá el podio antes de que empiece el parc fermé. 3 puntos por piloto en su lugar exacto, 1 si está en el podio en otro lugar y +2 si acertás el podio completo. Ranking en la sección *Prode*.
+• *Prode*: pronosticá el podio antes de que cierre (unas horas antes de la carrera). 3 puntos por piloto en su lugar exacto, 1 si está en el podio en otro lugar y +2 si acertás el podio completo. Ranking en la sección *Prode*.
 
 *Sólo jefes de equipo* 👔
 
