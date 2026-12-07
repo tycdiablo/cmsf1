@@ -21,7 +21,6 @@ import { carAlerts } from '../lib/carAlerts';
 import LapCompare from '../components/LapCompare';
 import SessionChat from '../components/SessionChat';
 import BossPanel from '../components/BossPanel';
-import RedFlagButton from '../components/RedFlagButton';
 import TimingBoard, { StatusStrip, RaceControl } from '../components/TimingBoard';
 
 const PovCam = lazy(() => import('../components/PovCam'));
@@ -226,7 +225,6 @@ function DashboardInner({ sim, flags }) {
           <div className="btn-row">
             <Link className="btn small dark" to={`/vivo?sim=${sim.id}`}>Volver a la transmisión</Link>
             <button type="button" className="btn small dark" onClick={() => window.dispatchEvent(new Event('cmsf1-open-chat'))}>💬 Chat de la sesión</button>
-            <RedFlagButton sim={sim} />
           </div>
         </div>
       </header>

@@ -1078,4 +1078,3 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .dash-side .boss-cars { grid-template-columns: 1fr; }
 /* Sector que se está corriendo: delta en vivo */
 .lt-sec.lt-live { background: color-mix(in srgb, currentColor 12%, transparent); border-radius: 4px; }
-.red-flag-ctl { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
