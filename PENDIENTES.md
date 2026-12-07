@@ -106,3 +106,13 @@ Notas:
 - Siguiente paso (con eso): versión propia "CMS F1 Simulador" en 3D (fork AGPL de github.com/librecorsa/librecorsa,
   publicado con su código) con las pinturas incluidas de fábrica y los nombres de los pilotos de la liga en los autos
   de la IA. Es un proyecto aparte (Next.js + Cloudflare, ~150 MB, contenido de pistas alojado aparte).
+
+## Seguridad — estado al 7/12/2026
+- Revisadas las funciones que la web puede llamar (avisos "SECURITY DEFINER" del asesor de Supabase): todas controlan
+  permisos adentro (admin, jefe del equipo, piloto propio) o sólo devuelven datos públicos. No hay tablas sin RLS.
+- CSP en web/public/_headers en MODO INFORME (no bloquea nada). Mirar la consola del navegador unos días: si no hay
+  avisos "Content Security Policy", cambiar `Content-Security-Policy-Report-Only` por `Content-Security-Policy`.
+- Para hacer a mano en Supabase (no se puede desde el código):
+  - Authentication → Passwords: activar "Leaked password protection" (revisa contraseñas filtradas). La confirmación
+    de mail sigue apagada a propósito.
+  - El aviso "pg_net en el esquema public" no se puede mover (la extensión no lo permite); no es un riesgo práctico.
