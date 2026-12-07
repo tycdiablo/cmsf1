@@ -426,6 +426,25 @@ function advanceRace(state, input, seed, decisions, horizon) {
   S.t = Math.max(S.t, Math.min(horizon, S.done ? S.finishT ?? horizon : horizon));
   return out;
 
+  // Órdenes de equipo (input.features.team_orders): "dejá pasar a tu compañero". La orden vale dos vueltas;
+  // el de adelante levanta lo justo para que el compañero (que viene a menos de 2,5 s y sin autos en el medio) pase.
+  function letPassOrder(st, t0, lap) {
+    if (!input.features?.team_orders) return null;
+    const d = (decisions ?? []).filter((x) => x.driver_id === st.id && x.kind === 'let_pass' && x.t <= t0).pop();
+    if (!d) return null;
+    S.lp = S.lp ?? {};
+    const key = st.id + ':' + d.t;
+    const o = (S.lp[key] ??= { giver: st.id, mate: Number(d.value?.for), from: lap, lifts: 0, done: false });
+    if (o.done) return null;
+    const m = S.cars[o.mate];
+    if (!m || m.out || m.done || ctx.cars[o.mate]?.team_id !== ctx.cars[st.id].team_id || lap > o.from + 2) {
+      o.done = true;
+      if (m && !m.out) st.pend.push(['radio', `📻 ${ctx.cars[st.id].name} no pudo dejar pasar a ${ctx.cars[o.mate].name}: no estaba lo bastante cerca.`, [st.id, o.mate]]);
+      return null;
+    }
+    return o;
+  }
+
   // ── Al empezar un sector: se calcula su tiempo con las órdenes vigentes
   function startSector(st, cc) {
     const lap = st.laps + 1, s = st.sec, t0 = st.tStart;
@@ -522,6 +541,20 @@ function advanceRace(state, input, seed, decisions, horizon) {
       }
     }
     if (flag === 'SC' || flag === 'VSC') t = Math.max(t, ctx.base * (flag === 'SC' ? 1.38 : 1.3) * SECTOR_SPLIT[s]);
+    // El de adelante levanta para que pase el compañero (sólo con bandera verde y si el compañero viene justo atrás)
+    const lpo = flag === 'verde' && !st.note ? letPassOrder(st, t0, lap) : null;
+    if (lpo && lpo.lifts < 3 && !st.pitThisLap) {
+      const m = S.cars[lpo.mate];
+      const arrive = m.tEnd ?? m.tStart;
+      const P = st.laps * 3 + s, mP = m.laps * 3 + m.sec + (m.tEnd !== null ? 1 : 0);
+      // Nadie en el medio: ningún otro auto llega a este punto entre los dos
+      const between = mP === P && arrive != null && running().some((o) => o.id !== st.id && o.id !== m.id
+        && o.laps * 3 + o.sec + (o.tEnd !== null ? 1 : 0) === P && (o.tEnd ?? o.tStart) <= arrive);
+      if (mP === P && !between && arrive != null && arrive - t0 >= 0 && arrive - t0 < 2500 && !m.pitThisLap) {
+        t += arrive - t0 + 450; lpo.lifts += 1;
+        if (lpo.lifts === 1) st.pend.push(['radio', `📻 «${cc.name}, dejá pasar a ${ctx.cars[lpo.mate].name}». Orden de equipo.`, [st.id, lpo.mate]]);
+      }
+    }
 
     // Boxes: se decide al empezar el último sector (vuelta de entrada)
     if (s === 2 && !st.note?.match(/crash|failure/) && lap < L) {
@@ -568,12 +601,20 @@ function advanceRace(state, input, seed, decisions, horizon) {
       const aEnd = ahead.tEnd, aSt = S.cars[ahead.id];
       if (S.flag.kind === 'SC') end = Math.max(aEnd + 100, t0 + ctx.base * 1.38 * SECTOR_SPLIT[s] * 0.75); // fila detrás del SC: se juntan hasta quedar a 0,1 s
       else if (S.flag.kind === 'VSC') end = Math.max(end, aEnd + 150);
-      else if (end < aEnd + 220) {
+      else if (input.features?.team_orders && S.lp && aSt.laps === st.laps && end < aEnd + 2500
+        && Object.values(S.lp).some((o) => !o.done && o.lifts > 0 && o.giver === ahead.id && o.mate === st.id)) {
+        const o = Object.values(S.lp).find((x) => !x.done && x.lifts > 0 && x.giver === ahead.id && x.mate === st.id);
+        o.done = true; o.passedLap = lap; st.stuck = 0;
+        end = Math.min(end, aEnd - 200);
+        st.pend.push(['overtake', `🔄 ${ctx.cars[ahead.id].name} deja pasar a ${cc.name} por orden de equipo.`, [st.id, ahead.id]]);
+      } else if (end < aEnd + 220) {
         const lapped = aSt.laps < st.laps;
         const orng = rngFor(seed, KEY.ot, st.id, lap, s);
         let pOt = lapped ? 0.95 : 0.16 + clamp((aEnd - end) / 1000, 0, 3) * 0.22 + (ctx.circuit.overtaking - 50) / 200
           + (p.attack - ctx.cars[ahead.id].profile.defend) / 250 + (ph?.drs ? (st.drs ? 0.22 : 0) : s === 0 && lap > 2 && w.wet < 0.2 ? 0.12 : 0);
         if (aSt.pitThisLap && s === 2) pOt = 0.97;
+        // Después de dejarlo pasar por orden de equipo no lo vuelve a atacar por unas vueltas
+        if (input.features?.team_orders && S.lp && Object.values(S.lp).some((o) => o.passedLap && o.giver === st.id && o.mate === ahead.id && lap <= o.passedLap + 3)) pOt = 0.01;
         if (st.pitThisLap && s === 2) pOt = 0.03;
         if (!lapped && orng.chance(0.004 * (1 + w.wet * 2) + (lap === 1 ? 0.007 : 0))) {
           st.pend.push(['collision', `⚠️ Toque entre ${cc.name} y ${ctx.cars[ahead.id].name} en ${corner(orng, ctx.circuit)}.`, [st.id, ahead.id]]);
@@ -963,10 +1004,28 @@ function advanceSession(S, input, seed, decisions, horizon) {
     const fuel = c.run?.kind === 'long' ? 1800 : quali ? 0 : 900;
     const evo = -Math.min(900, t0 / 1000 * 0.25); // la pista mejora con las vueltas (goma en la línea)
     const pushMs = c.lapKind === 'push' && quali ? -1200 - (S.segs[S.segIdx].seg || 0) * 140 : 0;
+    // Rebufo entre compañeros (input.features.team_orders): el que lo da tiene que estar en pista delante;
+    // el que lo recibe gana en las rectas y el que lo da pierde un poco (no hace su vuelta ideal).
+    let towMul = 1;
+    if (input.features?.team_orders && c.lapKind === 'push') {
+      const towK = ctx.circuit.kind === 'velocidad' ? 0.0045 : ctx.circuit.kind === 'lento' ? 0.0018 : 0.003;
+      for (const g of Object.values(S.cars)) {
+        if (g.id === c.id || g.out || g.where !== 'track' || g.lapKind === 'in' || ctx.cars[g.id].team_id !== cc.team_id) continue;
+        const d = (decisions ?? []).filter((x) => x.driver_id === g.id && x.kind === 'tow' && x.t <= t0).pop();
+        if (!d || Number(d.value?.for) !== c.id) continue;
+        towMul -= towK;
+        S.towSeen = S.towSeen ?? {};
+        if (!S.towSeen[g.id + ':' + d.t]) { S.towSeen[g.id + ':' + d.t] = true; ev(t0, 'radio', `📻 ${ctx.cars[g.id].name} le da rebufo a ${cc.name}. Orden de equipo.`, [g.id, c.id]); }
+        break;
+      }
+      const mine = (decisions ?? []).filter((x) => x.driver_id === c.id && x.kind === 'tow' && x.t <= t0).pop();
+      const m = mine && S.cars[Number(mine.value?.for)];
+      if (m && !m.out && m.where === 'track' && m.lapKind === 'push') towMul += 0.0015;
+    }
     const lapMs = (ctx.base - cc.carDelta - (p.pace - 70) * ctx.k.driver + TYRES[c.tyre].offset + wetPenalty(c.tyre, w.wet) + w.wet * 6500
       + (input.features?.tyre_wear ? wearMs(c.tyre, c.wear ?? 0) : TYRES[c.tyre].deg * c.age * 3) + fuel + evo + pushMs
       + (input.physics?.tyre && DRY.includes(c.tyre) ? Math.max(0, Math.abs(w.track_c - TYRE_WINDOW[c.tyre]) - 8) * 35 : 0)) * KIND_MUL[c.lapKind];
-    let t = lapMs * SECTOR_SPLIT[s] + rng.n() * ctx.k.sigma * (1.5 - p.consistency / 100) * 0.42;
+    let t = lapMs * towMul * SECTOR_SPLIT[s] + rng.n() * ctx.k.sigma * (1.5 - p.consistency / 100) * 0.42;
     c.note = null; c.pend = [];
     if (c.lapKind === 'push' || c.lapKind === 'long') {
       if (rng.chance(p.errorRate * 2 * (1 + 2 * w.wet))) { t += 900 + rng.u() * 2500; c.note = rng.chance(0.45) ? 'deleted' : 'error'; }

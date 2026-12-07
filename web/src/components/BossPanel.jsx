@@ -180,6 +180,33 @@ export default function BossPanel({ sim, info }) {
           );
         })}
       </div>
+      {cars.length >= 2 && sim.input?.features?.team_orders !== false && (() => {
+        const alive = cars.filter((c) => !c.is_out);
+        if (alive.length < 2) return null;
+        const nm = (id) => info?.[id]?.name ?? `#${id}`;
+        const pairs = alive.flatMap((a) => alive.filter((b) => b.driver_id !== a.driver_id).map((b) => [a.driver_id, b.driver_id]));
+        return (
+          <div className="boss-orders">
+            <h3 className="h4" style={{ margin: '12px 0 4px' }}>Órdenes de equipo</h3>
+            {race ? (
+              <>
+                <p className="faint" style={{ margin: '0 0 6px', fontSize: '0.82rem' }}>Sólo si van uno detrás del otro, sin autos en el medio, y a menos de 2 segundos. El de adelante levanta y deja pasar al compañero; después no lo vuelve a atacar por unas vueltas.</p>
+                <div className="btn-row">
+                  {pairs.map(([a, b]) => <button key={a + '-' + b} className="btn small dark" disabled={busy} onClick={() => send(a, 'let_pass', { for: b }, `📻 «${nm(a)}, dejá pasar a ${nm(b)}».`)}>{nm(a)}: dejá pasar a {nm(b)}</button>)}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="faint" style={{ margin: '0 0 6px', fontSize: '0.82rem' }}>Rebufo: el que lo da tiene que estar en pista delante del compañero mientras él hace su vuelta rápida. El que lo recibe gana unas décimas en las rectas; el que lo da pierde un poquito en su propia vuelta.</p>
+                <div className="btn-row">
+                  {pairs.map(([a, b]) => <button key={a + '-' + b} className="btn small dark" disabled={busy} onClick={() => send(a, 'tow', { for: b }, `📻 ${nm(a)} le da rebufo a ${nm(b)}.`)}>{nm(a)}: dale rebufo a {nm(b)}</button>)}
+                  {alive.map((c) => <button key={'x' + c.driver_id} className="btn small ghost" disabled={busy} onClick={() => send(c.driver_id, 'tow', { for: null }, `${nm(c.driver_id)} deja de dar rebufo.`)}>{nm(c.driver_id)}: cortar rebufo</button>)}
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })()}
     </section>
   );
 }

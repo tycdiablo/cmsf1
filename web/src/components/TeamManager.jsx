@@ -27,7 +27,7 @@ function Block({ title, hint, children }) {
 }
 
 /** Herramientas del jefe de equipo: mejoras on/off, piezas, setup, salidas a pista y estrategia. Cada bloque se prende desde Panel → Funciones. */
-export default function TeamManager({ season, teamId, parcActive, onChange }) {
+export default function TeamManager({ season, teamId, parcActive, parcUntil, onChange }) {
   const base = useBase();
   const flags = useFlags();
   const f = (k) => !!flags.data?.[k]?.enabled;
@@ -78,6 +78,7 @@ export default function TeamManager({ season, teamId, parcActive, onChange }) {
     <div className="manager" style={{ marginTop: 32 }}>
       <h2 className="display h2">Gestión del equipo</h2>
       <p className="muted" style={{ marginTop: 0 }}>Todo esto es opcional: lo que no toques lo decide la IA de los ingenieros.{d.next ? ` Próxima carrera: ${d.next.name}.` : ''}</p>
+      {parcActive && <div className="msg err" role="status"><strong>Parc fermé{parcUntil ? ` hasta que termine ${parcUntil}` : ''}.</strong> Las mejoras en uso, las piezas, el setup y la estrategia de carrera quedan congelados. Se ven igual, pero se vuelven a poder cambiar cuando termina la carrera. Las órdenes en vivo (boxes, rebufo, dejar pasar) se dan desde la transmisión.</div>}
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
       <div className="grid" style={{ gap: 16 }}>
         {f('upgrade_toggle') && (

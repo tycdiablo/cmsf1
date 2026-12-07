@@ -157,6 +157,8 @@ export default function MyTeam() {
             <p className="faint" style={{ margin: 0, fontSize: '0.82rem' }}>Se renuevan después de cada carrera según el puesto en constructores.</p></div>
         </div>
 
+        <TeamManager season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={d.next?.name} onChange={q.reload} />
+
         <div className="grid side" style={{ marginTop: 24 }}>
           <section>
             <h2 className="h2">Proyectos en curso</h2>
@@ -198,9 +200,10 @@ export default function MyTeam() {
                 </p>
               </div>
             )}
+            {fl('rd_pace') && <p className="kicker" style={{ margin: '14px 0 0' }}>Velocidad de diseño y fabricación (para la próxima mejora que empieces)</p>}
             {fl('rd_pace') && (
-              <div className="seg" role="group" aria-label="Ritmo de desarrollo" style={{ marginTop: 10 }}>
-                {[['normal', 'Ritmo normal'], ['acelerado', 'Acelerado (+40 % costo, −40 % tiempo, más riesgo)'], ['cuidadoso', 'Cuidadoso (+10 % costo, +30 % tiempo, menos riesgo)']].map(([k, l]) => (
+              <div className="seg" role="group" aria-label="Velocidad de diseño y fabricación" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+                {[['acelerado', 'Apresurado: +40 % de costo, 40 % más rápido, más riesgo'], ['normal', 'Normal'], ['cuidadoso', 'Lento: −20 % de costo, 40 % más lento, menos riesgo']].map(([k, l]) => (
                   <button key={k} className={pace === k ? 'on' : ''} aria-pressed={pace === k} onClick={() => setPace(k)}>{l}</button>
                 ))}
               </div>
@@ -213,7 +216,8 @@ export default function MyTeam() {
                 const cur = installed(part);
                 const next = d.catalog.find((c) => c.area === area && c.part === part && c.level === (cur?.level ?? 0) + 1);
                 const inProgress = running.some((p) => d.catalog.find((c) => c.id === p.catalog_id)?.part === part);
-                const cost = (c) => Math.round(c.cost * (pace === 'acelerado' ? 1.4 : pace === 'cuidadoso' ? 1.1 : 1));
+                const cost = (c) => Math.round(c.cost * (pace === 'acelerado' ? 1.4 : pace === 'cuidadoso' ? 0.8 : 1));
+                const kt = pace === 'acelerado' ? 0.6 : pace === 'cuidadoso' ? 1.4 : 1;
                 const hours = next ? Math.round(next.tunnel_hours * (1 - 0.1 * Number(fin.infra?.tunnel ?? 0))) : 0;
                 const why = !next ? 'Nivel máximo' : inProgress ? 'Ya hay un proyecto en curso' : parc?.active ? 'Parc fermé'
                   : cost(next) > fin.balance ? 'No alcanza la plata' : fin.spent + cost(next) > cap ? 'Supera el tope' : hours > fin.tunnel_hours ? 'Faltan horas de túnel' : '';
@@ -227,11 +231,11 @@ export default function MyTeam() {
                       {d.catalog.find((c) => c.part === part)?.is_pu && <span className="tag" style={{ marginLeft: 6 }}>Unidad de potencia · {fin.pu_used?.[part] ?? 0}/{d.settings.pu_limit}</span>}
                       {next ? (
                         <p className="faint" style={{ margin: '2px 0 0', fontSize: '0.85rem' }}>
-                          {next.name}: {effects(next.effects)}. {money(cost(next))} · {Number(next.design_days)} d de diseño + {Number(next.build_days)} d de fabricación · riesgo {Math.round(next.risk * 100)} %{hours ? ` · ${hours} h de túnel` : ''}
+                          {next.name}: {effects(next.effects)}. {money(cost(next))} · {+(Number(next.design_days) * kt).toFixed(1)} d de diseño + {+(Number(next.build_days) * kt).toFixed(1)} d de fabricación · riesgo {Math.round(next.risk * 100)} %{hours ? ` · ${hours} h de túnel` : ''}
                         </p>
                       ) : <p className="faint" style={{ margin: '2px 0 0', fontSize: '0.85rem' }}>Nivel máximo instalado.</p>}
                     </div>
-                    {next && <button className="btn small" disabled={busy || !!why} title={why} onClick={() => call(() => (pace === 'normal' ? supabase.rpc('rd_start', { p_catalog: next.id }) : supabase.rpc('rd_start_paced', { p_catalog: next.id, p_pace: pace })), `Arrancó el diseño de ${next.name}${pace !== 'normal' ? ` (${pace})` : ''}.`)}>{why || 'Empezar'}</button>}
+                    {next && <button className="btn small" disabled={busy || !!why} title={why} onClick={() => call(() => (pace === 'normal' ? supabase.rpc('rd_start', { p_catalog: next.id }) : supabase.rpc('rd_start_paced', { p_catalog: next.id, p_pace: pace })), `Arrancó el diseño de ${next.name}${pace !== 'normal' ? ` (${pace === 'acelerado' ? 'apresurado' : 'lento'})` : ''}.`)}>{why || 'Empezar'}</button>}
                   </div>
                 );
               })}
@@ -275,8 +279,6 @@ export default function MyTeam() {
           </div>
           <p className="faint" style={{ fontSize: '0.85rem' }}>Todo queda en el <Link to="/transparencia">registro público</Link>, pero los montos de tu equipo sólo los ves vos hasta que termina la temporada.</p>
         </section>
-
-        <TeamManager season={season} teamId={teamId} parcActive={!!parc?.active} onChange={q.reload} />
 
         {b.team[me.team_id] && <TeamAssistant team={b.team[me.team_id]} />}
       </div>
