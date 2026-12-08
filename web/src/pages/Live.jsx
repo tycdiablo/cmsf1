@@ -415,7 +415,7 @@ function RaceLive() {
             {phase === 'live' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
             {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={simT} /> : (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-                {track3d && <Map3D track={track3d} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} />}
+                {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} />}
               </Suspense>
             )}
             <Conditions wx={wx} lap={leaderLap} total={total} flag={flag} />

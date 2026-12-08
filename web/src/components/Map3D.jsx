@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { manifest, loadModel, paintLivery } from '../lib/car3d';
 import { samplePath } from '../lib/telemetry';
 import { resolveCars, HALF_ROAD } from '../lib/physics';
@@ -70,7 +72,7 @@ function wall(P, T, off, h, color) {
 
 const wrapD = (d, L) => ((((d + L / 2) % L) + L) % L) - L / 2;
 
-export default function Map3D({ track, lengthKm, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height }) {
+export default function Map3D({ track, circuitSlug, lengthKm, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height }) {
   const box = useRef(null);
   const hudName = useRef(null);
   const hudSub = useRef(null);
@@ -78,6 +80,7 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
   const [names, setNames] = useState(true);
   const [err, setErr] = useState(null);
   const [focus, setFocus] = useState(followId);
+  const [circ, setCirc] = useState(null); // modelo 3D del circuito: { status, credit, mb }
   useEffect(() => { if (followId != null) setFocus(followId); }, [followId]);
   const props = useRef({});
   props.current = { carsRef, info, mode, focus, names, telemetry, rain };
@@ -111,21 +114,22 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(span * 8 + 4000, span * 8 + 4000), new THREE.MeshStandardMaterial({ color: 0x3a6b3c, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2; ground.position.set(center.x, -0.5, center.z); scene.add(ground);
 
+    const deco = new THREE.Group(); scene.add(deco); // pista simple (se esconde si el circuito tiene modelo 3D)
     const C = (h) => new THREE.Color(h);
     const asphalt = C(0x2b2b33), red = C(0xe10600), white = C(0xf4f4f7), runoff = C(0x9c8f78), grass2 = C(0x447a46);
-    scene.add(ribbon(P, T, -HALF_ROAD - 14, HALF_ROAD + 14, -0.2, (i) => (Math.abs(curv[i % N]) > 0.05 ? runoff : grass2)));
-    scene.add(ribbon(P, T, -HALF_ROAD, HALF_ROAD, 0, () => asphalt));
+    deco.add(ribbon(P, T, -HALF_ROAD - 14, HALF_ROAD + 14, -0.2, (i) => (Math.abs(curv[i % N]) > 0.05 ? runoff : grass2)));
+    deco.add(ribbon(P, T, -HALF_ROAD, HALF_ROAD, 0, () => asphalt));
     const kerb = (i) => (Math.floor(i / 2) % 2 ? red : white);
-    scene.add(ribbon(P, T, HALF_ROAD, HALF_ROAD + 0.9, 0.02, kerb));
-    scene.add(ribbon(P, T, -HALF_ROAD - 0.9, -HALF_ROAD, 0.02, kerb));
-    scene.add(ribbon(P, T, -HALF_ROAD + 0.25, -HALF_ROAD + 0.4, 0.015, () => white));
-    scene.add(ribbon(P, T, HALF_ROAD - 0.4, HALF_ROAD - 0.25, 0.015, () => white));
-    scene.add(wall(P, T, HALF_ROAD + 15, 1.1, 0xb9bcc4));
-    scene.add(wall(P, T, -HALF_ROAD - 15, 1.1, 0xb9bcc4));
+    deco.add(ribbon(P, T, HALF_ROAD, HALF_ROAD + 0.9, 0.02, kerb));
+    deco.add(ribbon(P, T, -HALF_ROAD - 0.9, -HALF_ROAD, 0.02, kerb));
+    deco.add(ribbon(P, T, -HALF_ROAD + 0.25, -HALF_ROAD + 0.4, 0.015, () => white));
+    deco.add(ribbon(P, T, HALF_ROAD - 0.4, HALF_ROAD - 0.25, 0.015, () => white));
+    deco.add(wall(P, T, HALF_ROAD + 15, 1.1, 0xb9bcc4));
+    deco.add(wall(P, T, -HALF_ROAD - 15, 1.1, 0xb9bcc4));
     // Línea de largada, calle de boxes y tribunas en la recta principal
     const ang0 = Math.atan2(T[0].x, T[0].z);
     const line = new THREE.Mesh(new THREE.BoxGeometry(HALF_ROAD * 2, 0.04, 1.2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    line.position.set(P[0].x, 0.04, P[0].z); line.rotation.y = ang0; scene.add(line);
+    line.position.set(P[0].x, 0.04, P[0].z); line.rotation.y = ang0; deco.add(line);
     const standMat = new THREE.MeshStandardMaterial({ color: 0x5b5f6e, roughness: 0.9 });
     const crowd = new THREE.MeshStandardMaterial({ color: 0xc94b4b, roughness: 1 });
     for (const [from, side] of [[N - 18, 1], [N - 6, 1], [6, 1], [N - 12, -1], [12, -1]]) {
@@ -136,11 +140,11 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
       const roof = new THREE.Mesh(new THREE.BoxGeometry(62, 0.5, 16), standMat); roof.position.y = 16; g.add(roof);
       g.position.set(P[i].x - T[i].z * off, 0, P[i].z + T[i].x * off);
       g.rotation.y = Math.atan2(T[i].x, T[i].z) + Math.PI / 2;
-      scene.add(g);
+      deco.add(g);
     }
     const box2 = new THREE.Mesh(new THREE.BoxGeometry(HALF_ROAD * 2 + 30, 0.6, 3), new THREE.MeshStandardMaterial({ color: 0x15151e }));
-    box2.position.set(P[0].x, 9, P[0].z); box2.rotation.y = ang0; scene.add(box2);
-    for (const s of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 0.6), box2.material); post.position.set(P[0].x - T[0].z * s * (HALF_ROAD + 15), 4.5, P[0].z + T[0].x * s * (HALF_ROAD + 15)); scene.add(post); }
+    box2.position.set(P[0].x, 9, P[0].z); box2.rotation.y = ang0; deco.add(box2);
+    for (const s of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 0.6), box2.material); post.position.set(P[0].x - T[0].z * s * (HALF_ROAD + 15), 4.5, P[0].z + T[0].x * s * (HALF_ROAD + 15)); deco.add(post); }
 
     // Árboles (instanciados) lejos de la pista
     let seed = 7;
@@ -155,7 +159,7 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
     const treeMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(4, 13, 7), new THREE.MeshStandardMaterial({ color: 0x23502a, roughness: 1 }), trees.length);
     const mtx = new THREE.Matrix4();
     trees.forEach(([x, z, s], i) => { mtx.makeScale(s, s, s).setPosition(x, 6.5 * s, z); treeMesh.setMatrixAt(i, mtx); });
-    scene.add(treeMesh);
+    deco.add(treeMesh);
 
     // Cámaras de TV: cada ~180 m, del lado de afuera, elevadas
     const tvCams = [];
@@ -170,7 +174,36 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
       // El mástil va detrás de la cámara (del lado de afuera) para que no tape la toma
       const t = T[c.i], side = Math.sign((c.pos.x - P[c.i].x) * -t.z + (c.pos.z - P[c.i].z) * t.x) || 1;
       const m = new THREE.Mesh(towerGeo, standMat); m.scale.y = c.pos.y - 1.5;
-      m.position.set(c.pos.x - t.z * side * 2.5, (c.pos.y - 1.5) / 2, c.pos.z + t.x * side * 2.5); scene.add(m);
+      m.position.set(c.pos.x - t.z * side * 2.5, (c.pos.y - 1.5) / 2, c.pos.z + t.x * side * 2.5); deco.add(m);
+    }
+
+    // ── Modelo 3D del circuito (si hay uno en /tracks/tracks.json para este trazado)
+    let disposed = false;
+    const loaded = [];
+    if (circuitSlug) {
+      fetch('/tracks/tracks.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((list) => {
+        const e = list?.[circuitSlug];
+        // Si el trazado cambió desde que se alineó el modelo, no se usa (quedaría corrido)
+        if (!e || disposed || (e.path_len && Math.abs(len - e.path_len) / e.path_len > 0.01)) return;
+        setCirc({ status: 'cargando', credit: e.credit, mb: e.size_mb });
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        loader.load(`/tracks/${e.file}`, (gltf) => {
+          if (disposed) return;
+          const holder = new THREE.Group();
+          const inner = gltf.scene;
+          inner.applyMatrix4(new THREE.Matrix4().fromArray(e.matrix));
+          holder.add(inner); holder.scale.setScalar(k);
+          scene.add(holder); loaded.push(holder);
+          // Alturas del asfalto a lo largo de la vuelta
+          const H = e.heights ?? [];
+          if (H.length) for (let i = 0; i < N; i++) { const f = (i / N) * H.length, a = Math.floor(f) % H.length, b2 = (a + 1) % H.length, t = f - Math.floor(f); P[i].y = (H[a] * (1 - t) + H[b2] * t) * k; }
+          for (const c of tvCams) c.pos.y += P[c.i].y;
+          deco.visible = false;
+          if (e.ground) ground.material.color.set(e.ground);
+          setCirc({ status: 'listo', credit: e.credit, mb: e.size_mb });
+        }, undefined, () => !disposed && setCirc({ status: 'error', credit: e.credit }));
+      });
     }
 
     const statics = [];
@@ -298,7 +331,7 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
         const m = getMesh(r.id); seen.add(r.id);
         const { p, tan, i } = at(r.s);
         const latX = kindOf[r.id] === 'pit' ? -HALF_ROAD - 9 : r.lat;
-        m.position.set(p.x - tan.z * latX, 0, p.z + tan.x * latX);
+        m.position.set(p.x - tan.z * latX, p.y, p.z + tan.x * latX);
         m.rotation.y = Math.atan2(tan.x, tan.z);
         m.visible = true;
         place[r.id] = { p: m.position, tan, s: r.s, i };
@@ -326,16 +359,16 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
         const prev = tvCams[tvIdx];
         if (bestI !== tvIdx && (cut || prev.pos.distanceTo(me.p) > 130 || ((me.i - prev.i + N) % N) > N * 0.04)) tvIdx = bestI;
         camPos.copy(tvCams[tvIdx].pos);
-        camLook.lerp(new THREE.Vector3(me.p.x, 0.8, me.p.z), cut ? 1 : Math.min(1, dt * 8));
+        camLook.lerp(new THREE.Vector3(me.p.x, me.p.y + 0.8, me.p.z), cut ? 1 : Math.min(1, dt * 8));
         const dist = camPos.distanceTo(me.p);
         fov = Math.max(3.5, Math.min(55, THREE.MathUtils.radToDeg(2 * Math.atan(9 / dist))));
       } else if (camMode === 'chase') {
-        const cp = me.p.clone().addScaledVector(me.tan, -8.5); cp.y = 2.6;
+        const cp = me.p.clone().addScaledVector(me.tan, -8.5); cp.y = me.p.y + 2.6;
         camPos.lerp(cp, cut ? 1 : Math.min(1, dt * 6));
-        camLook.lerp(me.p.clone().addScaledVector(me.tan, 10).setY(0.9), cut ? 1 : Math.min(1, dt * 8)); fov = 60;
+        camLook.lerp(me.p.clone().addScaledVector(me.tan, 10).setY(me.p.y + 0.9), cut ? 1 : Math.min(1, dt * 8)); fov = 60;
       } else if (camMode === 'onboard') {
-        const cp = me.p.clone().addScaledVector(me.tan, 0.3); cp.y = 0.95;
-        camPos.copy(cp); camLook.copy(me.p).addScaledVector(me.tan, 30).setY(0.75); fov = 72;
+        const cp = me.p.clone().addScaledVector(me.tan, 0.3); cp.y = me.p.y + 0.95;
+        camPos.copy(cp); camLook.copy(me.p).addScaledVector(me.tan, 30); camLook.y = at(me.s + 30).p.y + 0.75; fov = 72;
       } else if (camMode === 'heli') {
         const cp = me.p.clone().addScaledVector(me.tan, -45).add(new THREE.Vector3(-me.tan.z * 30, 65, me.tan.x * 30));
         camPos.lerp(cp, cut ? 1 : Math.min(1, dt * 1.5));
@@ -365,7 +398,7 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
           if (camMode === 'onboard' && r.id === target) continue;
           const m = meshes.get(r.id);
           if (!m?.visible) continue;
-          v.copy(m.position); v.y = 1.7;
+          v.copy(m.position); v.y += 1.7;
           if (v.distanceTo(camera.position) > maxD) continue;
           v.project(camera);
           if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
@@ -394,6 +427,8 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
     raf = requestAnimationFrame(loop);
 
     return () => {
+      disposed = true;
+      for (const h of loaded) h.traverse((o) => { o.geometry?.dispose?.(); const mt = o.material; if (mt) (Array.isArray(mt) ? mt : [mt]).forEach((x) => { for (const v of Object.values(x)) if (v?.isTexture) v.dispose(); x.dispose?.(); }); });
       cancelAnimationFrame(raf); ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
@@ -402,7 +437,7 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
       for (const o of statics) { o.geometry?.dispose?.(); const mt = o.material; if (mt) (Array.isArray(mt) ? mt : [mt]).forEach((x) => x.dispose?.()); }
       renderer.dispose(); renderer.domElement.remove();
     };
-  }, [track.d, lengthKm, height]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [track.d, lengthKm, height, circuitSlug]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const full = () => {
     const w = box.current?.parentElement;
@@ -429,10 +464,12 @@ export default function Map3D({ track, lengthKm, carsRef, info, followId = null,
       </div>
       <div className="pov-view map3d-view" ref={box}>
         <div className="map3d-plate"><b ref={hudName} /><span ref={hudSub} /></div>
+        {circ?.status === 'cargando' && <div className="map3d-loading" role="status">Cargando el circuito en 3D{circ.mb ? ` (${circ.mb} MB)` : ''}…</div>}
       </div>
       <p className="faint" style={{ fontSize: '0.78rem', margin: '6px 0 0' }}>
         Tocá la etiqueta de un auto para seguirlo. En la vista general arrastrá para girar y usá la rueda para acercar.
         Modelo 3D: «<a href="https://sketchfab.com/3d-models/f1-2026-concept-polygon-model-ea3bde709b1e4dc9b0ec8557d106ed42" target="_blank" rel="noreferrer">F1 2026 concept</a>» de Qvist_designs (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>), con las liveries de CM'S F1.
+        {circ?.credit && <> Circuito: «<a href={circ.credit.url} target="_blank" rel="noreferrer">{circ.credit.title}</a>» ({circ.credit.site}), con los carteles cambiados por los de CM'S F1.</>}
       </p>
     </div>
   );
