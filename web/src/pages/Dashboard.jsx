@@ -221,7 +221,7 @@ function DashboardInner({ sim, flags }) {
 
   // ── Para la cámara delantera (se lee cada cuadro, sin renderizar React)
   const carsRef = useRef([]);
-  carsRef.current = cars.map((c) => ({ id: c.id, frac: c.frac, kind: c.kind, pos: c.pos }));
+  carsRef.current = cars.map((c) => ({ id: c.id, frac: c.frac, kind: c.pit ? 'pit' : c.kind, pos: c.pos }));
 
   if (base.error) return <div className="wrap section"><ErrorBox error={base.error} /></div>;
   if (!b || !prof) return <div className="wrap section"><Loading rows={8} /></div>;
@@ -376,7 +376,7 @@ function DashboardInner({ sim, flags }) {
                     {tab === 'sect' && showSec && <SectorPanel driverId={picked} info={info} laps={feed.laps} circuit={circuit} t={t < 0 ? -1 : t} onClose={() => setTab('tele')} />}
                     {tab === 'pov' && showPov && (
                       <Suspense fallback={<Loading rows={5} />}>
-                        <Map3D track={track} circuitSlug={circuit?.slug} lengthKm={circuit?.length_km} carsRef={carsRef} info={info} followId={picked} onFollow={(id) => id && setPicked(id)} initialMode="onboard"
+                        <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions && !replay ? 'sector' : 'lap'} lengthKm={circuit?.length_km} carsRef={carsRef} info={info} followId={picked} onFollow={(id) => id && setPicked(id)} initialMode="onboard"
                           telemetry={(frac) => (showTele ? telemetryAt(prof, picked, frac) : null)} />
                       </Suspense>
                     )}

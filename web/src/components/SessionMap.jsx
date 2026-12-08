@@ -107,7 +107,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       </div>
       {mode === '3d' && (
         <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-          <Map3D track={track} circuitSlug={circuit?.slug} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} />
+          <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions ? 'sector' : 'lap'} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} />
           {!live && <p className="faint" style={{ margin: '6px 0 0' }}>Los autos aparecen en pista mientras la sesión está en vivo. Para ver una sesión pasada, abrí su Dashboard (repetición).</p>}
         </Suspense>
       )}

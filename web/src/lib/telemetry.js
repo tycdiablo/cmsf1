@@ -33,17 +33,17 @@ export function samplePath(d, n = SAMPLES) {
 // ───────────── Física de la vuelta
 // Valores de un F1 actual: velocidad máxima, agarre lateral (mecánico + aerodinámico, crece con la velocidad),
 // frenada (hasta ~5,5 g a fondo), potencia (~750 kW para ~800 kg) y arrastre.
-const G = 9.81, VMAX = 94.5, VMIN = 14;
+export const G = 9.81, VMAX = 94.5, VMIN = 14;
 const LAT0 = 1.8, LATAERO = 0.00067;           // g lateral = LAT0 + LATAERO·v²
 const BRK0 = 1.3, BRKAERO = 0.00053;           // g de frenada = BRK0 + BRKAERO·v²
 const PW = 937, TRAC = 11, DRAG = 0.00111;     // aceleración = min(TRAC, PW/v) − DRAG·v²
-const accOf = (v) => Math.min(TRAC, PW / Math.max(v, 5)) - DRAG * v * v;
-const decOf = (v, g = 1) => G * (BRK0 + BRKAERO * v * v) * g + DRAG * v * v;
+export const accOf = (v) => Math.min(TRAC, PW / Math.max(v, 5)) - DRAG * v * v;
+export const decOf = (v, g = 1) => G * (BRK0 + BRKAERO * v * v) * g + DRAG * v * v;
 /** Velocidad máxima en una curva de radio r (m): v² = r·g·m·(LAT0 + LATAERO·v²), con m = agarre relativo. */
 const cornerV = (r, m = 1) => { const den = 1 - r * G * LATAERO * m; return den <= 0 ? VMAX : Math.min(VMAX, Math.sqrt((r * G * LAT0 * m) / den)); };
 
 /** Velocidades a lo largo de la vuelta para un agarre dado (curvas, frenadas y aceleraciones). */
-function solveLap(kap, ds, grip) {
+export function solveLap(kap, ds, grip) {
   const N = kap.length;
   const v = kap.map((k) => Math.max(VMIN, k > 1e-5 ? cornerV(1 / k, grip) : VMAX));
   for (let pass = 0; pass < 3; pass++) {
@@ -52,7 +52,7 @@ function solveLap(kap, ds, grip) {
   }
   return v;
 }
-const lapTime = (v, ds) => v.reduce((t, x) => t + ds / x, 0);
+export const lapTime = (v, ds) => v.reduce((t, x) => t + ds / x, 0);
 
 /**
  * Perfil de la vuelta calculado con física sobre el trazado real (el mismo SVG del mapa):

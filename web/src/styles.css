@@ -1332,3 +1332,4 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 @media (max-width: 700px) { .map3d.map3d-full .map3d-bar .seg button { padding: 4px 7px; font-size: 0.78rem; } }
 body.no-scroll { overflow: hidden; }
 .map3d.map3d-full select { color: #15151e; background: #fff; }
+.map3d-sound { display: inline-flex; gap: 6px; align-items: center; } .map3d-sound input[type=range] { width: 90px; }
