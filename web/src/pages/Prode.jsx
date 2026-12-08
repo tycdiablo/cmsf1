@@ -5,6 +5,7 @@ import { useBase, useRaces } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { Loading, ErrorBox, PageHead, Empty } from '../components/ui';
 import ProdeCard from '../components/ProdeCard';
+import ShareImageButton from '../components/ShareImageButton';
 
 export default function Prode() {
   const base = useBase();
@@ -35,6 +36,13 @@ export default function Prode() {
             <section aria-labelledby="rk">
               <h2 id="rk" className="h2">Ranking</h2>
               {!ranking.data ? <Loading rows={3} /> : !ranking.data.length ? <p className="muted">Todavía no hay carreras puntuadas.</p> : (
+                <>
+                <p style={{ margin: '0 0 10px' }}>
+                  <ShareImageButton label="Compartir el ranking" build={() => ({
+                    title: 'Ranking del Prode', subtitle: season?.name ?? '', file: `prode-${season?.name ?? ''}`, columns: ['Carreras', 'Puntos'],
+                    rows: ranking.data.map((r, i) => ({ pos: i + 1, name: r.name, team: r.perfect ? `${r.perfect} ${r.perfect === 1 ? 'podio exacto' : 'podios exactos'}` : '', color: '#e10600', values: [r.races, r.points] })),
+                  })} />
+                </p>
                 <div className="table-scroll">
                   <table className="tower">
                     <thead><tr><th scope="col"><span className="sr-only">Posición</span></th><th scope="col">Usuario</th><th scope="col" className="num">Carreras</th><th scope="col" className="num hide-sm">Podios exactos</th><th scope="col" className="num">Puntos</th></tr></thead>
@@ -51,6 +59,7 @@ export default function Prode() {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </section>
 

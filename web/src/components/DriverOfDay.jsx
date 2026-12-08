@@ -6,6 +6,7 @@ import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { fmtDateTime } from '../lib/format';
 import { Stripe } from './ui';
+import ShareImageButton from './ShareImageButton';
 
 /**
  * Votación del Piloto del Día: una por cuenta, abierta desde la largada
@@ -68,6 +69,19 @@ export default function DriverOfDay({ race }) {
         <>
           <p className="muted" style={{ marginTop: 0 }}>Votación cerrada · {total} {total === 1 ? 'voto' : 'votos'}.</p>
           {!results.length ? <p className="faint">Nadie votó.</p> : (
+            <>
+            <p style={{ margin: '0 0 10px' }}>
+              <ShareImageButton label="Compartir como imagen" build={() => ({
+                title: 'Piloto del Día', subtitle: `${race.name ? `${race.name} · ` : ''}${total} ${total === 1 ? 'voto' : 'votos'}`,
+                file: `piloto-del-dia-${race.id}`, columns: ['Votos'],
+                note: results[0] ? `🏆 ${b.driver[results[0].driver_id]?.name} es el Piloto del Día` : null,
+                rows: results.map((r, i) => {
+                  const e = (entries.data ?? []).find((x) => x.driver_id === r.driver_id);
+                  const t = teamIn(b.team[e?.team_id ?? b.driver[r.driver_id]?.team_id], season?.number);
+                  return { pos: i + 1, name: b.driver[r.driver_id]?.name ?? '?', team: t?.name ?? '', color: t?.color_primary, values: [`${r.pct}%`] };
+                }),
+              })} />
+            </p>
             <ol className="dotd-results">
               {results.map((r) => (
                 <li key={r.driver_id}>
@@ -77,6 +91,7 @@ export default function DriverOfDay({ race }) {
                 </li>
               ))}
             </ol>
+            </>
           )}
         </>
       )}
