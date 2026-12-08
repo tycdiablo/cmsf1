@@ -65,6 +65,10 @@ Ver `docs/RECOMENDACIONES-SIMULACION.md` para el diseño de cada punto.
 - Los atributos del motor (potencia, durabilidad, etc.) se guardan y se muestran, pero todavía no modifican el auto en la simulación.
 - Radios de equipo por IA dentro de la transmisión (el campo `radio_style` y la función `ai-assist` `radio` ya están listos).
 
+## Reparaciones y contratos (8/12)
+- Admin → Reparaciones: después de cada carrera se arma un informe por cada rotura, accidente, toque o pinchazo (precio de referencia: 30 % del costo de la pieza en I+D). Al aprobar suma la unidad de potencia gastada (team_finances.pu_used) y propone el cobro con el sistema de cobros de siempre (lo aprueba el otro admin). Botón para copiar el texto de WhatsApp por equipo.
+- Mi equipo → Contratos: los jefes suben los contratos (archivo privado); Admin → Contratos para verlos y aprobarlos.
+
 ## Parc fermé (7/12)
 - Arranca 5 minutos antes de la clasificación. Bloquea: instalar, prender o apagar mejoras, montar o sacar piezas y el setup.
 - Permite: diseñar mejoras nuevas (y cancelarlas), fabricar piezas y cambiar la estrategia de carrera hasta que se arma la carrera (3 min antes de largar).
