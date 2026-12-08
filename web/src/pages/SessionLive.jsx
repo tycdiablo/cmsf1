@@ -178,7 +178,7 @@ export default function SessionLive({ sim }) {
         {phase !== 'pre' && phase !== 'anulada' && (
           <div className="grid side">
             <div>
-              {extra.data && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={feed.laps} offset={feed.offset} live={phase === 'live'} highlight={highlight} />}
+              {extra.data && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={feed.laps} offset={feed.offset} live={phase === 'live'} highlight={highlight} events={feed.events} />}
               {phase === 'live' && (
                 <div className="session-clock">
                   <span>{t >= (cur?.start ?? 0) && t < (cur?.end ?? 0) && clockMode === 'elapsed' ? `${cur.name === 'FP' ? 'Transcurrido' : `${cur.name} · van`}` : clockLabel}</span>

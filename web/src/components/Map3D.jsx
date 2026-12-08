@@ -40,11 +40,32 @@ function procCar(color) {
   return g;
 }
 
+/**
+ * Límite de cada costado por el radio de la curva: del lado de adentro de una curva cerrada, un borde a 20 m del eje
+ * se cruzaría sobre sí mismo (manchas y muros cruzados). Devuelve, para cada punto, cuánto se puede alejar de cada lado.
+ */
+function sideLimits(P, T) {
+  const n = P.length, lim = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = T[(i - 3 + n) % n], b = T[(i + 3) % n];
+    const ang = Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z);
+    const dist = P[(i - 3 + n) % n].distanceTo(P[(i + 3) % n]);
+    const R = Math.abs(ang) > 1e-4 ? dist / Math.abs(ang) : Infinity;
+    // lado de adentro: hacia donde dobla (en coordenadas laterales, normal = (−t.z, t.x))
+    const inner = Math.sign(-(b.x - a.x) * a.z + (b.z - a.z) * a.x) || 1;
+    lim[i] = inner > 0 ? { pos: R * 0.85, neg: Infinity } : { pos: Infinity, neg: R * 0.85 };
+  }
+  // Suavizado: tomar el mínimo en una ventana para que el borde no haga dientes
+  return lim.map((_, i) => { let pz = Infinity, ng = Infinity; for (let j = -5; j <= 5; j++) { const l = lim[(i + j + n) % n]; pz = Math.min(pz, l.pos); ng = Math.min(ng, l.neg); } return { pos: pz, neg: ng }; });
+}
+const clampSide = (L, k, off) => (off >= 0 ? Math.min(off, L[k].pos) : -Math.min(-off, L[k].neg));
+
 /** Cinta horizontal a lo largo de la pista (asfalto, pianos, pasto). */
-function ribbon(P, T, from, to, y, colorAt) {
+function ribbon(P, T, from0, to0, y, colorAt, L) {
   const n = P.length, pos = [], col = [], idx = [];
   for (let i = 0; i <= n; i++) {
     const k = i % n, rx = -T[k].z, rz = T[k].x, c = colorAt(i);
+    const from = L ? clampSide(L, k, from0) : from0, to = L ? clampSide(L, k, to0) : to0;
     pos.push(P[k].x + rx * from, y, P[k].z + rz * from, P[k].x + rx * to, y, P[k].z + rz * to);
     col.push(c.r, c.g, c.b, c.r, c.g, c.b);
     if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
@@ -58,10 +79,10 @@ function ribbon(P, T, from, to, y, colorAt) {
 }
 
 /** Pared vertical (guardarraíl / muro) a una distancia fija del eje de la pista. */
-function wall(P, T, off, h, color) {
+function wall(P, T, off0, h, color, L) {
   const n = P.length, pos = [], idx = [];
   for (let i = 0; i <= n; i++) {
-    const k = i % n, x = P[k].x - T[k].z * off, z = P[k].z + T[k].x * off;
+    const k = i % n, off = L ? clampSide(L, k, off0) : off0, x = P[k].x - T[k].z * off, z = P[k].z + T[k].x * off;
     pos.push(x, 0, z, x, h, z);
     if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   }
@@ -77,7 +98,7 @@ const TCAM = { x: 0, y: 1.2, z: -0.6, lookY: 0.55, lookZ: 14 };
 
 const wrapD = (d, L) => ((((d + L / 2) % L) + L) % L) - L / 2;
 
-export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height }) {
+export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height }) {
   const box = useRef(null);
   const hudName = useRef(null);
   const hudSub = useRef(null);
@@ -101,7 +122,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   useEffect(() => { audio.current?.setVolume(vol); }, [vol]);
   useEffect(() => { if (followId != null) setFocus(followId); }, [followId]);
   const props = useRef({});
-  props.current = { carsRef, info, mode, focus, names, telemetry, rain, line, sound, timing };
+  props.current = { carsRef, info, mode, focus, names, telemetry, rain, line, sound, timing, events, simT };
 
   useEffect(() => {
     const el = box.current;
@@ -140,15 +161,16 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const deco = new THREE.Group(); scene.add(deco); // pista simple (se esconde si el circuito tiene modelo 3D)
     const C = (h) => new THREE.Color(h);
     const asphalt = C(0x2b2b33), red = C(0xe10600), white = C(0xf4f4f7), runoff = C(0x9c8f78), grass2 = C(0x447a46);
-    deco.add(ribbon(P, T, -HALF_ROAD - 14, HALF_ROAD + 14, -0.2, (i) => (Math.abs(curv[i % N]) > 0.05 ? runoff : grass2)));
+    const SL = sideLimits(P, T);
+    deco.add(ribbon(P, T, -HALF_ROAD - 14, HALF_ROAD + 14, -0.2, (i) => (Math.abs(curv[i % N]) > 0.05 ? runoff : grass2), SL));
     deco.add(ribbon(P, T, -HALF_ROAD, HALF_ROAD, 0, () => asphalt));
     const kerb = (i) => (Math.floor(i / 2) % 2 ? red : white);
     deco.add(ribbon(P, T, HALF_ROAD, HALF_ROAD + 0.9, 0.02, kerb));
     deco.add(ribbon(P, T, -HALF_ROAD - 0.9, -HALF_ROAD, 0.02, kerb));
     deco.add(ribbon(P, T, -HALF_ROAD + 0.25, -HALF_ROAD + 0.4, 0.015, () => white));
     deco.add(ribbon(P, T, HALF_ROAD - 0.4, HALF_ROAD - 0.25, 0.015, () => white));
-    deco.add(wall(P, T, HALF_ROAD + 15, 1.1, 0xb9bcc4));
-    deco.add(wall(P, T, -HALF_ROAD - 15, 1.1, 0xb9bcc4));
+    deco.add(wall(P, T, HALF_ROAD + 15, 1.1, 0xb9bcc4, SL));
+    deco.add(wall(P, T, -HALF_ROAD - 15, 1.1, 0xb9bcc4, SL));
     // Línea de largada, calle de boxes y tribunas en la recta principal
     const ang0 = Math.atan2(T[0].x, T[0].z);
     const line = new THREE.Mesh(new THREE.BoxGeometry(HALF_ROAD * 2, 0.04, 1.2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -346,9 +368,49 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       return { p: P[a].clone().lerp(P[b], t), tan: T[a].clone().lerp(T[b], t).normalize(), i: a, roff: drive.off[a] + (drive.off[b] - drive.off[a]) * t, hw: HW[a] };
     };
 
+    // ── Incidentes: trompos, pasadas de largo, accidentes, abandonos y toques (se animan donde está el auto en ese momento)
+    const INC = { spin: 2800, error: 3400, crash: 1600, dnf: 2500, collision: 1300 };
+    const seenEv = new Set();
+    const anims = new Map();     // id → { kind, at, dur, out, dir, s0, bump }
+    const parked = new Map();    // id → { s, lat, yaw, until } autos accidentados o parados al costado
+    const smokeGeo = new THREE.SphereGeometry(1, 8, 6);
+    const smokeMat = new THREE.MeshBasicMaterial({ color: 0x3a3a3a, transparent: true, opacity: 0.35, depthWrite: false });
+    const sparks = [];
+    const sparkGeo = new THREE.BufferGeometry();
+    const sparkPts = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: 0xffb02e, size: 0.25, transparent: true, depthWrite: false }));
+    scene.add(sparkPts);
+    let incidentFocus = null;    // el director corta al último incidente
+    const outSide = (i) => {     // hacia afuera de la curva (en coordenadas laterales)
+      const a = P[(i - 6 + N) % N], b = P[(i + 6) % N], m = P[i];
+      const nxx = -T[i].z, nzz = T[i].x;
+      const bend = ((a.x + b.x) / 2 - m.x) * nxx + ((a.z + b.z) / 2 - m.z) * nzz;
+      return bend > 0 ? -1 : 1;
+    };
+    const checkEvents = (now, sNow) => {
+      const { events: evs, simT: st } = props.current;
+      if (!evs || st == null) return;
+      for (const e of evs) {
+        if (e.t > st || seenEv.has(e.seq)) continue;
+        seenEv.add(e.seq);
+        if (!INC[e.kind] || st - e.t > 8000) continue;
+        const ids = e.drivers ?? [];
+        ids.forEach((id, n) => {
+          const sn = sNow[id];
+          if (sn == null) return;
+          const i = Math.floor((((sn / Lm) % 1 + 1) % 1) * N) % N;
+          anims.set(id, { kind: e.kind, at: now, dur: INC[e.kind], out: outSide(i), dir: (e.seq + n) % 2 ? 1 : -1, s0: sn, bump: n === 0 ? 1 : -1 });
+        });
+        if (ids.length) incidentFocus = { id: ids[0], until: now + 9000 };
+        if (e.kind === 'collision' && ids.length) sparkBurst(ids, now);
+      }
+    };
+    const sparkBurst = (ids, now) => { for (const id of ids) sparks.push({ id, at: now, pts: Array.from({ length: 40 }, () => [Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5, (Math.random() - 0.5) * 9, 2 + Math.random() * 4, (Math.random() - 0.5) * 9]) }); };
+    const ease = (u) => u * u * (3 - 2 * u);
+
     // ── Director: a quién mostrar y con qué cámara
     const dir = { target: null, cam: 'tv', until: 0 };
     const pickDirector = (now, list, posOf) => {
+      if (incidentFocus && now < incidentFocus.until && dir.target !== incidentFocus.id && !props.current.focus) { dir.until = 0; }
       if (now < dir.until && list.some((c) => c.id === dir.target)) return;
       const run = list.filter((c) => c.kind !== 'pit').sort((a, b) => (posOf[a.id] ?? 99) - (posOf[b.id] ?? 99));
       let best = null, bestGap = 45;
@@ -356,9 +418,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         const gap = wrapD(run[i - 1].s - run[i].s, Lm);
         if (gap > 0 && gap < bestGap) { bestGap = gap; best = run[i]; }
       }
-      dir.target = props.current.focus ?? best?.id ?? run[0]?.id ?? null;
+      dir.target = props.current.focus ?? (incidentFocus && now < incidentFocus.until ? incidentFocus.id : null) ?? best?.id ?? run[0]?.id ?? null;
       const opts = ['tv', 'tv', 'chase', 'heli', 'tv', 'onboard'];
-      dir.cam = opts[Math.floor(rnd() * opts.length)];
+      dir.cam = incidentFocus && now < incidentFocus.until && dir.target === incidentFocus.id ? (rnd() < 0.6 ? 'tv' : 'heli') : opts[Math.floor(rnd() * opts.length)];
       dir.until = now + 7000 + rnd() * 6000;
     };
 
@@ -397,23 +459,53 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         sm.sw = sw; sm.swAt = now;
         return { id: c.id, s: ((sw % Lm) + Lm) % Lm, kind: c.kind };
       });
+      checkEvents(now, Object.fromEntries(wanted.map((w) => [w.id, w.s])));
+      // Los accidentados quedan donde chocaron un rato (aunque ya figuren como abandono)
+      for (const c of (cr.current ?? [])) {
+        if (c.kind !== 'dnf' || parked.has(c.id)) continue;
+        const sm = smooth.get(c.id);
+        if (sm?.sw != null && (anims.get(c.id)?.kind === 'crash' || anims.get(c.id)?.kind === 'dnf')) {
+          const a = anims.get(c.id);
+          parked.set(c.id, { s: ((a.s0 + 25) % Lm + Lm) % Lm, lat: a.out * (HW[Math.floor((((a.s0 / Lm) % 1) + 1) % 1 * N) % N] + (a.kind === 'crash' ? 9 : 3.5)), yaw: null, until: now + 120000, crash: a.kind === 'crash' });
+        }
+      }
       // Los que están en boxes no se cruzan con los de pista
-      const onTrack = wanted.filter((w) => w.kind !== 'pit');
-      const out = [...resolveCars(lat, onTrack, Lm, dt), ...wanted.filter((w) => w.kind === 'pit').map((w) => ({ id: w.id, s: w.s, lat: 0 }))];
+      const onTrack = wanted.filter((w) => w.kind !== 'pit' && !anims.has(w.id));
+      const out = [...resolveCars(lat, onTrack, Lm, dt), ...wanted.filter((w) => w.kind === 'pit' || anims.has(w.id)).map((w) => ({ id: w.id, s: w.s, lat: lat.get(w.id)?.lat ?? 0 }))];
       const kindOf = Object.fromEntries(wanted.map((w) => [w.id, w.kind]));
       const seen = new Set();
       const place = {};
       for (const r of out) {
         const m = getMesh(r.id); seen.add(r.id);
         const sm = smooth.get(r.id);
-        const { p, tan, i, roff, hw } = at(r.s);
+        // Incidente en curso: el auto se retrasa (pierde tiempo) y se puede ir afuera de la pista
+        const an = anims.get(r.id);
+        let u = 0, sUse = r.s;
+        if (an) {
+          u = (now - an.at) / an.dur;
+          const hold = an.kind === 'crash' || an.kind === 'dnf';
+          if (u >= 1 && !hold) { if (u > 1.8) anims.delete(r.id); }
+          const k2 = hold ? Math.min(1, u) : u < 1 ? 0.25 : Math.min(1, 0.25 + 0.75 * ease((u - 1) / 0.8));
+          sUse = hold ? an.s0 + 25 * ease(Math.min(1, u)) : an.s0 + wrapD(r.s - an.s0, Lm) * k2;
+          if (!hold && u > 1.8) sUse = r.s;
+        }
+        const { p, tan, i, roff, hw } = at(sUse);
         // Lateral: trazada + maniobra para esquivar, siempre dentro del asfalto y los pianos; en boxes, la calle de boxes
         const inPit = kindOf[r.id] === 'pit';
         const want = inPit ? pitLat[i] : Math.max(-(hw - 0.6), Math.min(hw - 0.6, roff + r.lat * 0.8));
         if (sm.lat == null) sm.lat = want;
         const rate = (inPit || Math.abs(sm.lat) > hw ? 5 : 9) * dt;
         sm.lat += Math.max(-rate, Math.min(rate, want - sm.lat));
-        const x = p.x - tan.z * sm.lat, z = p.z + tan.x * sm.lat;
+        let latDraw = sm.lat, yawAdd = 0;
+        if (an) {
+          const uu = Math.min(1, u);
+          if (an.kind === 'spin') { latDraw += an.out * (hw * 0.4 + 6) * Math.sin(Math.PI * uu); yawAdd = an.dir * Math.PI * 2 * ease(uu); }
+          else if (an.kind === 'error') { latDraw += an.out * (hw * 0.5 + 6) * Math.sin(Math.PI * uu); yawAdd = an.out * 0.25 * Math.sin(Math.PI * 2 * uu); }
+          else if (an.kind === 'crash') { latDraw += an.out * (hw + 9) * ease(uu); yawAdd = an.dir * Math.PI * 1.4 * ease(uu); }
+          else if (an.kind === 'dnf') { latDraw += an.out * 3.5 * ease(uu); }
+          else if (an.kind === 'collision') { latDraw += an.bump * 1.3 * Math.sin(Math.PI * uu); yawAdd = 0.3 * Math.sin(uu * 20) * (1 - uu) * an.bump; }
+        }
+        const x = p.x - tan.z * latDraw, z = p.z + tan.x * latDraw;
         // Rumbo: hacia donde se mueve el auto, con giro suave (no de golpe)
         const yawTo = sm.px != null && Math.hypot(x - sm.px, z - sm.pz) > 0.03 ? Math.atan2(x - sm.px, z - sm.pz) : Math.atan2(tan.x, tan.z);
         if (sm.yaw == null) sm.yaw = yawTo;
@@ -421,9 +513,32 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         sm.yaw += dy * Math.min(1, dt * 10);
         sm.px = x; sm.pz = z;
         m.position.set(x, p.y, z);
-        m.rotation.y = sm.yaw;
+        m.rotation.y = sm.yaw + yawAdd;
         m.visible = true;
         place[r.id] = { p: m.position, tan, s: r.s, i, spd: sm.spd };
+      }
+      for (const [id, pk] of parked) {
+        if (now > pk.until) { parked.delete(id); pk.smoke?.forEach((x) => scene.remove(x)); continue; }
+        if (seen.has(id)) continue;
+        const m = getMesh(id); seen.add(id);
+        const { p, tan } = at(pk.s);
+        m.position.set(p.x - tan.z * pk.lat, p.y, p.z + tan.x * pk.lat);
+        if (pk.yaw == null) pk.yaw = Math.atan2(tan.x, tan.z) + (pk.crash ? 2.4 : 0.3);
+        m.rotation.y = pk.yaw; m.visible = true;
+        place[id] = { p: m.position, tan, s: pk.s, i: Math.floor((((pk.s / Lm) % 1) + 1) % 1 * N) % N, spd: 0 };
+        // Humo
+        if (!pk.smoke) pk.smoke = Array.from({ length: 6 }, (_, n) => { const sm2 = new THREE.Mesh(smokeGeo, smokeMat); sm2.userData.o = n; scene.add(sm2); return sm2; });
+        pk.smoke.forEach((sm2) => { const ph = ((now / 1000 + sm2.userData.o * 0.5) % 3) / 3; sm2.position.set(m.position.x + ph * 2, m.position.y + 0.6 + ph * 5, m.position.z + ph * 1.5); sm2.scale.setScalar(0.6 + ph * 2.2); });
+      }
+      {
+        const arr = [];
+        for (let n = sparks.length - 1; n >= 0; n--) {
+          const sp = sparks[n], age = (now - sp.at) / 1000, m = meshes.get(sp.id);
+          if (age > 0.7 || !m) { sparks.splice(n, 1); continue; }
+          for (const q of sp.pts) arr.push(m.position.x + q[0] + q[3] * age, m.position.y + 0.3 + q[1] + q[4] * age - 4.9 * age * age, m.position.z + q[2] + q[5] * age);
+        }
+        sparkGeo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+        sparkPts.visible = arr.length > 0;
       }
       for (const [id, m] of meshes) if (!seen.has(id)) m.visible = false;
       lineGroup.visible = !!props.current.line;

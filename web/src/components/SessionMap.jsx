@@ -32,7 +32,7 @@ const STATE_LABEL = { out: 'vuelta de salida', fly: 'vuelta lanzada', in: 'vuelt
  * Mapa 2D en vivo de un test: mismo mapa y mismos colores que el de la carrera.
  * Los autos salen y vuelven a boxes en tandas (vuelta de salida → vueltas lanzadas → vuelta de regreso).
  */
-export default function SessionMap({ sim, circuit, info, laps, offset, live, highlight }) {
+export default function SessionMap({ sim, circuit, info, laps, offset, live, highlight, events }) {
   const pathRef = useRef(null);
   const [len, setLen] = useState(0);
   const track = useMemo(() => trackFor(circuit), [circuit]);
@@ -107,7 +107,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       </div>
       {mode === '3d' && (
         <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-          <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions ? 'sector' : 'lap'} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} />
+          <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions ? 'sector' : 'lap'} events={events} simT={live ? t : null} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} />
           {!live && <p className="faint" style={{ margin: '6px 0 0' }}>Los autos aparecen en pista mientras la sesión está en vivo. Para ver una sesión pasada, abrí su Dashboard (repetición).</p>}
         </Suspense>
       )}

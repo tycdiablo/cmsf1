@@ -376,7 +376,7 @@ function DashboardInner({ sim, flags }) {
                     {tab === 'sect' && showSec && <SectorPanel driverId={picked} info={info} laps={feed.laps} circuit={circuit} t={t < 0 ? -1 : t} onClose={() => setTab('tele')} />}
                     {tab === 'pov' && showPov && (
                       <Suspense fallback={<Loading rows={5} />}>
-                        <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions && !replay ? 'sector' : 'lap'} lengthKm={circuit?.length_km} carsRef={carsRef} info={info} followId={picked} onFollow={(id) => id && setPicked(id)} initialMode="onboard"
+                        <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t} lengthKm={circuit?.length_km} carsRef={carsRef} info={info} followId={picked} onFollow={(id) => id && setPicked(id)} initialMode="onboard"
                           telemetry={(frac) => (showTele ? telemetryAt(prof, picked, frac) : null)} />
                       </Suspense>
                     )}
