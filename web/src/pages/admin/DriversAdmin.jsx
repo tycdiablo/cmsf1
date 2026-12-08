@@ -39,7 +39,7 @@ export default function DriversAdmin() {
   const calc = async () => {
     await s.run(async () => {
       const [rs, poles] = await Promise.all([
-        supabase.from('race_results').select('position, grid, status, session').eq('driver_id', edit.id),
+        supabase.from('race_results').select('position, grid, status, session, races!inner(seasons!inner(hidden))').eq('driver_id', edit.id).eq('races.seasons.hidden', false),
         supabase.from('races').select('id', { count: 'exact', head: true }).eq('pole_driver_id', edit.id),
       ]);
       if (rs.error) throw rs.error;

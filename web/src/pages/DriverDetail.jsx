@@ -51,7 +51,8 @@ export default function DriverDetail() {
       supabase.from('driver_standings').select('*').then(must),
       supabase.from('season_entries').select('*').then(must),
       supabase.from('race_results').select('*').eq('driver_id', driver.id).then(must),
-      supabase.from('races').select('id, season_id, round, name').then(must),
+      // Sin la temporada oculta de pruebas: sus carreras no cuentan para las estadísticas del piloto
+      supabase.from('races').select('id, season_id, round, name, seasons!inner(hidden)').eq('seasons.hidden', false).then(must),
     ]);
     const raceById = Object.fromEntries(races.map((r) => [r.id, r]));
     const myEntries = entries.filter((e) => e.driver_id === driver.id);
@@ -60,7 +61,8 @@ export default function DriverDetail() {
       ? await supabase.from('race_results').select('*').in('driver_id', [...new Set(mateIds)]).eq('session', 'carrera').then(must)
       : [];
     const tag = (r) => ({ ...r, season_id: raceById[r.race_id]?.season_id });
-    return { history, standings, entries, results: myResults.map(tag), h2h: [...mateResults.map(tag)], raceById };
+    const real = (r) => !!raceById[r.race_id];
+    return { history, standings, entries, results: myResults.filter(real).map(tag), h2h: [...mateResults.filter(real).map(tag)], raceById };
   }, [driver?.id]);
   useReveal(!!q.data);
 

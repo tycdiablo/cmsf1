@@ -24,15 +24,30 @@ export function useBase() {
 
 export function useStandings(seasonId) {
   return useQuery(seasonId ? `standings:${seasonId}` : null, async () => {
-    const [drivers, teams, entries, season] = await Promise.all([
+    const [drivers, teams, entries, season, results] = await Promise.all([
       supabase.from('driver_standings').select('*').eq('season_id', seasonId).then(must),
       supabase.from('constructor_standings').select('*').eq('season_id', seasonId).then(must),
       supabase.from('season_entries').select('driver_id, team_id').eq('season_id', seasonId).then(must),
       supabase.from('seasons').select('status, hidden').eq('id', seasonId).maybeSingle().then(must),
+      supabase.from('race_results').select('driver_id, team_id, position, races!inner(season_id)').eq('races.season_id', seasonId).eq('session', 'carrera').not('position', 'is', null).then(must).catch(() => []),
     ]);
-    const sortFn = (a, b) => b.points - a.points || b.wins - a.wins || b.podiums - a.podiums;
+    // Desempate como en la F1: con los mismos puntos gana el que tiene más victorias; si siguen iguales, más segundos
+    // puestos, después más terceros, y así (el mejor resultado de la temporada).
+    const tally = (key) => {
+      const m = new Map();
+      for (const r of results) {
+        const id = r[key]; if (id == null) continue;
+        if (!m.has(id)) m.set(id, []);
+        const c = m.get(id); c[r.position - 1] = (c[r.position - 1] ?? 0) + 1;
+      }
+      return m;
+    };
+    const byD = tally('driver_id'), byT = tally('team_id');
+    const countback = (ca = [], cb = []) => { for (let k = 0; k < Math.max(ca.length, cb.length); k++) { const d = (cb[k] ?? 0) - (ca[k] ?? 0); if (d) return d; } return 0; };
+    const sortD = (a, b) => b.points - a.points || countback(byD.get(a.driver_id), byD.get(b.driver_id)) || b.wins - a.wins || b.podiums - a.podiums;
+    const sortT = (a, b) => b.points - a.points || countback(byT.get(a.team_id), byT.get(b.team_id)) || b.wins - a.wins || b.podiums - a.podiums;
     // Temporadas cerradas: se muestra tal cual está cargado.
-    if (!season || season.status === 'historica') return { drivers: drivers.sort(sortFn), teams: teams.sort(sortFn), entries };
+    if (!season || season.status === 'historica') return { drivers: drivers.sort(sortD), teams: teams.sort(sortT), entries };
     // Temporada en juego: la tabla tiene que mostrar a TODOS los inscriptos, aunque todavía no hayan sumado.
     // (La vista sólo trae a quien ya tiene resultados; el resto entra con 0 puntos, en orden alfabético, debajo.)
     const zero = { points: 0, wins: 0, podiums: 0, poles: 0, starts: 0, dnfs: 0, fastest_lap: 0, fastest_laps: 0, adjustments: 0 };
@@ -50,7 +65,7 @@ export function useStandings(seasonId) {
     const alpha = (a, b) => a.name.localeCompare(b.name, 'es');
     const fillD = dn.filter((d) => !haveD.has(d.id)).sort(alpha).map((d) => ({ season_id: seasonId, driver_id: d.id, ...zero }));
     const fillT = tn.filter((t) => !haveT.has(t.id)).sort(alpha).map((t) => ({ season_id: seasonId, team_id: t.id, ...zero }));
-    return { drivers: [...drivers.sort(sortFn), ...fillD], teams: [...teams.sort(sortFn), ...fillT], entries };
+    return { drivers: [...drivers.sort(sortD), ...fillD], teams: [...teams.sort(sortT), ...fillT], entries };
   }, [seasonId]);
 }
 

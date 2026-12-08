@@ -45,7 +45,7 @@ function DriverCompare({ b }) {
   const q = useQuery(ready ? `cmp:${ids.join('-')}` : null, async () => {
     const [st, rr, hist] = await Promise.all([
       supabase.from('driver_standings').select('*').in('driver_id', ids).then(must),
-      supabase.from('race_results').select('race_id, driver_id, position, grid, status, session, races(round, season_id, name)').in('driver_id', ids).eq('session', 'carrera').then(must),
+      supabase.from('race_results').select('race_id, driver_id, position, grid, status, session, races!inner(round, season_id, name, seasons!inner(hidden))').in('driver_id', ids).eq('session', 'carrera').eq('races.seasons.hidden', false).then(must),
       supabase.from('driver_rating_history').select('driver_id, new_rating, changed_at').in('driver_id', ids).order('changed_at').then(must),
     ]);
     return { st, rr, hist };
