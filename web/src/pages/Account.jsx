@@ -6,6 +6,7 @@ import { useBase } from '../lib/data';
 import { roleLabel } from '../lib/format';
 import { PageHead, Loading } from '../components/ui';
 import { MOOD } from './Market';
+import { FlairEditor } from '../components/DriverFlair';
 
 /** El piloto carga cómo está en su equipo; se ve en el mercado de pilotos. */
 function MyMood({ driverId }) {
@@ -216,6 +217,7 @@ function Profile() {
         {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status" style={{ marginTop: 12 }}>{msg.t}</div>}
       </div>
       {me.role === 'piloto' && me.driver_id && <MyMood driverId={me.driver_id} />}
+      {me.role === 'piloto' && me.driver_id && base.data?.driver[me.driver_id] && <FlairEditor driver={base.data.driver[me.driver_id]} drivers={base.data.drivers} />}
       {me.role !== 'jefe' && <SoyJefe />}
     </div>
   );

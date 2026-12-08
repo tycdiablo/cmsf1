@@ -8,6 +8,8 @@ import { useReveal } from '../lib/reveal';
 import NotFound from './NotFound';
 import { DriverExtras } from '../components/ProfileExtras';
 import BrandingHistory from '../components/BrandingHistory';
+import Helmet from '../components/Helmet';
+import { Achievements, achievementsOf, RivalDuel } from '../components/DriverFlair';
 
 function HeadToHead({ b, driver, entries, results }) {
   // Por temporada: compañero(s) y cuántas veces terminó adelante en carrera.
@@ -62,7 +64,12 @@ export default function DriverDetail() {
       : [];
     const tag = (r) => ({ ...r, season_id: raceById[r.race_id]?.season_id });
     const real = (r) => !!raceById[r.race_id];
-    return { history, standings, entries, results: myResults.filter(real).map(tag), h2h: [...mateResults.filter(real).map(tag)], raceById };
+    const [flair, dotd] = await Promise.all([
+      supabase.from('driver_flair').select('*').eq('driver_id', driver.id).maybeSingle().then((r) => r.data),
+      supabase.from('races').select('id', { count: 'exact', head: true }).eq('driver_of_day_id', driver.id).then((r) => r.count ?? 0),
+    ]);
+    const rivalResults = flair?.rival_id ? await supabase.from('race_results').select('*').eq('driver_id', flair.rival_id).then((r) => (r.data ?? []).filter(real)) : [];
+    return { history, standings, entries, results: myResults.filter(real).map(tag), h2h: [...mateResults.filter(real).map(tag)], raceById, flair, dotd, rivalResults };
   }, [driver?.id]);
   useReveal(!!q.data);
 
@@ -88,6 +95,7 @@ export default function DriverDetail() {
             <p className="kicker" style={{ color: '#a3a3b5' }}>{team?.name ?? 'Sin equipo'}{driver.nationality ? ` · ${driver.nationality}` : ''}</p>
             <h1 className="display h1">{driver.number != null && <span style={{ opacity: 0.55 }}>{driver.number} </span>}<Name name={driver.name} /></h1>
             {driver.code && <p className="display" style={{ fontSize: '1.6rem', margin: '6px 0 0' }}>{driver.code}</p>}
+            {q.data?.flair?.catchphrase && <p className="flair-quote">«{q.data.flair.catchphrase}»</p>}
           </div>
           {driver.photo_url && <img src={driver.photo_url} alt={`Foto de ${driver.name}`} style={{ maxHeight: 220, width: 'auto' }} />}
         </div>
@@ -159,7 +167,32 @@ export default function DriverDetail() {
                 </ul>
               </div>
             )}
-            {driver.helmet_url && <figure className="panel pad reveal" style={{ margin: 0 }}><img src={driver.helmet_url} alt={`Casco de ${driver.name}`} /><figcaption className="faint">Casco</figcaption></figure>}
+            {q.data && (
+              <div className="panel pad reveal flair-card">
+                <h2 className="h3" style={{ marginTop: 0 }}>Casco y perfil</h2>
+                {driver.helmet_url && !q.data.flair?.helmet_pattern ? <img src={driver.helmet_url} alt={`Casco de ${driver.name}`} /> : <Helmet flair={q.data.flair} fallback={team?.color_primary} number={driver.number} size={200} title={`Casco de ${driver.name}`} />}
+                {(q.data.flair?.celebration || q.data.flair?.walkout_song) && (
+                  <dl className="market-facts">
+                    {q.data.flair.celebration && <div><dt>Festejo</dt><dd>{q.data.flair.celebration}</dd></div>}
+                    {q.data.flair.walkout_song && <div><dt>Canción de entrada</dt><dd>🎵 {q.data.flair.walkout_song}</dd></div>}
+                  </dl>
+                )}
+                {!q.data.flair && <p className="faint" style={{ fontSize: '0.8rem', margin: '6px 0 0' }}>El piloto puede elegir su casco, frase, festejo y rival desde Mi cuenta.</p>}
+              </div>
+            )}
+            {q.data && (
+              <div className="panel pad reveal">
+                <h2 className="h3" style={{ marginTop: 0 }}>Logros</h2>
+                <Achievements list={achievementsOf(q.data.results, q.data.dotd)} />
+              </div>
+            )}
+            {q.data?.flair?.rival_id && b.driver[q.data.flair.rival_id] && (
+              <div className="panel pad reveal">
+                <h2 className="h3" style={{ marginTop: 0 }}>Rivalidad</h2>
+                <RivalDuel me={driver} rival={b.driver[q.data.flair.rival_id]} myResults={q.data.results} rivalResults={q.data.rivalResults} />
+              </div>
+            )}
+            {driver.helmet_url && q.data?.flair?.helmet_pattern && <figure className="panel pad reveal" style={{ margin: 0 }}><img src={driver.helmet_url} alt={`Casco de ${driver.name}`} /><figcaption className="faint">Casco</figcaption></figure>}
             <div className="panel pad reveal">
               <h2 className="h3" style={{ marginBottom: 10 }}>Contra el compañero</h2>
               {q.data ? <HeadToHead b={b} driver={driver} entries={q.data.entries} results={[...q.data.results, ...q.data.h2h]} /> : <Loading rows={2} />}
