@@ -1,7 +1,8 @@
 # Modelos 3D de los monoplazas (cámara delantera)
 
-No se pudo descargar el modelo de CGTrader desde acá (hace falta iniciar sesión en esa página), así que
-el modelo lo ponés vos. Mientras no haya archivos, la cámara dibuja un monoplaza simple con los colores del equipo.
+Ya hay un modelo cargado: `f1-car.glb` («F1 2026 concept» de Qvist_designs, CC BY 4.0, simplificado y con zonas de
+pintura para las liveries; ver `scripts/modelo-auto/LEEME.md`). Si no hubiera ningún archivo, la cámara dibuja un
+monoplaza simple con los colores del equipo.
 
 ## Dónde ponerlo
 Copiá los archivos **.glb** (o .gltf exportado como glb) en esta carpeta: `web/public/models/`

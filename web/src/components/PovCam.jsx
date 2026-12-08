@@ -50,6 +50,28 @@ function loadModel(file, yaw) {
   return p;
 }
 
+/**
+ * Livery: el modelo trae materiales por zona (paint_primary, paint_secondary, carbon, tyre, rim). Cada auto usa una copia
+ * con los colores de su equipo; si el equipo no tiene color secundario (o es igual al principal) se usa uno que contraste.
+ */
+function contrast(hex) {
+  const c = new THREE.Color(hex);
+  return (c.r * 0.299 + c.g * 0.587 + c.b * 0.114) > 0.55 ? '#15151e' : '#f4f4f7';
+}
+function paintLivery(root, team) {
+  const primary = team?.color_primary ?? '#888888';
+  let secondary = team?.color_secondary;
+  if (!secondary || secondary.toLowerCase() === String(primary).toLowerCase()) secondary = contrast(primary);
+  const cache = {};
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const name = o.material.name;
+    if (name !== 'paint_primary' && name !== 'paint_secondary') return;
+    cache[name] ??= (() => { const m = o.material.clone(); m.color.set(name === 'paint_primary' ? primary : secondary); return m; })();
+    o.material = cache[name];
+  });
+}
+
 function procCar(color) {
   const g = new THREE.Group();
   const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.4 });
@@ -155,6 +177,7 @@ export default function PovCam({ track, lengthKm, carsRef, info, followId, showN
       }).then((model) => {
         if (!model) return;
         const clone = model.clone(true);
+        paintLivery(clone, d?.team ?? { color_primary: d?.color });
         m.clear();
         m.add(clone);
       });
@@ -189,6 +212,8 @@ export default function PovCam({ track, lengthKm, carsRef, info, followId, showN
         if (r.id === fid) me = { ...r, p, tan };
       }
       for (const [id, m] of meshes) if (!seen.has(id)) m.visible = false;
+      // Los autos a más de 350 m no se ven en pantalla: no se dibujan (así anda bien en el celular)
+      if (me) for (const [id, m] of meshes) if (m.visible && id !== fid && Math.hypot(m.position.x - me.p.x, m.position.z - me.p.z) > 350) m.visible = false;
       if (me) {
         const cp = new THREE.Vector3(me.p.x - me.tan.z * me.lat, 0.95, me.p.z + me.tan.x * me.lat);
         camera.position.copy(cp).addScaledVector(me.tan, 0.4);
@@ -236,7 +261,7 @@ export default function PovCam({ track, lengthKm, carsRef, info, followId, showN
       <div className="pov-view" ref={box}>
         <div className="pov-hud"><b>{(info[followId]?.name ?? '').toUpperCase()}</b><span ref={hud} /></div>
       </div>
-      <p className="faint" style={{ fontSize: '0.78rem', margin: '6px 0 0' }}>Vista desde el auto. Los otros monoplazas tienen colisión: se esquivan y no se atraviesan. Modelos 3D: ver <code>web/public/models/LEEME.md</code>.</p>
+      <p className="faint" style={{ fontSize: '0.78rem', margin: '6px 0 0' }}>Vista desde el auto. Los otros monoplazas tienen colisión: se esquivan y no se atraviesan, y cada uno lleva los colores de su equipo. Modelo 3D: «<a href="https://sketchfab.com/3d-models/f1-2026-concept-polygon-model-ea3bde709b1e4dc9b0ec8557d106ed42" target="_blank" rel="noreferrer">F1 2026 concept</a>» de Qvist_designs (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>), simplificado y pintado con las liveries de CM'S F1.</p>
     </div>
   );
 }
