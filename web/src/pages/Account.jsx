@@ -1,10 +1,42 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { useBase } from '../lib/data';
 import { roleLabel } from '../lib/format';
 import { PageHead, Loading } from '../components/ui';
+import { MOOD } from './Market';
+
+/** El piloto carga cómo está en su equipo; se ve en el mercado de pilotos. */
+function MyMood({ driverId }) {
+  const [mood, setMood] = useState(null);
+  const [note, setNote] = useState('');
+  const [msg, setMsg] = useState(null);
+  useEffect(() => {
+    supabase.from('driver_mood').select('*').eq('driver_id', driverId).maybeSingle().then(({ data }) => { if (data) { setMood(data.mood); setNote(data.note ?? ''); } });
+  }, [driverId]);
+  const save = async (e) => {
+    e.preventDefault();
+    const { error } = await supabase.rpc('set_my_mood', { p_mood: mood, p_note: note });
+    setMsg(error ? { err: true, t: error.message } : { t: 'Listo: se ve en el mercado de pilotos.' });
+  };
+  return (
+    <form className="panel pad form" onSubmit={save}>
+      <h3 className="h4" style={{ marginTop: 0 }}>Mi felicidad en el equipo</h3>
+      <p className="muted" style={{ marginTop: 0 }}>Es opcional y público: aparece en <Link to="/mercado">el mercado de pilotos</Link>.</p>
+      <div className="mood-pick" role="radiogroup" aria-label="Cómo estás">
+        {Object.entries(MOOD).map(([k, [e, l]]) => (
+          <button key={k} type="button" role="radio" aria-checked={mood === Number(k)} className={mood === Number(k) ? 'on' : ''} onClick={() => setMood(Number(k))} title={l}>
+            <span aria-hidden="true">{e}</span><small>{l}</small>
+          </button>
+        ))}
+      </div>
+      <div className="field"><label htmlFor="mood-n">Un comentario (opcional)</label><input id="mood-n" maxLength={280} value={note} onChange={(e) => setNote(e.target.value)} /></div>
+      <button className="btn small" disabled={!mood}>Guardar</button>
+      {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status" style={{ marginTop: 12 }}>{msg.t}</div>}
+    </form>
+  );
+}
 
 /** Revisa un código de invitación y, si es de jefe sin equipo, deja elegir el equipo. */
 function useInvite(code) {
@@ -183,6 +215,7 @@ function Profile() {
         </form>
         {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status" style={{ marginTop: 12 }}>{msg.t}</div>}
       </div>
+      {me.role === 'piloto' && me.driver_id && <MyMood driverId={me.driver_id} />}
       {me.role !== 'jefe' && <SoyJefe />}
     </div>
   );

@@ -1248,3 +1248,21 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .market-form h3 { margin: 0; }
 .market-teams { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .market-teams legend { font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+
+/* Mercado v2: subastas, contrato y felicidad */
+.market-card.auction { box-shadow: inset 3px 0 0 var(--red); }
+.market-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 14px; margin: 10px 0 0; }
+.market-facts dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--faint, #888); }
+.market-facts dd { margin: 2px 0 0; font-weight: 700; }
+.market-box { border: 1px solid var(--line, #ddd); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+.market-bid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.market-bid input { width: 110px; }
+.market-bids { margin: 8px 0 0; padding-left: 20px; font-size: 0.88rem; }
+.market-bids li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 2px 0; }
+.market-bids b { margin-left: auto; }
+.market-mood { margin: 8px 0 0; font-size: 0.92rem; }
+.market-mini { margin-top: 10px; border-top: 1px solid var(--line, #ddd); padding-top: 10px; }
+.mood-pick { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.mood-pick button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--panel); cursor: pointer; font-size: 1.5rem; }
+.mood-pick button small { font-size: 0.68rem; }
+.mood-pick button.on { border-color: var(--red); box-shadow: 0 0 0 2px var(--red) inset; }
