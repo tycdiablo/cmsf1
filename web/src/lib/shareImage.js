@@ -119,13 +119,13 @@ export async function resultsImage(spec) {
 
 /**
  * Comparte la imagen: en el celular abre el menú de compartir (WhatsApp, Instagram…); si el navegador no puede
- * compartir archivos, la descarga. Devuelve 'shared', 'downloaded' o 'cancelled'.
+ * compartir archivos (o si se pide `download`), la descarga. Devuelve 'shared', 'downloaded' o 'cancelled'.
  */
-export async function shareResultsImage(spec) {
+export async function shareResultsImage(spec, { download = false } = {}) {
   const blob = await resultsImage(spec);
   const name = `${(spec.file ?? 'resultados').replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}.png`;
   const file = typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null;
-  if (file && navigator.canShare?.({ files: [file] })) {
+  if (!download && file && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: `${spec.title} · ${spec.subtitle ?? ''}`.trim() });
       return 'shared';

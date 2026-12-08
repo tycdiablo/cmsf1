@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -25,7 +25,7 @@ const minPrice = (rating) => Math.round(((Math.max(1, Number(rating) || 60) ** 2
 const toLocalInput = (iso) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '');
 
 const empty = { driver_id: '', driver_name: '', current_team_id: '', target_team_id: '', interested_team_ids: [], status: 'rumor', notes: '', published: true, sort: 0,
-  min_price_m: '', auction: false, auction_ends_at: '', asking_price_m: '', release_clause_m: '', contract_until: '', contract_option: '', contract_role: '' };
+  min_price_m: '', auction: false, auction_starts_at: '', auction_ends_at: '', asking_price_m: '', release_clause_m: '', contract_until: '', contract_option: '', contract_role: '' };
 
 /** Formulario de los admins para cargar o editar un piloto en el mercado. */
 function MarketForm({ b, row, onDone, onCancel }) {
@@ -33,7 +33,7 @@ function MarketForm({ b, row, onDone, onCancel }) {
     if (!row) return empty;
     const s = (v) => (v == null ? '' : v);
     return { ...empty, ...Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Array.isArray(v) ? v : s(v)])),
-      auction: !!row.auction_state, auction_ends_at: toLocalInput(row.auction_ends_at), published: row.published };
+      auction: !!row.auction_state, auction_starts_at: toLocalInput(row.auction_starts_at), auction_ends_at: toLocalInput(row.auction_ends_at), published: row.published };
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -59,7 +59,7 @@ function MarketForm({ b, row, onDone, onCancel }) {
       current_team_id: n(f.current_team_id), target_team_id: n(f.target_team_id),
       interested_team_ids: f.interested_team_ids.map(Number), status: f.status,
       notes: t(f.notes), published: !!f.published, sort: Number(f.sort) || 0,
-      min_price_m: n(f.min_price_m), auction_ends_at: f.auction && f.auction_ends_at ? new Date(f.auction_ends_at).toISOString() : null,
+      min_price_m: n(f.min_price_m), auction_starts_at: f.auction && f.auction_starts_at ? new Date(f.auction_starts_at).toISOString() : null, auction_ends_at: f.auction && f.auction_ends_at ? new Date(f.auction_ends_at).toISOString() : null,
       auction_state: f.auction ? (row?.auction_state ?? 'abierta') : null,
       asking_price_m: n(f.asking_price_m), release_clause_m: n(f.release_clause_m),
       contract_until: t(f.contract_until), contract_option: t(f.contract_option), contract_role: t(f.contract_role),
@@ -104,6 +104,8 @@ function MarketForm({ b, row, onDone, onCancel }) {
             <div className="field"><label htmlFor="mk-min">Precio mínimo (millones)</label>
               <input id="mk-min" type="number" min="0" step="0.1" value={f.min_price_m} onChange={(e) => set('min_price_m', e.target.value)} />
               {rating != null && <span className="hint">Sugerido por su valoración ({rating}): $ {minPrice(rating)} M</span>}</div>
+            <div className="field"><label htmlFor="mk-start">Abre</label><input id="mk-start" type="datetime-local" value={f.auction_starts_at} onChange={(e) => set('auction_starts_at', e.target.value)} />
+              <span className="hint">Vacío: ya se puede ofertar.</span></div>
             <div className="field"><label htmlFor="mk-end">Cierra</label><input id="mk-end" type="datetime-local" value={f.auction_ends_at} onChange={(e) => set('auction_ends_at', e.target.value)} />
               <span className="hint">Vacío: sigue abierta hasta que la cierre un admin.</span></div>
           </div>
@@ -217,6 +219,7 @@ export default function Market({ adminView = false }) {
   const [pricing, setPricing] = useState(null);
   const [showBids, setShowBids] = useState({});
   const [msg, setMsg] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
   const q = useQuery('market', async () => {
     const [rows, bids, moods] = await Promise.all([
       supabase.from('driver_market').select('*').order('sort').order('updated_at', { ascending: false }).then(must),
@@ -227,6 +230,17 @@ export default function Market({ adminView = false }) {
   });
   const rows = useMemo(() => (q.data?.rows ?? []).filter((r) => filter === 'todos' || (filter === 'subastas' ? r.auction_state === 'abierta' : r.status === filter))
     .sort((a, c) => (c.auction_state === 'abierta') - (a.auction_state === 'abierta') || ORDER.indexOf(a.status) - ORDER.indexOf(c.status) || a.sort - c.sort), [q.data, filter]);
+
+  // Apertura del mercado: la primera subasta que todavía no abrió
+  const openAt = useMemo(() => {
+    const t = (q.data?.rows ?? []).filter((r) => r.auction_state === 'abierta' && r.auction_starts_at).map((r) => new Date(r.auction_starts_at).getTime()).filter((x) => x > now);
+    return t.length ? Math.min(...t) : null;
+  }, [q.data, now]);
+  useEffect(() => {
+    if (!openAt) return undefined;
+    const id = setTimeout(() => setNow(Date.now()), Math.min(2147483000, openAt - Date.now() + 500));
+    return () => clearTimeout(id);
+  }, [openAt]);
 
   if (base.error || q.error) return <div className="wrap section"><ErrorBox error={base.error || q.error} /></div>;
   if (!base.data || q.loading) return <div className="wrap section"><Loading rows={6} /></div>;
@@ -257,16 +271,26 @@ export default function Market({ adminView = false }) {
   const body = (
     <>
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
+      {openAt && (
+        <div className="soon market-soon" style={{ marginBottom: 20 }}>
+          <p className="kicker" style={{ margin: '0 0 8px' }}>El mercado de pilotos abre en</p>
+          <Countdown to={new Date(openAt).toISOString()} />
+          <p style={{ marginTop: 14, color: '#c9c9d6' }}>
+            {fmtDateTime(new Date(openAt).toISOString())} · {q.data.rows.filter((r) => r.auction_state === 'abierta').length} pilotos libres salen a subasta entre los jefes de equipo.
+            {isAdmin ? ' (Los admins ya ven la lista; el resto la ve cuando abre.)' : ''}
+          </p>
+        </div>
+      )}
       {isAdmin && !edit && <p style={{ margin: '0 0 12px' }}><button className="btn" onClick={() => setEdit('new')}>Cargar un piloto al mercado</button></p>}
       {isAdmin && edit && <MarketForm b={b} row={edit === 'new' ? null : edit} onDone={reload} onCancel={() => setEdit(null)} />}
-      <div className="seg" role="group" aria-label="Filtrar" style={{ margin: '12px 0', flexWrap: 'wrap' }}>
+      {!(openAt && !isAdmin) && <div className="seg" role="group" aria-label="Filtrar" style={{ margin: '12px 0', flexWrap: 'wrap' }}>
         {[['todos', 'Todos'], ['subastas', 'Subastas abiertas'], ...ORDER.map((k) => [k, MARKET_STATUS[k][0]])].map(([k, l]) => {
           const n = counts(k);
           if (k !== 'todos' && !n) return null;
           return <button key={k} type="button" className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l} ({n})</button>;
         })}
-      </div>
-      {!rows.length ? <p className="muted">{q.data.rows.length ? 'No hay pilotos con ese filtro.' : 'Todavía no hay pilotos en el mercado.'}</p> : (
+      </div>}
+      {openAt && !isAdmin ? null : !rows.length ? <p className="muted">{q.data.rows.length ? 'No hay pilotos con ese filtro.' : 'Todavía no hay pilotos en el mercado.'}</p> : (
         <ul className="market-list">
           {rows.map((r) => {
             const d = r.driver_id ? b.driver[r.driver_id] : null;
@@ -274,8 +298,9 @@ export default function Market({ adminView = false }) {
             const [label, help] = MARKET_STATUS[r.status] ?? [r.status, ''];
             const bids = bidsOf(r.id);
             const best = bids[0];
-            const open = r.auction_state === 'abierta' && (!r.auction_ends_at || new Date(r.auction_ends_at) > Date.now());
-            const ended = r.auction_state === 'abierta' && !open;
+            const notYet = r.auction_state === 'abierta' && r.auction_starts_at && new Date(r.auction_starts_at).getTime() > now;
+            const open = r.auction_state === 'abierta' && !notYet && (!r.auction_ends_at || new Date(r.auction_ends_at) > Date.now());
+            const ended = r.auction_state === 'abierta' && !open && !notYet;
             const mood = d ? q.data.moods[d.id] : null;
             const canPrice = !!cur && myTeam === r.current_team_id;
             return (
@@ -289,7 +314,7 @@ export default function Market({ adminView = false }) {
                       {tgt && <> <span aria-hidden="true">→</span> <Stripe team={tgt} /> <b>{tgt.name}</b></>}
                     </div>
                   </div>
-                  <span className="tag market-tag" title={help}>{r.auction_state === 'abierta' ? (open ? 'En subasta' : 'Subasta terminada') : label}</span>
+                  <span className="tag market-tag" title={help}>{r.auction_state === 'abierta' ? (notYet ? 'Sale a subasta' : open ? 'En subasta' : 'Subasta terminada') : label}</span>
                 </div>
 
                 {r.auction_state ? (
@@ -297,9 +322,10 @@ export default function Market({ adminView = false }) {
                     <dl className="market-facts">
                       <div><dt>Precio mínimo</dt><dd>{money(r.min_price_m) ?? '—'}</dd></div>
                       <div><dt>Mejor oferta</dt><dd>{best ? <>{money(best.amount_m)} <small className="faint">{team(best.team_id)?.name}</small></> : 'Sin ofertas'}</dd></div>
-                      <div><dt>{r.auction_state === 'abierta' ? (open ? 'Cierra' : 'Cerró') : 'Resultado'}</dt><dd>
+                      <div><dt>{r.auction_state === 'abierta' ? (notYet ? 'Abre' : open ? 'Cierra' : 'Cerró') : 'Resultado'}</dt><dd>
                         {r.auction_state === 'adjudicada' ? <>{team(r.winner_team_id)?.name} · {money(r.winner_amount_m)}</>
                           : r.auction_state === 'desierta' ? 'Desierta'
+                          : notYet ? fmtDateTime(r.auction_starts_at)
                           : r.auction_ends_at ? (open ? <Countdown to={r.auction_ends_at} compact /> : fmtDateTime(r.auction_ends_at)) : 'Cuando la cierre un admin'}
                       </dd></div>
                     </dl>
