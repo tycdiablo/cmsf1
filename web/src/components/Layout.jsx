@@ -13,6 +13,7 @@ const LINKS = [
   ['/clasificacion', 'Tablas'],
   ['/equipos', 'Equipos'],
   ['/pilotos', 'Pilotos'],
+  ['/mercado', 'Mercado'],
   ['/prode', 'Prode'],
   ['/simulador', 'Simulador'],
 ];
@@ -103,6 +104,7 @@ export default function Layout() {
             <Link to="/clasificacion">Tablas</Link>
             <Link to="/historia">Temporadas anteriores</Link>
             <Link to="/reglamento">Reglamento</Link>
+            <Link to="/mercado">Mercado de pilotos</Link>
             <Link to="/prode">Prode</Link>
             <Link to="/guias">Guías</Link>
             <Link to="/guias/por-que-no-se-puede-amanar">¿Se puede amañar?</Link>
