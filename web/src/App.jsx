@@ -27,6 +27,7 @@ import Tools from './pages/Tools';
 import NotFound from './pages/NotFound';
 import Simulator from './pages/Simulator';
 import Market from './pages/Market';
+import ResetPassword from './pages/ResetPassword';
 import { Loading } from './components/ui';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -57,6 +58,7 @@ export default function App() {
         <Route path="verificar" element={<Verify />} />
         <Route path="prode" element={<Prode />} />
         <Route path="mercado" element={<Market />} />
+        <Route path="restablecer" element={<ResetPassword />} />
         <Route path="simulador" element={<Simulator />} />
         <Route path="guias" element={<Guides />} />
         <Route path="guias/:slug" element={<Guides />} />
