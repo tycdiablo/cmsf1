@@ -42,8 +42,9 @@ function redPeriods(events, t) {
   const out = [];
   for (const e of events) {
     if (e.kind !== 'red' || e.t > t) continue;
-    const g = events.find((x) => x.kind === 'green' && x.t > e.t);
-    if (g) out.push({ a: e.t, b: g.t });
+    // Si todavía no se transmitió la reanudación, la roja sigue: el reloj queda congelado hasta ahora
+    const g = events.find((x) => x.kind === 'green' && x.t > e.t && x.t <= t);
+    out.push(g ? { a: e.t, b: g.t } : { a: e.t, b: Math.max(e.t, t), open: true });
   }
   return out.sort((x, y) => x.a - y.a);
 }
@@ -99,9 +100,9 @@ export default function SessionLive({ sim }) {
   const t = instant ? Infinity : now - startMs - BROADCAST_DELAY_MS; // tiempo de sesión
   const phase = sim.status === 'anulada' ? 'anulada' : now < startMs ? 'pre' : now < endMs + BROADCAST_DELAY_MS && !instant ? 'live' : 'post';
   const reds = redPeriods(feed.events, t);
-  const redKey = reds.map((r) => `${r.a}-${r.b}`).join(',');
+  const redKey = reds.map((r) => `${r.a}-${r.open ? Math.floor(r.b / 1000) : r.b}`).join(',');
   const segs = useMemo(() => withReds(segments(sim), reds), [sim.id, redKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const redNow = reds.find((r) => t >= r.a && t < r.b) ?? null;
+  const redNow = reds.find((r) => r.open || (t >= r.a && t < r.b)) ?? null;
   // Tiempo de reloj detenido entre dos momentos (por banderas rojas)
   const pausedBetween = (from, to) => reds.reduce((acc, r) => acc + Math.max(0, Math.min(r.b, to) - Math.max(r.a, from)), 0);
   const cur = segs.find((s) => t < s.flag) ?? segs[segs.length - 1];
