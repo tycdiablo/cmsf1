@@ -34,11 +34,35 @@ function useClock(offset) {
 }
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
+/**
+ * Banderas rojas ya transmitidas (hasta el tiempo t): [{ a: empieza, b: se reanuda }]. Como en el motor, el reloj se
+ * detiene: la tanda en curso y las que siguen terminan más tarde.
+ */
+function redPeriods(events, t) {
+  const out = [];
+  for (const e of events) {
+    if (e.kind !== 'red' || e.t > t) continue;
+    const g = events.find((x) => x.kind === 'green' && x.t > e.t);
+    if (g) out.push({ a: e.t, b: g.t });
+  }
+  return out.sort((x, y) => x.a - y.a);
+}
+function withReds(segs, reds) {
+  const out = segs.map((g) => ({ ...g }));
+  for (const r of reds) {
+    const dur = r.b - r.a;
+    const i = out.findIndex((g) => r.a >= g.start && r.a < g.end);
+    if (i < 0) continue;
+    for (let k = i; k < out.length; k++) { if (k > i) out[k].start += dur; out[k].end += dur; out[k].flag += dur; }
+  }
+  return out;
+}
+
 /** Tandas de la clasificación en tiempo de sesión (igual que el motor). */
 function segments(sim) {
   const f = sim.input.format ?? {};
   const base = sim.input.circuit.base_lap_ms;
-  if (sim.session.startsWith('practica')) return [{ name: 'FP', start: 0, end: f.duration_ms ?? 1800000, keep: 0 }];
+  if (sim.session.startsWith('practica')) { const d = f.duration_ms ?? 1800000; return [{ name: 'FP', start: 0, end: d, flag: d + base, keep: 0 }]; }
   const n = sim.input.drivers.length;
   const cut2 = n > 15 ? n - Math.ceil((n - 10) / 2) : n;
   const list = cut2 === n ? [[1, Math.min(10, n)], [3, 0]] : [[1, cut2], [2, Math.min(10, cut2)], [3, 0]];
@@ -74,7 +98,12 @@ export default function SessionLive({ sim }) {
   const instant = endMs - startMs < 30000;
   const t = instant ? Infinity : now - startMs - BROADCAST_DELAY_MS; // tiempo de sesión
   const phase = sim.status === 'anulada' ? 'anulada' : now < startMs ? 'pre' : now < endMs + BROADCAST_DELAY_MS && !instant ? 'live' : 'post';
-  const segs = useMemo(() => segments(sim), [sim.id]);
+  const reds = redPeriods(feed.events, t);
+  const redKey = reds.map((r) => `${r.a}-${r.b}`).join(',');
+  const segs = useMemo(() => withReds(segments(sim), reds), [sim.id, redKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const redNow = reds.find((r) => t >= r.a && t < r.b) ?? null;
+  // Tiempo de reloj detenido entre dos momentos (por banderas rojas)
+  const pausedBetween = (from, to) => reds.reduce((acc, r) => acc + Math.max(0, Math.min(r.b, to) - Math.max(r.a, from)), 0);
   const cur = segs.find((s) => t < s.flag) ?? segs[segs.length - 1];
   const label = isTest ? 'Test de pretemporada' : SESSION_LABEL[sim.session] ?? sim.session;
   const [copied, setCopied] = useState('');
@@ -126,7 +155,7 @@ export default function SessionLive({ sim }) {
   // Reloj: "cuánto falta" o "cuánto va" (se recuerda la elección)
   const [clockMode, setClockMode] = useState(() => { try { return localStorage.getItem('cmsf1-clock') ?? 'left'; } catch { return 'left'; } });
   const flipClock = () => { const n = clockMode === 'left' ? 'elapsed' : 'left'; setClockMode(n); try { localStorage.setItem('cmsf1-clock', n); } catch { /* sin storage */ } };
-  const elapsed = phase === 'live' && cur ? Math.max(0, t - cur.start) : 0;
+  const elapsed = phase === 'live' && cur ? Math.max(0, t - cur.start - pausedBetween(cur.start, t)) : 0;
   // OUT LAP / IN LAP de cada piloto en este momento (la vuelta rápida no lleva etiqueta)
   const byDriverLaps = useMemo(() => lapsByDriver(feed.laps), [feed.laps]);
   const tSec = Math.floor(t / 1000);
@@ -148,8 +177,8 @@ export default function SessionLive({ sim }) {
   const text = () => buildText(isTest ? sim.races.name : `${sim.races.name} · ${label}`, [...items, ...(resultText ? [{ type: 'summary', text: resultText }] : [])]).replace(/\*V\* · /g, '');
   const copy = async () => { try { await navigator.clipboard.writeText(text()); setCopied('ok'); setTimeout(() => setCopied(''), 2000); } catch { setCopied('error'); } };
 
-  const remaining = phase === 'live' && cur ? (t < cur.start ? cur.start - t : cur.end - t) : 0;
-  const clockLabel = phase !== 'live' || !cur ? '' : t < cur.start ? `Arranca la ${cur.name} en` : t < cur.end ? `${cur.name === 'FP' ? 'Termina en' : `${cur.name} · quedan`}` : 'Bandera a cuadros: últimas vueltas';
+  const remaining = phase === 'live' && cur ? (t < cur.start ? cur.start - t : Math.max(0, cur.end - t - pausedBetween(t, cur.end))) : 0;
+  const clockLabel = phase !== 'live' || !cur ? '' : redNow ? '🟥 Bandera roja · reloj detenido' : t < cur.start ? `Arranca la ${cur.name} en` : t < cur.end ? `${cur.name === 'FP' ? 'Termina en' : `${cur.name} · quedan`}` : 'Bandera a cuadros: últimas vueltas';
 
   return (
     <div className="live">
