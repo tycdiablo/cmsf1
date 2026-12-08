@@ -70,6 +70,9 @@ function wall(P, T, off, h, color) {
   return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.8 }));
 }
 
+// Posición de la cámara T-cam respecto del auto (metros; +z es hacia adelante)
+const TCAM = { x: 0, y: 1.2, z: -0.6, lookY: 0.55, lookZ: 14 };
+
 const wrapD = (d, L) => ((((d + L / 2) % L) + L) % L) - L / 2;
 
 export default function Map3D({ track, circuitSlug, lengthKm, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height }) {
@@ -213,11 +216,18 @@ export default function Map3D({ track, circuitSlug, lengthKm, carsRef, info, fol
     el.appendChild(renderer.domElement);
     Object.assign(renderer.domElement.style, { width: '100%', display: 'block', touchAction: 'none' });
     const resize = () => {
-      const w = el.clientWidth, h = height ?? Math.max(260, Math.min(window.innerHeight * 0.8, Math.round(w * 9 / 16)));
+      // En pantalla completa ocupa todo el alto disponible
+      const isFull = el.parentElement?.classList.contains('map3d-full') || document.fullscreenElement === el.parentElement;
+      const w = el.clientWidth, h = isFull ? Math.max(200, window.innerHeight) : height ?? Math.max(260, Math.min(window.innerHeight * 0.8, Math.round(w * 9 / 16)));
       renderer.setSize(w, h, false); renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.updateProjectionMatrix();
     };
     resize();
     const ro = new ResizeObserver(resize); ro.observe(el);
+    window.addEventListener('resize', resize);
+    document.addEventListener('fullscreenchange', resize);
+    // Doble clic (o doble toque) sobre la imagen: pantalla completa
+    const onDbl = () => toggleFullRef.current?.();
+    renderer.domElement.addEventListener('dblclick', onDbl);
 
     // Vista general: se gira arrastrando, rueda para acercar
     const orbit = { yaw: 0.6, pitch: 0.75, dist: span * 0.95, drag: null };
@@ -367,8 +377,16 @@ export default function Map3D({ track, circuitSlug, lengthKm, carsRef, info, fol
         camPos.lerp(cp, cut ? 1 : Math.min(1, dt * 6));
         camLook.lerp(me.p.clone().addScaledVector(me.tan, 10).setY(me.p.y + 0.9), cut ? 1 : Math.min(1, dt * 8)); fov = 60;
       } else if (camMode === 'onboard') {
-        const cp = me.p.clone().addScaledVector(me.tan, 0.3); cp.y = me.p.y + 0.95;
-        camPos.copy(cp); camLook.copy(me.p).addScaledVector(me.tan, 30); camLook.y = at(me.s + 30).p.y + 0.75; fov = 72;
+        // T-cam: arriba de la toma de aire, detrás de la cabeza del piloto; se ven la trompa, el halo y las ruedas delanteras
+        const car = meshes.get(target);
+        car.updateMatrixWorld();
+        const shake = Math.sin(now * 0.07) * 0.004 + Math.sin(now * 0.031) * 0.003;
+        camPos.copy(car.localToWorld(v.set(TCAM.x, TCAM.y + shake, TCAM.z)));
+        // Mira hacia donde va la pista (en las curvas gira con el auto, no con la cuerda)
+        const ahead = at(me.s + 25).p;
+        const fwd = car.localToWorld(v.set(0, TCAM.lookY, TCAM.lookZ)).clone();
+        camLook.copy(fwd.lerp(new THREE.Vector3(ahead.x, ahead.y + 0.6, ahead.z), 0.15));
+        fov = 68;
       } else if (camMode === 'heli') {
         const cp = me.p.clone().addScaledVector(me.tan, -45).add(new THREE.Vector3(-me.tan.z * 30, 65, me.tan.x * 30));
         camPos.lerp(cp, cut ? 1 : Math.min(1, dt * 1.5));
@@ -384,7 +402,6 @@ export default function Map3D({ track, circuitSlug, lengthKm, carsRef, info, fol
       camera.position.copy(camPos);
       camera.lookAt(camLook);
       // En onboard no se ve el auto propio
-      if (me && camMode === 'onboard') meshes.get(target).visible = false;
       // Lejos de la cámara no se dibujan (rendimiento en celulares), salvo en la vista general
       if (camMode !== 'overview') for (const m of meshes.values()) if (m.visible && m.position.distanceTo(camera.position) > 1600) m.visible = false;
       renderer.render(scene, camera);
@@ -415,6 +432,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, carsRef, info, fol
         if (hudName.current) {
           hudName.current.textContent = camMode === 'overview' ? 'VISTA GENERAL' : d ? `${posOf[target] ? `P${posOf[target]}  ` : ''}${d.name.toUpperCase()}` : '';
           hudName.current.parentElement.style.setProperty('--team', d?.color ?? '#e10600');
+          hudName.current.parentElement.classList.toggle('top', camMode === 'onboard');
         }
         if (hudSub.current) {
           const t = camMode === 'onboard' && me ? tele?.(((me.s / Lm) % 1 + 1) % 1) : null;
@@ -430,6 +448,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, carsRef, info, fol
       disposed = true;
       for (const h of loaded) h.traverse((o) => { o.geometry?.dispose?.(); const mt = o.material; if (mt) (Array.isArray(mt) ? mt : [mt]).forEach((x) => { for (const v of Object.values(x)) if (v?.isTexture) v.dispose(); x.dispose?.(); }); });
       cancelAnimationFrame(raf); ro.disconnect();
+      window.removeEventListener('resize', resize);
+      document.removeEventListener('fullscreenchange', resize);
+      renderer.domElement.removeEventListener('dblclick', onDbl);
       renderer.domElement.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -439,16 +460,39 @@ export default function Map3D({ track, circuitSlug, lengthKm, carsRef, info, fol
     };
   }, [track.d, lengthKm, height, circuitSlug]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const full = () => {
-    const w = box.current?.parentElement;
+  // Pantalla completa: la del navegador si se puede; si no (iPhone), el mapa tapa toda la ventana
+  const [full, setFull] = useState(false);
+  const wrapRef = useRef(null);
+  const toggleFull = () => {
+    const w = wrapRef.current;
     if (!w) return;
-    if (document.fullscreenElement) document.exitFullscreen?.(); else w.requestFullscreen?.();
+    if (full) {
+      if (document.fullscreenElement) document.exitFullscreen?.();
+      setFull(false);
+      return;
+    }
+    setFull(true);
+    if (w.requestFullscreen) w.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
   };
+  const toggleFullRef = useRef(null);
+  toggleFullRef.current = toggleFull;
+  useEffect(() => {
+    const onChange = () => { if (!document.fullscreenElement) setFull(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setFull(false); };
+    document.addEventListener('fullscreenchange', onChange);
+    window.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('fullscreenchange', onChange); window.removeEventListener('keydown', onKey); };
+  }, []);
+  useEffect(() => {
+    document.body.classList.toggle('no-scroll', full);
+    window.dispatchEvent(new Event('resize'));
+    return () => document.body.classList.remove('no-scroll');
+  }, [full]);
   const ids = Object.keys(info).map(Number).sort((a, b) => (info[a].name ?? '').localeCompare(info[b].name ?? '', 'es'));
 
   if (err) return <p className="msg err">{err}</p>;
   return (
-    <div className="map3d">
+    <div className={'map3d' + (full ? ' map3d-full' : '')} ref={wrapRef}>
       <div className="map3d-bar">
         <div className="seg" role="group" aria-label="Cámara">
           {CAMS.map(([kk, l]) => <button key={kk} type="button" className={mode === kk ? 'on' : ''} aria-pressed={mode === kk} onClick={() => setMode(kk)}>{l}</button>)}
@@ -460,10 +504,11 @@ export default function Map3D({ track, circuitSlug, lengthKm, carsRef, info, fol
           </select>
         </label>
         <label className="check"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} /> Nombres</label>
-        <button type="button" className="btn small ghost" onClick={full}>Pantalla completa</button>
+        <button type="button" className="btn small ghost" onClick={toggleFull}>{full ? 'Salir de pantalla completa' : 'Pantalla completa'}</button>
       </div>
       <div className="pov-view map3d-view" ref={box}>
         <div className="map3d-plate"><b ref={hudName} /><span ref={hudSub} /></div>
+        <button type="button" className="map3d-fs" onClick={toggleFull} aria-label={full ? 'Salir de pantalla completa' : 'Pantalla completa'} title={full ? 'Salir (Esc)' : 'Pantalla completa (o doble clic)'}>{full ? '✕' : '⛶'}</button>
         {circ?.status === 'cargando' && <div className="map3d-loading" role="status">Cargando el circuito en 3D{circ.mb ? ` (${circ.mb} MB)` : ''}…</div>}
       </div>
       <p className="faint" style={{ fontSize: '0.78rem', margin: '6px 0 0' }}>

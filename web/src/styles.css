@@ -1313,3 +1313,22 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .rival-score .display { font-size: 2.4rem; line-height: 1; display: block; }
 .rival-score small { font-size: 0.75rem; color: var(--faint, #888); }
 .map3d-loading { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3; background: rgba(15,15,22,.85); color: #fff; padding: 6px 14px; border-radius: 20px; font-size: 0.85rem; pointer-events: none; }
+.map3d-plate.top { bottom: auto; top: 12px; }
+
+/* Mapa 3D en pantalla completa (la del navegador o, en iPhone, tapando la ventana) */
+.map3d-fs { position: absolute; top: 10px; right: 10px; z-index: 4; width: 38px; height: 38px; border: 0; border-radius: 6px; background: rgba(15,15,22,.7); color: #fff; font-size: 1.2rem; cursor: pointer; }
+.map3d-fs:hover { background: rgba(15,15,22,.9); }
+.map3d.map3d-full { position: fixed; inset: 0; z-index: 1000; background: #000; padding: 0; margin: 0; }
+.map3d.map3d-full > p { display: none; }
+.map3d.map3d-full .map3d-bar { position: absolute; top: 8px; left: 8px; right: 56px; z-index: 5; margin: 0; color: #fff; pointer-events: none; }
+.map3d.map3d-full .map3d-bar > * { pointer-events: auto; }
+.map3d.map3d-full .map3d-bar .seg { background: rgba(15,15,22,.75); }
+.map3d.map3d-full .map3d-bar .seg button { color: #c9c9d6; }
+.map3d.map3d-full .map3d-bar .seg .on { background: #34344a; color: #fff; }
+.map3d.map3d-full .map3d-bar .btn.ghost { color: #fff; border-color: rgba(255,255,255,.5); background: rgba(15,15,22,.6); }
+.map3d.map3d-full .map3d-bar label { background: rgba(15,15,22,.6); padding: 4px 8px; border-radius: 6px; }
+.map3d.map3d-full .map3d-view { border-radius: 0; height: 100%; }
+.map3d.map3d-full .map3d-plate.top { top: auto; bottom: 16px; }
+@media (max-width: 700px) { .map3d.map3d-full .map3d-bar .seg button { padding: 4px 7px; font-size: 0.78rem; } }
+body.no-scroll { overflow: hidden; }
+.map3d.map3d-full select { color: #15151e; background: #fff; }

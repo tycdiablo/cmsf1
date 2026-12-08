@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace } from '../lib/sim';
 import { trackFor } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
@@ -7,6 +7,8 @@ import { useFlag } from '../lib/features';
 import { useMapView } from '../lib/mapview';
 import DrsZones from './DrsZones';
 import MapControls from './MapControls';
+
+const Map3D = lazy(() => import('./Map3D'));
 
 /** Reloj de transmisión para mover los autos con fluidez (sólo mientras la sesión está en vivo). */
 function useFrameClock(offset, active, fps = 30) {
@@ -88,13 +90,28 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
     return (words.length > 1 ? words[words.length - 1] : words[0] ?? '').slice(0, 2).toUpperCase();
   };
 
+  // Mapa 3D: lee los autos de esta referencia en cada cuadro
+  const [mode, setMode] = useState('2d');
+  const cars3d = useRef([]);
+  cars3d.current = [...cars.map((c) => ({ id: c.id, prog: c.progress, kind: c.kind === 'in' ? 'pit' : 'run' })), ...garage.map((id) => ({ id, prog: 0, kind: 'dnf' }))];
+
   const zoomOn = useFlag('map_zoom');
   const view = useMapView(track.viewBox, dots, zoomOn);
   const dz = view.dz;
 
   return (
     <section aria-label="Mapa de la pista">
-      <div className="track-map">
+      <div className="seg map-tabs" role="tablist">
+        <button role="tab" aria-selected={mode === '2d'} className={mode === '2d' ? 'on' : ''} onClick={() => setMode('2d')}>Mapa 2D</button>
+        <button role="tab" aria-selected={mode === '3d'} className={mode === '3d' ? 'on' : ''} onClick={() => setMode('3d')}>Mapa 3D</button>
+      </div>
+      {mode === '3d' && (
+        <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
+          <Map3D track={track} circuitSlug={circuit?.slug} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} />
+          {!live && <p className="faint" style={{ margin: '6px 0 0' }}>Los autos aparecen en pista mientras la sesión está en vivo. Para ver una sesión pasada, abrí su Dashboard (repetición).</p>}
+        </Suspense>
+      )}
+      <div className="track-map" style={mode === '3d' ? { display: 'none' } : undefined}>
         <svg ref={view.svgRef} {...view.handlers} viewBox={view.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`}>
           <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
           <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
@@ -119,7 +136,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
         {track.reference && <p className="faint map-note">Trazado de referencia: este circuito todavía no tiene su SVG propio cargado.</p>}
         {!track.own && !track.reference && <p className="faint map-note">Trazado provisorio: este circuito todavía no tiene su SVG cargado.</p>}
       </div>
-      <MapControls view={view} drivers={sim.input.drivers} info={info} />
+      {mode === '2d' && <MapControls view={view} drivers={sim.input.drivers} info={info} />}
       <div className="map-pits">
         <span className="map-pits-label">{live ? `En pista ${cars.length} · En boxes ${garage.length}` : 'En boxes'}</span>
         <span className="map-pits-list">
