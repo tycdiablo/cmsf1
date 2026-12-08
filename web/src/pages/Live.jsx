@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useBase, useStandings, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
@@ -20,6 +20,7 @@ import { carAlerts } from '../lib/carAlerts';
 import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { usePosChanges, PosArrow } from '../lib/posChanges';
 import BossPanel from '../components/BossPanel';
+const Map3D = lazy(() => import('../components/Map3D'));
 
 // ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
 function useNow(offset, fps = 30) {
@@ -275,6 +276,11 @@ function RaceLive() {
     });
   }, [livePos, towerRows, feed.laps, Math.floor(simT / 200)]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Mapa 3D: lee los autos en cada cuadro (sin renderizar React)
+  const cars3d = useRef([]);
+  cars3d.current = mapCars.map((c) => ({ id: c.id, prog: c.progress ?? 0, kind: c.status === 'dnf' ? 'dnf' : c.pit ? 'pit' : 'run', pos: c.pos }));
+  const track3d = useMemo(() => (extra.data?.circuit ? trackFor(extra.data.circuit) : null), [extra.data?.circuit]);
+
   const leaderLap = towerRows[0] ? Math.max(1, Math.ceil(towerRows[0].progress || 1)) : 1;
   const wx = feed.weather.filter((w) => w.lap <= leaderLap).at(-1) ?? null;
   const shown = feed.events.filter((e) => phase === 'post' || e.t <= simT);
@@ -407,7 +413,11 @@ function RaceLive() {
               <button role="tab" aria-selected={tab === '3d'} className={tab === '3d' ? 'on' : ''} onClick={() => setTab('3d')}>Mapa 3D</button>
             </div>
             {phase === 'live' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
-            {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={simT} /> : <div className="track-map soon3d"><strong>Próximamente</strong><span className="muted">El mapa 3D llega en una próxima etapa.</span></div>}
+            {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={simT} /> : (
+              <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
+                {track3d && <Map3D track={track3d} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} />}
+              </Suspense>
+            )}
             <Conditions wx={wx} lap={leaderLap} total={total} flag={flag} />
           </div>
           <Tower rows={towerRows} info={info} highlight={highlight} mode={mode} setMode={setMode} fastestId={fastestId} collapsed={collapsed} setCollapsed={setCollapsed} />

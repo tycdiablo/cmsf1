@@ -27,7 +27,7 @@ import TimingBoard, { StatusStrip } from '../components/TimingBoard';
 import DashFeed, { RaceSummary } from '../components/DashFeed';
 import Stints from '../components/Stints';
 
-const PovCam = lazy(() => import('../components/PovCam'));
+const Map3D = lazy(() => import('../components/Map3D'));
 
 const CATS = {
   radios: ['radio'],
@@ -221,7 +221,7 @@ function DashboardInner({ sim, flags }) {
 
   // ── Para la cámara delantera (se lee cada cuadro, sin renderizar React)
   const carsRef = useRef([]);
-  carsRef.current = cars.map((c) => ({ id: c.id, frac: c.frac, kind: c.kind }));
+  carsRef.current = cars.map((c) => ({ id: c.id, frac: c.frac, kind: c.kind, pos: c.pos }));
 
   if (base.error) return <div className="wrap section"><ErrorBox error={base.error} /></div>;
   if (!b || !prof) return <div className="wrap section"><Loading rows={8} /></div>;
@@ -376,7 +376,7 @@ function DashboardInner({ sim, flags }) {
                     {tab === 'sect' && showSec && <SectorPanel driverId={picked} info={info} laps={feed.laps} circuit={circuit} t={t < 0 ? -1 : t} onClose={() => setTab('tele')} />}
                     {tab === 'pov' && showPov && (
                       <Suspense fallback={<Loading rows={5} />}>
-                        <PovCam track={track} lengthKm={circuit?.length_km} carsRef={carsRef} info={info} followId={picked} showNames={!!opts.names}
+                        <Map3D track={track} lengthKm={circuit?.length_km} carsRef={carsRef} info={info} followId={picked} onFollow={(id) => id && setPicked(id)} initialMode="onboard"
                           telemetry={(frac) => (showTele ? telemetryAt(prof, picked, frac) : null)} />
                       </Suspense>
                     )}

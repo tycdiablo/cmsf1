@@ -1,0 +1,439 @@
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { manifest, loadModel, paintLivery } from '../lib/car3d';
+import { samplePath } from '../lib/telemetry';
+import { resolveCars, HALF_ROAD } from '../lib/physics';
+
+/**
+ * Mapa 3D de la transmisión: la pista con los monoplazas (cada uno con su livery) y cámaras como en la TV.
+ *  · Director: elige solo a quién mostrar (peleas por posición, el líder) y va cambiando de cámara.
+ *  · TV: cámaras fijas al costado de la pista con zoom, que se pasan el auto de una a la otra.
+ *  · Persecución, Onboard (desde el auto), Helicóptero y Vista general (se gira con el mouse o el dedo).
+ * carsRef.current: [{ id, prog (vueltas, con decimales), frac (0..1 si no hay prog), kind ('run'|'pit'|'dnf'|...), pos }]
+ */
+
+export const CAMS = [
+  ['director', 'Director'],
+  ['tv', 'TV'],
+  ['chase', 'Persecución'],
+  ['onboard', 'Onboard'],
+  ['heli', 'Helicóptero'],
+  ['overview', 'Vista general'],
+];
+
+function procCar(color) {
+  const g = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.4 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x15151e, roughness: 0.6 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  add(new THREE.BoxGeometry(0.8, 0.42, 3.0), paint, 0, 0.42, -0.2);
+  add(new THREE.BoxGeometry(0.42, 0.26, 1.9), paint, 0, 0.32, 1.9);
+  add(new THREE.BoxGeometry(1.5, 0.34, 1.5), paint, 0, 0.36, -0.4);
+  add(new THREE.BoxGeometry(2.0, 0.06, 0.5), dark, 0, 0.14, 2.6);
+  add(new THREE.BoxGeometry(1.0, 0.07, 0.4), dark, 0, 0.95, -2.2);
+  const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.4, 10);
+  for (const [x, z] of [[-0.95, 1.9], [0.95, 1.9], [-0.98, -1.5], [0.98, -1.5]]) add(wheelGeo, dark, x, 0.36, z).rotation.z = Math.PI / 2;
+  return g;
+}
+
+/** Cinta horizontal a lo largo de la pista (asfalto, pianos, pasto). */
+function ribbon(P, T, from, to, y, colorAt) {
+  const n = P.length, pos = [], col = [], idx = [];
+  for (let i = 0; i <= n; i++) {
+    const k = i % n, rx = -T[k].z, rz = T[k].x, c = colorAt(i);
+    pos.push(P[k].x + rx * from, y, P[k].z + rz * from, P[k].x + rx * to, y, P[k].z + rz * to);
+    col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+    if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95 }));
+}
+
+/** Pared vertical (guardarraíl / muro) a una distancia fija del eje de la pista. */
+function wall(P, T, off, h, color) {
+  const n = P.length, pos = [], idx = [];
+  for (let i = 0; i <= n; i++) {
+    const k = i % n, x = P[k].x - T[k].z * off, z = P[k].z + T[k].x * off;
+    pos.push(x, 0, z, x, h, z);
+    if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.8 }));
+}
+
+const wrapD = (d, L) => ((((d + L / 2) % L) + L) % L) - L / 2;
+
+export default function Map3D({ track, lengthKm, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height }) {
+  const box = useRef(null);
+  const hudName = useRef(null);
+  const hudSub = useRef(null);
+  const [mode, setMode] = useState(initialMode);
+  const [names, setNames] = useState(true);
+  const [err, setErr] = useState(null);
+  const [focus, setFocus] = useState(followId);
+  useEffect(() => { if (followId != null) setFocus(followId); }, [followId]);
+  const props = useRef({});
+  props.current = { carsRef, info, mode, focus, names, telemetry, rain };
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    let renderer;
+    try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { setErr('Tu navegador no pudo iniciar gráficos 3D (WebGL).'); return undefined; }
+
+    // ── Pista en metros
+    const N = 600;
+    const { pts, len } = samplePath(track.d, N);
+    const Lm = Math.max(1500, (Number(lengthKm) || 5) * 1000);
+    const k = Lm / len;
+    const P = pts.map((p) => new THREE.Vector3(p.x * k, 0, p.y * k));
+    const T = P.map((_, i) => P[(i + 1) % N].clone().sub(P[(i - 1 + N) % N]).setY(0).normalize());
+    const bb = new THREE.Box3().setFromPoints(P);
+    const center = bb.getCenter(new THREE.Vector3());
+    const size = bb.getSize(new THREE.Vector3());
+    const span = Math.max(size.x, size.z);
+    // Curvatura (para poner las cámaras de TV del lado de afuera de las curvas)
+    const curv = T.map((t, i) => { const a = T[(i - 4 + N) % N], b = T[(i + 4) % N]; return a.x * b.z - a.z * b.x; });
+
+    const scene = new THREE.Scene();
+    const sky = new THREE.Color(0x8fb4dd);
+    scene.background = sky;
+    scene.fog = new THREE.Fog(0x8fb4dd, 300, Math.max(2500, span * 2.2));
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 1.0); scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(center.x + 400, 600, center.z + 200); scene.add(sun);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(span * 8 + 4000, span * 8 + 4000), new THREE.MeshStandardMaterial({ color: 0x3a6b3c, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(center.x, -0.5, center.z); scene.add(ground);
+
+    const C = (h) => new THREE.Color(h);
+    const asphalt = C(0x2b2b33), red = C(0xe10600), white = C(0xf4f4f7), runoff = C(0x9c8f78), grass2 = C(0x447a46);
+    scene.add(ribbon(P, T, -HALF_ROAD - 14, HALF_ROAD + 14, -0.2, (i) => (Math.abs(curv[i % N]) > 0.05 ? runoff : grass2)));
+    scene.add(ribbon(P, T, -HALF_ROAD, HALF_ROAD, 0, () => asphalt));
+    const kerb = (i) => (Math.floor(i / 2) % 2 ? red : white);
+    scene.add(ribbon(P, T, HALF_ROAD, HALF_ROAD + 0.9, 0.02, kerb));
+    scene.add(ribbon(P, T, -HALF_ROAD - 0.9, -HALF_ROAD, 0.02, kerb));
+    scene.add(ribbon(P, T, -HALF_ROAD + 0.25, -HALF_ROAD + 0.4, 0.015, () => white));
+    scene.add(ribbon(P, T, HALF_ROAD - 0.4, HALF_ROAD - 0.25, 0.015, () => white));
+    scene.add(wall(P, T, HALF_ROAD + 15, 1.1, 0xb9bcc4));
+    scene.add(wall(P, T, -HALF_ROAD - 15, 1.1, 0xb9bcc4));
+    // Línea de largada, calle de boxes y tribunas en la recta principal
+    const ang0 = Math.atan2(T[0].x, T[0].z);
+    const line = new THREE.Mesh(new THREE.BoxGeometry(HALF_ROAD * 2, 0.04, 1.2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    line.position.set(P[0].x, 0.04, P[0].z); line.rotation.y = ang0; scene.add(line);
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x5b5f6e, roughness: 0.9 });
+    const crowd = new THREE.MeshStandardMaterial({ color: 0xc94b4b, roughness: 1 });
+    for (const [from, side] of [[N - 18, 1], [N - 6, 1], [6, 1], [N - 12, -1], [12, -1]]) {
+      const i = ((from % N) + N) % N, off = side * (HALF_ROAD + 34);
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.BoxGeometry(60, 10, 14), standMat); base.position.y = 5; g.add(base);
+      const ppl = new THREE.Mesh(new THREE.BoxGeometry(58, 0.6, 12), crowd); ppl.position.set(0, 10.4, 0); ppl.rotation.x = side * -0.35; g.add(ppl);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(62, 0.5, 16), standMat); roof.position.y = 16; g.add(roof);
+      g.position.set(P[i].x - T[i].z * off, 0, P[i].z + T[i].x * off);
+      g.rotation.y = Math.atan2(T[i].x, T[i].z) + Math.PI / 2;
+      scene.add(g);
+    }
+    const box2 = new THREE.Mesh(new THREE.BoxGeometry(HALF_ROAD * 2 + 30, 0.6, 3), new THREE.MeshStandardMaterial({ color: 0x15151e }));
+    box2.position.set(P[0].x, 9, P[0].z); box2.rotation.y = ang0; scene.add(box2);
+    for (const s of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 0.6), box2.material); post.position.set(P[0].x - T[0].z * s * (HALF_ROAD + 15), 4.5, P[0].z + T[0].x * s * (HALF_ROAD + 15)); scene.add(post); }
+
+    // Árboles (instanciados) lejos de la pista
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const trees = [];
+    for (let tries = 0; tries < 2500 && trees.length < 420; tries++) {
+      const x = center.x + (rnd() - 0.5) * (span + 600), z = center.z + (rnd() - 0.5) * (span + 600);
+      let dmin = Infinity;
+      for (let i = 0; i < N; i += 3) { const d = (P[i].x - x) ** 2 + (P[i].z - z) ** 2; if (d < dmin) dmin = d; }
+      if (dmin > 45 ** 2) trees.push([x, z, 0.7 + rnd() * 0.8]);
+    }
+    const treeMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(4, 13, 7), new THREE.MeshStandardMaterial({ color: 0x23502a, roughness: 1 }), trees.length);
+    const mtx = new THREE.Matrix4();
+    trees.forEach(([x, z, s], i) => { mtx.makeScale(s, s, s).setPosition(x, 6.5 * s, z); treeMesh.setMatrixAt(i, mtx); });
+    scene.add(treeMesh);
+
+    // Cámaras de TV: cada ~180 m, del lado de afuera, elevadas
+    const tvCams = [];
+    const step = Math.max(8, Math.round(N * 180 / Lm));
+    for (let i = 0; i < N; i += step) {
+      const side = curv[i] > 0 ? -1 : 1;
+      const off = side * (HALF_ROAD + 22 + (i * 7) % 15);
+      tvCams.push({ i, pos: new THREE.Vector3(P[i].x - T[i].z * off, 7 + (i % 3) * 3, P[i].z + T[i].x * off) });
+    }
+    const towerGeo = new THREE.BoxGeometry(1.2, 1, 1.2);
+    for (const c of tvCams) {
+      // El mástil va detrás de la cámara (del lado de afuera) para que no tape la toma
+      const t = T[c.i], side = Math.sign((c.pos.x - P[c.i].x) * -t.z + (c.pos.z - P[c.i].z) * t.x) || 1;
+      const m = new THREE.Mesh(towerGeo, standMat); m.scale.y = c.pos.y - 1.5;
+      m.position.set(c.pos.x - t.z * side * 2.5, (c.pos.y - 1.5) / 2, c.pos.z + t.x * side * 2.5); scene.add(m);
+    }
+
+    const statics = [];
+    scene.traverse((o) => statics.push(o));
+    const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, Math.max(6000, span * 4));
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    el.appendChild(renderer.domElement);
+    Object.assign(renderer.domElement.style, { width: '100%', display: 'block', touchAction: 'none' });
+    const resize = () => {
+      const w = el.clientWidth, h = height ?? Math.max(260, Math.min(window.innerHeight * 0.8, Math.round(w * 9 / 16)));
+      renderer.setSize(w, h, false); renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.updateProjectionMatrix();
+    };
+    resize();
+    const ro = new ResizeObserver(resize); ro.observe(el);
+
+    // Vista general: se gira arrastrando, rueda para acercar
+    const orbit = { yaw: 0.6, pitch: 0.75, dist: span * 0.95, drag: null };
+    const onDown = (e) => { orbit.drag = { x: e.clientX, y: e.clientY, yaw: orbit.yaw, pitch: orbit.pitch }; renderer.domElement.setPointerCapture?.(e.pointerId); };
+    const onMove = (e) => {
+      if (!orbit.drag) return;
+      orbit.yaw = orbit.drag.yaw - (e.clientX - orbit.drag.x) * 0.006;
+      orbit.pitch = Math.max(0.2, Math.min(1.45, orbit.drag.pitch + (e.clientY - orbit.drag.y) * 0.004));
+    };
+    const onUp = () => { orbit.drag = null; };
+    const onWheel = (e) => { if (props.current.mode !== 'overview') return; e.preventDefault(); orbit.dist = Math.max(span * 0.25, Math.min(span * 2.2, orbit.dist * (e.deltaY > 0 ? 1.1 : 0.9))); };
+    renderer.domElement.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
+
+    // ── Autos (con nivel de detalle: el modelo completo de cerca, uno simple de lejos)
+    const meshes = new Map();
+    const labels = new Map();
+    const lat = new Map();
+    const smooth = new Map();
+    const getMesh = (id) => {
+      let m = meshes.get(id);
+      if (m) return m;
+      const d = props.current.info[id];
+      m = new THREE.LOD();
+      const far = procCar(new THREE.Color(d?.color ?? '#888888'));
+      m.addLevel(far, 0);
+      scene.add(m);
+      meshes.set(id, m);
+      manifest().then((mf) => { const e = mf[d?.team?.slug ?? d?.slug] ?? mf.default ?? { file: 'f1-car.glb', yaw: 0 }; return loadModel(e.file, e.yaw); }).then((model) => {
+        if (!model) return;
+        const clone = model.clone(true);
+        paintLivery(clone, d?.team ?? { color_primary: d?.color });
+        m.levels.length = 0; m.clear();
+        m.addLevel(clone, 0);
+        m.addLevel(far, 140);
+      });
+      return m;
+    };
+    const labelFor = (id) => {
+      let l = labels.get(id);
+      if (!l) {
+        const d = props.current.info[id];
+        l = document.createElement('button');
+        l.type = 'button';
+        l.className = 'pov-label map3d-label';
+        l.textContent = d?.code ?? (d?.name ?? '').split(' ').pop().slice(0, 3).toUpperCase();
+        l.style.setProperty('--team', d?.color ?? '#888');
+        l.addEventListener('click', () => { setFocus(id); onFollow?.(id); });
+        el.appendChild(l); labels.set(id, l);
+      }
+      return l;
+    };
+    const at = (s) => {
+      const f = ((((s / Lm) % 1) + 1) % 1) * N, i = Math.floor(f), t = f - i;
+      const a = i % N, b = (i + 1) % N;
+      return { p: P[a].clone().lerp(P[b], t), tan: T[a].clone().lerp(T[b], t).normalize(), i: a };
+    };
+
+    // ── Director: a quién mostrar y con qué cámara
+    const dir = { target: null, cam: 'tv', until: 0 };
+    const pickDirector = (now, list, posOf) => {
+      if (now < dir.until && list.some((c) => c.id === dir.target)) return;
+      const run = list.filter((c) => c.kind !== 'pit').sort((a, b) => (posOf[a.id] ?? 99) - (posOf[b.id] ?? 99));
+      let best = null, bestGap = 45;
+      for (let i = 1; i < Math.min(run.length, 14); i++) {
+        const gap = wrapD(run[i - 1].s - run[i].s, Lm);
+        if (gap > 0 && gap < bestGap) { bestGap = gap; best = run[i]; }
+      }
+      dir.target = props.current.focus ?? best?.id ?? run[0]?.id ?? null;
+      const opts = ['tv', 'tv', 'chase', 'heli', 'tv', 'onboard'];
+      dir.cam = opts[Math.floor(rnd() * opts.length)];
+      dir.until = now + 7000 + rnd() * 6000;
+    };
+
+    let raf, last = performance.now(), hudAt = 0, tvIdx = 0;
+    const v = new THREE.Vector3();
+    const camPos = new THREE.Vector3(center.x, span, center.z), camLook = new THREE.Vector3(center.x, 0, center.z);
+    let lastMode = null;
+    const loop = (now) => {
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      const { carsRef: cr, mode: md, focus: fid, names: nm, telemetry: tele, rain: wet } = props.current;
+      // Lluvia: cielo gris y niebla más cerca
+      const skyC = wet ? 0x6f7680 : 0x8fb4dd;
+      if (scene.background.getHex() !== skyC) { scene.background.setHex(skyC); scene.fog.color.setHex(skyC); hemi.intensity = wet ? 0.7 : 1; sun.intensity = wet ? 0.5 : 1.4; }
+
+      // Posiciones suavizadas: se extrapola con la velocidad y se corrige de a poco hacia el dato
+      const raw = (cr.current ?? []).filter((c) => c.kind !== 'dnf');
+      const posOf = {};
+      const wanted = raw.map((c) => {
+        posOf[c.id] = c.pos;
+        const target = (c.prog ?? c.frac ?? 0) * Lm;
+        let sm = smooth.get(c.id);
+        if (!sm) { sm = { s: target, v: 0, tgt: target, tAt: now }; smooth.set(c.id, sm); }
+        if (target !== sm.tgt) {
+          const el2 = (now - sm.tAt) / 1000;
+          if (el2 > 0.04) sm.v = Math.max(0, Math.min(110, wrapD(target - sm.tgt, Lm) / el2)) * 0.6 + sm.v * 0.4;
+          sm.tgt = target; sm.tAt = now;
+        }
+        const ext = sm.tgt + sm.v * Math.min(1.5, (now - sm.tAt) / 1000);
+        const d = wrapD(ext - sm.s, Lm);
+        if (Math.abs(d) > 400) sm.s = ext; else sm.s += sm.v * dt + d * Math.min(1, dt * 2.5);
+        return { id: c.id, s: ((sm.s % Lm) + Lm) % Lm, kind: c.kind };
+      });
+      const out = resolveCars(lat, wanted, Lm, dt);
+      const kindOf = Object.fromEntries(wanted.map((w) => [w.id, w.kind]));
+      const seen = new Set();
+      const place = {};
+      for (const r of out) {
+        const m = getMesh(r.id); seen.add(r.id);
+        const { p, tan, i } = at(r.s);
+        const latX = kindOf[r.id] === 'pit' ? -HALF_ROAD - 9 : r.lat;
+        m.position.set(p.x - tan.z * latX, 0, p.z + tan.x * latX);
+        m.rotation.y = Math.atan2(tan.x, tan.z);
+        m.visible = true;
+        place[r.id] = { p: m.position, tan, s: r.s, i };
+      }
+      for (const [id, m] of meshes) if (!seen.has(id)) m.visible = false;
+
+      // ── Cámara
+      let camMode = md, target = fid;
+      if (md === 'director') { pickDirector(now, wanted, posOf); target = dir.target; camMode = dir.cam; }
+      if (target == null || !place[target]) target = wanted.slice().sort((a, b) => (posOf[a.id] ?? 99) - (posOf[b.id] ?? 99))[0]?.id;
+      const me = place[target];
+      const cut = camMode !== lastMode; lastMode = camMode;
+      let fov = 50;
+      if (camMode === 'overview' || !me) {
+        const cp = new THREE.Vector3(center.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist, Math.sin(orbit.pitch) * orbit.dist, center.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist);
+        if (!orbit.drag) orbit.yaw += dt * 0.03;
+        camPos.lerp(cp, cut ? 1 : Math.min(1, dt * 3)); camLook.lerp(center, cut ? 1 : Math.min(1, dt * 3)); fov = 45;
+      } else if (camMode === 'tv') {
+        // Cámara más cercana por delante del auto (con histéresis)
+        let bestI = tvIdx, bestD = Infinity;
+        for (let j = 0; j < tvCams.length; j++) {
+          const ahead = ((tvCams[j].i - me.i + N) % N);
+          if (ahead < N * 0.12) { const d = ahead; if (d < bestD) { bestD = d; bestI = j; } }
+        }
+        const prev = tvCams[tvIdx];
+        if (bestI !== tvIdx && (cut || prev.pos.distanceTo(me.p) > 130 || ((me.i - prev.i + N) % N) > N * 0.04)) tvIdx = bestI;
+        camPos.copy(tvCams[tvIdx].pos);
+        camLook.lerp(new THREE.Vector3(me.p.x, 0.8, me.p.z), cut ? 1 : Math.min(1, dt * 8));
+        const dist = camPos.distanceTo(me.p);
+        fov = Math.max(3.5, Math.min(55, THREE.MathUtils.radToDeg(2 * Math.atan(9 / dist))));
+      } else if (camMode === 'chase') {
+        const cp = me.p.clone().addScaledVector(me.tan, -8.5); cp.y = 2.6;
+        camPos.lerp(cp, cut ? 1 : Math.min(1, dt * 6));
+        camLook.lerp(me.p.clone().addScaledVector(me.tan, 10).setY(0.9), cut ? 1 : Math.min(1, dt * 8)); fov = 60;
+      } else if (camMode === 'onboard') {
+        const cp = me.p.clone().addScaledVector(me.tan, 0.3); cp.y = 0.95;
+        camPos.copy(cp); camLook.copy(me.p).addScaledVector(me.tan, 30).setY(0.75); fov = 72;
+      } else if (camMode === 'heli') {
+        const cp = me.p.clone().addScaledVector(me.tan, -45).add(new THREE.Vector3(-me.tan.z * 30, 65, me.tan.x * 30));
+        camPos.lerp(cp, cut ? 1 : Math.min(1, dt * 1.5));
+        camLook.lerp(me.p, cut ? 1 : Math.min(1, dt * 4)); fov = 38;
+      }
+      const wide = camMode === 'overview' || camMode === 'heli';
+      const fogNear = wide ? span * 2 : wet ? 120 : 300;
+      if (scene.fog.near !== fogNear) { scene.fog.near = fogNear; scene.fog.far = wide ? span * 5 : Math.max(2500, span * 2.2); }
+      // Plano cercano según la cámara: así no parpadean el asfalto y el pasto vistos de lejos
+      const near = camMode === 'onboard' || camMode === 'chase' ? 0.2 : camMode === 'overview' ? 20 : camMode === 'heli' ? 8 : 2;
+      if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
+      if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = cut ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+      camera.position.copy(camPos);
+      camera.lookAt(camLook);
+      // En onboard no se ve el auto propio
+      if (me && camMode === 'onboard') meshes.get(target).visible = false;
+      // Lejos de la cámara no se dibujan (rendimiento en celulares), salvo en la vista general
+      if (camMode !== 'overview') for (const m of meshes.values()) if (m.visible && m.position.distanceTo(camera.position) > 1600) m.visible = false;
+      renderer.render(scene, camera);
+
+      // ── Etiquetas
+      for (const l of labels.values()) l.style.display = 'none';
+      if (nm) {
+        const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+        const maxD = camMode === 'overview' ? Infinity : camMode === 'heli' ? 900 : camMode === 'tv' ? 700 : 260;
+        for (const r of out) {
+          if (camMode === 'onboard' && r.id === target) continue;
+          const m = meshes.get(r.id);
+          if (!m?.visible) continue;
+          v.copy(m.position); v.y = 1.7;
+          if (v.distanceTo(camera.position) > maxD) continue;
+          v.project(camera);
+          if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
+          const l = labelFor(r.id);
+          l.style.display = 'block';
+          l.classList.toggle('on', r.id === target);
+          l.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+        }
+      }
+      // ── Placa de TV
+      if (now - hudAt > 150) {
+        hudAt = now;
+        const d = props.current.info[target];
+        if (hudName.current) {
+          hudName.current.textContent = camMode === 'overview' ? 'VISTA GENERAL' : d ? `${posOf[target] ? `P${posOf[target]}  ` : ''}${d.name.toUpperCase()}` : '';
+          hudName.current.parentElement.style.setProperty('--team', d?.color ?? '#e10600');
+        }
+        if (hudSub.current) {
+          const t = camMode === 'onboard' && me ? tele?.(((me.s / Lm) % 1 + 1) % 1) : null;
+          const camName = CAMS.find(([kk]) => kk === camMode)?.[1] ?? '';
+          hudSub.current.textContent = camMode === 'overview' ? '' : [d?.team?.name, t ? `${t.speed} km/h · ${t.gear}ª` : null, md === 'director' ? `Cámara: ${camName}` : null].filter(Boolean).join(' · ');
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+
+    return () => {
+      cancelAnimationFrame(raf); ro.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      for (const l of labels.values()) l.remove();
+      for (const o of statics) { o.geometry?.dispose?.(); const mt = o.material; if (mt) (Array.isArray(mt) ? mt : [mt]).forEach((x) => x.dispose?.()); }
+      renderer.dispose(); renderer.domElement.remove();
+    };
+  }, [track.d, lengthKm, height]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const full = () => {
+    const w = box.current?.parentElement;
+    if (!w) return;
+    if (document.fullscreenElement) document.exitFullscreen?.(); else w.requestFullscreen?.();
+  };
+  const ids = Object.keys(info).map(Number).sort((a, b) => (info[a].name ?? '').localeCompare(info[b].name ?? '', 'es'));
+
+  if (err) return <p className="msg err">{err}</p>;
+  return (
+    <div className="map3d">
+      <div className="map3d-bar">
+        <div className="seg" role="group" aria-label="Cámara">
+          {CAMS.map(([kk, l]) => <button key={kk} type="button" className={mode === kk ? 'on' : ''} aria-pressed={mode === kk} onClick={() => setMode(kk)}>{l}</button>)}
+        </div>
+        <label className="map3d-follow">Seguir:
+          <select value={focus ?? ''} onChange={(e) => { const id = e.target.value ? Number(e.target.value) : null; setFocus(id); onFollow?.(id); }}>
+            <option value="">{mode === 'director' ? 'Lo que elija el director' : 'El líder'}</option>
+            {ids.map((id) => <option key={id} value={id}>{info[id].name}</option>)}
+          </select>
+        </label>
+        <label className="check"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} /> Nombres</label>
+        <button type="button" className="btn small ghost" onClick={full}>Pantalla completa</button>
+      </div>
+      <div className="pov-view map3d-view" ref={box}>
+        <div className="map3d-plate"><b ref={hudName} /><span ref={hudSub} /></div>
+      </div>
+      <p className="faint" style={{ fontSize: '0.78rem', margin: '6px 0 0' }}>
+        Tocá la etiqueta de un auto para seguirlo. En la vista general arrastrá para girar y usá la rueda para acercar.
+        Modelo 3D: «<a href="https://sketchfab.com/3d-models/f1-2026-concept-polygon-model-ea3bde709b1e4dc9b0ec8557d106ed42" target="_blank" rel="noreferrer">F1 2026 concept</a>» de Qvist_designs (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>), con las liveries de CM'S F1.
+      </p>
+    </div>
+  );
+}

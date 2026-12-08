@@ -1283,3 +1283,16 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .press-edit summary { cursor: pointer; font-size: 0.8rem; color: var(--faint, #888); margin-top: 4px; }
 .press-me { margin-bottom: 8px; }
 .press-list { list-style: none; padding: 0; display: grid; gap: 8px; }
+
+/* Mapa 3D */
+.map3d-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.map3d-follow select { margin-left: 4px; max-width: 200px; }
+.map3d-view { position: relative; }
+.map3d:fullscreen { background: #000; padding: 8px; overflow: auto; }
+.map3d:fullscreen .map3d-bar { color: #fff; }
+.map3d-plate { position: absolute; left: 12px; bottom: 12px; z-index: 2; display: flex; flex-direction: column; background: rgba(15,15,22,.85); color: #fff; padding: 6px 12px 6px 10px; border-left: 4px solid var(--team, #e10600); pointer-events: none; font-family: inherit; }
+.map3d-plate b { font-size: 0.95rem; letter-spacing: .03em; }
+.map3d-plate span { font-size: 0.75rem; color: #c9c9d6; }
+.map3d-plate b:empty, .map3d-plate b:empty + span:empty { display: none; }
+.map3d-label { cursor: pointer; border: 0; font: inherit; pointer-events: auto; }
+.map3d-label.on { outline: 2px solid #fff; }
