@@ -19,6 +19,7 @@ import SetupEditor from '../components/SetupEditor';
 import { StatusStrip } from '../components/TimingBoard';
 import { circuitForSim } from '../lib/circuit';
 import { useFlag } from '../lib/features';
+import { redPeriods, withReds, segments } from '../lib/sessionClock';
 
 export const SESSION_LABEL = {
   practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5',
@@ -33,49 +34,6 @@ function useClock(offset) {
   return now;
 }
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-
-/**
- * Banderas rojas ya transmitidas (hasta el tiempo t): [{ a: empieza, b: se reanuda }]. Como en el motor, el reloj se
- * detiene: la tanda en curso y las que siguen terminan más tarde.
- */
-function redPeriods(events, t) {
-  const out = [];
-  for (const e of events) {
-    if (e.kind !== 'red' || e.t > t) continue;
-    // Si todavía no se transmitió la reanudación, la roja sigue: el reloj queda congelado hasta ahora
-    const g = events.find((x) => x.kind === 'green' && x.t > e.t && x.t <= t);
-    out.push(g ? { a: e.t, b: g.t } : { a: e.t, b: Math.max(e.t, t), open: true });
-  }
-  return out.sort((x, y) => x.a - y.a);
-}
-function withReds(segs, reds) {
-  const out = segs.map((g) => ({ ...g }));
-  for (const r of reds) {
-    const dur = r.b - r.a;
-    const i = out.findIndex((g) => r.a >= g.start && r.a < g.end);
-    if (i < 0) continue;
-    for (let k = i; k < out.length; k++) { if (k > i) out[k].start += dur; out[k].end += dur; out[k].flag += dur; }
-  }
-  return out;
-}
-
-/** Tandas de la clasificación en tiempo de sesión (igual que el motor). */
-function segments(sim) {
-  const f = sim.input.format ?? {};
-  const base = sim.input.circuit.base_lap_ms;
-  if (sim.session.startsWith('practica')) { const d = f.duration_ms ?? 1800000; return [{ name: 'FP', start: 0, end: d, flag: d + base, keep: 0 }]; }
-  const n = sim.input.drivers.length;
-  const cut2 = n > 15 ? n - Math.ceil((n - 10) / 2) : n;
-  const list = cut2 === n ? [[1, Math.min(10, n)], [3, 0]] : [[1, cut2], [2, Math.min(10, cut2)], [3, 0]];
-  const durs = [f.q1_ms ?? 360000, f.q2_ms ?? 300000, f.q3_ms ?? 240000];
-  let start = 0;
-  return list.map(([seg, keep]) => {
-    const dur = durs[seg - 1];
-    const s = { name: 'Q' + seg, start, end: start + dur, flag: start + dur + base, keep };
-    start = s.flag + (f.break_ms ?? 60000);
-    return s;
-  });
-}
 
 export default function SessionLive({ sim }) {
   const base = useBase();

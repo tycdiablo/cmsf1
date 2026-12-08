@@ -12,6 +12,7 @@ import { useMapView } from '../lib/mapview';
 import { isLight } from '../lib/format';
 import { Loading, ErrorBox, Name } from '../components/ui';
 import MapControls from '../components/MapControls';
+import { sessionClock } from '../lib/sessionClock';
 import DriverTelemetry from '../components/DriverTelemetry';
 import SectorPanel from '../components/SectorPanel';
 import { SESSION_LABEL, isRaceSession } from './SessionLive';
@@ -69,6 +70,8 @@ function DashboardInner({ sim, flags }) {
   const [opts, setOpts] = useState(() => { try { return { names: true, micro: true, radios: true, incidents: true, pits: true, limits: true, ...JSON.parse(localStorage.getItem('cmsf1-dash') ?? '{}') }; } catch { return { names: true, micro: true, radios: true, incidents: true, pits: true, limits: true }; } });
   const toggle = (k) => setOpts((o) => { const n = { ...o, [k]: !o[k] }; try { localStorage.setItem('cmsf1-dash', JSON.stringify(n)); } catch { /* sin storage */ } return n; });
   const [picked, setPicked] = useState(null);
+  const [mapMode, setMapModeRaw] = useState(() => { try { return localStorage.getItem('cmsf1-dash-map') ?? '2d'; } catch { return '2d'; } });
+  const setMapMode = (m) => { setMapModeRaw(m); try { localStorage.setItem('cmsf1-dash-map', m); } catch { /* sin storage */ } };
   const [tab, setTab] = useState('tele');
   // Panel de la derecha: minuto a minuto, resumen, neumáticos, piloto o muro de boxes (se recuerda)
   const [side, setSideRaw] = useState(() => { try { return localStorage.getItem('cmsf1-dash-side') ?? ''; } catch { return ''; } });
@@ -266,7 +269,13 @@ function DashboardInner({ sim, flags }) {
           <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={isRace} total={sim.input.circuit.laps}
             lap={cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} />
           <div className="dash-clock">
-            <b className="mono">{t < 0 ? 'Por largar' : mmss(t)}</b>
+            {(() => {
+              if (t < 0) return <b className="mono">Por largar</b>;
+              if (isRace) return <b className="mono">{mmss(t)}</b>;
+              // Prácticas y clasificación: lo que falta, con el reloj detenido durante la bandera roja
+              const c = sessionClock(sim, feed.events, t);
+              return <b className="mono" title={c.red ? 'Bandera roja: el reloj está detenido' : 'Lo que falta de la tanda'}>{c.red ? '🟥 ' : ''}{c.cur && c.cur.name !== 'FP' ? `${c.cur.name} · ` : ''}{mmss(c.remaining)}</b>;
+            })()}
             {!replay && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
             <button type="button" className="btn small dark" onClick={() => { if (!replay) { rt.current = Math.max(0, t); } setReplay(!replay); setPlaying(true); }}>{replay ? (finished ? 'Repetición' : 'Volver al vivo') : 'Repetición'}</button>
             {replay && (
@@ -281,7 +290,17 @@ function DashboardInner({ sim, flags }) {
 
         <div className="dash-layout">
           <div className="dash-main">
-            <div className={'track-map dash-map' + (replay && speed >= 16 ? ' fast' : '')}>
+            <div className="seg map-tabs" role="tablist" style={{ marginBottom: 8 }}>
+              <button role="tab" aria-selected={mapMode === '2d'} className={mapMode === '2d' ? 'on' : ''} onClick={() => setMapMode('2d')}>Mapa 2D</button>
+              <button role="tab" aria-selected={mapMode === '3d'} className={mapMode === '3d' ? 'on' : ''} onClick={() => setMapMode('3d')}>Mapa 3D</button>
+            </div>
+            {mapMode === '3d' && (
+              <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
+                <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t}
+                  carsRef={carsRef} info={info} followId={picked} onFollow={(id) => { if (id && id !== picked) pick(id); }} />
+              </Suspense>
+            )}
+            <div className={'track-map dash-map' + (replay && speed >= 16 ? ' fast' : '')} style={mapMode === '3d' ? { display: 'none' } : undefined}>
               <svg ref={view.svgRef} {...view.handlers} viewBox={view.viewBox} role="img" aria-label={`Mapa de ${circuit?.name ?? 'la pista'} con la posición de cada auto`}>
                 <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
                 <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
