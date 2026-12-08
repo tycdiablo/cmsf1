@@ -1222,3 +1222,8 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .repair-items .money-in { display: inline-flex; align-items: center; gap: 2px; }
 .repair-items .money-in input { width: 70px; text-align: right; }
 .repair-items .num { text-align: right; white-space: nowrap; }
+/* Visor 3D del auto */
+.car-viewer-stage { border-radius: 8px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #3a3a48, #15151e 75%); cursor: grab; }
+.car-viewer-stage:active { cursor: grabbing; }
+.livery3d { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; display: grid; gap: 8px; }
+.livery3d legend { font-weight: 800; padding: 0 6px; text-transform: uppercase; letter-spacing: .03em; }

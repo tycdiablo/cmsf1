@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
@@ -10,6 +10,8 @@ import NotFound from './NotFound';
 import { TeamExtras } from '../components/ProfileExtras';
 import BrandingHistory from '../components/BrandingHistory';
 import { ATTRS } from './MyTeam';
+
+const CarViewer = lazy(() => import('../components/CarViewer'));
 
 const BAND = { alto: 'Alto', medio: 'Medio', bajo: 'Bajo', parejo: 'Parejo' };
 
@@ -154,7 +156,7 @@ export default function TeamDetail() {
               </figure>
             )}
             <div className="reveal">
-              <div className="slot" aria-label="Visor 3D próximamente">Visor 3D del auto<br />Próximamente</div>
+              <Suspense fallback={<div className="slot">Cargando el auto 3D…</div>}><CarViewer team={team} height={260} /></Suspense>
             </div>
           </div>
           {drivers.some((d) => d.helmet_url) && (

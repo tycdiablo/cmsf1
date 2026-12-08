@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useBase } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
@@ -6,6 +6,8 @@ import { slugify } from '../../lib/format';
 import { Loading, Stripe } from '../../components/ui';
 import { useSaver, Field, ImageInput, clean, upload } from './shared';
 import { ai } from '../../lib/ai';
+
+const CarViewer = lazy(() => import('../../components/CarViewer'));
 
 function Extras({ team }) {
   const q = useQuery(`teamx:${team.id}`, async () => {
@@ -76,7 +78,7 @@ export default function TeamsAdmin() {
   if (!base.data) return <Loading />;
   const b = base.data;
   const set = (k) => (e) => setEdit({ ...edit, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
-  const FIELDS = ['name', 'full_name', 'principal_name', 'color_primary', 'color_secondary', 'logo_url', 'base', 'founded', 'history', 'livery_url', 'suit_url', 'sponsor_title', 'motto', 'active', 'confirm_status'];
+  const FIELDS = ['name', 'full_name', 'principal_name', 'color_primary', 'color_secondary', 'logo_url', 'base', 'founded', 'history', 'livery_url', 'livery_3d_url', 'suit_url', 'sponsor_title', 'motto', 'active', 'confirm_status'];
 
   const save = async (e) => {
     e.preventDefault();
@@ -122,6 +124,20 @@ export default function TeamsAdmin() {
           <Field id="tmo" label="Lema"><input id="tmo" value={edit.motto ?? ''} onChange={set('motto')} /></Field>
           <Field id="th" label="Historia" hint="Párrafos separados por una línea en blanco."><textarea id="th" rows={8} value={edit.history ?? ''} onChange={set('history')} /></Field>
           <ImageInput id="tlv" label="Livery" value={edit.livery_url} onChange={set('livery_url')} folder="liveries" />
+          <fieldset className="livery3d">
+            <legend>Cargar livery 3D</legend>
+            <p className="faint" style={{ margin: '0 0 8px', fontSize: '0.85rem' }}>
+              1) Bajá la <a href="/models/livery/plantilla-livery.png" download>plantilla con contornos</a> (o la <a href="/models/livery/livery-base.png" download>base sin líneas</a>).
+              2) Pintala en cualquier editor (Photoshop, GIMP, Photopea, Canva…) sin cambiar el tamaño (2048 × 2048) ni mover las vistas: arriba el lado izquierdo, en el medio la vista de arriba y abajo el lado derecho.
+              3) Subila acá, mirá cómo queda y guardá. Sin imagen, el auto va con los colores del equipo.
+            </p>
+            <ImageInput id="tl3" label="Imagen de la livery 3D (PNG o JPG, 2048 × 2048)" value={edit.livery_3d_url} onChange={set('livery_3d_url')} folder="liveries-3d" />
+            {edit.id && (
+              <Suspense fallback={<p className="faint">Cargando el visor…</p>}>
+                <CarViewer team={edit} liveryUrl={edit.livery_3d_url || null} height={240} />
+              </Suspense>
+            )}
+          </fieldset>
           {edit.id && <div className="btn-row"><button type="button" className="btn small dark" disabled={s.busy} onClick={async () => { const r = await s.run(() => ai({ kind: 'bio_team', team_id: edit.id }).then((data) => ({ data })), 'Historia generada: revisala y guardá.'); if (r?.text) setEdit({ ...edit, history: r.text }); }}>Generar historia con IA</button></div>}
           <Field id="tcs" label="Estado para la próxima temporada"><select id="tcs" value={edit.confirm_status ?? 'confirmado'} onChange={set('confirm_status')}><option value="confirmado">Confirmado</option><option value="a_confirmar">A confirmar</option></select></Field>
           <label className="check"><input type="checkbox" checked={!!edit.active} onChange={set('active')} /> Corre en la temporada actual</label>

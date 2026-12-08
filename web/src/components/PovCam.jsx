@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { manifest, loadModel, paintLivery } from '../lib/car3d';
 import { samplePath } from '../lib/telemetry';
 import { resolveCars, CAR_LEN, CAR_W, HALF_ROAD } from '../lib/physics';
 
@@ -15,62 +15,6 @@ import { resolveCars, CAR_LEN, CAR_W, HALF_ROAD } from '../lib/physics';
  *     "yaw" gira el modelo (en grados) si lo ves de espaldas.
  * Si no hay ningún archivo se dibuja un monoplaza simple con los colores del equipo.
  */
-
-let manifestP = null;
-const manifest = () => (manifestP ??= fetch('/models/models.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((j) => (j && typeof j === 'object' ? j : {})));
-const modelCache = new Map();
-const loader = new GLTFLoader();
-
-function loadModel(file, yaw) {
-  const key = `${file}:${yaw}`;
-  if (modelCache.has(key)) return modelCache.get(key);
-  const p = new Promise((resolve) => {
-    loader.load(`/models/${file}`, (gltf) => {
-      const root = gltf.scene;
-      const box = new THREE.Box3().setFromObject(root);
-      const size = box.getSize(new THREE.Vector3());
-      const inner = new THREE.Group();
-      inner.add(root);
-      if (size.x > size.z) inner.rotation.y = Math.PI / 2; // el largo del auto va a lo largo de la pista
-      const holder = new THREE.Group();
-      holder.add(inner);
-      holder.rotation.y = 0;
-      const s = CAR_LEN / Math.max(size.x, size.z, 0.001);
-      root.scale.setScalar(s);
-      const b2 = new THREE.Box3().setFromObject(root);
-      const c = b2.getCenter(new THREE.Vector3());
-      root.position.set(-c.x, -b2.min.y, -c.z);
-      const wrap = new THREE.Group();
-      wrap.add(holder);
-      wrap.rotation.y = THREE.MathUtils.degToRad(yaw || 0);
-      resolve(wrap);
-    }, undefined, () => resolve(null));
-  });
-  modelCache.set(key, p);
-  return p;
-}
-
-/**
- * Livery: el modelo trae materiales por zona (paint_primary, paint_secondary, carbon, tyre, rim). Cada auto usa una copia
- * con los colores de su equipo; si el equipo no tiene color secundario (o es igual al principal) se usa uno que contraste.
- */
-function contrast(hex) {
-  const c = new THREE.Color(hex);
-  return (c.r * 0.299 + c.g * 0.587 + c.b * 0.114) > 0.55 ? '#15151e' : '#f4f4f7';
-}
-function paintLivery(root, team) {
-  const primary = team?.color_primary ?? '#888888';
-  let secondary = team?.color_secondary;
-  if (!secondary || secondary.toLowerCase() === String(primary).toLowerCase()) secondary = contrast(primary);
-  const cache = {};
-  root.traverse((o) => {
-    if (!o.isMesh || !o.material) return;
-    const name = o.material.name;
-    if (name !== 'paint_primary' && name !== 'paint_secondary') return;
-    cache[name] ??= (() => { const m = o.material.clone(); m.color.set(name === 'paint_primary' ? primary : secondary); return m; })();
-    o.material = cache[name];
-  });
-}
 
 function procCar(color) {
   const g = new THREE.Group();
