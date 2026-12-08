@@ -19,6 +19,7 @@ import HistoryAdmin from './HistoryAdmin';
 import FeaturesAdmin from './FeaturesAdmin';
 import BudgetAdmin from './BudgetAdmin';
 import PastIdentityAdmin from './PastIdentityAdmin';
+import Contracts from '../../components/Contracts';
 
 export default function Admin() {
   const { loading, session, isAdmin, me } = useAuth();
@@ -38,6 +39,7 @@ export default function Admin() {
     ['tests', 'Tests'],
     ['motores', 'Motores'],
     ['sanciones', 'Sanciones y cobros'],
+    ['contratos', 'Contratos'],
     ['historico', 'Historia y datos'],
     ['calendario', 'Calendario'],
     ['circuitos', 'Circuitos'],
@@ -64,6 +66,7 @@ export default function Admin() {
           <Route path="tests" element={<PretestsAdmin />} />
           <Route path="motores" element={<EnginesAdmin />} />
           <Route path="sanciones" element={<SanctionsAdmin />} />
+          <Route path="contratos" element={<section><h2 className="h2" style={{ marginTop: 0 }}>Contratos de pilotos</h2><p className="muted">Los suben los jefes de equipo desde Mi equipo. Sólo los ven su equipo y los admins.</p><Contracts mode="admin" /></section>} />
           <Route path="historico" element={<HistoryAdmin />} />
           <Route path="calendario" element={<RacesAdmin />} />
           <Route path="circuitos" element={<CircuitsAdmin />} />

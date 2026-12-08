@@ -1209,3 +1209,9 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
   .dash-top .lt-strip::-webkit-scrollbar { display: none; }
   .dash-top .lt-card { flex: none; padding: 6px 10px; }
 }
+
+/* Contratos de pilotos */
+.contract-form { display: grid; gap: 10px; margin-bottom: 16px; }
+.contract-form h3 { margin: 0; }
+.contract-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.contract-head { display: flex; justify-content: space-between; gap: 10px; align-items: start; }

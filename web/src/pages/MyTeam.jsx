@@ -1,5 +1,6 @@
 import TeamAssistant from '../components/TeamAssistant';
 import TeamManager from '../components/TeamManager';
+import Contracts from '../components/Contracts';
 import { useFlags } from '../lib/features';
 import { useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
@@ -278,6 +279,12 @@ export default function MyTeam() {
             </table>
           </div>
           <p className="faint" style={{ fontSize: '0.85rem' }}>Todo queda en el <Link to="/transparencia">registro público</Link>, pero los montos de tu equipo sólo los ves vos hasta que termina la temporada.</p>
+        </section>
+
+        <section className="section" aria-labelledby="ct-h">
+          <h2 id="ct-h" className="h2">Contratos de pilotos</h2>
+          <p className="muted" style={{ marginTop: 0 }}>Subí los contratos de tus pilotos para que los revisen los admins.</p>
+          <Contracts mode="team" teamId={teamId} season={season} />
         </section>
 
         {b.team[me.team_id] && <TeamAssistant team={b.team[me.team_id]} />}
