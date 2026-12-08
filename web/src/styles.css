@@ -1333,3 +1333,7 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 body.no-scroll { overflow: hidden; }
 .map3d.map3d-full select { color: #15151e; background: #fff; }
 .map3d-sound { display: inline-flex; gap: 6px; align-items: center; } .map3d-sound input[type=range] { width: 90px; }
+.car-viewer-stage { position: relative; }
+.car-viewer.car-viewer-full { position: fixed; inset: 0; z-index: 1000; background: #15151e; margin: 0; }
+.car-viewer.car-viewer-full > p { display: none; }
+.car-viewer.car-viewer-full .car-viewer-stage { border-radius: 0; height: 100%; }
