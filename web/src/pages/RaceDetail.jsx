@@ -10,6 +10,7 @@ import DriverOfDay from '../components/DriverOfDay';
 import ProdeCard from '../components/ProdeCard';
 import WeekendSessions from '../components/WeekendSessions';
 import ShareImageButton from '../components/ShareImageButton';
+import { PressLink } from './Press';
 
 const ST = { dnf: 'Abandono', dns: 'No largó', dsq: 'Descalificado' };
 
@@ -21,7 +22,8 @@ export default function RaceDetail() {
       supabase.from('races').select('*').eq('id', id).single().then(must),
       supabase.from('race_results').select('*').eq('race_id', id).order('position', { nullsFirst: false }).then(must),
     ]);
-    return { race, results };
+    const sims = await supabase.from('race_sims').select('id, session').eq('race_id', id).eq('status', 'terminada').in('session', ['carrera', 'sprint']).then((r) => r.data ?? []);
+    return { race, results, sims };
   }, [id]);
   const [session, setSession] = useState('carrera');
 
@@ -70,6 +72,7 @@ export default function RaceDetail() {
                 </div>
               )}
               <p style={{ margin: '0 0 10px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                {(() => { const sm = q.data.sims?.find((x) => x.session === session); return sm ? <PressLink simId={sm.id} /> : null; })()}
                 <ShareImageButton label="Compartir resultado como imagen" build={() => ({
                   title: race.name, subtitle: `${session === 'sprint' ? 'Sprint' : 'Carrera'} · ${season.name}`, file: `${race.name}-${session}`,
                   columns: ['Tiempo', 'Pts'],

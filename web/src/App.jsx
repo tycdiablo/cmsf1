@@ -27,6 +27,7 @@ import Tools from './pages/Tools';
 import NotFound from './pages/NotFound';
 import Simulator from './pages/Simulator';
 import Market from './pages/Market';
+import Press from './pages/Press';
 import ResetPassword from './pages/ResetPassword';
 import { Loading } from './components/ui';
 
@@ -58,6 +59,8 @@ export default function App() {
         <Route path="verificar" element={<Verify />} />
         <Route path="prode" element={<Prode />} />
         <Route path="mercado" element={<Market />} />
+        <Route path="prensa" element={<Press />} />
+        <Route path="prensa/:simId" element={<Press />} />
         <Route path="restablecer" element={<ResetPassword />} />
         <Route path="simulador" element={<Simulator />} />
         <Route path="guias" element={<Guides />} />
