@@ -48,7 +48,7 @@ export default function CarViewer({ team, liveryUrl, height = 320 }) {
     // Arrastrar para girar; si no se toca, gira solo
     let yaw = 0.9, pitch = 0.32, drag = null, lastTouch = 0;
     const down = (e) => { drag = { x: e.clientX, y: e.clientY, yaw, pitch }; lastTouch = performance.now(); el.setPointerCapture?.(e.pointerId); };
-    const move = (e) => { if (!drag) return; yaw = drag.yaw + (e.clientX - drag.x) * 0.01; pitch = Math.max(0.05, Math.min(1.2, drag.pitch + (e.clientY - drag.y) * 0.006)); lastTouch = performance.now(); };
+    const move = (e) => { if (!drag) return; yaw = drag.yaw - (e.clientX - drag.x) * 0.01; pitch = Math.max(0.05, Math.min(1.2, drag.pitch - (e.clientY - drag.y) * 0.006)); lastTouch = performance.now(); };
     const up = () => { drag = null; };
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
 

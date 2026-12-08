@@ -31,7 +31,9 @@ for (cxz, side) in W:
 # Vista de la plantilla de cada triángulo: 0 lado izquierdo, 1 arriba, 2 lado derecho (por hacia dónde mira)
 e1 = P[I[:, 1]] - P[I[:, 0]]; e2 = P[I[:, 2]] - P[I[:, 0]]; fno = np.cross(e1, e2)
 ax, ay, az = np.abs(fno[:, 0]), np.abs(fno[:, 1]), np.abs(fno[:, 2])
-proj = np.where(az >= np.maximum(ax, ay), 1, np.where(cy < 0, 0, 2)).astype(np.int8)
+# Sólo lo casi horizontal (menos de ~25°) va a la vista de arriba; lo inclinado (por ejemplo, la diagonal de los
+# pontones) toma el color de los costados, que es donde se pinta el diseño principal.
+proj = np.where((az >= 2.2 * ay) & (az >= ax), 1, np.where(cy < 0, 0, 2)).astype(np.int8)
 
 # Simplificación por agrupamiento: los vértices de cada celda (por zona) se juntan en uno
 tri_v = I.ravel(); tri_r = np.repeat(reg, 3) * 3 + np.repeat(proj, 3)  # zona y vista: las costuras de la textura no se mezclan
