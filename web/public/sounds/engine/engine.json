@@ -1,0 +1,14 @@
+{
+  "samples": [
+    { "rpm": 6700, "file": "on_6700.ogg" },
+    { "rpm": 9000, "file": "on_9000.ogg" },
+    { "rpm": 11000, "file": "on_11000.ogg" },
+    { "rpm": 13000, "file": "on_13000.ogg" }
+  ],
+  "source": {
+    "title": "F-1raceCar-IdleAndRaceStartDemo.wav",
+    "author": "Ears68",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/Ears68/sounds/181187/"
+  }
+}

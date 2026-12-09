@@ -5,6 +5,7 @@ import { useBase } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { useFlags } from '../lib/features';
 import SetupEditor from './SetupEditor';
+import DriverSuggestionsReview from './DriverSuggestionsReview';
 import { TYRE } from '../lib/sim';
 import { Loading, Name } from './ui';
 
@@ -70,7 +71,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
   if (flags.loading || q.loading || !base.data) return <div style={{ marginTop: 24 }}><Loading rows={3} /></div>;
   if (!q.data) return null;
   const d = q.data, b = base.data;
-  const any = ['upgrade_toggle', 'parts', 'setups', 'session_control', 'tow', 'race_strategy'].some(f);
+  const any = ['upgrade_toggle', 'parts', 'setups', 'session_control', 'tow', 'race_strategy'].some(f) || !!d.next;
   if (!any) return null;
   const drivers = d.entries.map((e) => b.driver[e.driver_id]).filter(Boolean);
   const cat = (id) => d.catalog.find((c) => c.id === id);
@@ -107,6 +108,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
 
         {d.next && drivers.length > 0 && <TyresBlock d={d} drivers={drivers} />}
         {f('setups') && d.next && <SetupBlock d={d} drivers={drivers} circuit={b.circuit?.[d.next.circuit_id]} />}
+        {d.next && drivers.length > 0 && <DriverSuggestionsReview teamId={teamId} raceId={d.next.id} drivers={drivers} onChange={q.reload} />}
         {(f('session_control') || f('tow')) && d.next && <PlanBlock d={d} drivers={drivers} sessions={sessions} busy={busy} call={call} control={f('session_control')} tow={f('tow')} />}
         {f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} locked={d.stratLocked} call={call} />}
         {d.next && <LongRuns raceId={d.next.id} drivers={drivers} />}

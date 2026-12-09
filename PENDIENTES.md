@@ -69,6 +69,37 @@ Ver `docs/RECOMENDACIONES-SIMULACION.md` para el diseño de cada punto.
 - Admin → Reparaciones: después de cada carrera se arma un informe por cada rotura, accidente, toque o pinchazo (precio de referencia: 30 % del costo de la pieza en I+D). Al aprobar suma la unidad de potencia gastada (team_finances.pu_used) y propone el cobro con el sistema de cobros de siempre (lo aprueba el otro admin). Botón para copiar el texto de WhatsApp por equipo.
 - Mi equipo → Contratos: los jefes suben los contratos (archivo privado); Admin → Contratos para verlos y aprobarlos.
 
+## Sugerencias de los pilotos (9/12) — falta aplicar la migración
+- **Aplicar** `supabase/migrations/20261209000075_sugerencias_de_pilotos.sql` (Supabase → SQL editor o `supabase db push`).
+  Hay un archivo con las tres migraciones de esta fecha pegadas: `docs/aplicar-migraciones-20261209.sql`.
+- `/mi-piloto` (sólo rol piloto): propone plan de salidas (tandas, momento, vueltas, neumático, rebufo) o estrategia de
+  carrera (largada + paradas, juego nuevo/usado). El jefe la aprueba o la rechaza desde Mi equipo; al aprobar, se guarda
+  con las mismas funciones que usa el equipo (`save_session_plan`, `set_strategy`, `set_custom_strategy`), así que no
+  hubo que tocar el motor.
+- Para probar: `select id, session, status from race_sims where status = 'en_vivo';` antes de desplegar (no se tocan
+  funciones de Edge, pero por las dudas).
+
+## Expedientes (9/12) — falta aplicar la migración
+- **Aplicar** `supabase/migrations/20261209000076_expedientes.sql`. Crea el bucket privado `expedientes` (20 MB).
+- Admin → Expedientes: cargar el documento (PDF, imagen, Word o texto), el resumen, el texto y las relaciones
+  (temporada, equipo, piloto, carrera). Lo publicado se ve en `/expedientes`; lo archivado deja de mostrarse pero no se
+  borra. El archivo se abre con una URL firmada de 2 minutos: nunca queda público.
+- Referencia automática `EXP-AAAA-0001` (secuencia `expedientes_ref_seq`); se puede escribir a mano.
+
+## Comunidad de equipos (9/12) — falta aplicar la migración
+- **Aplicar** `supabase/migrations/20261209000077_comunidad_de_equipos.sql`. Crea el bucket público `social-media` (50 MB).
+- `/comunidad`: los jefes publican texto, foto o video en nombre de su equipo; cualquier usuario registrado puede dar me
+  gusta, guardar y comentar. Perfil público de cada equipo en `/comunidad/equipos/<slug>`.
+- Los contadores (`like_count`, `comment_count`) los mantienen triggers: el navegador no los puede tocar a mano.
+- Pendiente: moderación (reportes de posteos), y avisar si hay que moderar comentarios con IA.
+
+## Sonido del motor (9/12)
+- Ya no es sintetizado: `web/public/sounds/engine/` tiene cuatro loops de una grabación real de un F1 V8 (CC0, Freesound
+  181187 de Ears68). `engine.json` los referencia por RPM (6700/9000/11000/13000) y `engineSound.js` los cruza según las
+  RPM del auto; si falta un archivo, vuelve al motor sintetizado.
+- Falta: grabar el sonido desde adentro (onboard) para differentiating el cockpit de la cámara TV.
+
+
 ## Parc fermé (7/12)
 - Arranca 5 minutos antes de la clasificación. Bloquea: instalar, prender o apagar mejoras, montar o sacar piezas y el setup.
 - Permite: diseñar mejoras nuevas (y cancelarlas), fabricar piezas y cambiar la estrategia de carrera hasta que se arma la carrera (3 min antes de largar).

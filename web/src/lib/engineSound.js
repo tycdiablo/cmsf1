@@ -35,11 +35,20 @@ export class EngineAudio {
     if (!r.ok) return null;
     const m = await r.json();
     if (!Array.isArray(m?.samples) || !m.samples.length) return null;
-    const list = await Promise.all(m.samples.map(async (s) => {
-      const buf = await (await fetch(`/sounds/engine/${s.file}`)).arrayBuffer();
-      return { rpm: Number(s.rpm), buffer: await this.ctx.decodeAudioData(buf) };
-    }));
-    return list.sort((a, b) => a.rpm - b.rpm);
+    const list = (await Promise.all(m.samples.map(async (s) => {
+      const rpm = Number(s.rpm);
+      if (!Number.isFinite(rpm) || rpm <= 0 || !s.file) return null;
+      try {
+        const res = await fetch(`/sounds/engine/${s.file}`);
+        if (!res.ok) return null;
+        const buf = await res.arrayBuffer();
+        return { rpm, buffer: await this.ctx.decodeAudioData(buf) };
+      } catch {
+        // Si falta o no se puede decodificar un loop, se sigue con los que sí están.
+        return null;
+      }
+    }))).filter(Boolean);
+    return list.length ? list.sort((a, b) => a.rpm - b.rpm) : null;
   }
 
   // ── Voz sintetizada
@@ -94,16 +103,19 @@ export class EngineAudio {
     const c = this.ctx;
     const out = c.createGain(); out.gain.value = 0;
     const pan = c.createStereoPanner ? c.createStereoPanner() : null;
+    // La grabación es de campo: el onboard suena más cerrado y menos ultrasónico.
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 12000; lp.Q.value = 0.7;
     const srcs = this.samples.map((s) => {
       const src = c.createBufferSource(); src.buffer = s.buffer; src.loop = true;
       const g = c.createGain(); g.gain.value = 0;
-      src.connect(g).connect(out); src.start(0, Math.random() * s.buffer.duration);
+      src.connect(g).connect(lp); src.start(0, Math.random() * s.buffer.duration);
       return { rpm: s.rpm, src, g };
     });
+    lp.connect(out);
     if (pan) out.connect(pan).connect(this.master); else out.connect(this.master);
     return {
       kind: 'sample', out, pan,
-      set: (rpm, thr, gain) => {
+      set: (rpm, thr, gain, inside) => {
         let i = srcs.findIndex((s) => s.rpm >= rpm);
         if (i < 0) i = srcs.length - 1;
         const a = srcs[Math.max(0, i - 1)], b = srcs[i];
@@ -111,8 +123,9 @@ export class EngineAudio {
         for (const s of srcs) {
           const w = s === b ? f : s === a ? 1 - f : 0;
           s.g.gain.setTargetAtTime(w, c.currentTime, 0.04);
-          s.src.playbackRate.setTargetAtTime(rpm / s.rpm, c.currentTime, 0.03);
+          s.src.playbackRate.setTargetAtTime(Math.max(0.55, Math.min(1.9, rpm / s.rpm)), c.currentTime, 0.03);
         }
+        lp.frequency.setTargetAtTime((inside ? 8500 : 13000) + thr * (inside ? 2500 : 3000), c.currentTime, 0.06);
         out.gain.setTargetAtTime(gain * (0.4 + 0.6 * Math.max(0.15, thr)), c.currentTime, 0.05);
       },
     };

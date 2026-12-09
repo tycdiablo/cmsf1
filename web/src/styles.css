@@ -470,6 +470,7 @@ select.inline {
 .status.cancelada { background: transparent; color: var(--faint); text-decoration: line-through; }
 .tag { display: inline-block; font-size: 0.75rem; font-weight: 400; padding: 2px 6px; border: 1px solid var(--line); color: var(--muted); border-radius: 4px; }
 .tag.red { border-color: var(--red); color: var(--red-ink); }
+.tag.ok { border-color: var(--ok); color: var(--ok); }
 
 /* ── Noticias ───────────────────────────────── */
 .news-lead { display: grid; gap: 0; text-decoration: none; background: var(--panel); }
@@ -1337,3 +1338,76 @@ body.no-scroll { overflow: hidden; }
 .car-viewer.car-viewer-full { position: fixed; inset: 0; z-index: 1000; background: #15151e; margin: 0; }
 .car-viewer.car-viewer-full > p { display: none; }
 .car-viewer.car-viewer-full .car-viewer-stage { border-radius: 0; height: 100%; }
+
+/* ── Sugerencias de pilotos ──────────────────── */
+.suggestion-list { display: grid; gap: 12px; }
+.suggestion-card { background: var(--panel); border-left: 4px solid var(--line); padding: 14px; }
+.suggestion-review { border-left-color: var(--team, var(--red)); }
+.suggestion-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.suggestion-summary { margin: 10px 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.92rem; }
+.suggestion-summary li::marker { color: var(--team, var(--red)); }
+.suggestion-note { margin: 10px 0; padding: 8px 10px; border-left: 3px solid var(--team, var(--red)); background: var(--panel-2); font-style: italic; }
+.suggestion-reply { margin: 8px 0; padding: 8px 10px; background: var(--panel-2); font-size: 0.9rem; }
+
+/* ── Expedientes ─────────────────────────────── */
+.expediente-filters { margin-top: 8px; }
+.expediente-list { display: grid; gap: 12px; }
+.expediente-card { border-left: 4px solid var(--team, var(--red)); }
+.expediente-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.expediente-head h2 { margin-top: 8px; }
+.expediente-date { white-space: nowrap; font-size: 0.82rem; }
+.expediente-related { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 0.9rem; font-weight: 700; }
+.expediente-related a { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; }
+.expediente-related a:hover { text-decoration: underline; }
+.expediente-summary { font-size: 1.02rem; line-height: 1.6; }
+.expediente-body { margin: 12px 0; }
+.expediente-body summary { cursor: pointer; font-weight: 700; color: var(--muted); padding: 8px 0; }
+.expediente-body .prose { margin-top: 8px; }
+.expediente-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+
+/* ── Comunidad ──────────────────────────────── */
+.social-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; }
+@media (max-width: 980px) { .social-layout { grid-template-columns: minmax(0, 1fr); } }
+.social-profile-bio { max-width: 820px; margin-bottom: 20px; }
+.social-composer { margin-bottom: 16px; }
+.social-composer-title { display: flex; align-items: center; gap: 12px; }
+.social-preview { border: 1px solid var(--line); background: var(--panel-2); }
+.social-preview img, .social-preview video { display: block; width: 100%; max-height: 320px; object-fit: contain; }
+.social-login { margin: 0 0 16px; }
+.social-feed { display: grid; gap: 14px; }
+.social-post { overflow: hidden; border-top: 2px solid var(--team, var(--red)); }
+.social-post-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+.social-author { display: flex; align-items: center; gap: 10px; text-decoration: none; min-width: 0; }
+.social-author .logo-plate.sm { width: 44px; height: 44px; aspect-ratio: 1; padding: 3px; }
+.social-author span { display: grid; min-width: 0; }
+.social-author small { color: var(--faint); font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.social-text-btn { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 0.8rem; text-decoration: underline; padding: 4px; }
+.social-text-btn:hover { color: var(--text); }
+.social-post-body { margin: 0; padding: 0 16px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.social-post-media { background: #0d0d13; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.social-post-media img, .social-post-media video { display: block; width: 100%; max-height: 620px; object-fit: contain; }
+.social-post-actions { display: flex; align-items: center; gap: 2px; padding: 7px 9px; border-bottom: 1px solid var(--line); }
+.social-post-actions button { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 8px 10px; color: var(--text); cursor: pointer; font-weight: 700; font-size: 0.9rem; }
+.social-post-actions button:hover { color: var(--red-ink); }
+.social-post-actions button.active { color: var(--red-ink); }
+.social-post-actions button:disabled { opacity: 0.55; cursor: wait; }
+.social-action-label { font-weight: 400; color: var(--muted); }
+.social-comments { padding: 12px 16px; background: color-mix(in srgb, var(--panel-2) 45%, transparent); }
+.social-comments ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.social-comments li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.social-comments li p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.social-comments li strong { font-size: 0.9rem; }
+.social-comment-form { display: flex; gap: 8px; }
+.social-comment-form input { flex: 1; min-width: 0; min-height: 40px; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-bottom: 2px solid var(--faint); }
+.social-comment-form input:focus { outline: none; border-bottom-color: var(--red); }
+.social-teams { position: sticky; top: 76px; }
+.social-teams nav { display: grid; gap: 2px; margin-top: 10px; }
+.social-teams nav a { display: flex; align-items: center; gap: 10px; text-decoration: none; padding: 8px; border-left: 3px solid transparent; }
+.social-teams nav a:hover, .social-teams nav a.on { background: var(--panel-2); border-left-color: var(--team, var(--red)); }
+.social-teams nav .logo-plate.sm { width: 38px; height: 38px; aspect-ratio: 1; }
+@media (max-width: 600px) {
+  .social-post-actions button { padding: 8px; }
+  .social-action-label { display: none; }
+  .expediente-head { display: grid; gap: 6px; }
+  .expediente-date { white-space: normal; }
+}

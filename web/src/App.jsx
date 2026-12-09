@@ -29,6 +29,9 @@ import Simulator from './pages/Simulator';
 import Market from './pages/Market';
 import Press from './pages/Press';
 import ResetPassword from './pages/ResetPassword';
+import DriverRoom from './pages/DriverRoom';
+import Expedientes from './pages/Expedientes';
+import Community from './pages/Community';
 import { Loading } from './components/ui';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -55,6 +58,10 @@ export default function App() {
         <Route path="transparencia" element={<Transparency />} />
         <Route path="reglamento" element={<Rules />} />
         <Route path="mi-equipo" element={<MyTeam />} />
+        <Route path="mi-piloto" element={<DriverRoom />} />
+        <Route path="comunidad" element={<Community />} />
+        <Route path="comunidad/equipos/:slug" element={<Community />} />
+        <Route path="expedientes" element={<Expedientes />} />
         <Route path="historia" element={<History />} />
         <Route path="verificar" element={<Verify />} />
         <Route path="prode" element={<Prode />} />

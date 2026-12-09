@@ -199,6 +199,7 @@ function Profile() {
         <p className="faint">{session.user.email}</p>
         {me.role === 'fan' && <p className="muted">¿Sos jefe de equipo o piloto? Canjeá el código que te pasó un admin acá abajo.</p>}
         {me.team_id && ['jefe', 'admin'].includes(me.role) && <p><Link to="/mi-equipo">Ir a Mi equipo</Link> para manejar el I+D, el presupuesto y la estrategia.</p>}
+        {me.role === 'piloto' && me.driver_id && <p><Link to="/mi-piloto">Ir a Mi piloto</Link> para sugerirle planes y estrategias a tu jefe.</p>}
         <div className="btn-row">
           {me.role === 'admin' && <Link className="btn" to="/admin">Ir al panel</Link>}
           <button className="btn ghost" onClick={() => supabase.auth.signOut()}>Cerrar sesión</button>

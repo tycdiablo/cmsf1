@@ -6,15 +6,19 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 ## Dónde está cada cosa
 - `web/` — la página (React + Vite). `npm install`, `npm run dev`, `npm run build` (siempre compilar antes de subir).
   - `src/pages/` — páginas: `Live.jsx` (carrera en vivo), `SessionLive.jsx` (prácticas/qualy en vivo), `Dashboard.jsx`,
-    `Market.jsx` (mercado de pilotos), `Press.jsx` (conferencias), `DriverDetail.jsx`, `TeamDetail.jsx`, `Account.jsx`, `admin/*`.
+    `Market.jsx` (mercado de pilotos), `Press.jsx` (conferencias), `DriverDetail.jsx`, `TeamDetail.jsx`, `Account.jsx`,
+    `DriverRoom.jsx` (sugerencias del piloto), `Community.jsx` (red social de equipos), `Expedientes.jsx`, `admin/*`.
   - `src/components/Map3D.jsx` — mapa 3D (cámaras TV/Director/Onboard T-cam/Persecución/Helicóptero/General, sonido,
     trazada y frenadas, incidentes, pantalla completa). Usa `src/lib/drive3d.js` (trazada + física) y `src/lib/engineSound.js`.
   - `src/components/CarViewer.jsx` — visor 3D de los autos en la página de cada equipo.
+  - `src/components/DriverSuggestionsReview.jsx` — bandeja del jefe para aprobar/rechazar lo que propone cada piloto.
+  - `src/components/SocialPost.jsx` — posteo con me gusta, favoritos y comentarios.
   - `src/lib/sessionClock.js` — reloj de prácticas/qualy con banderas rojas (el reloj se detiene).
   - `src/sim/live.js` — **motor de simulación** (determinista). Después de tocarlo: `npm run sync:engine`.
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261208000074_mercado_apertura.sql`).
+  - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261209000077_comunidad_de_equipos.sql`).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -43,8 +47,17 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - Valoraciones de los pilotos que estaban en 70: calculadas como 66 + 2,4 × puntos por carrera (menos de 8 carreras
   se acerca a 66; techo 90).
 - Bahréin (Sakhir) tiene circuito 3D real alineado. El resto usa la pista simple.
-- Sonido del motor: sintetizado. Si se consiguen grabaciones con permiso, van en `web/public/sounds/engine/` con un
-  `engine.json` ({ "samples": [{ "rpm": 6000, "file": "on_6000.ogg" }, …] }).
+- Sonido del motor: **grabación real de un F1 V8** (CC0, Freesound 181187 de Ears68) recortada en cuatro loops
+  (`web/public/sounds/engine/`, 6700/9000/11000/13000 RPM). `engineSound.js` los usa si están; si falta alguno,
+  vuelve al motor sintetizado.
+- Sugerencias de los pilotos: `/mi-piloto` (piloto) y "Mi equipo → Sugerencias de los pilotos" (jefe). Al aprobar, el
+  jefe reutiliza `save_session_plan` / `set_strategy` / `set_custom_strategy`: no se tocó el motor.
+- Expedientes: los carga un admin en Panel → Expedientes, se publican en `/expedientes` y el archivo sale de un bucket
+  privado con URL firmada de 2 minutos. Archivar, no borrar.
+- Comunidad: `/comunidad` con posteos de los jefes (foto/video/texto), me gusta, favoritos y comentarios de cualquier
+  usuario registrado. Bucket público `social-media`.
+- **Las tres migraciones del 9/12 (`75`, `76`, `77`) todavía hay que aplicarlas en Supabase** (SQL editor o
+  `supabase db push`). Sin eso, esas tres pantallas avisan que falta la tabla.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

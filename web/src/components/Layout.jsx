@@ -18,6 +18,8 @@ const LINKS = [
   ['/simulador', 'Simulador'],
 ];
 const MORE = [
+  ['/comunidad', 'Comunidad'],
+  ['/expedientes', 'Expedientes'],
   ['/prensa', 'Prensa'],
   ['/reglamento', 'Reglamento'],
   ['/guias', 'Guías'],
@@ -68,10 +70,14 @@ export default function Layout() {
             {LINKS.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
           </nav>
           {live && <Link className="live-pill top-live" to="/vivo"><span className="live-dot on" aria-hidden="true" />En vivo</Link>}
+          <Link className="icon-btn" to="/comunidad" aria-label="Comunidad" title="Comunidad de equipos">
+            <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M8 9h8M8 12h5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+          </Link>
           <button className="icon-btn" onClick={toggle} aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}>
             <ThemeIcon theme={theme} />
           </button>
           {me?.team_id && ['jefe', 'admin'].includes(me?.role) && <Link className="icon-btn" to="/mi-equipo">Mi equipo</Link>}
+          {me?.role === 'piloto' && me?.driver_id && <Link className="icon-btn" to="/mi-piloto">Mi piloto</Link>}
           {isAdmin && <Link className="icon-btn" to="/admin">Panel</Link>}
           <Link className="icon-btn" to="/cuenta">{session ? (me?.display_name?.split(' ')[0] ?? 'Cuenta') : 'Ingresar'}</Link>
           <button className="icon-btn burger" aria-expanded={open} aria-controls="drawer" aria-label="Menú" onClick={() => setOpen(!open)}>
@@ -86,6 +92,7 @@ export default function Layout() {
         {live && <NavLink to="/vivo">En vivo</NavLink>}
         {[...LINKS, ...MORE].map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
         {me?.team_id && ['jefe', 'admin'].includes(me?.role) && <NavLink to="/mi-equipo">Mi equipo</NavLink>}
+        {me?.role === 'piloto' && me?.driver_id && <NavLink to="/mi-piloto">Mi piloto</NavLink>}
         {isAdmin && <NavLink to="/admin">Panel admin</NavLink>}
       </nav>
       <main id="main">
@@ -107,6 +114,8 @@ export default function Layout() {
             <Link to="/reglamento">Reglamento</Link>
             <Link to="/mercado">Mercado de pilotos</Link>
             <Link to="/prensa">Conferencias de prensa</Link>
+            <Link to="/comunidad">Comunidad de equipos</Link>
+            <Link to="/expedientes">Expedientes</Link>
             <Link to="/prode">Prode</Link>
             <Link to="/guias">Guías</Link>
             <Link to="/guias/por-que-no-se-puede-amanar">¿Se puede amañar?</Link>
