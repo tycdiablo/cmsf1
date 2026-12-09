@@ -632,7 +632,14 @@ function advanceRace(state, input, seed, decisions, horizon) {
       // Con SC o VSC sólo cuenta el auto de adelante en la misma vuelta (o que nos saca vuelta): el líder sigue al Safety Car
       && (S.flag.kind === 'verde' || S.cars[ahead.id].laps >= st.laps)) {
       const aEnd = ahead.tEnd, aSt = S.cars[ahead.id];
-      if (S.flag.kind === 'SC') end = Math.max(aEnd + 100, t0 + ctx.base * 1.38 * SECTOR_SPLIT[s] * 0.75); // fila detrás del SC: se juntan hasta quedar a 0,1 s
+      if (S.flag.kind === 'SC') {
+        // Fila detrás del SC: nadie queda a menos de 0,1 s del de adelante ni baja del ritmo del SC.
+        // sc_v2 (sólo carreras nuevas): el tiempo propio se respeta — si el auto viene más lento o
+        // paró en boxes (la parada ya va partida entre el último sector de entrada y el primero de
+        // salida), pierde ese tiempo en vez de quedar fijado a 0,1 s detrás del de adelante.
+        const floor = t0 + ctx.base * 1.38 * SECTOR_SPLIT[s] * 0.75;
+        end = input.features?.sc_v2 ? Math.max(end, aEnd + 100, floor) : Math.max(aEnd + 100, floor);
+      }
       else if (S.flag.kind === 'VSC') end = Math.max(end, aEnd + 150);
       else if (input.features?.team_orders && S.lp && aSt.laps === st.laps && end < aEnd + 2500
         && Object.values(S.lp).some((o) => !o.done && o.lifts > 0 && o.giver === ahead.id && o.mate === st.id)) {

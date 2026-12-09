@@ -83,6 +83,28 @@ ok(`carreras con Safety Car: ${sc}/${seeds.length}, abandonos totales: ${dnf}`);
   if (!seen) console.log('… no apareció un Safety Car con la fila armada en estas semillas (no es error)');
 }
 
+// 4b) sc_v2: bajo SC el tiempo propio se respeta (la fila ya no se fija a 0,1 s) y lo anterior no cambia
+{
+  let seen = false;
+  for (const seed of seeds) {
+    const base = makeInput(16, 14, { rel: 2 });
+    const a = replay(base, seed, []);
+    const scEv = a.events.find((e) => e.kind === 'sc');
+    if (!scEv) continue;
+    const b = replay(makeInput(16, 14, { rel: 2, input: { features: { sc_v2: true } } }), seed, []);
+    const pre = (o) => JSON.stringify(o.laps.filter((x) => x.total_ms < scEv.t));
+    if (pre(a) !== pre(b)) fail('sc_v2 cambió vueltas anteriores al Safety Car');
+    if (JSON.stringify(a.laps) === JSON.stringify(b.laps)) continue;
+    const lap = scEv.lap + 2;
+    const rows = b.laps.filter((x) => x.lap === lap && x.status !== 'dnf').sort((x, y) => x.pos - y.pos);
+    const ints = rows.slice(1, 6).map((r) => r.int_ms);
+    seen = true;
+    ok(`Safety Car (sc_v2): intervalos en la vuelta ${lap}: ${ints.map((x) => (x / 1000).toFixed(1)).join(' ')} — el tiempo propio ya no se anula`);
+    break;
+  }
+  if (!seen) console.log('… sc_v2 no se distinguió del comportamiento anterior en estas semillas (no es error)');
+}
+
 // 5) Prácticas y clasificación en tiempo real
 for (const session of ['practica1', 'clasificacion']) {
   const base = makeInput(16, 1);
