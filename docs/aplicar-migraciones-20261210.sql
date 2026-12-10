@@ -8,7 +8,7 @@
 --   6) 20261210000083_noticias_de_sesion.sql
 -- Se puede pegar todo junto: son 6 migraciones independientes.
 --
--- Generado: 2026-12-10T16:57:04.961Z
+-- Generado: 2026-12-10T16:58:32.995Z
 -- ─────────────────────────────────────────────────────────────
 -- 20261210000078_chat_privado_y_defensa.sql
 -- ─────────────────────────────────────────────────────────────
@@ -48,9 +48,11 @@ begin
 end $$;
 
 drop policy if exists "lectura publica" on public.session_chat;
+drop policy if exists "chat lectura por canal" on public.session_chat;
 create policy "chat lectura por canal" on public.session_chat for select to anon, authenticated
   using (team_id is null or (select private.is_admin()) or (select private.chat_team_member(team_id)));
 drop policy if exists "escribe con sesion" on public.session_chat;
+drop policy if exists "chat escribe por canal" on public.session_chat;
 create policy "chat escribe por canal" on public.session_chat for insert to authenticated
   with check (user_id = (select auth.uid())
               and (team_id is null or (select private.is_admin()) or (select private.chat_team_member(team_id))));
@@ -207,9 +209,11 @@ do $$
 declare d text;
 begin
   select pg_get_functiondef('private.after_race_hooks(bigint)'::regprocedure) into d;
-  if position($x$then 20 else 8 end$x$ in d) = 0 then raise exception 'after_race_hooks: no encontré el desgaste por carrera'; end if;
-  d := replace(d, $x$then 20 else 8 end$x$, $x$then 35 else 12 end$x$);
-  execute d;
+  -- Si ya está con el desgaste nuevo (35/12 o el de la 82), no tocar: hace la corrida reintentable
+  if position($x$then 20 else 8 end$x$ in d) > 0 then
+    d := replace(d, $x$then 20 else 8 end$x$, $x$then 35 else 12 end$x$);
+    execute d;
+  end if;
 end $$;
 ;
 

@@ -51,7 +51,9 @@ do $$
 declare d text;
 begin
   select pg_get_functiondef('private.after_race_hooks(bigint)'::regprocedure) into d;
-  if position($x$then 20 else 8 end$x$ in d) = 0 then raise exception 'after_race_hooks: no encontré el desgaste por carrera'; end if;
-  d := replace(d, $x$then 20 else 8 end$x$, $x$then 35 else 12 end$x$);
-  execute d;
+  -- Si ya está con el desgaste nuevo (35/12 o el de la 82), no tocar: hace la corrida reintentable
+  if position($x$then 20 else 8 end$x$ in d) > 0 then
+    d := replace(d, $x$then 20 else 8 end$x$, $x$then 35 else 12 end$x$);
+    execute d;
+  end if;
 end $$;

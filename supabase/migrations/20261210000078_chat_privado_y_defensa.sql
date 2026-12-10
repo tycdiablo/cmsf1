@@ -34,9 +34,11 @@ begin
 end $$;
 
 drop policy if exists "lectura publica" on public.session_chat;
+drop policy if exists "chat lectura por canal" on public.session_chat;
 create policy "chat lectura por canal" on public.session_chat for select to anon, authenticated
   using (team_id is null or (select private.is_admin()) or (select private.chat_team_member(team_id)));
 drop policy if exists "escribe con sesion" on public.session_chat;
+drop policy if exists "chat escribe por canal" on public.session_chat;
 create policy "chat escribe por canal" on public.session_chat for insert to authenticated
   with check (user_id = (select auth.uid())
               and (team_id is null or (select private.is_admin()) or (select private.chat_team_member(team_id))));
