@@ -8,7 +8,7 @@
 --   6) 20261210000083_noticias_de_sesion.sql
 -- Se puede pegar todo junto: son 6 migraciones independientes.
 --
--- Generado: 2026-12-10T16:58:32.995Z
+-- Generado: 2026-12-10T17:00:03.060Z
 -- ─────────────────────────────────────────────────────────────
 -- 20261210000078_chat_privado_y_defensa.sql
 -- ─────────────────────────────────────────────────────────────
@@ -206,13 +206,15 @@ grant execute on function public.pilot_radio(bigint, text) to authenticated;
 
 -- Desgaste de piezas por carrera: más rápido, para que se gasten y haya que fabricar repuestos
 do $$
-declare d text;
+declare d text; d2 text;
 begin
   select pg_get_functiondef('private.after_race_hooks(bigint)'::regprocedure) into d;
-  -- Si ya está con el desgaste nuevo (35/12 o el de la 82), no tocar: hace la corrida reintentable
-  if position($x$then 20 else 8 end$x$ in d) > 0 then
-    d := replace(d, $x$then 20 else 8 end$x$, $x$then 35 else 12 end$x$);
-    execute d;
+  -- Desgaste 20/8 -> 35/12, tolerante a formato y a corridas repetidas
+  d2 := regexp_replace(d, 'then\s+20\s+else\s+8\s+end', 'then 35 else 12 end');
+  if d2 <> d then
+    execute d2;
+  elsif position($x$then 35$x$ in d) = 0 then
+    raise exception 'after_race_hooks: no encontré el desgaste por carrera (esperaba 20/8 o 35/12)';
   end if;
 end $$;
 ;
