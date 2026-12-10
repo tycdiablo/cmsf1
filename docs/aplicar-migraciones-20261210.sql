@@ -7,9 +7,10 @@
 --   5) 20261210000082_repuestos_y_reparaciones_sesiones.sql
 --   6) 20261210000083_noticias_de_sesion.sql
 --   7) 20261210000084_logo_cmsf1.sql
--- Se puede pegar todo junto: son 7 migraciones independientes.
+--   8) 20261210000085_news_kind_sesion.sql
+-- Se puede pegar todo junto: son 8 migraciones independientes.
 --
--- Generado: 2026-12-10T17:52:28.506Z
+-- Generado: 2026-12-10T18:31:11.665Z
 -- ─────────────────────────────────────────────────────────────
 -- 20261210000078_chat_privado_y_defensa.sql
 -- ─────────────────────────────────────────────────────────────
@@ -549,3 +550,12 @@ execute function private.session_news_hook();
 -- ─────────────────────────────────────────────────────────────
 -- Foto de perfil de la cuenta oficial en Comunidad (archivo estático del sitio: web/public/brand/).
 update public.teams set logo_url = '/brand/cmsf1-avatar.png' where slug = 'cmsf1';
+;
+
+-- ─────────────────────────────────────────────────────────────
+-- 20261210000085_news_kind_sesion.sql
+-- ─────────────────────────────────────────────────────────────
+-- El tipo de nota 'sesion' (resumen automático de prácticas/qualy/sprint) entra en el check de news.kind.
+alter table public.news drop constraint if exists news_kind_check;
+alter table public.news add constraint news_kind_check
+  check (kind in ('manual', 'cronica', 'figura', 'estrategia', 'previa', 'auge', 'silly', 'sesion'));
