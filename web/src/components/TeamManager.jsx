@@ -45,7 +45,7 @@ function RepairsBlock({ repairs, raceNames, driversById }) {
             <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>{r.cause}</span>
             {(r.items ?? []).map((it, i) => (
               <span key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                <span>{it.label}{it.pu ? ' · gasta 1 unidad de potencia' : ''}</span><b>{moneyM(it.cost)}</b>
+                <span>{it.label}{it.pu ? ' · gasta 1 unidad de potencia' : ''}{it.spare ? ' · cubierto con repuesto del depósito' : ''}</span><b>{moneyM(it.cost)}</b>
               </span>
             ))}
             <span style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid var(--line)', marginTop: 4, paddingTop: 4 }}>
