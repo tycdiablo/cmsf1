@@ -49,6 +49,19 @@ function SessionRow({ race, session, row, sim, onSaved, onSeal, onCancel, busy, 
     if (ok) onSaved();
   };
   const sealed = !!sim;
+  const makeNews = async () => {
+    const ok = await saver.run(async () => {
+      const { data, error } = await supabase.functions.invoke('generate-news', { body: { sim_id: sim.id, kind: 'sesion' } });
+      if (error) {
+        let detail = error.message;
+        try { detail = (await error.context?.json())?.error ?? detail; } catch { /* sin detalle */ }
+        throw new Error(detail);
+      }
+      if (data?.skipped) throw new Error('Ya existe la noticia de esta sesión (queda pendiente en Noticias).');
+      if (data?.error) throw new Error(data.error);
+    }, 'Noticia de la sesión creada: queda pendiente de aprobación en Noticias.');
+    if (ok) onSaved();
+  };
   return (
     <tr>
       <th scope="row">{LABEL[session]}</th>
@@ -75,6 +88,7 @@ function SessionRow({ race, session, row, sim, onSaved, onSeal, onCancel, busy, 
           <>
             <span className="tag">{STATUS[sim.status]}</span>
             <Link className="btn small ghost" to={`/vivo?sim=${sim.id}`}>Ver</Link>
+            {sim.status === 'terminada' && session !== 'carrera' && <button type="button" className="btn small ghost" onClick={makeNews}>Noticia</button>}
             {sim.status === 'programada' && <button className="btn small ghost" onClick={() => onCancel(sim, `${race.name} · ${LABEL[session]}`)}>Anular</button>}
             {!(isRace(session) && sim.status === 'terminada') && <RepeatSession race={race} session={session} saver={saver} onSaved={onSaved} />}
           </>

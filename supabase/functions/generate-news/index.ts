@@ -24,6 +24,7 @@ const KINDS: Record<string, string> = {
   previa: 'Previa del próximo Gran Premio: el circuito, cómo llega cada uno, qué está en juego en el campeonato.',
   auge: 'Nota de tendencia: qué equipo está en auge (o en baja) y por qué, según resultados y la evolución pública del auto.',
   silly: 'Silly season: rumores y especulación de mercado de pases para la próxima temporada, en tono de rumor (sin afirmar hechos que no están en los datos).',
+  sesion: 'Resumen de la sesión (práctica, clasificación o sprint): quién dominó, los tiempos de arriba, qué se vio de cada equipo y los incidentes, sin inventar nada que no esté en los datos.',
 };
 
 const SYSTEM = `Sos redactor de la sección de noticias de CM'S F1, un campeonato simulado de Fórmula 1 entre community managers argentinos.
@@ -125,6 +126,15 @@ Deno.serve(async (req) => {
     }
 
     const kind: string = KINDS[body.kind] ? body.kind : 'cronica';
+    // Notas de sesión: salen de una sesión puntual (sim_id), no de la carrera
+    let simId: number | null = body.sim_id ?? null;
+    let simSession: string | null = null;
+    if (simId) {
+      const { data: srow } = await admin.from('race_sims').select('race_id, session, status').eq('id', simId).single();
+      if (!srow) return json({ error: 'No existe esa sesión.' }, 400);
+      if (srow.status !== 'terminada') return json({ error: 'La sesión todavía no terminó.' }, 400);
+      body.race_id = srow.race_id; simSession = srow.session;
+    }
     const { data: season } = body.season_id
       ? await admin.from('seasons').select('id, number, name').eq('id', body.season_id).single()
       : body.race_id
@@ -143,15 +153,23 @@ Deno.serve(async (req) => {
       const { data: next } = await admin.from('races').select('id').eq('season_id', season.id).eq('status', 'programada').order('round').limit(1);
       raceId = next?.[0]?.id ?? null;
     }
+    if (kind === 'sesion' && !simId && raceId) {
+      const { data: lastSim } = await admin.from('race_sims').select('id, session').eq('race_id', raceId).eq('status', 'terminada').neq('session', 'carrera').order('id', { ascending: false }).limit(1).maybeSingle();
+      simId = lastSim?.id ?? null; simSession = lastSim?.session ?? null;
+    }
     if (!raceId && kind !== 'auge' && kind !== 'silly') return json({ error: 'No hay una carrera para esta nota.' }, 400);
+    if (kind === 'sesion' && !simId) return json({ error: 'No hay una sesión terminada para esta nota.' }, 400);
 
-    // Una sola crónica automática por carrera
-    if (cronSecret && raceId) {
+    // Una sola nota automática por sesión / por carrera
+    if (simId) {
+      const { data: dup } = await admin.from('news').select('id').eq('sim_id', simId).limit(1);
+      if (dup?.length) return json({ skipped: 'Ya existe la noticia de esta sesión.', news_id: dup[0].id });
+    } else if (cronSecret && raceId) {
       const { data: dup } = await admin.from('news').select('id').eq('race_id', raceId).eq('kind', kind).limit(1);
       if (dup?.length) return json({ skipped: 'Ya existe.' });
     }
 
-    const facts = await gatherFacts(admin, season, raceId, kind, body.team_id ?? null);
+    const facts = await gatherFacts(admin, season, raceId, kind, body.team_id ?? null, simId, simSession);
     const key = Deno.env.get('GEMINI_API_KEY');
     let title: string, dek: string, paragraphs: string[], ai = false, model: string | null = null;
     if (key) {
@@ -161,7 +179,7 @@ Deno.serve(async (req) => {
           `Tipo de nota: ${KINDS[kind]}\n\nDatos (JSON):\n${JSON.stringify(facts)}\n\nEscribí la nota.`);
       } catch (e) {
         // Si Gemini está saturado en todos sus modelos, la crónica no se pierde: queda el borrador con plantilla.
-        if (kind !== 'cronica') throw e;
+        if (kind !== 'cronica' && kind !== 'sesion') throw e;
       }
       if (r) {
         title = String(r.parsed.title ?? '').slice(0, 140);
@@ -171,18 +189,18 @@ Deno.serve(async (req) => {
         ai = true;
         model = r.model;
       } else {
-        ({ title, dek, paragraphs } = templateCronica(facts));
+        ({ title, dek, paragraphs } = kind === 'sesion' ? templateSesion(facts) : templateCronica(facts));
       }
     } else {
-      if (kind !== 'cronica') return json({ error: 'Falta configurar la clave de Gemini (secret GEMINI_API_KEY en Supabase).' }, 400);
-      ({ title, dek, paragraphs } = templateCronica(facts));
+      if (kind !== 'cronica' && kind !== 'sesion') return json({ error: 'Falta configurar la clave de Gemini (secret GEMINI_API_KEY en Supabase).' }, 400);
+      ({ title, dek, paragraphs } = kind === 'sesion' ? templateSesion(facts) : templateCronica(facts));
     }
 
     const suffix = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).slice(0, 5);
     const { data: news, error } = await admin.from('news').insert({
       slug: `${slugify(title)}-${suffix}`,
       title, dek, body: paragraphs.join('\n\n'),
-      race_id: raceId, team_id: body.team_id ?? null,
+      race_id: raceId, team_id: body.team_id ?? null, sim_id: simId,
       status: 'pendiente', kind, ai_generated: ai, ai_model: model, source: facts,
       author_name: ai ? 'Redacción CM\'S F1 (IA)' : 'Borrador automático',
     }).select('id, slug').single();
@@ -194,7 +212,7 @@ Deno.serve(async (req) => {
 });
 
 // ─────────────────────────── Datos para la nota
-async function gatherFacts(admin: any, season: any, raceId: number | null, kind: string, teamId: number | null) {
+async function gatherFacts(admin: any, season: any, raceId: number | null, kind: string, teamId: number | null, simId: number | null = null, simSession: string | null = null) {
   const [{ data: teams }, { data: drivers }, { data: ds }, { data: cs }] = await Promise.all([
     admin.from('teams').select('id, name, principal_name, motto'),
     admin.from('season_entries').select('driver_id, team_id, drivers(name, number)').eq('season_id', season.id),
@@ -230,6 +248,21 @@ async function gatherFacts(admin: any, season: any, raceId: number | null, kind:
   facts.carrera = { fecha: race.round, gp: race.name, circuito: race.circuits?.name, pais: race.circuits?.country, tipo_de_circuito: race.circuits?.kind, dificultad_adelantar: race.circuits?.overtaking, estado: race.status };
   if (kind === 'previa') return facts;
 
+  if (kind === 'sesion' && simId) {
+    const LABELS: Record<string, string> = { practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5', clasificacion: 'Clasificación', clasificacion_sprint: 'Clasificación sprint', sprint: 'Sprint' };
+    const fmt = (ms: number | null) => !ms ? null : `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+    const teamOfD = Object.fromEntries((drivers ?? []).map((d: any) => [d.driver_id, d.team_id]));
+    const { data: q } = await admin.from('qualifying_results').select('*').eq('sim_id', simId).order('pos');
+    const { data: feed } = await admin.rpc('live_feed_session', { p_sim: simId, p_since: null, p_after_seq: -1 }).catch(() => ({ data: null }));
+    const keep = ['crash', 'dnf', 'incident', 'spin', 'fastest', 'session', 'red', 'collision'];
+    facts.sesion = {
+      tipo: simSession, nombre: LABELS[simSession ?? ''] ?? simSession,
+      tabla: (q ?? []).map((r: any) => ({ pos: r.pos, piloto: dName(r.driver_id), equipo: tName(teamOfD[r.driver_id]), mejor: fmt(r.best_ms), mejor_ms: r.best_ms, vueltas: r.laps })),
+      momentos: (feed?.events ?? []).filter((e: any) => keep.includes(e.kind)).slice(0, 30).map((e: any) => e.text),
+    };
+    return facts;
+  }
+
   const { data: results } = await admin.from('race_results').select('driver_id, team_id, position, status, grid, fastest_lap, time_text').eq('race_id', raceId).eq('session', 'carrera');
   facts.resultado = (results ?? []).sort((a: any, b: any) => (a.position ?? 99) - (b.position ?? 99)).map((r: any) => ({
     pos: r.position, piloto: dName(r.driver_id), equipo: tName(r.team_id), largo: r.grid, tiempo: r.time_text, vuelta_rapida: r.fastest_lap || undefined,
@@ -259,6 +292,26 @@ async function gatherFacts(admin: any, season: any, raceId: number | null, kind:
   const { data: r2 } = await admin.from('races').select('driver_of_day_id').eq('id', raceId).single();
   if (r2?.driver_of_day_id) facts.piloto_del_dia = dName(r2.driver_of_day_id);
   return facts;
+}
+
+// Borrador sin IA (sesión): tabla de tiempos ordenada para que un admin lo complete
+function templateSesion(f: any) {
+  const t = f.sesion?.tabla ?? [];
+  const [w, s, th] = t;
+  const nombre = f.sesion?.nombre ?? 'La sesión';
+  const gap = (x: any) => (x?.mejor_ms && w?.mejor_ms ? ` a ${((x.mejor_ms - w.mejor_ms) / 1000).toFixed(3)}` : '');
+  const title = w ? `${w.piloto} lidera la ${nombre} en ${f.carrera?.gp}` : `Así fue la ${nombre} en ${f.carrera?.gp}`;
+  const dek = w ? `${w.piloto} (${w.equipo}) marcó el mejor tiempo de la ${nombre}: ${w.mejor}, en el circuito de ${f.carrera?.circuito ?? ''}${s ? `, seguido por ${s.piloto}${gap(s)}` : ''}${th ? ` y ${th.piloto}${gap(th)}` : ''}.` : '';
+  const masVueltas = [...t].sort((a: any, b: any) => (b.vueltas ?? 0) - (a.vueltas ?? 0))[0];
+  const paragraphs = [
+    w ? `${w.piloto} encabezó la ${nombre} en ${f.carrera?.gp} con un tiempo de ${w.mejor}, al volante del ${w.equipo}.` : '',
+    t.length ? `Lo siguieron ${t.slice(1, 6).map((x: any) => `${x.piloto} (${x.mejor})`).join(', ')}.` : '',
+    masVueltas ? `El que más rodó fue ${masVueltas.piloto}, con ${masVueltas.vueltas} vueltas registradas.` : '',
+    (f.sesion?.momentos ?? []).length ? `Incidentes y novedades: ${(f.sesion.momentos ?? []).slice(0, 6).join(' ')}` : '',
+    `Campeonato: ${(f.campeonato_pilotos ?? []).slice(0, 3).map((x: any) => `${x.piloto} ${x.puntos}`).join(', ')}.`,
+    '[Borrador automático sin IA: completar y revisar antes de publicar.]',
+  ].filter((p) => String(p).trim());
+  return { title, dek, paragraphs };
 }
 
 // Borrador sin IA (sólo crónica): datos ordenados para que un admin lo complete
