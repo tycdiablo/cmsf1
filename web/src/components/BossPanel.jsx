@@ -39,7 +39,7 @@ export default function BossPanel({ sim, info }) {
       if (alive) setCars(data ?? []);
     };
     load();
-    const t = setInterval(load, 4000);
+    const t = setInterval(load, 2500);
     // Si hay otro muro abierto en la página (dashboard y transmisión), cuando uno manda una orden se actualizan los dos
     const h = () => load();
     window.addEventListener('cmsf1-boss-refresh', h);
@@ -193,6 +193,7 @@ export default function BossPanel({ sim, info }) {
                 <p className="faint" style={{ margin: '0 0 6px', fontSize: '0.82rem' }}>Sólo si van uno detrás del otro, sin autos en el medio, y a menos de 2 segundos. El de adelante levanta y deja pasar al compañero; después no lo vuelve a atacar por unas vueltas.</p>
                 <div className="btn-row">
                   {pairs.map(([a, b]) => <button key={a + '-' + b} className="btn small dark" disabled={busy} onClick={() => send(a, 'let_pass', { for: b }, `📻 «${nm(a)}, dejá pasar a ${nm(b)}».`)}>{nm(a)}: dejá pasar a {nm(b)}</button>)}
+                  {sim.input?.features?.defend_v2 && pairs.map(([a, b]) => <button key={'d' + a + '-' + b} className="btn small" disabled={busy} onClick={() => send(a, 'defend', { for: b }, `📻 «${nm(a)}, defendé la posición como sea». La orden vale dos vueltas.`)}>{nm(a)}: defendé de {nm(b)} a muerte</button>)}
                 </div>
               </>
             ) : (
@@ -204,6 +205,24 @@ export default function BossPanel({ sim, info }) {
                 </div>
               </>
             )}
+          </div>
+        );
+      })()}
+      {sim.input?.features?.team_radios && (() => {
+        const alive = cars.filter((c) => !c.is_out);
+        if (!alive.length) return null;
+        const nm = (id) => info?.[id]?.name ?? `#${id}`;
+        const presets = ['Atacá cuando puedas', 'Cuidá gomas y frenos', 'Defendé la posición', 'Quedaste libre: empujá'];
+        return (
+          <div className="boss-radios">
+            <h3 className="h4" style={{ margin: '12px 0 4px' }}>Radios rápidas</h3>
+            <p className="faint" style={{ margin: '0 0 6px', fontSize: '0.82rem' }}>Mensajes de radio al piloto, sin efecto de ritmo. Para que obedezca ritmo, boxes o defensa, usá las órdenes de arriba.</p>
+            {alive.map((c) => (
+              <div key={'r' + c.driver_id} className="btn-row" style={{ alignItems: 'center', marginBottom: 6 }}>
+                <strong style={{ minWidth: 120 }}>{nm(c.driver_id)}</strong>
+                {presets.map((txt) => <button key={txt} type="button" className="btn small ghost" disabled={busy} onClick={() => send(c.driver_id, 'radio', { text: txt }, `📻 «${txt}» para ${nm(c.driver_id)}.`)}>{txt}</button>)}
+              </div>
+            ))}
           </div>
         );
       })()}

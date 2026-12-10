@@ -27,6 +27,37 @@ function Block({ title, hint, children }) {
   );
 }
 
+const moneyM = (n) => `$ ${(Number(n || 0) / 1e6).toFixed(2)} M`;
+
+/** Reparaciones del equipo: cuánto sale cada arreglo. Solo lectura: las aprueba un admin y el cobro va por el sistema habitual. */
+function RepairsBlock({ repairs, raceNames, driversById }) {
+  return (
+    <Block title="Reparaciones" hint="Informes después de cada carrera por roturas, accidentes, toques o pinchazos. Los aprueba un admin; acá ves cuánto sale cada arreglo.">
+      <ul className="toggles">
+        {repairs.map((r) => (
+          <li key={r.id} style={{ display: 'block' }}>
+            <span>
+              <strong>{raceNames[r.race_id] ?? 'Carrera'}</strong>
+              {r.driver_id && driversById[r.driver_id] ? ` · ${driversById[r.driver_id].name}` : ''}
+              {r.lap ? ` · vuelta ${r.lap}` : ''}
+            </span>{' '}
+            <span className={'tag ' + (r.status === 'aprobado' ? 'ok' : r.status === 'descartado' ? 'red' : '')}>{r.status}</span>
+            <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>{r.cause}</span>
+            {(r.items ?? []).map((it, i) => (
+              <span key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                <span>{it.label}{it.pu ? ' · gasta 1 unidad de potencia' : ''}</span><b>{moneyM(it.cost)}</b>
+              </span>
+            ))}
+            <span style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid var(--line)', marginTop: 4, paddingTop: 4 }}>
+              <span>Total</span><b>{moneyM(r.total)}</b>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Block>
+  );
+}
+
 /** Herramientas del jefe de equipo: mejoras on/off, piezas, setup, salidas a pista y estrategia. Cada bloque se prende desde Panel → Funciones. */
 export default function TeamManager({ season, teamId, parcActive, parcUntil, onChange }) {
   const base = useBase();
@@ -36,13 +67,14 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
   const [busy, setBusy] = useState(false);
 
   const q = useQuery(`mgr:${teamId}:${season.id}`, async () => {
-    const [projects, catalog, units, entries, races, settings] = await Promise.all([
+    const [projects, catalog, units, entries, races, settings, repairs] = await Promise.all([
       supabase.from('rd_projects').select('*').eq('season_id', season.id).eq('team_id', teamId).then(must),
       supabase.from('rd_catalog').select('*').order('area').order('part').order('level').then(must),
       supabase.from('part_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('id', { ascending: false }).then(must).catch(() => []),
       supabase.from('season_entries').select('driver_id').eq('season_id', season.id).eq('team_id', teamId).then(must),
       supabase.from('races').select('id, name, round, starts_at, status, laps, circuit_id, used_tyre_life').eq('season_id', season.id).order('round').then(must),
       supabase.from('settings').select('race_distance_pct, parc_ferme_hours').single().then(must),
+      supabase.from('repair_reports').select('*').eq('season_id', season.id).eq('team_id', teamId).order('created_at', { ascending: false }).limit(20).then(must).catch(() => []),
     ]);
     const next = races.find((r) => r.status !== 'terminada');
     const [sessions, setups, plans, strategies, tyres, alloc, raceSims] = next ? await Promise.all([
@@ -56,7 +88,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     ]) : [[], [], [], [], [], null, []];
     // La estrategia se puede cambiar hasta que se arma la sesión de la carrera (también en parc fermé)
     const stratLocked = raceSims.length > 0;
-    return { projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, stratLocked };
+    return { projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, stratLocked, repairs, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
   }, [teamId, season.id]);
 
   const call = async (fn, ok) => {
@@ -71,7 +103,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
   if (flags.loading || q.loading || !base.data) return <div style={{ marginTop: 24 }}><Loading rows={3} /></div>;
   if (!q.data) return null;
   const d = q.data, b = base.data;
-  const any = ['upgrade_toggle', 'parts', 'setups', 'session_control', 'tow', 'race_strategy'].some(f) || !!d.next;
+  const any = ['upgrade_toggle', 'parts', 'setups', 'session_control', 'tow', 'race_strategy'].some(f) || !!d.next || (d.repairs?.length > 0);
   if (!any) return null;
   const drivers = d.entries.map((e) => b.driver[e.driver_id]).filter(Boolean);
   const cat = (id) => d.catalog.find((c) => c.id === id);
@@ -112,6 +144,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
         {(f('session_control') || f('tow')) && d.next && <PlanBlock d={d} drivers={drivers} sessions={sessions} busy={busy} call={call} control={f('session_control')} tow={f('tow')} />}
         {f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} locked={d.stratLocked} call={call} />}
         {d.next && <LongRuns raceId={d.next.id} drivers={drivers} />}
+        {d.repairs?.length > 0 && <RepairsBlock repairs={d.repairs} raceNames={d.raceNames} driversById={b.driver} />}
       </div>
     </div>
   );

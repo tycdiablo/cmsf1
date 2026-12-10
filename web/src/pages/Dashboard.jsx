@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionBestOrder } from '../lib/sim';
 import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
@@ -12,7 +12,7 @@ import { useMapView } from '../lib/mapview';
 import { isLight } from '../lib/format';
 import { Loading, ErrorBox, Name } from '../components/ui';
 import MapControls from '../components/MapControls';
-import { sessionClock } from '../lib/sessionClock';
+import { sessionClock, segments } from '../lib/sessionClock';
 import DriverTelemetry from '../components/DriverTelemetry';
 import SectorPanel from '../components/SectorPanel';
 import { SESSION_LABEL, isRaceSession } from './SessionLive';
@@ -176,10 +176,10 @@ function DashboardInner({ sim, flags }) {
   const sec = useMemo(() => (prof ? sessionSectors(feed.laps, prof) : null), [feed.laps, prof]);
   const order = useMemo(() => {
     if (isRace) return [...cars].sort((a, c) => c.laps - a.laps || a.id - c.id).map((c) => c.id);
-    const best = new Map();
-    for (const r of feed.laps.values()) if (r.total_ms <= t && r.lap_ms && !r.deleted && (!best.has(r.driver_id) || r.lap_ms < best.get(r.driver_id).lap_ms)) best.set(r.driver_id, r);
-    return ids.slice().sort((a, c) => (best.get(a)?.lap_ms ?? 9e9) - (best.get(c)?.lap_ms ?? 9e9) || a - c);
-  }, [cars, feed.laps, isRace, t < 0 ? -1 : Math.floor(t / 2000)]);
+    // Mismo criterio que la tabla de la transmisión: mejor vuelta del segmento actual (Q1/Q2/Q3 o FP)
+    const seg = segments(sim).find((s) => t < s.flag)?.name;
+    return sessionBestOrder(feed.laps.values(), ids, t, seg);
+  }, [cars, feed.laps, isRace, t < 0 ? -1 : Math.floor(t / 2000)]); // eslint-disable-line react-hooks/exhaustive-deps
   const focus = picked ?? order.find((id) => liveLaps?.[id] && !['in', 'out'].includes(liveLaps[id].kind)) ?? order[0] ?? null;
   const liveFocus = liveLaps?.[focus];
   const microColors = useMemo(() => {

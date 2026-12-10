@@ -404,9 +404,9 @@ function prepF(cc, tyre) {
 
 function activeDecisions(decisions, id, t) {
   const mine = (decisions ?? []).filter((d) => d.driver_id === id && d.t <= t);
-  let box = null, pace = null, plan = null, boxT = -1, manual = false, go = null, goT = -1, ers = null;
+  let box = null, pace = null, plan = null, boxT = -1, manual = false, go = null, goT = -1, ers = null, defend = null;
   for (const d of mine) {
-    if (d.kind === 'auto') { box = null; pace = null; plan = null; manual = false; go = null; ers = null; continue; }
+    if (d.kind === 'auto') { box = null; pace = null; plan = null; manual = false; go = null; ers = null; defend = null; continue; }
     if (d.kind === 'manual') manual = true;
     if (d.kind === 'box') { box = d.value ?? {}; boxT = d.t; }
     if (d.kind === 'cancel_box') { box = null; }
@@ -414,8 +414,9 @@ function activeDecisions(decisions, id, t) {
     if (d.kind === 'plan') plan = d.value;
     if (d.kind === 'go') { go = d.value ?? {}; goT = d.t; }
     if (d.kind === 'ers') ers = ['recharge', 'balanced', 'attack'].includes(d.value) ? d.value : null;
+    if (d.kind === 'defend') defend = { for: Number(d.value?.for) || null, t: d.t };
   }
-  return { box, boxT, pace, plan, manual, go, goT, ers };
+  return { box, boxT, pace, plan, manual, go, goT, ers, defend };
 }
 
 // ───────────────────────── Avance ─────────────────────────
@@ -496,6 +497,21 @@ function advanceRace(state, input, seed, decisions, horizon) {
     if (dec.plan && Array.isArray(dec.plan.stints) && dec.plan.stints.length) st.plan = dec.plan.stints.map((x) => ({ tyre: x.tyre, until: Math.min(L, Math.max(1, Math.round(x.until))) }));
     st.pace = dec.pace ?? 'normal';
     if (input.features?.race_v2) st.man = !!dec.manual;
+    // Radios de equipo y defensa agresiva (sólo carreras creadas con esas opciones; sin ellas, igual que siempre)
+    if (input.features?.team_radios) {
+      S.radioSeen ??= {};
+      const radios = (decisions ?? []).filter((d) => d.driver_id === st.id && d.kind === 'radio' && d.t <= t0 && !S.radioSeen[d.id ?? st.id + ':' + d.t])
+        .sort((x, y) => (x.t - y.t) || ((x.id ?? 0) - (y.id ?? 0)));
+      for (const d of radios) {
+        S.radioSeen[d.id ?? st.id + ':' + d.t] = 1;
+        const txt = String(d.value?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 180);
+        if (txt) ev(t0, lap, 'radio', `📻 ${cc.name}: ${txt}`, { drivers: [st.id] });
+      }
+    }
+    if (input.features?.defend_v2 && dec.defend && dec.defend.t !== st.defT) {
+      st.defT = dec.defend.t; st.defFor = dec.defend.for; st.defUntil = lap * 3 + s + 6; // dos vueltas
+      ev(t0, lap, 'radio', `📻 ${cc.name} defiende la posición con todo. Orden del jefe de equipo.`, { drivers: dec.defend.for ? [st.id, dec.defend.for] : [st.id] });
+    }
     const rng = rngFor(seed, KEY.lap, st.id, lap, s);
     const p = cc.profile;
     const fuel = (1 - (lap - 1) / L) * (2600 - cc.car.efficiency * 6);
@@ -654,8 +670,10 @@ function advanceRace(state, input, seed, decisions, horizon) {
       } else if (end < aEnd + 220) {
         const lapped = aSt.laps < st.laps;
         const orng = rngFor(seed, KEY.ot, st.id, lap, s);
+        // Defensa agresiva (defend_v2): al auto que viene defendiendo le cuesta mucho más superarlo
+        const defBoost = input.features?.defend_v2 && aSt.defUntil != null && lap * 3 + s <= aSt.defUntil && (aSt.defFor == null || aSt.defFor === st.id) ? 45 : 0;
         let pOt = lapped ? 0.95 : 0.16 + clamp((aEnd - end) / 1000, 0, 3) * 0.22 + (ctx.circuit.overtaking - 50) / 200
-          + (p.attack - ctx.cars[ahead.id].profile.defend) / 250 + (ph?.drs ? (st.drs ? 0.22 : 0) : s === 0 && lap > 2 && w.wet < 0.2 ? 0.12 : 0);
+          + (p.attack - (ctx.cars[ahead.id].profile.defend + defBoost)) / 250 + (ph?.drs ? (st.drs ? 0.22 : 0) : s === 0 && lap > 2 && w.wet < 0.2 ? 0.12 : 0);
         if (aSt.pitThisLap && s === 2) pOt = 0.97;
         // Después de dejarlo pasar por orden de equipo no lo vuelve a atacar por unas vueltas
         if (input.features?.team_orders && S.lp && Object.values(S.lp).some((o) => o.passedLap && o.giver === st.id && o.mate === ahead.id && lap <= o.passedLap + 3)) pOt = 0.01;
@@ -1054,6 +1072,17 @@ function advanceSession(S, input, seed, decisions, horizon) {
     const wl = Math.floor(t0 / ctx.base) + 1;
     if (wl > S.wxLap) { S.wxLap = wl; const est = w.rain > 0 ? 100 : clamp(Math.round((input.weather?.rain_prob ?? 0) * 0.7 + Math.max(0, w.humidity - 60) * 0.8 + w.wet * 40), 0, 100); out.weather.push({ ...w, lap: wl, rain_prob: est, flag: 'verde', t: Math.round(t0) }); }
     const dec = activeDecisions(decisions, c.id, t0);
+    // Radios de equipo en la sesión (sólo sesiones creadas con la opción)
+    if (input.features?.team_radios) {
+      S.radioSeen ??= {};
+      const radios = (decisions ?? []).filter((d) => d.driver_id === c.id && d.kind === 'radio' && d.t <= t0 && !S.radioSeen[d.id ?? c.id + ':' + d.t])
+        .sort((x, y) => (x.t - y.t) || ((x.id ?? 0) - (y.id ?? 0)));
+      for (const d of radios) {
+        S.radioSeen[d.id ?? c.id + ':' + d.t] = 1;
+        const txt = String(d.value?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 180);
+        if (txt) ev(t0, 'radio', `📻 ${cc.name}: ${txt}`, [c.id]);
+      }
+    }
     // Al empezar una vuelta: ¿qué vuelta es? (orden de boxes, fin de tanda o de la sesión)
     if (s === 0 && c.lapKind !== 'out') {
       const boxNow = dec.box && dec.boxT > c.lastBoxT;

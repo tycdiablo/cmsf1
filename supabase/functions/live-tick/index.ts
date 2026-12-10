@@ -7,7 +7,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { initState, advance, replay, outputHash, ENGINE_VERSION } from './live.js';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const SAFETY_MS = 3000; // margen para que una orden recién enviada ya esté guardada antes de usarla
+const SAFETY_MS = 1200; // margen para que una orden recién enviada ya esté guardada antes de usarla (latencia mínima)
 
 Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });

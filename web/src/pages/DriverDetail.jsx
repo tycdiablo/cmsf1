@@ -64,12 +64,13 @@ export default function DriverDetail() {
       : [];
     const tag = (r) => ({ ...r, season_id: raceById[r.race_id]?.season_id });
     const real = (r) => !!raceById[r.race_id];
-    const [flair, dotd] = await Promise.all([
+    const [flair, dotd, market] = await Promise.all([
       supabase.from('driver_flair').select('*').eq('driver_id', driver.id).maybeSingle().then((r) => r.data),
       supabase.from('races').select('id', { count: 'exact', head: true }).eq('driver_of_day_id', driver.id).then((r) => r.count ?? 0),
+      supabase.from('driver_market').select('*').eq('driver_id', driver.id).eq('published', true).order('updated_at', { ascending: false }).limit(1).maybeSingle().then((r) => r.data ?? null, () => null),
     ]);
     const rivalResults = flair?.rival_id ? await supabase.from('race_results').select('*').eq('driver_id', flair.rival_id).then((r) => (r.data ?? []).filter(real)) : [];
-    return { history, standings, entries, results: myResults.filter(real).map(tag), h2h: [...mateResults.filter(real).map(tag)], raceById, flair, dotd, rivalResults };
+    return { history, standings, entries, results: myResults.filter(real).map(tag), h2h: [...mateResults.filter(real).map(tag)], raceById, flair, dotd, rivalResults, market };
   }, [driver?.id]);
   useReveal(!!q.data);
 
@@ -165,6 +166,19 @@ export default function DriverDetail() {
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {q.data?.market && driver.active && (
+              <div className="panel pad reveal">
+                <h2 className="h3">Mercado y contrato</h2>
+                <dl className="market-facts">
+                  <div><dt>Precio</dt><dd>{q.data.market.asking_price_m != null ? `$ ${Number(q.data.market.asking_price_m).toLocaleString('es-AR', { maximumFractionDigits: 2 })} M` : <span className="faint">No disponible</span>}</dd></div>
+                  {q.data.market.release_clause_m != null && <div><dt>Cláusula de salida</dt><dd>{`$ ${Number(q.data.market.release_clause_m).toLocaleString('es-AR', { maximumFractionDigits: 2 })} M`}</dd></div>}
+                  {q.data.market.contract_until && <div><dt>Contrato hasta</dt><dd>{q.data.market.contract_until}</dd></div>}
+                  {q.data.market.contract_role && <div><dt>Rol</dt><dd>{{ titular: 'Titular', reserva: 'Reserva', probador: 'Probador' }[q.data.market.contract_role] ?? q.data.market.contract_role}</dd></div>}
+                  {q.data.market.contract_option && <div><dt>Opción</dt><dd>{q.data.market.contract_option}</dd></div>}
+                </dl>
+                <p className="faint" style={{ margin: '8px 0 0', fontSize: '0.82rem' }}>Lo carga el jefe del equipo. Mirá todas las fichas en <Link to="/mercado">Mercado de pilotos</Link>.</p>
               </div>
             )}
             {q.data && (

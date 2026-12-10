@@ -39,6 +39,22 @@ export async function findSim(simParam) {
  */
 export const BROADCAST_DELAY_MS = 13000;
 
+/**
+ * Orden en vivo de una sesión (prácticas/qualy): mejor vuelta del segmento actual, como la tabla de la transmisión.
+ * Sin tiempo en el segmento: quedan detrás, con más vueltas hechas adelante. El Dashboard usa este mismo criterio
+ * (antes no filtraba por segmento y su orden se desincronizaba de la transmisión en Q2/Q3).
+ */
+export function sessionBestOrder(laps, ids, t, segment) {
+  const best = new Map(), count = new Map();
+  for (const r of laps) {
+    if (r.total_ms > t) continue;
+    if (segment && segment !== 'FP' && r.segment !== segment) continue;
+    count.set(r.driver_id, (count.get(r.driver_id) ?? 0) + 1);
+    if (r.lap_ms && !r.deleted && (best.get(r.driver_id) == null || r.lap_ms < best.get(r.driver_id))) best.set(r.driver_id, r.lap_ms);
+  }
+  return [...ids].sort((a, b) => (best.get(a) ?? Infinity) - (best.get(b) ?? Infinity) || (count.get(b) ?? 0) - (count.get(a) ?? 0) || a - b);
+}
+
 /** Va pidiendo al servidor lo que ya se puede ver. Devuelve vueltas, eventos, clima y el desfase de reloj. */
 export function useFeed(sim) {
   const [feed, setFeed] = useState({ laps: new Map(), events: [], weather: [], offset: 0, loaded: false });

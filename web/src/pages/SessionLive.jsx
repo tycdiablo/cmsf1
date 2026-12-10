@@ -106,7 +106,7 @@ export default function SessionLive({ sim }) {
       if (!r.deleted && r.lap_ms && (x.best === null || r.lap_ms < x.best)) { x.best = r.lap_ms; x.tyre = r.tyre; }
     }
     const inSeg = [...by.values()].filter((x) => !(seg !== 'FP' && eliminated.has(x.id) && !laps.some((r) => r.driver_id === x.id && r.segment === seg)));
-    return inSeg.sort((a, c) => (a.best ?? 9e9) - (c.best ?? 9e9) || a.id - c.id);
+    return inSeg.sort((a, c) => (a.best ?? 9e9) - (c.best ?? 9e9) || c.laps - a.laps || a.id - c.id);
   }, [laps, cur?.name, eliminated.size]);
   const out = [...eliminated].filter((id) => !rows.some((r) => r.id === id));
   const top = rows[0]?.best;

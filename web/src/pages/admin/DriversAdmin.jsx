@@ -51,6 +51,10 @@ export default function DriversAdmin() {
   const bio = async () => { const r = await s.run(() => ai({ kind: 'bio_driver', driver_id: edit.id }).then((data) => ({ data })), 'Biografía generada: revisala y guardá.'); if (r?.text) setEdit({ ...edit, bio: r.text }); };
   const list = b.drivers.filter((d) => showOld || pickOn || d.active);
   const setActive = async (d, active) => { if (await s.run(() => supabase.from('drivers').update({ active }).eq('id', d.id), active ? `${d.name} aparece en la tabla.` : `${d.name} ya no aparece en la tabla.`)) base.reload(); };
+  const retire = async (d) => {
+    if (!confirm(`¿Retirar a ${d.name}?\n\nDeja de correr en la temporada activa: sale de la tabla, de la parrilla y del mercado. Su historial y sus resultados quedan intactos, y podés reactivarlo cuando quieras.`)) return;
+    if (await s.run(() => supabase.from('drivers').update({ active: false }).eq('id', d.id), `${d.name} retirado de la temporada activa.`)) base.reload();
+  };
   return (
     <div className="grid side">
       <div className="grid">
@@ -62,10 +66,13 @@ export default function DriversAdmin() {
         <div className="list-admin">
           {list.map((d) => (
             <div key={d.id}>
-              <span className="who"><Stripe team={b.team[d.team_id]} /><strong>{d.number != null ? `#${d.number} ` : ''}{d.name}</strong> {!d.active && <span className="tag">histórico</span>}{d.role_kind === 'reserva' && <span className="tag">reserva</span>}{d.confirm_status === 'a_confirmar' && <span className="tag red">a confirmar</span>}</span>
+              <span className="who"><Stripe team={b.team[d.team_id]} /><strong>{d.number != null ? `#${d.number} ` : ''}{d.name}</strong> {!d.active && <span className="tag">inactivo</span>}{d.role_kind === 'reserva' && <span className="tag">reserva</span>}{d.confirm_status === 'a_confirmar' && <span className="tag red">a confirmar</span>}</span>
               <span style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 {pickOn && <label className="check" title="Si está tildado, aparece en la tabla pública de pilotos"><input type="checkbox" checked={d.active} disabled={s.busy} onChange={(e) => setActive(d, e.target.checked)} /> En la tabla</label>}
                 <span className="rating">{d.rating}</span>
+                {d.active
+                  ? <button type="button" className="btn small ghost" disabled={s.busy} onClick={() => retire(d)} title="Deja de correr en la temporada activa (reversible, sin borrar historial)">Retirar</button>
+                  : <button type="button" className="btn small ghost" disabled={s.busy} onClick={() => setActive(d, true)}>Reactivar</button>}
                 <button className="btn small dark" onClick={() => setEdit({ ...d, number: d.number ?? '', code: d.code ?? '', nationality: d.nationality ?? '', team_id: d.team_id ?? '', bio: d.bio ?? '', car_slot: d.car_slot ?? '', radio_style: d.radio_style ?? '', principal_team_id: d.principal_team_id ?? '', attrs: d.attrs ?? {} })}>Editar</button>
               </span>
             </div>

@@ -105,6 +105,29 @@ ok(`carreras con Safety Car: ${sc}/${seeds.length}, abandonos totales: ${dnf}`);
   if (!seen) console.log('… sc_v2 no se distinguió del comportamiento anterior en estas semillas (no es error)');
 }
 
+// 4c) defend_v2 + team_radios: la radio sale como evento y nada de lo anterior a la orden cambia
+{
+  const decs = [
+    { id: 1, t: 150000, driver_id: 2, kind: 'defend', value: { for: 1 } },
+    { id: 2, t: 160000, driver_id: 3, kind: 'radio', value: { text: 'Atacá cuando puedas' } },
+  ];
+  let seen = false;
+  for (const seed of seeds) {
+    const input = makeInput(16, 12, { input: { features: { defend_v2: true, team_radios: true } } });
+    const withDec = replay(input, seed, decs);
+    const radioEv = withDec.events.find((e) => e.kind === 'radio' && e.text.includes('Atacá cuando puedas'));
+    if (!radioEv) continue;
+    const plain = replay(input, seed, []);
+    const pre = (o) => JSON.stringify(o.laps.filter((x) => x.total_ms < 150000));
+    if (pre(withDec) !== pre(plain)) fail('defend/radio cambiaron vueltas anteriores a la orden');
+    if (plain.events.some((e) => e.text?.includes('Atacá cuando puedas'))) fail('la radio apareció sin la orden');
+    seen = true;
+    ok(`defend/radio: radio de equipo en t=${radioEv.t} («Atacá cuando puedas») y lo previo intacto`);
+    break;
+  }
+  if (!seen) fail('la radio de equipo nunca salió en ninguna semilla');
+}
+
 // 5) Prácticas y clasificación en tiempo real
 for (const session of ['practica1', 'clasificacion']) {
   const base = makeInput(16, 1);

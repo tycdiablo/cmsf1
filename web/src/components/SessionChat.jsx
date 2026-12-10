@@ -54,27 +54,58 @@ export default function SessionChat({ raceId, session }) {
   const [rec, setRec] = useState(null);
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(0);
+  const [canal, setCanal] = useState('sesion'); // 'sesion' (público) o 'equipo' (privado)
+  const [myTeam, setMyTeam] = useState(me?.team_id ?? null);
+  const [teamReady, setTeamReady] = useState(!!me?.team_id);
+  const [canTeam, setCanTeam] = useState(true);
   const lastId = useRef(0);
+  const loadingRef = useRef(false);
   const list = useRef(null);
   const recorder = useRef(null);
 
   // Otros botones de la página (por ejemplo el del dashboard) pueden abrir el chat
   useEffect(() => { const h = () => setOpen(true); window.addEventListener('cmsf1-open-chat', h); return () => window.removeEventListener('cmsf1-open-chat', h); }, []);
 
+  // Equipo propio para el canal privado: el perfil del jefe ya lo trae; el del piloto puede venir sin team_id
+  useEffect(() => {
+    let alive = true;
+    if (me?.team_id) { setMyTeam(me.team_id); setTeamReady(true); return undefined; }
+    if (!me?.driver_id) { setTeamReady(true); return undefined; }
+    supabase.from('season_entries').select('team_id, seasons!inner(status)').eq('driver_id', me.driver_id).eq('seasons.status', 'activa').limit(1)
+      .then(({ data }) => { if (alive) { setMyTeam(data?.[0]?.team_id ?? null); setTeamReady(true); } }, () => { if (alive) setTeamReady(true); });
+    return () => { alive = false; };
+  }, [me?.id, me?.team_id, me?.driver_id]);
+
+  const canalTeam = canal === 'equipo' ? myTeam : null;
   const load = useCallback(async () => {
-    if (!raceId || !session) return;
-    const q = supabase.from('session_chat').select('*').eq('race_id', raceId).eq('session', session);
-    const { data } = lastId.current
-      ? await q.gt('id', lastId.current).order('id').limit(100)
-      : await q.order('id', { ascending: false }).limit(80).then((r) => ({ data: (r.data ?? []).reverse() }));
-    if (data?.length) {
-      lastId.current = data[data.length - 1].id;
-      setMsgs((old) => [...old, ...data].slice(-300));
-    }
-  }, [raceId, session]);
+    if (!raceId || !session || loadingRef.current) return;
+    if (canal === 'equipo' && !canalTeam) return;
+    loadingRef.current = true;
+    try {
+      let q = supabase.from('session_chat').select('*').eq('race_id', raceId).eq('session', session);
+      q = canalTeam ? q.eq('team_id', canalTeam) : q.is('team_id', null);
+      const { data, error } = lastId.current
+        ? await q.gt('id', lastId.current).order('id').limit(100)
+        : await q.order('id', { ascending: false }).limit(80).then((r) => ({ data: (r.data ?? []).reverse(), error: r.error }));
+      if (error) {
+        // Si la migración del canal privado todavía no está aplicada, se queda solo el chat público
+        if (canal === 'equipo') { setCanTeam(false); setCanal('sesion'); }
+        return;
+      }
+      if (data?.length) {
+        lastId.current = Math.max(lastId.current, data[data.length - 1].id);
+        // Dedupe por id: el envío pide la lista de nuevo y el refresco automático puede traer lo mismo
+        setMsgs((old) => {
+          const seenIds = new Set(old.map((m) => m.id));
+          const fresh = data.filter((m) => !seenIds.has(m.id));
+          return fresh.length ? [...old, ...fresh].slice(-300) : old;
+        });
+      }
+    } finally { loadingRef.current = false; }
+  }, [raceId, session, canal, canalTeam]);
 
   useEffect(() => {
-    lastId.current = 0; setMsgs([]);
+    lastId.current = 0; setMsgs([]); setSeen(0);
     load();
     const t = setInterval(load, 3000);
     return () => clearInterval(t);
@@ -94,7 +125,7 @@ export default function SessionChat({ raceId, session }) {
 
   const send = async (row) => {
     setBusy(true); setErr(null);
-    const { error } = await supabase.from('session_chat').insert({ race_id: raceId, session, user_id: me?.id ?? auth?.user?.id, ...row });
+    const { error } = await supabase.from('session_chat').insert({ race_id: raceId, session, user_id: me?.id ?? auth?.user?.id, team_id: canalTeam, ...row });
     setBusy(false);
     if (error) { setErr(error.message); return false; }
     await load();
@@ -174,8 +205,14 @@ export default function SessionChat({ raceId, session }) {
     {open && (
     <section className="chat panel chat-float" aria-label="Chat de la sesión">
       <h2 className="h3 chat-title">Chat</h2>
+      {canTeam && teamReady && myTeam && (
+        <div className="seg chat-canal" role="tablist" aria-label="Canal del chat">
+          <button type="button" role="tab" aria-selected={canal === 'sesion'} className={canal === 'sesion' ? 'on' : ''} onClick={() => setCanal('sesion')}>Sesión</button>
+          <button type="button" role="tab" aria-selected={canal === 'equipo'} className={canal === 'equipo' ? 'on' : ''} onClick={() => setCanal('equipo')}>Mi equipo</button>
+        </div>
+      )}
       <ul className="chat-list" ref={list} aria-live="polite">
-        {!msgs.length && <li className="faint chat-empty">Todavía no escribió nadie. Rompé el hielo.</li>}
+        {!msgs.length && <li className="faint chat-empty">{canal === 'equipo' ? 'El canal privado de tu equipo está vacío. Acá solo los ven ustedes.' : 'Todavía no escribió nadie. Rompé el hielo.'}</li>}
         {msgs.map((m) => <Bubble key={m.id} m={m} mine={m.user_id === auth?.user?.id} canDelete={isAdmin || m.user_id === auth?.user?.id} onDelete={del} />)}
       </ul>
       {err && <div className="msg err" role="alert">{err}</div>}

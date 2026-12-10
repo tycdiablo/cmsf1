@@ -228,8 +228,12 @@ export default function Market({ adminView = false }) {
     ]);
     return { rows, bids, moods: Object.fromEntries(moods.map((m) => [m.driver_id, m])) };
   });
-  const rows = useMemo(() => (q.data?.rows ?? []).filter((r) => filter === 'todos' || (filter === 'subastas' ? r.auction_state === 'abierta' : r.status === filter))
-    .sort((a, c) => (c.auction_state === 'abierta') - (a.auction_state === 'abierta') || ORDER.indexOf(a.status) - ORDER.indexOf(c.status) || a.sort - c.sort), [q.data, filter]);
+  const rows = useMemo(() => {
+    // Pilotos retirados (fuera de la temporada activa): no salen en el mercado público; el admin los sigue viendo
+    const retired = new Set((base.data?.drivers ?? []).filter((d) => !d.active).map((d) => d.id));
+    return (q.data?.rows ?? []).filter((r) => (adminView || !retired.has(r.driver_id)) && (filter === 'todos' || (filter === 'subastas' ? r.auction_state === 'abierta' : r.status === filter)))
+      .sort((a, c) => (c.auction_state === 'abierta') - (a.auction_state === 'abierta') || ORDER.indexOf(a.status) - ORDER.indexOf(c.status) || a.sort - c.sort);
+  }, [q.data, filter, base.data, adminView]);
 
   // Apertura del mercado: la primera subasta que todavía no abrió
   const openAt = useMemo(() => {
