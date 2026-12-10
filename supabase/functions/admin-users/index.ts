@@ -33,6 +33,18 @@ Deno.serve(async (req) => {
     if (prof?.role !== 'admin') return json({ error: 'Sólo los admins pueden crear cuentas de la organización.' }, 403);
 
     const body = await req.json().catch(() => ({}));
+
+    // Restablecer la contraseña de una cuenta existente (por si el mail de recuperación no llega)
+    if (body.action === 'set_password') {
+      const userId = String(body.user_id ?? '');
+      if (!userId) return json({ error: 'Falta la cuenta a restablecer.' }, 400);
+      const password = String(body.password ?? '').trim() || tempPassword();
+      if (password.length < 8) return json({ error: 'La contraseña tiene que tener al menos 8 caracteres.' }, 400);
+      const { error } = await admin.auth.admin.updateUserById(userId, { password });
+      if (error) return json({ error: error.message ?? 'No se pudo restablecer la contraseña.' }, 400);
+      return json({ id: userId, password });
+    }
+
     const email = String(body.email ?? '').trim().toLowerCase();
     const displayName = String(body.display_name ?? '').trim().slice(0, 80);
     const role = String(body.role ?? 'fan');

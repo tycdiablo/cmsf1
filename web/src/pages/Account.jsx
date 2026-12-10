@@ -131,7 +131,7 @@ function AuthForms() {
       if (error) setMsg({ err: true, t: error.message });
       else if (!data.session) setMsg({ t: 'Listo. Te mandamos un mail para confirmar la cuenta: abrilo y volvé a ingresar.' });
     } else {
-      const { error } = await supabase.auth.resetPasswordForEmail(f.email, { redirectTo: `${location.origin}/restablecer` });
+      const { error } = await supabase.auth.resetPasswordForEmail(f.email, { redirectTo: `${location.origin}/recuperar` });
       setMsg(error ? { err: true, t: error.message } : { t: 'Si el mail existe, te llega un enlace para cambiar la contraseña.' });
     }
     setBusy(false);
@@ -162,7 +162,7 @@ function AuthForms() {
         {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
         <div className="btn-row">
           <button className="btn" disabled={busy}>{mode === 'login' ? 'Ingresar' : mode === 'signup' ? 'Crear cuenta' : 'Enviar enlace'}</button>
-          {mode === 'login' && <Link className="btn ghost small" to="/restablecer">Olvidé la contraseña</Link>}
+          {mode === 'login' && <Link className="btn ghost small" to="/recuperar">Olvidé la contraseña</Link>}
         </div>
       </form>
     </div>

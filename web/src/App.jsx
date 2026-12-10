@@ -29,6 +29,7 @@ import Simulator from './pages/Simulator';
 import Market from './pages/Market';
 import Press from './pages/Press';
 import ResetPassword from './pages/ResetPassword';
+import RecoverPassword from './pages/RecoverPassword';
 import DriverRoom from './pages/DriverRoom';
 import Expedientes from './pages/Expedientes';
 import Community from './pages/Community';
@@ -68,6 +69,7 @@ export default function App() {
         <Route path="mercado" element={<Market />} />
         <Route path="prensa" element={<Press />} />
         <Route path="prensa/:simId" element={<Press />} />
+        <Route path="recuperar" element={<RecoverPassword />} />
         <Route path="restablecer" element={<ResetPassword />} />
         <Route path="simulador" element={<Simulator />} />
         <Route path="guias" element={<Guides />} />

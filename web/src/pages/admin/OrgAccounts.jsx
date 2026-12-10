@@ -44,6 +44,18 @@ export default function OrgAccounts() {
     try { await navigator.clipboard.writeText(`${created.email} / ${created.password}`); setCopied(true); } catch { /* sin portapapeles */ }
   };
 
+  const resetPw = async (p) => {
+    setMsg(null); setCreated(null); setCopied(false);
+    const { data, error } = await supabase.functions.invoke('admin-users', { body: { action: 'set_password', user_id: p.id } });
+    if (error) {
+      let detail = error.message;
+      try { detail = (await error.context?.json())?.error ?? detail; } catch { /* sin detalle */ }
+      setMsg({ err: true, t: `No se pudo restablecer la contraseña de ${p.display_name}: ${detail}` });
+      return;
+    }
+    setCreated({ ...data, email: p.display_name });
+  };
+
   return (
     <section>
       <div className="section-head"><div><h2 className="h2" style={{ marginTop: 0 }}>Cuentas de la organización</h2>
@@ -74,7 +86,7 @@ export default function OrgAccounts() {
       </form>
       {created && (
         <div className="msg ok" role="status" style={{ marginBottom: 16 }}>
-          Cuenta creada. Entregá estos datos por privado y que la persona cambie la contraseña al entrar:
+          Entregá estos datos por privado (cuenta creada o contraseña restablecida) y que la persona cambie la contraseña al entrar:
           <div style={{ marginTop: 6 }}><span className="code">{created.email}</span> · <span className="code">{created.password}</span>{' '}
             <button type="button" className="btn small ghost" onClick={copy}>{copied ? '¡Copiado!' : 'Copiar'}</button></div>
         </div>
@@ -89,6 +101,7 @@ export default function OrgAccounts() {
               <span><strong>{p.display_name}</strong> <span className="tag">{ROLE_LABEL[p.role] ?? p.role}</span>
                 {p.team_id && base.data.team[p.team_id] && <span className="faint"> · <Stripe team={base.data.team[p.team_id]} />{base.data.team[p.team_id].name}</span>}
                 <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>Creada {fmtDateTime(p.created_at)}</span></span>
+              <button type="button" className="btn small ghost" onClick={() => resetPw(p)}>Restablecer contraseña</button>
             </div>
           ))}
         </div>
