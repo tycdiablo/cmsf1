@@ -6,9 +6,10 @@
 --   4) 20261210000081_carruseles_y_cuenta_oficial.sql
 --   5) 20261210000082_repuestos_y_reparaciones_sesiones.sql
 --   6) 20261210000083_noticias_de_sesion.sql
--- Se puede pegar todo junto: son 6 migraciones independientes.
+--   7) 20261210000084_logo_cmsf1.sql
+-- Se puede pegar todo junto: son 7 migraciones independientes.
 --
--- Generado: 2026-12-10T17:00:03.060Z
+-- Generado: 2026-12-10T17:52:28.506Z
 -- ─────────────────────────────────────────────────────────────
 -- 20261210000078_chat_privado_y_defensa.sql
 -- ─────────────────────────────────────────────────────────────
@@ -541,3 +542,10 @@ create trigger race_sims_session_news
 after update of status on public.race_sims
 for each row when (old.status is distinct from 'terminada' and new.status = 'terminada' and new.session <> 'carrera' and new.live)
 execute function private.session_news_hook();
+;
+
+-- ─────────────────────────────────────────────────────────────
+-- 20261210000084_logo_cmsf1.sql
+-- ─────────────────────────────────────────────────────────────
+-- Foto de perfil de la cuenta oficial en Comunidad (archivo estático del sitio: web/public/brand/).
+update public.teams set logo_url = '/brand/cmsf1-avatar.png' where slug = 'cmsf1';
