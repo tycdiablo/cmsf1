@@ -1,0 +1,31 @@
+# Despliega las Edge Functions de Supabase al pushear cambios a revision-opus
+# (y a mano desde la pestaña Actions → "Run workflow").
+#
+# Una sola vez: crear el secreto SUPABASE_ACCESS_TOKEN en el repo
+# (Settings → Secrets and variables → Actions), con un token de
+# Supabase Dashboard → tu avatar → Access Tokens.
+
+name: Deploy Edge Functions
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [revision-opus]
+    paths:
+      - 'supabase/functions/**'
+      - 'supabase/config.toml'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v2
+      - name: Deploy simulate-race, generate-news y admin-users
+        run: supabase functions deploy simulate-race generate-news admin-users --project-ref ksbhhczhjxorextqynjc
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      - name: Deploy live-tick (sin verificación JWT: se valida adentro con el secreto/admin)
+        run: supabase functions deploy live-tick --project-ref ksbhhczhjxorextqynjc --no-verify-jwt
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
