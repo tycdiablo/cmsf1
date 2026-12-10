@@ -196,10 +196,11 @@ Deno.serve(async (req) => {
       ({ title, dek, paragraphs } = kind === 'sesion' ? templateSesion(facts) : templateCronica(facts));
     }
 
+    const imageUrl = (kind === 'sesion' || kind === 'cronica') ? await generateNewsImage(admin, facts, kind, simId) : null;
     const suffix = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).slice(0, 5);
     const { data: news, error } = await admin.from('news').insert({
       slug: `${slugify(title)}-${suffix}`,
-      title, dek, body: paragraphs.join('\n\n'),
+      title, dek, body: paragraphs.join('\n\n'), image_url: imageUrl,
       race_id: raceId, team_id: body.team_id ?? null, sim_id: simId,
       status: 'pendiente', kind, ai_generated: ai, ai_model: model, source: facts,
       author_name: ai ? 'Redacción CM\'S F1 (IA)' : 'Borrador automático',
@@ -244,8 +245,8 @@ async function gatherFacts(admin: any, season: any, raceId: number | null, kind:
   }
   if (!raceId) return facts;
 
-  const { data: race } = await admin.from('races').select('id, round, name, status, starts_at, laps, sprint, circuits(name, country, kind, laps, overtaking)').eq('id', raceId).single();
-  facts.carrera = { fecha: race.round, gp: race.name, circuito: race.circuits?.name, pais: race.circuits?.country, tipo_de_circuito: race.circuits?.kind, dificultad_adelantar: race.circuits?.overtaking, estado: race.status };
+  const { data: race } = await admin.from('races').select('id, round, name, status, starts_at, laps, sprint, circuits(name, slug, country, kind, laps, overtaking)').eq('id', raceId).single();
+  facts.carrera = { fecha: race.round, gp: race.name, circuito: race.circuits?.name, slug: race.circuits?.slug, pais: race.circuits?.country, tipo_de_circuito: race.circuits?.kind, dificultad_adelantar: race.circuits?.overtaking, estado: race.status, largada: race.starts_at };
   if (kind === 'previa') return facts;
 
   if (kind === 'sesion' && simId) {
@@ -257,7 +258,7 @@ async function gatherFacts(admin: any, season: any, raceId: number | null, kind:
     const keep = ['crash', 'dnf', 'incident', 'spin', 'fastest', 'session', 'red', 'collision'];
     facts.sesion = {
       tipo: simSession, nombre: LABELS[simSession ?? ''] ?? simSession,
-      tabla: (q ?? []).map((r: any) => ({ pos: r.pos, piloto: dName(r.driver_id), equipo: tName(teamOfD[r.driver_id]), mejor: fmt(r.best_ms), mejor_ms: r.best_ms, vueltas: r.laps })),
+      tabla: (q ?? []).map((r: any) => ({ pos: r.pos, piloto: dName(r.driver_id), equipo: tName(teamOfD[r.driver_id]), equipo_id: teamOfD[r.driver_id], mejor: fmt(r.best_ms), mejor_ms: r.best_ms, vueltas: r.laps })),
       momentos: (feed?.events ?? []).filter((e: any) => keep.includes(e.kind)).slice(0, 30).map((e: any) => e.text),
     };
     return facts;
@@ -265,7 +266,7 @@ async function gatherFacts(admin: any, season: any, raceId: number | null, kind:
 
   const { data: results } = await admin.from('race_results').select('driver_id, team_id, position, status, grid, fastest_lap, time_text').eq('race_id', raceId).eq('session', 'carrera');
   facts.resultado = (results ?? []).sort((a: any, b: any) => (a.position ?? 99) - (b.position ?? 99)).map((r: any) => ({
-    pos: r.position, piloto: dName(r.driver_id), equipo: tName(r.team_id), largo: r.grid, tiempo: r.time_text, vuelta_rapida: r.fastest_lap || undefined,
+    pos: r.position, piloto: dName(r.driver_id), equipo: tName(r.team_id), equipo_id: r.team_id, largo: r.grid, tiempo: r.time_text, vuelta_rapida: r.fastest_lap || undefined,
   }));
   // Transmisión: eventos y estrategias (ya públicos porque la carrera terminó)
   const { data: sim } = await admin.from('race_sims').select('id, input, laps_total').eq('race_id', raceId).eq('session', 'carrera').eq('status', 'terminada').order('id', { ascending: false }).limit(1).maybeSingle();
@@ -292,6 +293,82 @@ async function gatherFacts(admin: any, season: any, raceId: number | null, kind:
   const { data: r2 } = await admin.from('races').select('driver_of_day_id').eq('id', raceId).single();
   if (r2?.driver_of_day_id) facts.piloto_del_dia = dName(r2.driver_of_day_id);
   return facts;
+}
+
+// ── Foto automática: el auto del equipo protagonista con SU livery como referencia, en el circuito de la nota
+const NIGHT_SLUGS = new Set(['jeddah', 'jeddah-corniche', 'marina-bay', 'singapur', 'singapore', 'las-vegas', 'losail']);
+const TZ_BY_COUNTRY: Record<string, string> = {
+  'Arabia Saudita': 'Asia/Riyadh', 'Bahréin': 'Asia/Bahrain', 'Catar': 'Asia/Qatar',
+  'Singapur': 'Asia/Singapore', 'Emiratos Árabes Unidos': 'Asia/Dubai', 'Estados Unidos': 'America/New_York',
+};
+function isNightRace(facts: any, startsAt: string | null): boolean {
+  const slug = String(facts.carrera?.slug ?? '').toLowerCase();
+  if (NIGHT_SLUGS.has(slug)) return true;
+  if (!startsAt) return false;
+  try {
+    const tz = TZ_BY_COUNTRY[facts.carrera?.pais ?? ''] ?? 'UTC';
+    const h = Number(new Intl.DateTimeFormat('en-US', { hour: '2-digit', hour12: false, timeZone: tz }).format(new Date(startsAt)));
+    return h >= 18 || h < 5;
+  } catch { return false; }
+}
+function bytesToB64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function b64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+async function generateNewsImage(admin: any, facts: any, kind: string, simId: number | null): Promise<string | null> {
+  try {
+    const { data: flag } = await admin.from('feature_flags').select('enabled').eq('key', 'news_images').maybeSingle();
+    if (flag && !flag.enabled) return null;
+    const key = Deno.env.get('GEMINI_API_KEY');
+    if (!key) return null;
+    const lead = kind === 'sesion' ? facts.sesion?.tabla?.[0] : facts.resultado?.[0];
+    const teamId = lead?.equipo_id ?? null;
+    if (!teamId) return null;
+    const { data: team } = await admin.from('teams').select('name, livery_url').eq('id', teamId).single();
+    if (!team?.livery_url) return null;
+    const imgRes = await fetch(team.livery_url, { signal: AbortSignal.timeout(20000) });
+    if (!imgRes.ok) return null;
+    const refBytes = new Uint8Array(await imgRes.arrayBuffer());
+    if (!refBytes.length || refBytes.length > 10 * 1024 * 1024) return null;
+    const mime = imgRes.headers.get('content-type')?.split(';')[0] || 'image/png';
+    let startsAt: string | null = facts.carrera?.largada ?? null;
+    if (simId) {
+      const { data: srow } = await admin.from('race_sims').select('starts_at').eq('id', simId).maybeSingle();
+      if (srow?.starts_at) startsAt = srow.starts_at;
+    }
+    const night = isNightRace(facts, startsAt);
+    const wet = (facts.sesion?.momentos ?? []).some((m: string) => /lluvia|mojad/i.test(m)) || (facts.momentos ?? []).some((m: string) => /lluvia|mojad/i.test(m));
+    const prompt = `Photorealistic motorsport photo: a Formula 1 car with the exact same livery (colors and design) as the reference image, racing on track at ${facts.carrera?.circuito ?? 'a grand prix circuit'} (${facts.carrera?.pais ?? ''}) ${night ? 'at night under floodlights, dark sky, brightly lit track' : 'in daylight'}, ${wet ? 'wet track surface' : 'dry track'}, ${kind === 'sesion' ? 'during a practice session' : 'during a race'}, dynamic panning shot, speed sensation, professional sports photography, no text, no watermark, no logos or liveries different from the reference.`;
+    const model = Deno.env.get('GEMINI_IMAGE_MODEL') || 'gemini-2.5-flash-image';
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: bytesToB64(refBytes) } }] }],
+        generationConfig: { responseModalities: ['IMAGE'], temperature: 0.7 },
+      }),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!res.ok) { console.log(`imagen: Gemini ${model} respondió ${res.status}`); return null; }
+    const data: any = await res.json().catch(() => ({}));
+    const part = (data?.candidates?.[0]?.content?.parts ?? []).find((p: any) => p.inline_data?.data || p.inlineData?.data);
+    const b64: string | undefined = part?.inline_data?.data ?? part?.inlineData?.data;
+    if (!b64) return null;
+    const path = `news-auto/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
+    const { error } = await admin.storage.from('media').upload(path, b64ToBytes(b64), { contentType: 'image/png', upsert: false });
+    if (error) { console.log('imagen: error subiendo', error.message); return null; }
+    return admin.storage.from('media').getPublicUrl(path).data.publicUrl;
+  } catch (e) {
+    console.log('imagen: error inesperado', (e as Error).message);
+    return null;
+  }
 }
 
 // Borrador sin IA (sesión): tabla de tiempos ordenada para que un admin lo complete
