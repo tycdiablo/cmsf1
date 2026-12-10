@@ -253,7 +253,7 @@ async function gatherFacts(admin: any, season: any, raceId: number | null, kind:
     const fmt = (ms: number | null) => !ms ? null : `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
     const teamOfD = Object.fromEntries((drivers ?? []).map((d: any) => [d.driver_id, d.team_id]));
     const { data: q } = await admin.from('qualifying_results').select('*').eq('sim_id', simId).order('pos');
-    const { data: feed } = await admin.rpc('live_feed_session', { p_sim: simId, p_since: null, p_after_seq: -1 }).catch(() => ({ data: null }));
+    const { data: feed } = await admin.rpc('live_feed_session', { p_sim: simId, p_since: null, p_after_seq: -1 });
     const keep = ['crash', 'dnf', 'incident', 'spin', 'fastest', 'session', 'red', 'collision'];
     facts.sesion = {
       tipo: simSession, nombre: LABELS[simSession ?? ''] ?? simSession,
