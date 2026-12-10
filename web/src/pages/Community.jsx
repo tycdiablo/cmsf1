@@ -16,8 +16,8 @@ const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
 function Composer({ me, teams, fixedTeam, onPosted }) {
   const [teamId, setTeamId] = useState(fixedTeam?.id ?? me.team_id ?? '');
   const [body, setBody] = useState('');
-  const [file, setFile] = useState(null);
-  const [preview, setPreview] = useState(null);
+  const [files, setFiles] = useState([]);
+  const [previews, setPreviews] = useState([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const formRef = useRef(null);
@@ -26,51 +26,59 @@ function Composer({ me, teams, fixedTeam, onPosted }) {
 
   useEffect(() => { setTeamId(fixedTeam?.id ?? me.team_id ?? ''); }, [fixedTeam?.id, me.team_id]);
   useEffect(() => {
-    if (!file) { setPreview(null); return undefined; }
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    const urls = files.map((f) => URL.createObjectURL(f));
+    setPreviews(urls);
+    return () => urls.forEach((u) => URL.revokeObjectURL(u));
+  }, [files]);
 
   const submit = async (e) => {
     e.preventDefault();
     setMsg(null);
     if (!teamId) { setMsg({ err: true, t: 'Elegí el equipo que publica.' }); return; }
-    if (!body.trim() && !file) { setMsg({ err: true, t: 'Escribí algo o elegí una foto/video.' }); return; }
-    if (file && ![...IMAGE_TYPES, ...VIDEO_TYPES].includes(file.type)) { setMsg({ err: true, t: 'Formato no admitido. Usá PNG, JPG, WebP, GIF, MP4, WebM o MOV.' }); return; }
-    if (file?.size > MAX_MEDIA) { setMsg({ err: true, t: 'El archivo supera el límite de 50 MB.' }); return; }
+    if (!body.trim() && !files.length) { setMsg({ err: true, t: 'Escribí algo o elegí fotos/videos.' }); return; }
+    if (files.length > 10) { setMsg({ err: true, t: 'Máximo 10 archivos por posteo (carrusel).' }); return; }
+    for (const file of files) {
+      if (![...IMAGE_TYPES, ...VIDEO_TYPES].includes(file.type)) { setMsg({ err: true, t: 'Formato no admitido. Usá PNG, JPG, WebP, GIF, MP4, WebM o MOV.' }); return; }
+      if (file.size > MAX_MEDIA) { setMsg({ err: true, t: 'Cada archivo puede pesar hasta 50 MB.' }); return; }
+    }
     setBusy(true);
-    let uploaded = null;
+    const uploaded = [];
     try {
       let media = {};
-      if (file) {
+      for (const file of files) {
         const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '');
         const path = `${teamId}/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`;
         const { error } = await supabase.storage.from('social-media').upload(path, file, { contentType: file.type, upsert: false });
         if (error) throw error;
-        uploaded = path;
-        media = { media_path: path, media_kind: IMAGE_TYPES.includes(file.type) ? 'image' : 'video' };
+        uploaded.push(path);
       }
+      if (uploaded.length) media = { media_path: uploaded[0], media_kind: IMAGE_TYPES.includes(files[0].type) ? 'image' : 'video', media_paths: uploaded };
       const { error } = await supabase.from('social_posts').insert({ team_id: Number(teamId), body: body.trim() || null, ...media });
       if (error) throw error;
-      setBody(''); setFile(null); formRef.current?.reset();
+      setBody(''); setFiles([]); formRef.current?.reset();
       setMsg({ t: 'Posteo publicado en la comunidad.' });
       onPosted();
     } catch (error) {
-      if (uploaded) await supabase.storage.from('social-media').remove([uploaded]);
+      if (uploaded.length) await supabase.storage.from('social-media').remove(uploaded);
       setMsg({ err: true, t: error.message });
     } finally { setBusy(false); }
   };
 
   return (
     <form className="panel pad form social-composer" onSubmit={submit} ref={formRef}>
-      <div className="social-composer-title">{team && <LogoPlate team={team} small />}<div><h2 className="h3" style={{ margin: 0 }}>Publicar como {team?.name ?? 'equipo'}</h2><p className="faint" style={{ margin: 0 }}>Texto, una foto o un video de hasta 50 MB.</p></div></div>
-      {canChoose && <div className="field"><label htmlFor="social-team">Equipo que publica</label><select id="social-team" required value={teamId} onChange={(e) => setTeamId(e.target.value)}><option value="">Elegí un equipo…</option>{teams.filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></div>}
+      <div className="social-composer-title">{team && <LogoPlate team={team} small />}<div><h2 className="h3" style={{ margin: 0 }}>Publicar como {team?.name ?? 'equipo'}</h2><p className="faint" style={{ margin: 0 }}>Texto, fotos y videos: hasta 10 archivos por posteo (carrusel), 50 MB cada uno.</p></div></div>
+      {canChoose && <div className="field"><label htmlFor="social-team">Equipo que publica</label><select id="social-team" required value={teamId} onChange={(e) => setTeamId(e.target.value)}><option value="">Elegí un equipo…</option>{teams.filter((t) => t.active || t.slug === 'cmsf1').map((t) => <option key={t.id} value={t.id}>{t.slug === 'cmsf1' ? `${t.name} (organización)` : t.name}</option>)}</select></div>}
       <div className="field"><label htmlFor="social-body">¿Qué está pasando en el equipo?</label><textarea id="social-body" rows={3} maxLength={3000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Contá novedades, festejos, la previa o lo que quieras compartir…" /></div>
-      <div className="field"><label htmlFor="social-file">Foto o video (opcional)</label><input id="social-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
-      {preview && <div className="social-preview">{file?.type.startsWith('video/') ? <video src={preview} controls preload="metadata" /> : <img src={preview} alt="Vista previa del archivo a publicar" />}</div>}
+      <div className="field"><label htmlFor="social-file">Fotos o videos (opcional, hasta 10: carrusel)</label><input id="social-file" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" onChange={(e) => setFiles([...e.target.files ?? []])} /></div>
+      {previews.length > 0 && (
+        <div className="social-preview-grid">
+          {previews.map((url, i) => (
+            <div key={i} className="social-preview">{files[i]?.type.startsWith('video/') ? <video src={url} controls preload="metadata" /> : <img src={url} alt={`Vista previa ${i + 1} del archivo a publicar`} />}</div>
+          ))}
+        </div>
+      )}
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
-      <div><button className="btn" disabled={busy || (!body.trim() && !file)}>{busy ? 'Publicando…' : 'Publicar'}</button></div>
+      <div><button className="btn" disabled={busy || (!body.trim() && !files.length)}>{busy ? 'Publicando…' : 'Publicar'}</button></div>
     </form>
   );
 }
@@ -114,7 +122,8 @@ export default function Community() {
   const liked = new Set((q.data?.likes ?? []).map((x) => x.post_id));
   const favorites = new Set((q.data?.favorites ?? []).map((x) => x.post_id));
   const posts = q.data?.posts ?? [];
-  const activeTeams = base.data.teams.filter((t) => t.active);
+  const orgTeam = base.data.teams.find((t) => t.slug === 'cmsf1');
+  const activeTeams = orgTeam ? [orgTeam, ...base.data.teams.filter((t) => t.active)] : base.data.teams.filter((t) => t.active);
 
   return (
     <>

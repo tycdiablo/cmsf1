@@ -3,3 +3,6 @@ verify_jwt = false # la función valida al admin o al reloj automático por su c
 
 [functions.generate-news]
 verify_jwt = false
+
+[functions.admin-users]
+verify_jwt = false # valida sesión y rol admin por su cuenta

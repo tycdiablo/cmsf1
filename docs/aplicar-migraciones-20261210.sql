@@ -3,9 +3,10 @@
 --   1) 20261210000078_chat_privado_y_defensa.sql
 --   2) 20261210000079_retiro_radio_piloto_y_desgaste.sql
 --   3) 20261210000080_cambiar_posiciones_admin.sql
--- Se puede pegar todo junto: son 3 migraciones independientes.
+--   4) 20261210000081_carruseles_y_cuenta_oficial.sql
+-- Se puede pegar todo junto: son 4 migraciones independientes.
 --
--- Generado: 2026-12-10T15:19:48.950Z
+-- Generado: 2026-12-10T15:58:02.452Z
 -- ─────────────────────────────────────────────────────────────
 -- 20261210000078_chat_privado_y_defensa.sql
 -- ─────────────────────────────────────────────────────────────
@@ -259,3 +260,21 @@ begin
 end $$;
 revoke all on function public.admin_set_race_order(smallint, text, jsonb) from public, anon;
 grant execute on function public.admin_set_race_order(smallint, text, jsonb) to authenticated;
+;
+
+-- ─────────────────────────────────────────────────────────────
+-- 20261210000081_carruseles_y_cuenta_oficial.sql
+-- ─────────────────────────────────────────────────────────────
+-- Comunidad: carruseles (varios archivos por posteo) y cuenta oficial de la organización.
+-- media_paths guarda todas las rutas (jsonb array de texto); media_path/media_kind quedan como el primero,
+-- así todo lo que ya lee un solo archivo sigue funcionando igual.
+alter table public.social_posts add column if not exists media_paths jsonb;
+alter table public.social_posts drop constraint if exists social_posts_media_paths_check;
+alter table public.social_posts add constraint social_posts_media_paths_check
+  check (media_paths is null or (jsonb_typeof(media_paths) = 'array' and jsonb_array_length(media_paths) between 1 and 10));
+
+-- Equipo “organización”: no corre en la liga (active=false, sin season_entries) pero publica como CM'S F1.
+insert into public.teams (slug, name, full_name, color_primary, color_secondary, active, history)
+values ('cmsf1', 'CM''S F1', 'CM''S F1 (organización)', '#E10600', '#15151E', false,
+        'Cuenta oficial de la organización. Avisos, comunicados y contenido de la liga.')
+on conflict (slug) do nothing;

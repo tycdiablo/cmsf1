@@ -1,0 +1,65 @@
+// Edge Function: admin-users
+// Crea cuentas de usuario de la organización (admin, jefe de equipo o miembro).
+// La llama sólo un admin con su sesión: la función verifica el rol contra profiles
+// y usa la service role key del servidor (nunca viaja al frontend) para crear el usuario en Auth.
+import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+function tempPassword() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(14));
+  let pw = [...bytes].map((b) => alphabet[b % alphabet.length]).join('');
+  pw = pw[0].toUpperCase() + pw.slice(1) + '7!';
+  return pw;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  try {
+    const url = Deno.env.get('SUPABASE_URL')!;
+    const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+    const { data: u } = await admin.auth.getUser(token);
+    if (!u?.user) return json({ error: 'Tenés que iniciar sesión.' }, 401);
+    const { data: prof } = await admin.from('profiles').select('role').eq('id', u.user.id).single();
+    if (prof?.role !== 'admin') return json({ error: 'Sólo los admins pueden crear cuentas de la organización.' }, 403);
+
+    const body = await req.json().catch(() => ({}));
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const displayName = String(body.display_name ?? '').trim().slice(0, 80);
+    const role = String(body.role ?? 'fan');
+    const teamId = body.team_id ? Number(body.team_id) : null;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'El email no es válido.' }, 400);
+    if (!displayName) return json({ error: 'Ponele un nombre visible a la cuenta.' }, 400);
+    if (!['fan', 'jefe', 'admin'].includes(role)) return json({ error: 'Rol inválido.' }, 400);
+    if (role === 'jefe' && !teamId) return json({ error: 'Un jefe de equipo necesita su equipo.' }, 400);
+
+    const password = String(body.password ?? '').trim() || tempPassword();
+    if (password.length < 8) return json({ error: 'La contraseña tiene que tener al menos 8 caracteres.' }, 400);
+
+    const { data: created, error } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { display_name: displayName },
+    });
+    if (error || !created?.user) return json({ error: error?.message ?? 'No se pudo crear la cuenta.' }, 400);
+
+    const { error: updErr } = await admin.from('profiles')
+      .update({ display_name: displayName, role, team_id: role === 'jefe' ? teamId : null })
+      .eq('id', created.user.id);
+    if (updErr) return json({ error: `Cuenta creada (${created.user.id}) pero no se pudo asignar el rol: ${updErr.message}` }, 500);
+
+    return json({ id: created.user.id, email, password, role });
+  } catch (e) {
+    return json({ error: (e as Error).message ?? String(e) }, 500);
+  }
+});

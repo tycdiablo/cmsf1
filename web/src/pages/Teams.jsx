@@ -9,7 +9,7 @@ export default function Teams() {
   if (!base.data) return <div className="wrap section"><Loading rows={6} /></div>;
   const b = base.data;
   const active = b.teams.filter((t) => t.active);
-  const old = b.teams.filter((t) => !t.active);
+  const old = b.teams.filter((t) => !t.active && t.slug !== 'cmsf1'); // la cuenta oficial no es un equipo de la liga
 
   return (
     <>

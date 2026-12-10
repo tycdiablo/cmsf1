@@ -54,14 +54,26 @@ function Comments({ post, session, isAdmin, onChanged }) {
   );
 }
 
+const IMG_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+const VID_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
+const kindOfPath = (p) => /\.(mp4|webm|mov)$/i.test(p ?? '') ? 'video' : 'image';
+const pathsOf = (post) => (Array.isArray(post.media_paths) && post.media_paths.length ? post.media_paths : post.media_path ? [post.media_path] : []);
+const pubUrl = (p) => supabase.storage.from('social-media').getPublicUrl(p).data.publicUrl;
+
 export default function SocialPost({ post, team, session, me, liked, saved, onChanged }) {
   const navigate = useNavigate();
   const [comments, setComments] = useState(false);
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState(null);
+  const [idx, setIdx] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [ebody, setEbody] = useState('');
+  const [keep, setKeep] = useState([]);
+  const [efiles, setEfiles] = useState([]);
   const isAdmin = me?.role === 'admin';
   const canManage = isAdmin || (me?.role === 'jefe' && me?.team_id === post.team_id);
-  const mediaUrl = post.media_path ? supabase.storage.from('social-media').getPublicUrl(post.media_path).data.publicUrl : null;
+  const paths = pathsOf(post);
+  const cur = Math.min(idx, Math.max(0, paths.length - 1));
 
   const toggle = async (what) => {
     if (!session) { navigate('/cuenta'); return; }
@@ -81,8 +93,48 @@ export default function SocialPost({ post, team, session, me, liked, saved, onCh
     setBusy('delete'); setMsg(null);
     const { error } = await supabase.from('social_posts').delete().eq('id', post.id);
     if (error) { setBusy(null); setMsg(error.message); return; }
-    if (post.media_path) await supabase.storage.from('social-media').remove([post.media_path]);
+    const all = pathsOf(post);
+    if (all.length) await supabase.storage.from('social-media').remove(all);
     onChanged();
+  };
+
+  const openEdit = () => {
+    setEbody(post.body ?? '');
+    setKeep(pathsOf(post));
+    setEfiles([]);
+    setEditing(true);
+    setMsg(null);
+  };
+  const saveEdit = async () => {
+    setBusy('edit'); setMsg(null);
+    const uploaded = [];
+    try {
+      if (efiles.length + keep.length > 10) throw new Error('Máximo 10 archivos por posteo.');
+      for (const file of efiles) {
+        if (![...IMG_TYPES, ...VID_TYPES].includes(file.type)) throw new Error('Formato no admitido. Usá PNG, JPG, WebP, GIF, MP4, WebM o MOV.');
+        if (file.size > 50 * 1024 * 1024) throw new Error('Cada archivo puede pesar hasta 50 MB.');
+        const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '');
+        const path = `${post.team_id}/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`;
+        const { error } = await supabase.storage.from('social-media').upload(path, file, { contentType: file.type, upsert: false });
+        if (error) throw error;
+        uploaded.push(path);
+      }
+      const finalPaths = [...keep, ...uploaded];
+      const body = ebody.trim() || null;
+      if (!body && !finalPaths.length) throw new Error('Dejá un texto o al menos un archivo.');
+      const { error } = await supabase.from('social_posts').update({
+        body, media_path: finalPaths[0] ?? null, media_kind: finalPaths[0] ? kindOfPath(finalPaths[0]) : null,
+        media_paths: finalPaths.length ? finalPaths : null,
+      }).eq('id', post.id);
+      if (error) throw error;
+      const removed = pathsOf(post).filter((p) => !finalPaths.includes(p));
+      if (removed.length) await supabase.storage.from('social-media').remove(removed);
+      setEditing(false);
+      onChanged();
+    } catch (e) {
+      if (uploaded.length) await supabase.storage.from('social-media').remove(uploaded);
+      setMsg(e.message);
+    } finally { setBusy(null); }
   };
 
   return (
@@ -92,15 +144,60 @@ export default function SocialPost({ post, team, session, me, liked, saved, onCh
           <LogoPlate team={team} small />
           <span><strong>{team?.name ?? post.author_name}</strong><small>Publicó {post.author_name} · {fmtStamp(post.created_at)}</small></span>
         </Link>
-        {canManage && <button type="button" className="social-text-btn" disabled={busy !== null} onClick={remove}>Borrar</button>}
+        {canManage && (
+          <span>
+            <button type="button" className="social-text-btn" disabled={busy !== null} onClick={openEdit}>Editar</button>
+            <button type="button" className="social-text-btn" disabled={busy !== null} onClick={remove}>Borrar</button>
+          </span>
+        )}
       </header>
-      {post.body && <p className="social-post-body">{post.body}</p>}
-      {mediaUrl && (
-        <div className="social-post-media">
-          {post.media_kind === 'video'
-            ? <video src={mediaUrl} controls playsInline preload="metadata" aria-label={`Video de ${team?.name ?? 'equipo'}`} />
-            : <img src={mediaUrl} alt={post.body ? `Imagen del posteo: ${post.body.slice(0, 140)}` : `Imagen publicada por ${team?.name ?? 'equipo'}`} loading="lazy" />}
+      {editing ? (
+        <div className="social-edit" style={{ padding: '0 16px 14px' }}>
+          <div className="field">
+            <label htmlFor={`edit-${post.id}`}>Texto del posteo</label>
+            <textarea id={`edit-${post.id}`} rows={3} maxLength={3000} value={ebody} onChange={(e) => setEbody(e.target.value)} />
+          </div>
+          {keep.length > 0 && (
+            <div className="social-edit-thumbs" aria-label="Archivos actuales">
+              {keep.map((p) => (
+                <figure key={p}>
+                  {kindOfPath(p) === 'video' ? <video src={pubUrl(p)} muted preload="metadata" /> : <img src={pubUrl(p)} alt="" loading="lazy" />}
+                  <button type="button" className="social-edit-x" onClick={() => setKeep(keep.filter((x) => x !== p))} aria-label="Quitar archivo">×</button>
+                </figure>
+              ))}
+            </div>
+          )}
+          <div className="field">
+            <label htmlFor={`efile-${post.id}`}>Agregar fotos o videos (hasta 10 en total)</label>
+            <input id={`efile-${post.id}`} type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" onChange={(e) => setEfiles([...e.target.files ?? []])} />
+            {efiles.length > 0 && <span className="hint">{efiles.length} archivo{efiles.length === 1 ? '' : 's'} nuevo{efiles.length === 1 ? '' : 's'} para agregar.</span>}
+          </div>
+          <div className="btn-row">
+            <button type="button" className="btn small" disabled={busy !== null} onClick={saveEdit}>{busy === 'edit' ? 'Guardando…' : 'Guardar cambios'}</button>
+            <button type="button" className="btn small ghost" disabled={busy !== null} onClick={() => setEditing(false)}>Cancelar</button>
+          </div>
         </div>
+      ) : (
+        <>
+          {post.body && <p className="social-post-body">{post.body}</p>}
+          {paths.length > 0 && (
+            <div className="social-post-media social-carousel">
+              {kindOfPath(paths[cur]) === 'video'
+                ? <video key={paths[cur]} src={pubUrl(paths[cur])} controls playsInline preload="metadata" aria-label={`Video de ${team?.name ?? 'equipo'}`} />
+                : <img key={paths[cur]} src={pubUrl(paths[cur])} alt={post.body ? `Imagen del posteo: ${post.body.slice(0, 140)}` : `Imagen publicada por ${team?.name ?? 'equipo'}`} loading="lazy" />}
+              {paths.length > 1 && (
+                <>
+                  <button type="button" className="social-car-btn prev" onClick={() => setIdx((cur - 1 + paths.length) % paths.length)} aria-label="Foto anterior">‹</button>
+                  <button type="button" className="social-car-btn next" onClick={() => setIdx((cur + 1) % paths.length)} aria-label="Foto siguiente">›</button>
+                  <span className="social-car-count">{cur + 1}/{paths.length}</span>
+                  <span className="social-car-dots">
+                    {paths.map((p, i) => <button key={p + i} type="button" className={i === cur ? 'on' : ''} onClick={() => setIdx(i)} aria-label={`Ir a la imagen ${i + 1}`} />)}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+        </>
       )}
       {msg && <div className="msg err" role="status" style={{ margin: '0 16px 8px' }}>{msg}</div>}
       <div className="social-post-actions">
