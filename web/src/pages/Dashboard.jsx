@@ -144,7 +144,7 @@ function DashboardInner({ sim, flags }) {
         if (c.w === 'out' || c.w === 'fin') return isRace ? { id: c.id, frac: 0, laps: c.lap, kind: c.w === 'out' ? 'dnf' : 'fin', lap: c.lap } : null;
         const at = livePlace(c, freezeT(positions, t), lastSecs[c.id]?.secs, baseMs, isRace ? pitOut[c.id] ?? null : null);
         if (!at) return null;
-        return { id: c.id, frac: at.progress, laps: c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: c.lap + 1, pit: !!at.pit };
+        return { id: c.id, frac: at.progress, laps: c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: c.lap + 1, pit: !!at.pit, s: c.s ?? 0, t0: c.t0 != null ? Number(c.t0) : null };
       }).filter(Boolean);
     }
     if (isRace) return carStates(byDriver, t, ids).map((c) => ({ id: c.id, frac: ((c.progress % 1) + 1) % 1, laps: c.progress, kind: c.status === 'dnf' ? 'dnf' : c.status === 'fin' ? 'fin' : 'run', lap: c.lap }));
@@ -175,7 +175,12 @@ function DashboardInner({ sim, flags }) {
   // ── Microsectores del piloto elegido (o del líder)
   const sec = useMemo(() => (prof ? sessionSectors(feed.laps, prof) : null), [feed.laps, prof]);
   const order = useMemo(() => {
-    if (isRace) return [...cars].sort((a, c) => c.laps - a.laps || a.id - c.id).map((c) => c.id);
+    if (isRace) return [...cars].sort((a, c) => {
+      // Orden por datos duros del estado (vuelta, sector y hora de inicio de sector): no salta con la
+      // interpolación del mapa, que bajo SC (autos pegados) invertía vecinos hasta el cruce de la línea.
+      if (a.t0 != null && c.t0 != null) return c.lap - a.lap || (c.s ?? 0) - (a.s ?? 0) || a.t0 - c.t0 || a.id - c.id;
+      return c.laps - a.laps || a.id - c.id;
+    }).map((c) => c.id);
     // Mismo criterio que la tabla de la transmisión: mejor vuelta del segmento actual (Q1/Q2/Q3 o FP)
     const seg = segments(sim).find((s) => t < s.flag)?.name;
     return sessionBestOrder(feed.laps.values(), ids, t, seg);

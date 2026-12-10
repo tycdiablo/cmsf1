@@ -228,3 +228,80 @@ for (const session of ['practica1', 'clasificacion']) {
   if (Math.abs(sumDelta / n) > 1500) fail('la física cambia demasiado el ritmo medio (descalibra la liga)');
   if (sameTop < n * 2) fail('la física desordena demasiado la liga');
 }
+
+// 8) Carrera de prueba como jefe de equipo: todas las órdenes juntas, de a pedacitos = de una
+{
+  const chief = [
+    { id: 1, t: 120000, driver_id: 2, kind: 'pace', value: 'push' },
+    { id: 2, t: 180000, driver_id: 2, kind: 'pace', value: 'conserve' },
+    { id: 3, t: 200000, driver_id: 2, kind: 'ers', value: 'attack' },
+    { id: 4, t: 220000, driver_id: 4, kind: 'radio', value: { text: 'Atacá cuando puedas' } },
+    { id: 5, t: 260000, driver_id: 5, kind: 'pilot_radio', value: { text: 'Las gomas se están cayendo' } },
+    { id: 6, t: 350000, driver_id: 2, kind: 'defend', value: { for: 1 } },
+    { id: 7, t: 400000, driver_id: 3, kind: 'box', value: { tyre: 'H' } },
+    { id: 8, t: 520000, driver_id: 6, kind: 'retire', value: null },
+    { id: 9, t: 100000, driver_id: 7, kind: 'manual', value: null },
+    { id: 10, t: 600000, driver_id: 7, kind: 'box', value: { tyre: 'S' } },
+  ];
+  const features = { orders_v2: true, defend_v2: true, team_radios: true };
+  let scRaces = 0;
+  for (const [name, extra] of [['normal', {}], ['con safety car', { rel: 2 }]]) {
+    for (const seed of seeds) {
+      const input = makeInput(16, 14, { ...extra, input: { features } });
+      const full = replay(input, seed, chief);
+      let state = JSON.parse(JSON.stringify(initState(input, seed)));
+      const acc = { laps: [], events: [], weather: [] };
+      let h = -1, step = 0;
+      while (!state.done && step < 100000) {
+        h += 2500 + ((step * 7919) % 6000); step++;
+        const got = advance(state, input, seed, chief, h);
+        for (const x of got.laps) { if (x.total_ms > h) fail(`jefe ${name}: vuelta del futuro`); acc.laps.push(x); }
+        for (const x of got.events) { if (x.t > h) fail(`jefe ${name}: evento del futuro`); acc.events.push(x); }
+        acc.weather.push(...got.weather);
+        state = JSON.parse(JSON.stringify(state));
+      }
+      const chunked = toOutput(state, acc);
+      if ((await outputHash(full)) !== (await outputHash(chunked))) fail(`jefe ${name} semilla ${seed.slice(0, 6)}: de a pedacitos ≠ de una`);
+      if (full.results.length !== 16) fail(`jefe ${name}: resultado incompleto`);
+      if (full.events.some((e) => e.kind === 'sc')) scRaces++;
+      for (const d of [...Array(16).keys()].map((i) => i + 1)) {
+        const rows = full.laps.filter((x) => x.driver_id === d);
+        for (let i = 0; i < rows.length; i++) {
+          if (!Number.isFinite(rows[i].total_ms)) fail(`jefe ${name}: total_ms no finito (piloto ${d})`);
+          if (rows[i].lap_ms == null && rows[i].status !== 'dnf') fail(`jefe ${name}: vuelta sin tiempo que no es abandono (piloto ${d})`);
+          if (i && rows[i].total_ms <= rows[i - 1].total_ms) fail(`jefe ${name}: tiempos no crecientes (piloto ${d})`);
+        }
+      }
+      if (!full.events.some((e) => e.kind === 'radio' && e.text.includes('Atacá cuando puedas'))) fail(`jefe ${name}: no salió la radio del jefe`);
+      if (!full.events.some((e) => e.kind === 'radio' && e.text.includes('Las gomas se están cayendo'))) fail(`jefe ${name}: no salió la radio del piloto`);
+      const r6 = full.results.find((r) => r.driver_id === 6);
+      if (r6.status !== 'dnf') fail(`jefe ${name}: el retiro no dejó DNF al piloto 6 (quedó ${r6.status})`);
+      const pits3 = full.laps.filter((x) => x.driver_id === 3).reduce((m, x) => Math.max(m, x.pits), 0);
+      if (!pits3) fail(`jefe ${name}: la orden de boxes al 3 no se cumplió`);
+      const rows3 = full.laps.filter((x) => x.driver_id === 3).sort((a, b) => a.lap - b.lap);
+      const i3 = rows3.findIndex((x) => x.total_ms >= 400000);
+      const lap3 = rows3[i3]?.lap;
+      if (i3 < 0 || rows3[i3].pits <= (rows3[i3 - 1]?.pits ?? 0)) fail(`jefe ${name}: boxes del 3 no fue en la vuelta de la orden (orden v${lap3})`);
+    }
+    ok(`jefe (${name}): órdenes, radios, defend, boxes en la vuelta y retiro OK en 5 semillas`);
+  }
+  console.log(`… carreras con Safety Car en la prueba de jefe: ${scRaces}/10`);
+}
+
+// 8b) Sesión con orders_v2: la orden de boxes entra al terminar la vuelta en curso, sin in-lap
+{
+  const base = makeInput(16, 1);
+  const input = { ...base, race: { ...base.race, session: 'practica1' }, format: { duration_ms: 20 * 60000 }, features: { orders_v2: true, manual_hold: true, run_laps: true } };
+  const dec = [
+    { id: 1, t: 30000, driver_id: 4, kind: 'manual', value: null },
+    { id: 2, t: 90000, driver_id: 4, kind: 'go', value: { tyre: 'S', kind: 'push', laps: 6 } },
+    { id: 3, t: 210000, driver_id: 4, kind: 'box', value: null },
+  ];
+  const full = replay(input, seeds[0], dec);
+  const mine = full.laps.filter((x) => x.driver_id === 4 && x.lap_ms).sort((a, b) => a.total_ms - b.total_ms);
+  const boxLap = mine.find((x) => x.total_ms >= 210000);
+  if (!boxLap) fail('sesión orders_v2: el piloto 4 no marcó vueltas tras salir');
+  const after = mine.filter((x) => x.total_ms > boxLap.total_ms);
+  if (after.length) fail(`sesión orders_v2: siguió cronometrando tras la orden de boxes (${after.length} vueltas de más)`);
+  ok(`sesión orders_v2: boxes al terminar la vuelta ${boxLap.lap} de la orden, sin in-lap extra (${mine.length} vueltas cronometradas)`);
+}

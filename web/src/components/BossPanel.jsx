@@ -139,6 +139,7 @@ export default function BossPanel({ sim, info }) {
                   {c.box_pending
                     ? <button className="btn small ghost" disabled={busy} onClick={() => send(c.driver_id, 'cancel_box', null, 'Parada cancelada.')}>Cancelar parada</button>
                     : <button className="btn small" disabled={busy} onClick={() => send(c.driver_id, 'box', { tyre: fo.tyre, ...(bag ? { set: fo.set === 'used' ? 'used' : 'new' } : {}) }, `${name} para al final de esta vuelta.`)}>Box, box</button>}
+                  <button className="btn small ghost" disabled={busy} onClick={() => { if (confirm(`¿Retirar a ${name}?\n\nEntra a boxes al terminar la vuelta y abandona la carrera (DNF), sin seguir gastando componentes.`)) send(c.driver_id, 'retire', null, `${name} se retira: entra a boxes y abandona.`); }}>Retirar auto</button>
                   {c.battery != null && (
                     <div className="seg" role="group" aria-label="ERS">
                       {Object.entries(ERS).map(([k, l]) => <button key={k} className={c.ers === k ? 'on' : ''} disabled={busy} onClick={() => send(c.driver_id, 'ers', k, `ERS: ${l.toLowerCase()}.`)}>{l}</button>)}

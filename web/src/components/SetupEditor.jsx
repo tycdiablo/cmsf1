@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
 export const SETUP = [
@@ -34,33 +34,16 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
   const [ai, setAi] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const saveTimer = useRef(null);
   const rec = recommendedPreset(circuit);
 
   useEffect(() => {
     let alive = true;
-    setFb(null); setAi(null); setMsg(null); setLoaded(false);
+    setFb(null); setAi(null); setMsg(null);
     if (!driver || !raceId) return undefined;
     supabase.from('car_setups').select('setup').eq('race_id', raceId).eq('driver_id', Number(driver)).maybeSingle()
-      .then(({ data }) => { if (!alive) return; setSaved(data?.setup ?? null); setVals(Object.fromEntries(SETUP.map(([k]) => [k, data?.setup?.[k] ?? 50]))); setLoaded(true); });
+      .then(({ data }) => { if (!alive) return; setSaved(data?.setup ?? null); setVals(Object.fromEntries(SETUP.map(([k]) => [k, data?.setup?.[k] ?? 50]))); });
     return () => { alive = false; };
   }, [driver, raceId]);
-
-  // Guardado automático: al mover un slider (o elegir preset/IA) se guarda solo tras una pausa breve.
-  // Así el setup no se pierde si el jefe cambia de vista sin tocar "Guardar cambios".
-  const dirty = loaded && SETUP.some(([k]) => (saved?.[k] ?? 50) !== (vals[k] ?? 50)) && (saved !== null || SETUP.some(([k]) => (vals[k] ?? 50) !== 50));
-  useEffect(() => {
-    if (!dirty || !driver || !raceId) return undefined;
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const { error } = await supabase.rpc('save_setup', { p_race: raceId, p_driver: Number(driver), p_values: vals });
-      if (error) { setMsg({ err: true, t: `No se pudo guardar el setup solo: ${error.message}` }); return; }
-      setSaved(vals);
-    }, 700);
-    return () => clearTimeout(saveTimer.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vals, saved, loaded, driver, raceId]);
 
   if (!drivers.length || !raceId) return null;
   const run = async (fn, ok) => {
@@ -113,7 +96,7 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
       </div>
       {fb && !fb.available && <p className="muted">El piloto todavía no probó el auto: su opinión se habilita después de la primera práctica.</p>}
       {fb?.available && <p className="muted">Sensación general con el setup guardado: <strong>{fb.band}</strong>.</p>}
-      {ai && <div className={'msg ' + (ai.fallback ? 'err' : 'ok') + ' setup-ai'}><strong>🤖 Asistente de setup:</strong> {ai.text}{!ai.fallback && <> <em className="faint">Se guarda solo al instante; revisalo y ajustalo si querés.</em></>}</div>}
+      {ai && <div className={'msg ' + (ai.fallback ? 'err' : 'ok') + ' setup-ai'}><strong>🤖 Asistente de setup:</strong> {ai.text}{!ai.fallback && <> <em className="faint">Revisalo y guardalo si te convence.</em></>}</div>}
       <div className="btn-row">
         <button className="btn" disabled={busy} onClick={save}>{changed ? 'Guardar cambios' : 'Guardar setup'}</button>
         <button className="btn ghost" disabled={busy} onClick={askAi}>{busy ? 'Pensando…' : 'Pedir ayuda a la IA'}</button>

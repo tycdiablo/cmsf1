@@ -403,9 +403,9 @@ function prepF(cc, tyre) {
 
 function activeDecisions(decisions, id, t) {
   const mine = (decisions ?? []).filter((d) => d.driver_id === id && d.t <= t);
-  let box = null, pace = null, plan = null, boxT = -1, manual = false, go = null, goT = -1, ers = null, defend = null;
+  let box = null, pace = null, plan = null, boxT = -1, manual = false, go = null, goT = -1, ers = null, defend = null, retire = null;
   for (const d of mine) {
-    if (d.kind === 'auto') { box = null; pace = null; plan = null; manual = false; go = null; ers = null; defend = null; continue; }
+    if (d.kind === 'auto') { box = null; pace = null; plan = null; manual = false; go = null; ers = null; defend = null; retire = null; continue; }
     if (d.kind === 'manual') manual = true;
     if (d.kind === 'box') { box = d.value ?? {}; boxT = d.t; }
     if (d.kind === 'cancel_box') { box = null; }
@@ -414,8 +414,9 @@ function activeDecisions(decisions, id, t) {
     if (d.kind === 'go') { go = d.value ?? {}; goT = d.t; }
     if (d.kind === 'ers') ers = ['recharge', 'balanced', 'attack'].includes(d.value) ? d.value : null;
     if (d.kind === 'defend') defend = { for: Number(d.value?.for) || null, t: d.t };
+    if (d.kind === 'retire') retire = { t: d.t };
   }
-  return { box, boxT, pace, plan, manual, go, goT, ers, defend };
+  return { box, boxT, pace, plan, manual, go, goT, ers, defend, retire };
 }
 
 // ───────────────────────── Avance ─────────────────────────
@@ -450,6 +451,17 @@ function advanceRace(state, input, seed, decisions, horizon) {
       const rd = (decisions ?? []).find((d) => d.kind === 'red' && d.t > (S.lastRedDec ?? -1));
       if (rd && rd.t <= next.t && rd.t <= horizon) { S.lastRedDec = rd.t; raceRed(rd.t, Math.max(1, S.leaderLap), ' por decisión de dirección de carrera', Number(rd.value?.minutes) || 10); continue; }
     }
+    // orders_v2: una orden de ritmo/ERS que llega a mitad de sector se aplica desde ese instante
+    // (el resto del sector se recalcula con el nuevo ritmo; determinista: la decisión lleva su hora)
+    if (input.features?.orders_v2 && next) {
+      let decEv = null;
+      for (const c of running()) {
+        if (c.tEnd === null) continue;
+        const d = (decisions ?? []).filter((x) => x.driver_id === c.id && (x.kind === 'pace' || x.kind === 'ers') && x.t > c.tStart && x.t < c.tEnd && x.t > (c.lastPaceT ?? -1)).sort((a, b) => a.t - b.t)[0];
+        if (d && d.t <= horizon && (!decEv || d.t < decEv.t)) decEv = { c, t: d.t, d };
+      }
+      if (decEv && decEv.t < next.t) { applyPaceDec(decEv); continue; }
+    }
     if (!next || next.t > horizon) break;
     const st = next.c, cc = ctx.cars[st.id];
     if (!next.isEnd) startSector(st, cc); else endSector(st, cc);
@@ -457,6 +469,25 @@ function advanceRace(state, input, seed, decisions, horizon) {
   }
   S.t = Math.max(S.t, Math.min(horizon, S.done ? S.finishT ?? horizon : horizon));
   return out;
+
+  // orders_v2: aplica una orden de ritmo/ERS a mitad de sector, recalculando sólo el resto del sector
+  function applyPaceDec({ c: st, t, d }) {
+    const s = st.sec, span = Math.max(1, st.tEnd - st.tStart), frac = Math.max(0, Math.min(1, (st.tEnd - t) / span));
+    const decNow = activeDecisions(decisions, st.id, t);
+    if (d.kind === 'pace') {
+      const f = (p) => p === 'push' ? -260 : p === 'conserve' ? 320 : 0;
+      const old = st.sectorPace ?? st.pace ?? 'normal', nw = decNow.pace ?? 'normal';
+      st.tEnd += Math.round((f(nw) - f(old)) * SECTOR_SPLIT[s] * frac);
+      st.sectorPace = nw; st.pace = nw;
+    } else if (S.flag.kind === 'verde' && input.physics?.ers) {
+      const f = (e) => e === 'attack' ? -350 : e === 'recharge' ? 250 : 0;
+      const old = st.sectorErs ?? 'balanced', nw = decNow.ers ?? 'balanced';
+      st.tEnd += Math.round((f(nw) - f(old)) * SECTOR_SPLIT[s] * frac);
+      st.sectorErs = nw; st.ers = nw;
+    }
+    st.lastPaceT = d.t;
+    if (st.tEnd < t + 1000) st.tEnd = t + 1000;
+  }
 
   // Órdenes de equipo (input.features.team_orders): "dejá pasar a tu compañero". La orden vale dos vueltas;
   // el de adelante levanta lo justo para que el compañero (que viene a menos de 2,5 s y sin autos en el medio) pase.
@@ -499,7 +530,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
     // Radios de equipo y defensa agresiva (sólo carreras creadas con esas opciones; sin ellas, igual que siempre)
     if (input.features?.team_radios) {
       S.radioSeen ??= {};
-      const radios = (decisions ?? []).filter((d) => d.driver_id === st.id && d.kind === 'radio' && d.t <= t0 && !S.radioSeen[d.id ?? st.id + ':' + d.t])
+      const radios = (decisions ?? []).filter((d) => d.driver_id === st.id && (d.kind === 'radio' || d.kind === 'pilot_radio') && d.t <= t0 && !S.radioSeen[d.id ?? st.id + ':' + d.t])
         .sort((x, y) => (x.t - y.t) || ((x.id ?? 0) - (y.id ?? 0)));
       for (const d of radios) {
         S.radioSeen[d.id ?? st.id + ':' + d.t] = 1;
@@ -695,6 +726,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       }
     }
     st.tEnd = Math.round(Math.max(end, t0 + 1000));
+    st.sectorPace = st.pace; st.sectorErs = st.ers ?? 'balanced';
     S.secLast[s] = { id: st.id, tEnd: st.tEnd, tStart: t0 };
   }
 
@@ -705,8 +737,26 @@ function advanceRace(state, input, seed, decisions, horizon) {
 
   // ── Al terminar un sector: se publica lo que pasó
   function endSector(st, cc) {
-    const lap = st.laps + 1, s = st.sec, t1 = st.tEnd;
+    const lap = st.laps + 1, s = st.sec;
+    let t1 = st.tEnd;
     const ir = rngFor(seed, KEY.inc, st.id, lap, s);
+    // orders_v2: una orden de boxes llegada durante la vuelta (incluso en el tercer sector) se cumple
+    // al terminar ESTA vuelta: se suma la parada al cierre en vez de esperar a la siguiente.
+    if (input.features?.orders_v2 && s === 2 && !st.pitThisLap && st.note !== 'crash' && st.note !== 'failure' && lap < L) {
+      const decNow = activeDecisions(decisions, st.id, t1);
+      if (decNow.box && decNow.boxT !== st.usedBoxT) {
+        const want = decNow.box.tyre && TYRES[decNow.box.tyre] ? decNow.box.tyre : st.plan[st.stint + 1]?.tyre;
+        if (want && TYRES[want]) {
+          const crew = cc.car.pit_crew, prng = rngFor(seed, KEY.pit, st.id, lap, 2);
+          let stop = 2200 + (100 - crew) * 14 + Math.abs(prng.n()) * 300, slow = false;
+          if (prng.chance(0.035 * (1.5 - crew / 100))) { stop += 2500 + prng.u() * 6000; slow = true; }
+          const loss = (S.flag.kind === 'SC' ? 0.45 : S.flag.kind === 'VSC' ? 0.65 : 1) * ctx.circuit.pit_loss_ms;
+          st.pitThisLap = { to: want, stop: Math.round(stop), slow, manual: true, rest: Math.round(loss * 0.5), boxT: decNow.boxT, ...(decNow.box.set === 'used' ? { used: true } : {}) };
+          st.tEnd = t1 + Math.round(loss * 0.5 + stop); t1 = st.tEnd;
+          if (t1 > horizon) return; // se cierra en el próximo tick, ya con la parada adentro
+        }
+      }
+    }
     st.secMs[s] = t1 - st.tStart;
     for (const [kind, text, drivers] of st.pend ?? []) ev(t1, lap, kind, text, { drivers });
     st.pend = [];
@@ -733,6 +783,13 @@ function advanceRace(state, input, seed, decisions, horizon) {
     // Fin de vuelta
     const lapMs = t1 - st.lapStart;
     st.laps = lap; st.sec = 0; st.tStart = t1; st.tEnd = null; st.lapStart = t1; st.age += 1;
+    // Retiro por orden del equipo: entra a boxes al terminar la vuelta y abandona (DNF, sin neutralizar)
+    if (activeDecisions(decisions, st.id, t1).retire) {
+      st.out = true; st.outLap = lap; st.reason = 'retirado por el equipo'; st.pitThisLap = null;
+      ev(t1, lap, 'dnf', `🏁 ${cc.name} entra a boxes y retira el auto por decisión del equipo. Abandona la carrera.`, { drivers: [st.id] });
+      out.laps.push({ lap, driver_id: st.id, lap_ms: lapMs, total_ms: Math.round(t1), tyre: st.tyre, tyre_age: st.age, pits: st.pits, status: 'dnf', pen_ms: st.penMs, pos: null, gap_ms: null, int_ms: null });
+      return;
+    }
     if (input.features?.tyre_wear) {
       const wl = ctx.weather[Math.min(lap, ctx.weather.length) - 1];
       const wr = input.features?.race_v2
@@ -1074,7 +1131,7 @@ function advanceSession(S, input, seed, decisions, horizon) {
     // Radios de equipo en la sesión (sólo sesiones creadas con la opción)
     if (input.features?.team_radios) {
       S.radioSeen ??= {};
-      const radios = (decisions ?? []).filter((d) => d.driver_id === c.id && d.kind === 'radio' && d.t <= t0 && !S.radioSeen[d.id ?? c.id + ':' + d.t])
+      const radios = (decisions ?? []).filter((d) => d.driver_id === c.id && (d.kind === 'radio' || d.kind === 'pilot_radio') && d.t <= t0 && !S.radioSeen[d.id ?? c.id + ':' + d.t])
         .sort((x, y) => (x.t - y.t) || ((x.id ?? 0) - (y.id ?? 0)));
       for (const d of radios) {
         S.radioSeen[d.id ?? c.id + ':' + d.t] = 1;
@@ -1089,9 +1146,19 @@ function advanceSession(S, input, seed, decisions, horizon) {
       // "Lo decido yo" (input.features.manual_hold): terminada la tanda pedida, sigue en pista hasta que el jefe lo llame
       // Con run_laps sólo sigue sin parar si el jefe no dijo cuántas vueltas (o si venía en una tanda de la IA)
       const hold = input.features?.manual_hold && dec.manual && !c.limp && (!input.features?.run_laps || !c.run?.manual || !!c.run?.open);
-      if (hold && !boxNow && t0 < seg.end && c.pushLeft <= 0) c.lapKind = c.run?.kind === 'long' ? 'long' : quali && c.prevKind === 'push' ? 'cool' : 'push';
+      if (input.features?.orders_v2 && boxNow) {
+        // orders_v2: entra a boxes al terminar ESTA vuelta (completa su vuelta cronometrada, sin in-lap extra)
+        c.boxAfterLap = true;
+        c.lapKind = c.run?.kind === 'long' ? 'long' : quali && c.prevKind === 'push' ? 'cool' : 'push';
+      }
+      else if (hold && !boxNow && t0 < seg.end && c.pushLeft <= 0) c.lapKind = c.run?.kind === 'long' ? 'long' : quali && c.prevKind === 'push' ? 'cool' : 'push';
       else if (boxNow || t0 >= seg.end || c.pushLeft <= 0 || c.limp) c.lapKind = c.lapKind === 'in' ? 'in' : (c.pushLeft <= 0 && c.run?.kind === 'push' && quali && !boxNow && t0 < seg.end && c.run.push > 1 ? 'cool' : 'in');
       else c.lapKind = c.run?.kind === 'long' ? 'long' : quali && c.prevKind === 'push' ? 'cool' : 'push';
+    }
+    // orders_v2: la orden de boxes que llega a mitad de vuelta también se cumple al terminarla
+    if (input.features?.orders_v2 && dec.box && dec.boxT > c.lastBoxT && c.lapKind !== 'in') {
+      c.boxAfterLap = true; c.lastBoxT = dec.boxT;
+      if (input.features?.manual_hold) c.boxedByBoss = true;
     }
     // Bandera roja: la vuelta se aborta y vuelve despacio a boxes
     if (S.redUntil != null && t0 >= S.redFrom && t0 < S.redUntil && c.lapKind !== 'in') c.lapKind = 'in';
@@ -1192,6 +1259,14 @@ function advanceSession(S, input, seed, decisions, horizon) {
     if (kind === 'in' && c.limp) { c.limp = false; c.tyre = null; c.age = 0; } // el juego pinchado se tira
     else if (kind === 'in' && input.features?.manual_hold && c.boxedByBoss) ev(t1, 'radio', `📻 ${cc.name} entra a boxes. Orden del jefe de equipo.`, [c.id]);
     if (kind === 'in') c.boxedByBoss = false;
+    // orders_v2: entra a boxes al terminar la vuelta en curso (ya cumplida como vuelta cronometrada, sin in-lap)
+    if (input.features?.orders_v2 && c.boxAfterLap && kind !== 'in') {
+      c.boxAfterLap = false;
+      if (input.features?.manual_hold && c.boxedByBoss) ev(t1, 'radio', `📻 ${cc.name} entra a boxes. Orden del jefe de equipo.`, [c.id]);
+      c.boxedByBoss = false;
+      c.where = 'garage'; c.garageAt = t1; c.inSince = t1 + (quali ? 20000 : 45000); c.tStart = null; c.tEnd = null; c.lapKind = null;
+      return;
+    }
     if (kind === 'in') { c.where = 'garage'; c.garageAt = t1; c.inSince = t1 + (quali ? 20000 : 45000); c.tStart = null; c.tEnd = null; c.lapKind = null; return; }
     c.lapKind = kind === 'out' ? (c.run?.kind === 'long' ? 'long' : 'push') : kind;
     c.sec = 0; c.tStart = t1; c.tEnd = null; c.lapStart = t1;

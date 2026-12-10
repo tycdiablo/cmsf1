@@ -20,6 +20,7 @@ import { carAlerts } from '../lib/carAlerts';
 import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { usePosChanges, PosArrow } from '../lib/posChanges';
 import BossPanel from '../components/BossPanel';
+import PilotRadio from '../components/PilotRadio';
 const Map3D = lazy(() => import('../components/Map3D'));
 
 // ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
@@ -422,6 +423,7 @@ function RaceLive() {
           </div>
           <Tower rows={towerRows} info={info} highlight={highlight} mode={mode} setMode={setMode} fastestId={fastestId} collapsed={collapsed} setCollapsed={setCollapsed} />
           <BossPanel sim={sim} info={info} />
+          <PilotRadio sim={sim} />
 
           <section className="live-feed" aria-labelledby="mam">
             <div className="section-head" style={{ marginBottom: 8 }}>

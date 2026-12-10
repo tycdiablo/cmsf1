@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import { fmtDateTime, fmtPts, statusLabel } from '../lib/format';
 import { Loading, ErrorBox, Empty, Pos, Stripe, DriverLink } from '../components/ui';
 import Countdown from '../components/Countdown';
+import { useAuth } from '../lib/auth';
 import DriverOfDay from '../components/DriverOfDay';
 import ProdeCard from '../components/ProdeCard';
 import WeekendSessions from '../components/WeekendSessions';
@@ -13,6 +14,56 @@ import ShareImageButton from '../components/ShareImageButton';
 import { PressLink } from './Press';
 
 const ST = { dnf: 'Abandono', dns: 'No largó', dsq: 'Descalificado' };
+
+/** Admin: reordenar las posiciones finales (los puntos se recalculan; el premio ya pagado no se toca). */
+function AdminRaceOrder({ raceId, session, rows, b, season, onSaved }) {
+  const { me } = useAuth();
+  const fin = rows.filter((r) => r.status === 'fin' && r.position).sort((x, y) => x.position - y.position);
+  const key = `${raceId}:${session}:${fin.map((r) => r.driver_id).join(',')}`;
+  const [order, setOrder] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { setOrder(fin.map((r) => r.driver_id)); setMsg(null); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!me || me.role !== 'admin' || fin.length < 2) return null;
+  const move = (i, d) => {
+    const j = i + d;
+    if (j < 0 || j >= order.length) return;
+    const next = [...order];
+    [next[i], next[j]] = [next[j], next[i]];
+    setOrder(next);
+  };
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    const { error } = await supabase.rpc('admin_set_race_order', { p_race: raceId, p_session: session, p_order: order });
+    setBusy(false);
+    if (error) { setMsg({ err: true, t: error.message }); return; }
+    setMsg({ t: 'Posiciones actualizadas. Los puntos de la tabla ya se recalculó solo.' });
+    onSaved?.();
+  };
+  return (
+    <section className="panel pad" style={{ marginTop: 16 }} aria-labelledby="admin-order-h">
+      <h2 id="admin-order-h" className="h3" style={{ marginTop: 0 }}>Cambiar posiciones (admin)</h2>
+      <p className="muted">Reordená a los clasificados con las flechas y guardá. Los puntos se recalculan con la escala de la temporada; el premio en plata ya pagado no se toca.</p>
+      {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
+      <ol className="list-admin">
+        {order.map((driverId, i) => {
+          const r = fin.find((x) => x.driver_id === driverId);
+          const t = r ? teamIn(b.team[r.team_id], season.number) : null;
+          return (
+            <li key={driverId}>
+              <span><Pos n={i + 1} /> <Stripe team={t} /> <strong>{b.driver[driverId]?.name ?? `#${driverId}`}</strong> <span className="faint">{t?.name ?? ''}</span></span>
+              <span className="btn-row">
+                <button type="button" className="btn small ghost" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label="Subir una posición">▲</button>
+                <button type="button" className="btn small ghost" disabled={busy || i === order.length - 1} onClick={() => move(i, 1)} aria-label="Bajar una posición">▼</button>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="btn-row"><button className="btn small" disabled={busy} onClick={save}>{busy ? 'Guardando…' : 'Guardar nuevo orden'}</button></div>
+    </section>
+  );
+}
 
 export default function RaceDetail() {
   const { id } = useParams();
@@ -111,6 +162,7 @@ export default function RaceDetail() {
                   </tbody>
                 </table>
               </div>
+              <AdminRaceOrder raceId={race.id} session={session} rows={rows} b={b} season={season} onSaved={q.reload} />
             </div>
             <aside className="panel pad">
               <dl className="form" style={{ margin: 0 }}>
