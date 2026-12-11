@@ -48,7 +48,7 @@ create index if not exists session_chat_canal_idx on public.session_chat (race_i
 -- y 'radio' (mensaje rápido de radio de equipo, sólo con features.team_radios).
 alter table private.live_decisions drop constraint if exists live_decisions_kind_check;
 alter table private.live_decisions add constraint live_decisions_kind_check
-  check (kind in ('box', 'cancel_box', 'pace', 'plan', 'auto', 'manual', 'go', 'ers', 'red', 'tow', 'let_pass', 'defend', 'radio'));
+  check (kind in ('box', 'cancel_box', 'pace', 'plan', 'auto', 'manual', 'go', 'ers', 'red', 'tow', 'let_pass', 'defend', 'radio', 'retire', 'pilot_radio'));
 
 CREATE OR REPLACE FUNCTION public.live_decide(p_sim bigint, p_driver smallint, p_kind text, p_value jsonb DEFAULT NULL::jsonb)
  RETURNS bigint

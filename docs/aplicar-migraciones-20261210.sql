@@ -13,7 +13,7 @@
 --   11) 20261210000088_valoraciones_ia.sql
 -- Se puede pegar todo junto: son 11 migraciones independientes.
 --
--- Generado: 2026-12-11T16:57:46.509Z
+-- Generado: 2026-12-11T17:02:53.455Z
 -- ─────────────────────────────────────────────────────────────
 -- 20261210000078_chat_privado_y_defensa.sql
 -- ─────────────────────────────────────────────────────────────
@@ -67,7 +67,7 @@ create index if not exists session_chat_canal_idx on public.session_chat (race_i
 -- y 'radio' (mensaje rápido de radio de equipo, sólo con features.team_radios).
 alter table private.live_decisions drop constraint if exists live_decisions_kind_check;
 alter table private.live_decisions add constraint live_decisions_kind_check
-  check (kind in ('box', 'cancel_box', 'pace', 'plan', 'auto', 'manual', 'go', 'ers', 'red', 'tow', 'let_pass', 'defend', 'radio'));
+  check (kind in ('box', 'cancel_box', 'pace', 'plan', 'auto', 'manual', 'go', 'ers', 'red', 'tow', 'let_pass', 'defend', 'radio', 'retire', 'pilot_radio'));
 
 CREATE OR REPLACE FUNCTION public.live_decide(p_sim bigint, p_driver smallint, p_kind text, p_value jsonb DEFAULT NULL::jsonb)
  RETURNS bigint
@@ -173,13 +173,15 @@ do $$
 declare d text;
 begin
   select pg_get_functiondef('public.live_decide(bigint,smallint,text,jsonb)'::regprocedure) into d;
-  if position($x$'tow', 'let_pass', 'defend', 'radio')$x$ in d) = 0 then raise exception 'live_decide: no encontré la lista de órdenes'; end if;
-  d := replace(d, $x$'tow', 'let_pass', 'defend', 'radio')$x$, $x$'tow', 'let_pass', 'defend', 'radio', 'retire')$x$);
-  if position($x$raise exception 'Modo de ERS inválido.'$x$ in d) = 0 then raise exception 'live_decide: no encontré el ancla ERS'; end if;
-  d := replace(d, $x$raise exception 'Modo de ERS inválido.'; end if;$x$,
-    $x$raise exception 'Modo de ERS inválido.'; end if;
-  if p_kind = 'retire' and s.session not in ('carrera', 'sprint') then raise exception 'Retirar el auto es sólo en carrera o sprint.'; end if;$x$);
-  execute d;
+  -- Tolerante a re-corridas: si 'retire' ya está en la lista de órdenes, no tocar nada
+  if position($x$'tow', 'let_pass', 'defend', 'radio')$x$ in d) > 0 then
+    d := replace(d, $x$'tow', 'let_pass', 'defend', 'radio')$x$, $x$'tow', 'let_pass', 'defend', 'radio', 'retire')$x$);
+    if position($x$raise exception 'Modo de ERS inválido.'$x$ in d) = 0 then raise exception 'live_decide: no encontré el ancla ERS'; end if;
+    d := replace(d, $x$raise exception 'Modo de ERS inválido.'; end if;$x$,
+      $x$raise exception 'Modo de ERS inválido.'; end if;
+    if p_kind = 'retire' and s.session not in ('carrera', 'sprint') then raise exception 'Retirar el auto es sólo en carrera o sprint.'; end if;$x$);
+    execute d;
+  end if;
 end $$;
 
 -- Radio del piloto: sólo su propia cuenta de piloto, sólo si corre en esta sesión
@@ -663,7 +665,7 @@ values ('ai_ratings', 'Valoraciones por IA tras cada carrera',
         true)
 on conflict (key) do nothing;
 
-create table public.rating_proposals (
+create table if not exists public.rating_proposals (
   id            bigint generated always as identity primary key,
   season_id     smallint references public.seasons(id) on delete set null,
   race_id       smallint references public.races(id) on delete set null,
@@ -679,8 +681,10 @@ create table public.rating_proposals (
 );
 create index rating_proposals_sim_idx on public.rating_proposals (sim_id, created_at desc);
 alter table public.rating_proposals enable row level security;
+drop policy if exists "valoraciones: admin lee" on public.rating_proposals;
 create policy "valoraciones: admin lee" on public.rating_proposals for select to authenticated
   using ((select private.is_admin()));
+drop policy if exists "valoraciones: admin resuelve" on public.rating_proposals;
 create policy "valoraciones: admin resuelve" on public.rating_proposals for update to authenticated
   using ((select private.is_admin())) with check ((select private.is_admin()));
 

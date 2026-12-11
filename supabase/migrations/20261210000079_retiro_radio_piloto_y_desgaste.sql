@@ -10,13 +10,15 @@ do $$
 declare d text;
 begin
   select pg_get_functiondef('public.live_decide(bigint,smallint,text,jsonb)'::regprocedure) into d;
-  if position($x$'tow', 'let_pass', 'defend', 'radio')$x$ in d) = 0 then raise exception 'live_decide: no encontré la lista de órdenes'; end if;
-  d := replace(d, $x$'tow', 'let_pass', 'defend', 'radio')$x$, $x$'tow', 'let_pass', 'defend', 'radio', 'retire')$x$);
-  if position($x$raise exception 'Modo de ERS inválido.'$x$ in d) = 0 then raise exception 'live_decide: no encontré el ancla ERS'; end if;
-  d := replace(d, $x$raise exception 'Modo de ERS inválido.'; end if;$x$,
-    $x$raise exception 'Modo de ERS inválido.'; end if;
-  if p_kind = 'retire' and s.session not in ('carrera', 'sprint') then raise exception 'Retirar el auto es sólo en carrera o sprint.'; end if;$x$);
-  execute d;
+  -- Tolerante a re-corridas: si 'retire' ya está en la lista de órdenes, no tocar nada
+  if position($x$'tow', 'let_pass', 'defend', 'radio')$x$ in d) > 0 then
+    d := replace(d, $x$'tow', 'let_pass', 'defend', 'radio')$x$, $x$'tow', 'let_pass', 'defend', 'radio', 'retire')$x$);
+    if position($x$raise exception 'Modo de ERS inválido.'$x$ in d) = 0 then raise exception 'live_decide: no encontré el ancla ERS'; end if;
+    d := replace(d, $x$raise exception 'Modo de ERS inválido.'; end if;$x$,
+      $x$raise exception 'Modo de ERS inválido.'; end if;
+    if p_kind = 'retire' and s.session not in ('carrera', 'sprint') then raise exception 'Retirar el auto es sólo en carrera o sprint.'; end if;$x$);
+    execute d;
+  end if;
 end $$;
 
 -- Radio del piloto: sólo su propia cuenta de piloto, sólo si corre en esta sesión
