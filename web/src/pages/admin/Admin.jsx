@@ -24,6 +24,7 @@ import RepairsAdmin from './RepairsAdmin';
 import Market from '../Market';
 import ExpedientesAdmin from './ExpedientesAdmin';
 import OrgAccounts from './OrgAccounts';
+import RatingProposals from './RatingProposals';
 
 export default function Admin() {
   const { loading, session, isAdmin, me } = useAuth();
@@ -47,6 +48,7 @@ export default function Admin() {
     ['contratos', 'Contratos'],
     ['expedientes', 'Expedientes'],
     ['cuentas', 'Cuentas de la organización'],
+    ['valoraciones', 'Valoraciones IA'],
     ['mercado', 'Mercado de pilotos'],
     ['historico', 'Historia y datos'],
     ['calendario', 'Calendario'],
@@ -79,6 +81,7 @@ export default function Admin() {
           <Route path="contratos" element={<section><h2 className="h2" style={{ marginTop: 0 }}>Contratos de pilotos</h2><p className="muted">Los suben los jefes de equipo desde Mi equipo. Sólo los ven su equipo y los admins.</p><Contracts mode="admin" /></section>} />
           <Route path="expedientes" element={<ExpedientesAdmin />} />
           <Route path="cuentas" element={<OrgAccounts />} />
+          <Route path="valoraciones" element={<RatingProposals />} />
           <Route path="historico" element={<HistoryAdmin />} />
           <Route path="calendario" element={<RacesAdmin />} />
           <Route path="circuitos" element={<CircuitsAdmin />} />

@@ -156,12 +156,26 @@ Deno.serve(async (req) => {
   try {
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
     const body = await req.json();
-    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-    const { data: u } = await admin.auth.getUser(token);
-    if (!u?.user) return json({ error: 'Tenés que iniciar sesión.' }, 401);
-    const { data: prof } = await admin.from('profiles').select('role, team_id, display_name').eq('id', u.user.id).single();
-    const isAdmin = prof?.role === 'admin';
     const kind: string = body.kind;
+    // El reloj de carrera puede pedir las valoraciones con el secreto compartido (sólo ese tipo de pedido)
+    let prof: any = null;
+    let isAdmin = false;
+    let serverMode = false;
+    const cronSecret = req.headers.get('x-cron-secret');
+    if (cronSecret) {
+      const { data: ok } = await admin.rpc('check_cron_secret', { p: cronSecret });
+      if (!ok) return json({ error: 'Secreto inválido.' }, 403);
+      if (kind !== 'race_ratings') return json({ error: 'Secreto inválido para este pedido.' }, 403);
+      serverMode = true;
+      isAdmin = true;
+    } else {
+      const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+      const { data: u } = await admin.auth.getUser(token);
+      if (!u?.user) return json({ error: 'Tenés que iniciar sesión.' }, 401);
+      const { data: p2 } = await admin.from('profiles').select('role, team_id, display_name').eq('id', u.user.id).single();
+      prof = p2;
+      isAdmin = prof?.role === 'admin';
+    }
 
     if (kind === 'team_tips' || kind === 'team_brief') {
       const teamId = Number(isAdmin ? (body.team_id ?? prof?.team_id) : prof?.team_id);
@@ -207,6 +221,60 @@ Si hay opinión del piloto, priorizala. Si no, partí del tipo de circuito. Devo
           explanation: { type: 'STRING' } }, required: ['values', 'explanation'] }, 0.4);
       const values = Object.fromEntries(KEYS.map((k) => [k, Math.max(0, Math.min(100, Math.round(Number(r.values?.[k] ?? cur[k]))))]));
       return json({ values, preset: r.preset ?? null, explanation: String(r.explanation ?? '').slice(0, 600) });
+    }
+
+    if (kind === 'race_ratings') {
+      if (!isAdmin) return json({ error: 'Sólo los admins pueden pedir valoraciones.' }, 403);
+      const simId = Number(body.sim_id);
+      if (!simId) return json({ error: 'Falta la sesión (sim_id).' }, 400);
+      const { data: sim } = await admin.from('race_sims').select('id, race_id, session, status').eq('id', simId).single();
+      if (!sim) return json({ error: 'No existe esa sesión.' }, 400);
+      if (sim.status !== 'terminada') return json({ error: 'La sesión todavía no terminó.' }, 400);
+      if (!['carrera', 'sprint'].includes(sim.session)) return json({ error: 'Las valoraciones se calculan tras la carrera o el sprint.' }, 400);
+      const { data: dupP } = await admin.from('rating_proposals').select('id, status').eq('sim_id', simId).order('created_at', { ascending: false }).limit(1);
+      if (dupP?.[0] && dupP[0].status !== 'rechazada') return json({ skipped: 'Ya existe una propuesta para esta sesión.', proposal_id: dupP[0].id });
+      const { data: race } = await admin.from('races').select('id, name, season_id').eq('id', sim.race_id).single();
+      const { data: results } = await admin.from('race_results').select('driver_id, team_id, position, status, grid, fastest_lap, time_text').eq('race_id', sim.race_id).eq('session', sim.session);
+      if (!results?.length) return json({ error: 'Esta sesión no tiene resultados cargados.' }, 400);
+      const drvIds = [...new Set(results.map((r: any) => r.driver_id))];
+      const [{ data: drvs }, { data: teams }, { data: logs }] = await Promise.all([
+        admin.from('drivers').select('id, name, rating').in('id', drvIds),
+        admin.from('teams').select('id, name'),
+        admin.from('driver_rating_log').select('driver_id, delta, at').in('driver_id', drvIds).order('at', { ascending: false }).limit(200),
+      ]);
+      const ratingOf = Object.fromEntries((drvs ?? []).map((d: any) => [d.id, d.rating]));
+      const nameOf = Object.fromEntries((drvs ?? []).map((d: any) => [d.id, d.name]));
+      const teamName = Object.fromEntries((teams ?? []).map((t: any) => [t.id, t.name]));
+      const recentOf: Record<number, number[]> = {};
+      for (const l of logs ?? []) {
+        if ((recentOf[l.driver_id] ?? []).length < 2) (recentOf[l.driver_id] ??= []).push(Number(l.delta));
+      }
+      const matePos = (r: any) => {
+        const mates = results.filter((x: any) => x.team_id === r.team_id && x.driver_id !== r.driver_id && x.status === 'fin' && x.position != null);
+        return mates.length ? Math.min(...mates.map((x: any) => x.position)) : null;
+      };
+      const hechos = [...results].sort((a: any, b: any) => (a.position ?? 99) - (b.position ?? 99)).map((r: any) => ({
+        driver_id: r.driver_id, piloto: nameOf[r.driver_id] ?? `#${r.driver_id}`, equipo: teamName[r.team_id] ?? '—',
+        posicion: r.position, estado: r.status, grilla: r.grid, vuelta_rapida: r.fastest_lap || undefined,
+        abandono: r.status === 'fin' ? undefined : r.time_text,
+        rating_actual: ratingOf[r.driver_id], compañero_pos: matePos(r),
+        suma_ultimas_2: (recentOf[r.driver_id] ?? []).reduce((a: number, b: number) => a + b, 0),
+      }));
+      const r = await gemini(`Valoraciones dinámicas de ${sim.session} en ${race?.name ?? 'la carrera'}. Para CADA piloto que corrió, proponé un delta ENTERO entre -2 y +2 (0 si no hay mérito ni demérito claro) y una razón corta en rioplatense.
+Criterios, en orden: 1) remontada o caída respecto de la grilla (largar P20 y llegar P3 es un gran mérito); 2) duelo con su compañero de equipo (compañero_pos); 3) resultado destacado: victoria, podio o vuelta rápida suman; 4) abandono por accidente propio resta; abandono por falla mecánica NO resta; 5) NO uses la posición esperada según el rating: un piloto de los de arriba que remonta merece crédito aunque no llegue a su posición "esperada", y uno de atrás que termina donde largó no suma puntos por eso solo. Respetá el tope de ±5 en tres carreras: si suma_ultimas_2 ya va alto, achicá el delta positivo (y al revés si va muy negativo).
+Datos de la carrera (JSON): ${JSON.stringify(hechos)}`,
+        { type: 'OBJECT', properties: { proposals: { type: 'ARRAY', items: { type: 'OBJECT', properties: { driver_id: { type: 'NUMBER' }, delta: { type: 'NUMBER' }, reason: { type: 'STRING' } }, required: ['driver_id', 'delta', 'reason'] } } }, required: ['proposals'] }, 0.3);
+      const validIds = new Set(drvIds);
+      const proposals = (Array.isArray(r?.proposals) ? r.proposals : [])
+        .filter((p: any) => validIds.has(Number(p.driver_id)))
+        .map((p: any) => ({ driver_id: Number(p.driver_id), delta: Math.max(-2, Math.min(2, Math.round(Number(p.delta) || 0))), reason: String(p.reason ?? '').slice(0, 200) }));
+      if (!proposals.length) return json({ error: 'La IA no devolvió propuestas válidas.' }, 400);
+      const { data: ins, error: ierr } = await admin.from('rating_proposals').insert({
+        season_id: race?.season_id ?? null, race_id: sim.race_id, session: sim.session, sim_id: simId,
+        proposals, ai_model: 'Gemini', created_by_name: serverMode ? 'IA (automática)' : (prof?.display_name ?? 'Admin'),
+      }).select('id').single();
+      if (ierr) throw ierr;
+      return json({ proposal_id: ins.id, count: proposals.length });
     }
 
     if (!isAdmin) return json({ error: 'Sólo los admins pueden usar esta ayuda.' }, 403);
