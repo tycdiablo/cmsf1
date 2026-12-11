@@ -576,7 +576,18 @@ function advanceRace(state, input, seed, decisions, horizon) {
       // ERS: ataque gasta batería y gana tiempo; recarga al revés. En automático decide la IA.
       if (ph.ers) {
         if (st.bat === undefined) st.bat = 100;
-        let mode = dec.ers ?? (dec.manual ? 'balanced' : close && st.bat > 40 ? 'attack' : st.bat < 25 ? 'recharge' : 'balanced');
+        let mode = dec.ers;
+        if (!mode) {
+          if (input.features?.orders_v2 && !dec.manual) {
+            // Automático que varía: ataca en recta/push/pegado, recarga en frenadas y cuidando.
+            if (st.bat <= 8 || st.pace === 'conserve') mode = 'recharge';
+            else if (s === 0 && st.bat > 35) mode = 'attack';
+            else if (close && st.bat > 25) mode = 'attack';
+            else if (st.pace === 'push' && st.bat > 45) mode = 'attack';
+            else if (s === 2 && st.bat < 75) mode = 'recharge';
+            else mode = 'balanced';
+          } else mode = dec.manual ? 'balanced' : close && st.bat > 40 ? 'attack' : st.bat < 25 ? 'recharge' : 'balanced';
+        }
         if (mode === 'attack' && st.bat <= 0) mode = 'balanced';
         st.ers = mode;
         if (flag === 'verde') {
@@ -599,7 +610,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
     }
     st.note = null; st.pend = [];
     if (flag === 'verde') {
-      const errMul = st.pace === 'push' ? 1.4 : 1;
+      const errMul = st.pace === 'push' ? (input.features?.orders_v2 ? 2.0 : 1.4) : 1;
       if (rng.chance(p.errorRate * errMul * (1 + 3 * w.wet) * (lap === 1 ? 2.5 : 1) / 3)) {
         const r = rng.u();
         if (r < 0.62) { t += 900 + rng.u() * 2600; st.note = 'error'; }
@@ -667,6 +678,8 @@ function advanceRace(state, input, seed, decisions, horizon) {
       }
     }
     if (s === 0 && st.outLapRest) { t += st.outLapRest; st.outLapRest = 0; }
+    // Defender a muerte cuesta ritmo: el defensor cuida el auto y pierde tiempo por vuelta
+    if (input.features?.defend_v2 && st.defUntil != null && lap * 3 + s <= st.defUntil) t += 180 * SECTOR_SPLIT[s];
 
     // Tráfico: el auto que empezó este mismo sector justo antes es el de adelante
     const ahead = S.secLast[s];
@@ -702,8 +715,14 @@ function advanceRace(state, input, seed, decisions, horizon) {
         const orng = rngFor(seed, KEY.ot, st.id, lap, s);
         // Defensa agresiva (defend_v2): al auto que viene defendiendo le cuesta mucho más superarlo
         const defBoost = input.features?.defend_v2 && aSt.defUntil != null && lap * 3 + s <= aSt.defUntil && (aSt.defFor == null || aSt.defFor === st.id) ? 45 : 0;
+        // orders_v2: rebufo en carrera — pegado atrás gana velocidad y, si viene de perseguirlo, más chance de pasar
+        let towBonus = 0;
+        if (input.features?.orders_v2 && !lapped) {
+          end -= Math.round(130 * SECTOR_SPLIT[s]);
+          if (st.stuck >= 1) towBonus = 0.16;
+        }
         let pOt = lapped ? 0.95 : 0.16 + clamp((aEnd - end) / 1000, 0, 3) * 0.22 + (ctx.circuit.overtaking - 50) / 200
-          + (p.attack - (ctx.cars[ahead.id].profile.defend + defBoost)) / 250 + (ph?.drs ? (st.drs ? 0.22 : 0) : s === 0 && lap > 2 && w.wet < 0.2 ? 0.12 : 0);
+          + (p.attack - (ctx.cars[ahead.id].profile.defend + defBoost)) / 250 + towBonus + (ph?.drs ? (st.drs ? 0.22 : 0) : s === 0 && lap > 2 && w.wet < 0.2 ? 0.12 : 0);
         if (aSt.pitThisLap && s === 2) pOt = 0.97;
         // Después de dejarlo pasar por orden de equipo no lo vuelve a atacar por unas vueltas
         if (input.features?.team_orders && S.lp && Object.values(S.lp).some((o) => o.passedLap && o.giver === st.id && o.mate === ahead.id && lap <= o.passedLap + 3)) pOt = 0.01;
@@ -1054,7 +1073,7 @@ function advanceSession(S, input, seed, decisions, horizon) {
     // Gana lo que pase PRIMERO (la orden del jefe o la próxima tanda de la IA): una orden sólo cuenta desde el
     // instante en que existe, así avanzar de a pedacitos (en vivo) da lo mismo que recalcular todo de una (/verificar).
     const manualNow = (t) => activeDecisions(decisions, c.id, t).manual;
-    const goT = goes.length ? Math.max(goes[0].t, seg.start, c.inSince ?? 0) : null;
+    const goT = goes.length ? Math.max(goes[0].t, seg.start, input.features?.orders_v2 ? 0 : (c.inSince ?? 0)) : null;
     const run = c.runs.find((r) => !r.done && r.at >= seg.start);
     let autoT = run ? Math.max(run.at, c.inSince ?? 0, seg.start) : null;
     if (autoT !== null && manualNow(autoT)) autoT = null;
@@ -1169,20 +1188,43 @@ function advanceSession(S, input, seed, decisions, horizon) {
     // Rebufo entre compañeros (input.features.team_orders): el que lo da tiene que estar en pista delante;
     // el que lo recibe gana en las rectas y el que lo da pierde un poco (no hace su vuelta ideal).
     let towMul = 1;
-    if (input.features?.team_orders && c.lapKind === 'push') {
+    if (input.features?.team_orders) {
       const towK = ctx.circuit.kind === 'velocidad' ? 0.0045 : ctx.circuit.kind === 'lento' ? 0.0018 : 0.003;
-      for (const g of Object.values(S.cars)) {
-        if (g.id === c.id || g.out || g.where !== 'track' || g.lapKind === 'in' || ctx.cars[g.id].team_id !== cc.team_id) continue;
-        const d = (decisions ?? []).filter((x) => x.driver_id === g.id && x.kind === 'tow' && x.t <= t0).pop();
-        if (!d || Number(d.value?.for) !== c.id) continue;
-        towMul -= towK;
-        S.towSeen = S.towSeen ?? {};
-        if (!S.towSeen[g.id + ':' + d.t]) { S.towSeen[g.id + ':' + d.t] = true; ev(t0, 'radio', `📻 ${ctx.cars[g.id].name} le da rebufo a ${cc.name}. Orden de equipo.`, [g.id, c.id]); }
-        break;
+      const latestTow = (driverId) => (decisions ?? []).filter((x) => x.driver_id === driverId && x.kind === 'tow' && x.t <= t0).pop();
+      if (c.lapKind === 'push') {
+        for (const g of Object.values(S.cars)) {
+          if (g.id === c.id || g.out || g.where !== 'track' || g.lapKind === 'in' || ctx.cars[g.id].team_id !== cc.team_id) continue;
+          const d = latestTow(g.id);
+          if (!d || Number(d.value?.for) !== c.id) continue;
+          if (input.features?.orders_v2) {
+            // Rebufo realista: el que da tiene que venir delante y cerca al empezar este sector,
+            // y si yo ya le estaba dando rebufo a él, no recibo (una sola dirección a la vez).
+            const mine = latestTow(c.id);
+            if (mine && Number(mine.value?.for) === g.id && mine.t < d.t) continue;
+            const gap0 = t0 - (g.tStart ?? t0);
+            if (g.sec !== s || g.laps < c.laps || gap0 < 0 || gap0 > 2000) continue;
+          }
+          towMul -= towK;
+          S.towSeen = S.towSeen ?? {};
+          if (!S.towSeen[g.id + ':' + d.t]) { S.towSeen[g.id + ':' + d.t] = true; ev(t0, 'radio', `📻 ${ctx.cars[g.id].name} le da rebufo a ${cc.name}. Orden de equipo.`, [g.id, c.id]); }
+          break;
+        }
+        const mine = latestTow(c.id);
+        const m = mine && S.cars[Number(mine.value?.for)];
+        if (m && !m.out && m.where === 'track' && m.lapKind === 'push') {
+          if (!input.features?.orders_v2 || (m.sec === s && m.tStart != null && m.tStart >= t0 && m.tStart - t0 < 2000 && m.laps === c.laps)) towMul += 0.0015;
+        }
+      } else if (input.features?.orders_v2 && c.lapKind === 'out') {
+        // En vuelta de salida los dos se ordenan: el que da (atrás) aprieta suave y el de adelante levanta suave.
+        const mine = latestTow(c.id);
+        const recv = mine && S.cars[Number(mine.value?.for)];
+        if (recv && !recv.out && recv.where === 'track' && recv.lapKind === 'out' && (recv.laps > c.laps || (recv.laps === c.laps && (recv.tStart ?? 0) < t0))) towMul *= 0.995;
+        for (const g of Object.values(S.cars)) {
+          if (g.id === c.id || g.out || g.where !== 'track' || g.lapKind !== 'out' || ctx.cars[g.id].team_id !== cc.team_id) continue;
+          const d = latestTow(g.id);
+          if (d && Number(d.value?.for) === c.id && (g.laps < c.laps || (g.laps === c.laps && (g.tStart ?? 0) > t0))) towMul *= 1.005;
+        }
       }
-      const mine = (decisions ?? []).filter((x) => x.driver_id === c.id && x.kind === 'tow' && x.t <= t0).pop();
-      const m = mine && S.cars[Number(mine.value?.for)];
-      if (m && !m.out && m.where === 'track' && m.lapKind === 'push') towMul += 0.0015;
     }
     const lapMs = (ctx.base - cc.carDelta - (p.pace - 70) * ctx.k.driver + TYRES[c.tyre].offset + wetPenalty(c.tyre, w.wet) + w.wet * 6500
       + (input.features?.tyre_wear ? wearMs(c.tyre, c.wear ?? 0) : TYRES[c.tyre].deg * c.age * 3) + fuel + evo + pushMs

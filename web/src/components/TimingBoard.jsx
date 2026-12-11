@@ -52,7 +52,7 @@ export function StatusStrip({ events, weather, t, isRace, lap, total, clock }) {
  * posición, piloto, estado, neumático (compuesto, vueltas y stints), vueltas, última y mejor vuelta,
  * diferencia y intervalo, sectores 1-2-3 con colores, paradas.
  */
-export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, pitting, picked, onPick, liveLaps, liveTyres }) {
+export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, pitting, picked, onPick, liveLaps, liveTyres, liveInt }) {
   const rows = useMemo(() => {
     if (t < 0) return [];
     // Mejor vuelta y mejores sectores de la sesión hasta t (no "del futuro")
@@ -96,14 +96,14 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
         bestCls: Number.isFinite(best) && best === sessBest ? 'purple' : '',
         secCls: lastSecs ? lastSecs.map((v, k) => (last.deleted ? '' : sectorClass(v, sessSec[k], pbSec[k]) || 'yellow')) : [],
         gap: isRace ? (dnf ? null : last?.gap_ms ?? null) : Number.isFinite(best) && top != null ? best - top : null,
-        int: isRace ? (dnf ? null : last?.int_ms ?? null) : null,
+        int: isRace ? (dnf ? null : (liveInt?.[id] ?? last?.int_ms ?? null)) : null,
         // Doblados: vueltas de diferencia con el líder y con el auto de adelante (por lo que recorrió cada uno)
         downLead: isRace && !dnf && car && leadCar ? Math.max(0, Math.floor(leadCar.laps - car.laps)) : 0,
         downPrev: isRace && !dnf && car && prevCar ? Math.max(0, Math.floor(prevCar.laps - car.laps)) : 0,
         count: valid.length,
       };
     });
-  }, [order, laps, sec, t < 0 ? -1 : Math.floor(t / 1000), isRace, cars, pitting]);
+  }, [order, laps, sec, t < 0 ? -1 : Math.floor(t / 1000), isRace, cars, pitting, liveInt]);
 
   const moves = usePosChanges(rows.filter((r) => !r.dnf).map((r) => r.id));
   if (t < 0) return <p className="muted">La tabla arranca con la sesión.</p>;

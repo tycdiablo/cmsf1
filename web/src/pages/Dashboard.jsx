@@ -67,8 +67,9 @@ function DashboardInner({ sim, flags }) {
   const instant = endMs - startMs < 30000;
 
   // ── Opciones elegidas por el usuario (se recuerdan)
-  const [opts, setOpts] = useState(() => { try { return { names: true, micro: true, radios: true, incidents: true, pits: true, limits: true, ...JSON.parse(localStorage.getItem('cmsf1-dash') ?? '{}') }; } catch { return { names: true, micro: true, radios: true, incidents: true, pits: true, limits: true }; } });
+  const [opts, setOpts] = useState(() => { try { return { names: true, micro: true, radios: true, incidents: true, pits: true, limits: true, theme: '', layout: 'clasico', showFeed: true, showWall: true, showSum: true, showChat: true, ...JSON.parse(localStorage.getItem('cmsf1-dash') ?? '{}') }; } catch { return { names: true, micro: true, radios: true, incidents: true, pits: true, limits: true, theme: '', layout: 'clasico', showFeed: true, showWall: true, showSum: true, showChat: true }; } });
   const toggle = (k) => setOpts((o) => { const n = { ...o, [k]: !o[k] }; try { localStorage.setItem('cmsf1-dash', JSON.stringify(n)); } catch { /* sin storage */ } return n; });
+  const setOpt = (k, v) => setOpts((o) => { const n = { ...o, [k]: v }; try { localStorage.setItem('cmsf1-dash', JSON.stringify(n)); } catch { /* sin storage */ } return n; });
   const [picked, setPicked] = useState(null);
   const [mapMode, setMapModeRaw] = useState(() => { try { return localStorage.getItem('cmsf1-dash-map') ?? '2d'; } catch { return '2d'; } });
   const setMapMode = (m) => { setMapModeRaw(m); try { localStorage.setItem('cmsf1-dash-map', m); } catch { /* sin storage */ } };
@@ -78,6 +79,21 @@ function DashboardInner({ sim, flags }) {
   const setSide = (k) => { setSideRaw(k); try { localStorage.setItem('cmsf1-dash-side', k); } catch { /* sin storage */ } };
   const [fullTable, setFullTable] = useState(() => { try { return localStorage.getItem('cmsf1-dash-full') === '1'; } catch { return false; } });
   const toggleFull = () => setFullTable((v) => { try { localStorage.setItem('cmsf1-dash-full', v ? '0' : '1'); } catch { /* sin storage */ } return !v; });
+  // Tema del dashboard a gusto del usuario: preset, colores de un equipo o variante metálica (se recuerda)
+  const dashTheme = useMemo(() => {
+    const th = opts.theme || '';
+    if (th.startsWith('team:') || th.startsWith('teamM:')) {
+      const team = (base.data?.teams ?? []).find((x) => x.id === Number(th.split(':')[1]));
+      if (team) return {
+        '--red': team.color_primary, '--red-ink': team.color_primary,
+        ...(th.startsWith('teamM:') ? { background: `linear-gradient(135deg, ${team.color_primary}59 0%, transparent 45%, ${team.color_secondary}40 130%)` } : {}),
+      };
+    }
+    if (th === 'f1') return { '--red': '#e10600', '--red-ink': '#ff2a1f' };
+    if (th === 'carbon') return { '--red': '#8b93a1', '--red-ink': '#c3cad4', background: 'linear-gradient(160deg, #23232e, #15151e 60%)' };
+    if (th === 'hielo') return { '--red': '#2563eb', '--red-ink': '#1d4ed8' };
+    return {};
+  }, [opts.theme, base.data]);
 
   // ── Reloj: en vivo o repetición
   const finished = sim.status === 'terminada' || Date.now() > endMs + BROADCAST_DELAY_MS || instant;
@@ -185,6 +201,29 @@ function DashboardInner({ sim, flags }) {
     const seg = segments(sim).find((s) => t < s.flag)?.name;
     return sessionBestOrder(feed.laps.values(), ids, t, seg);
   }, [cars, feed.laps, isRace, t < 0 ? -1 : Math.floor(t / 2000)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Intervalo en vivo con el de adelante: se estima del sector en curso (inicio + fracción recorrida)
+  // para que la distancia se mueva en tiempo real y no recién al cruzar la línea.
+  const liveInt = useMemo(() => {
+    const m = {};
+    if (!isRace || replay || t < 0 || !positions) return m;
+    const byId = Object.fromEntries(cars.map((c) => [c.id, c]));
+    const SPLIT = [0.33, 0.35, 0.32];
+    for (let i = 1; i < order.length; i++) {
+      const A = byId[order[i - 1]], B = byId[order[i]];
+      const la = A && liveLaps?.[A.id], lb = B && liveLaps?.[B.id];
+      if (!A || !B || !la || !lb || A.lap !== B.lap || la.proj == null || lb.proj == null) continue;
+      const startA = t - la.elapsed, startB = t - lb.elapsed;
+      let gap = null;
+      if (la.cur === lb.cur) gap = (startB + lb.proj * la.frac) - (startA + la.proj * la.frac);
+      else if (la.cur === lb.cur + 1) {
+        const projNext = lb.proj * (SPLIT[la.cur] / Math.max(0.01, SPLIT[lb.cur]));
+        gap = (startB + lb.proj + projNext * la.frac) - (startA + la.proj * la.frac);
+      }
+      if (gap != null && Number.isFinite(gap) && gap >= -2000) m[B.id] = Math.round(Math.max(0, gap));
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cars, liveLaps, order, isRace, replay, positions, Math.floor(t / 500)]); // eslint-disable-line react-hooks/exhaustive-deps
   const focus = picked ?? order.find((id) => liveLaps?.[id] && !['in', 'out'].includes(liveLaps[id].kind)) ?? order[0] ?? null;
   const liveFocus = liveLaps?.[focus];
   const microColors = useMemo(() => {
@@ -244,17 +283,19 @@ function DashboardInner({ sim, flags }) {
   const isBoss = !replay && !finished && myDrivers.length > 0;
   // Pestañas del panel de la derecha (la primera vez: el muro si sos jefe y la sesión está en vivo; si no, el minuto a minuto)
   const TABS = [
-    ...(isBoss ? [['wall', 'Muro de boxes']] : []),
-    ['feed', 'Minuto a minuto'],
-    ['sum', isRace ? 'Resumen' : 'Dirección'],
+    ...(isBoss && opts.showWall !== false ? [['wall', 'Muro de boxes']] : []),
+    ...(opts.showFeed !== false ? [['feed', 'Minuto a minuto']] : []),
+    ...(opts.showSum !== false ? [['sum', isRace ? 'Resumen' : 'Dirección']] : []),
     ...(isRace ? [['tyres', 'Neumáticos']] : []),
     ['driver', picked != null ? `Piloto · ${code(sel?.name)}` : 'Piloto'],
   ];
   const sideTab = TABS.some(([k]) => k === side) ? side : TABS[0][0];
   const pick = (id) => { const next = picked === id ? null : id; setPicked(next); if (next != null) setSide('driver'); };
 
+  const layout = opts.layout || 'clasico';
+  const sideHidden = layout === 'solo';
   return (
-    <div className="live dash">
+    <div className={'live dash' + (opts.theme ? ' dash-themed' : '')} style={dashTheme}>
       <header className="live-head dash-head">
         <div className="wrap">
           <div>
@@ -264,6 +305,42 @@ function DashboardInner({ sim, flags }) {
           <div className="btn-row">
             <Link className="btn small dark" to={`/vivo?sim=${sim.id}`}>Transmisión</Link>
             <button type="button" className="btn small dark" onClick={() => window.dispatchEvent(new Event('cmsf1-open-chat'))}>💬 Chat</button>
+            <details className="dash-theme">
+              <summary className="btn small dark">🎨 Personalizar</summary>
+              <div className="panel pad dash-theme-panel">
+                <div className="field">
+                  <label htmlFor="dth">Tema</label>
+                  <select id="dth" value={opts.theme || ''} onChange={(e) => setOpt('theme', e.target.value)}>
+                    <option value="">Tema de CM'S F1</option>
+                    <optgroup label="Temas">
+                      <option value="f1">Fórmula 1</option>
+                      <option value="carbon">Carbón</option>
+                      <option value="hielo">Hielo</option>
+                    </optgroup>
+                    <optgroup label="Equipos">
+                      {b.teams.map((t) => <option key={t.id} value={`team:${t.id}`}>{t.name}</option>)}
+                    </optgroup>
+                    <optgroup label="Equipos metálicos">
+                      {b.teams.map((t) => <option key={'m' + t.id} value={`teamM:${t.id}`}>{t.name} metálico</option>)}
+                    </optgroup>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="dlay">Distribución</label>
+                  <select id="dlay" value={layout} onChange={(e) => setOpt('layout', e.target.value)}>
+                    <option value="clasico">Clásico (mapa y tabla a la izquierda)</option>
+                    <option value="invertido">Panel a la izquierda</option>
+                    <option value="apilado">Apilado (mapa, tabla y panel abajo)</option>
+                    <option value="solo">Solo mapa y tabla</option>
+                  </select>
+                </div>
+                <p className="faint" style={{ margin: '4px 0', fontSize: '0.82rem' }}>Qué se muestra:</p>
+                <label className="check"><input type="checkbox" checked={opts.showFeed !== false} onChange={() => toggle('showFeed')} /> Minuto a minuto</label>
+                <label className="check"><input type="checkbox" checked={opts.showSum !== false} onChange={() => toggle('showSum')} /> Resumen y sanciones</label>
+                {isBoss && <label className="check"><input type="checkbox" checked={opts.showWall !== false} onChange={() => toggle('showWall')} /> Muro de boxes</label>}
+                <label className="check"><input type="checkbox" checked={opts.showChat !== false} onChange={() => toggle('showChat')} /> Chat</label>
+              </div>
+            </details>
           </div>
         </div>
       </header>
@@ -293,8 +370,8 @@ function DashboardInner({ sim, flags }) {
           </div>
         </div>
 
-        <div className="dash-layout">
-          <div className="dash-main">
+        <div className="dash-layout" style={layout === 'apilado' ? { display: 'flex', flexDirection: 'column' } : layout === 'invertido' ? { gridTemplateColumns: '380px minmax(0,1fr)' } : undefined}>
+          <div className="dash-main" style={layout === 'apilado' ? { display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 } : undefined}>
             <div className="seg map-tabs" role="tablist" style={{ marginBottom: 8 }}>
               <button role="tab" aria-selected={mapMode === '2d'} className={mapMode === '2d' ? 'on' : ''} onClick={() => setMapMode('2d')}>Mapa 2D</button>
               <button role="tab" aria-selected={mapMode === '3d'} className={mapMode === '3d' ? 'on' : ''} onClick={() => setMapMode('3d')}>Mapa 3D</button>
@@ -348,17 +425,17 @@ function DashboardInner({ sim, flags }) {
                 <h2 className="h4">Tabla de tiempos</h2>
                 <button type="button" className="btn small ghost" aria-pressed={fullTable} onClick={toggleFull}>{fullTable ? 'Tabla simple' : 'Ver todas las columnas'}</button>
               </div>
-              <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={pick} liveLaps={liveLaps} liveTyres={liveTyres} />
+              <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={pick} liveLaps={liveLaps} liveTyres={liveTyres} liveInt={liveInt} />
             </section>
           </div>
 
-          <aside className="dash-side panel" aria-label="Panel de la sesión">
+          <aside className="dash-side panel" aria-label="Panel de la sesión" hidden={sideHidden} style={layout === 'invertido' ? { order: -1 } : undefined}>
             <div className="dash-tabs" role="tablist">
               {TABS.map(([k, name]) => <button key={k} type="button" role="tab" aria-selected={sideTab === k} className={sideTab === k ? 'on' : ''} onClick={() => setSide(k)}>{name}</button>)}
             </div>
             <div className="dash-tabbody">
               {/* El muro queda montado aunque se cambie de pestaña: así no se pierden las órdenes a medio escribir */}
-              {isBoss && (
+              {isBoss && opts.showWall !== false && (
                 <div hidden={sideTab !== 'wall'}>
                   <BossPanel sim={sim} info={info} />
                   {!isRace && (
@@ -413,7 +490,7 @@ function DashboardInner({ sim, flags }) {
           </aside>
         </div>
       </div>
-      <SessionChat raceId={sim.race_id} session={sim.session} />
+      {opts.showChat !== false && <SessionChat raceId={sim.race_id} session={sim.session} />}
     </div>
   );
 }

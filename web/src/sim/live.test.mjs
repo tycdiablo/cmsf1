@@ -288,6 +288,53 @@ for (const session of ['practica1', 'clasificacion']) {
   console.log(`… carreras con Safety Car en la prueba de jefe: ${scRaces}/10`);
 }
 
+// 9) orders_v2 en sesiones: rebufo con proximidad y bloqueo mutuo, salir sin la espera de boxes, batería que varía
+{
+  const base = makeInput(16, 1);
+  const input = { ...base, race: { ...base.race, session: 'practica1' }, format: { duration_ms: 20 * 60000 }, features: { orders_v2: true, manual_hold: true, run_laps: true, team_orders: true } };
+  const decGo = (d, t, laps) => ({ id: t, t, driver_id: d, kind: 'go', value: { tyre: 'S', kind: 'push', laps } });
+  const baseDec = [
+    { id: 1, t: 10000, driver_id: 1, kind: 'manual', value: null },
+    { id: 2, t: 10000, driver_id: 2, kind: 'manual', value: null },
+    decGo(1, 90000, 3), decGo(2, 91000, 3),
+  ];
+  const bestOf = (o, d) => o.quali.find((x) => x.driver_id === d)?.best ?? null;
+  const plain = replay(input, seeds[0], baseDec);
+  const towed = replay(input, seeds[0], [...baseDec, { id: 9, t: 80000, driver_id: 1, kind: 'tow', value: { for: 2 } }]);
+  if (!(bestOf(towed, 2) < bestOf(plain, 2))) fail(`rebufo: el 2 no mejoró con rebufo (${bestOf(towed, 2)} vs ${bestOf(plain, 2)})`);
+  const mutual = replay(input, seeds[0], [...baseDec,
+    { id: 9, t: 80000, driver_id: 1, kind: 'tow', value: { for: 2 } },
+    { id: 10, t: 85000, driver_id: 2, kind: 'tow', value: { for: 1 } }]);
+  if (!(bestOf(mutual, 2) <= bestOf(towed, 2) + 300 && bestOf(mutual, 2) < bestOf(plain, 2))) fail('rebufo mutuo: el que recibe tiene que seguir beneficiándose de la primera orden');
+  if (bestOf(mutual, 1) < bestOf(plain, 1) - 1) fail('rebufo mutuo: el que da no debería mejorar por la vuelta');
+  ok(`rebufo en sesión: el 2 mejora (${fmtLap(bestOf(plain, 2))} → ${fmtLap(bestOf(towed, 2))}) y sin doble sentido a la vez`);
+
+  // Salir a pista ni bien lo ordena el jefe (sin esperar el tiempo mínimo de boxes)
+  const decInOut = [
+    { id: 1, t: 30000, driver_id: 4, kind: 'manual', value: null },
+    decGo(4, 90000, 3),
+    { id: 3, t: 130000, driver_id: 4, kind: 'box', value: null },
+    decGo(4, 280000, 2),
+  ];
+  const o2 = replay(input, seeds[0], decInOut);
+  const radios = o2.events.filter((e) => e.kind === 'radio' && e.drivers?.includes(4) && e.text.includes('sale a pista'));
+  if (radios.length < 2) fail(`salir sin espera: no salió dos veces (${radios.length})`);
+  if (!(radios[1].t >= 280000 && radios[1].t < 315000)) fail(`salir sin espera: la segunda salida fue en t=${radios[1].t} (esperado apenas ordenado, antes de 315000)`);
+  ok(`salir a pista al instante: segunda salida ${fmtLap(radios[1].t)} tras la orden, sin la espera de boxes`);
+
+  // Batería en automático: oscila sola (no queda clavada)
+  const rInput = makeInput(16, 14, { input: { features: { orders_v2: true }, physics: { ers: true } } });
+  let st8 = JSON.parse(JSON.stringify(initState(rInput, seeds[0])));
+  const bats = new Set();
+  for (let h = 100000; h <= 900000; h += 100000) {
+    advance(st8, rInput, seeds[0], [], h);
+    st8 = JSON.parse(JSON.stringify(st8));
+    if (st8.cars[1].bat != null) bats.add(Math.round(st8.cars[1].bat));
+  }
+  if (bats.size < 2) fail(`batería automática: no varió (${[...bats].join(',')})`);
+  ok(`batería en automático: varía sola durante la carrera (${[...bats].sort((a, b) => a - b).join(' → ')})`);
+}
+
 // 8b) Sesión con orders_v2: la orden de boxes entra al terminar la vuelta en curso, sin in-lap
 {
   const base = makeInput(16, 1);

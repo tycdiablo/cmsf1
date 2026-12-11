@@ -7,6 +7,7 @@ import { samplePath } from '../lib/telemetry';
 import { resolveCars, HALF_ROAD } from '../lib/physics';
 import { buildDrive, gearRpm } from '../lib/drive3d';
 import { EngineAudio } from '../lib/engineSound';
+import { trackFor } from '../lib/track';
 
 /**
  * Mapa 3D de la transmisión: la pista con los monoplazas (cada uno con su livery) y cámaras como en la TV.
@@ -108,6 +109,38 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   const [focus, setFocus] = useState(followId);
   const [circ, setCirc] = useState(null); // modelo 3D del circuito: { status, credit, mb }
   const [line, setLine] = useState(false); // trazada y puntos de frenada
+  // Minimapa 2D: visible por defecto abajo a la derecha; se puede arrastrar, anclar a una esquina u ocultar (se recuerda)
+  const [mini, setMini] = useState(() => { try { return { hidden: false, mode: 'br', x: null, y: null, ...JSON.parse(localStorage.getItem('cmsf1-minimap') ?? '{}') }; } catch { return { hidden: false, mode: 'br', x: null, y: null }; } });
+  const miniRef = useRef(mini);
+  miniRef.current = mini;
+  const miniDots = useRef(new Map());
+  const miniPath = useRef(null);
+  const miniLen = useRef(0);
+  const saveMini = (n) => { setMini(n); try { localStorage.setItem('cmsf1-minimap', JSON.stringify(n)); } catch { /* sin storage */ } };
+  const miniTrack = trackFor({ slug: circuitSlug });
+  const miniStyle = mini.x != null && mini.y != null
+    ? { left: mini.x, top: mini.y }
+    : ({ br: { right: 10, bottom: 10 }, tr: { right: 10, top: 10 }, bl: { left: 10, bottom: 10 }, tl: { left: 10, top: 10 } }[mini.mode] ?? { right: 10, bottom: 10 });
+  const startMiniDrag = (e) => {
+    if (e.button !== 0) return;
+    const el = e.currentTarget.parentElement;
+    const wrap = wrapRef.current?.getBoundingClientRect();
+    if (!el || !wrap) return;
+    const rect = el.getBoundingClientRect();
+    const offX = e.clientX - rect.left, offY = e.clientY - rect.top;
+    const move = (ev) => {
+      const x = Math.round(Math.min(Math.max(0, ev.clientX - wrap.left - offX), Math.max(0, wrap.width - rect.width)));
+      const y = Math.round(Math.min(Math.max(0, ev.clientY - wrap.top - offY), Math.max(0, wrap.height - rect.height)));
+      setMini((m) => ({ ...m, x, y }));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      try { localStorage.setItem('cmsf1-minimap', JSON.stringify(miniRef.current)); } catch { /* sin storage */ }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
   // Sonido del motor (arranca apagado: los navegadores no dejan sonar nada sin un toque del usuario)
   const audio = useRef(null);
   const [sound, setSound] = useState(false);
@@ -460,6 +493,24 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         return { id: c.id, s: ((sw % Lm) + Lm) % Lm, kind: c.kind };
       });
       checkEvents(now, Object.fromEntries(wanted.map((w) => [w.id, w.s])));
+      // Minimapa 2D: mismo recorrido suavizado, en puntos sobre el trazado
+      const mp = miniPath.current;
+      if (mp) {
+        if (!miniLen.current) { try { miniLen.current = mp.getTotalLength(); } catch { miniLen.current = 0; } }
+        if (miniLen.current > 0) {
+          const seenM = new Set();
+          for (const w of wanted) {
+            const el = miniDots.current.get(w.id);
+            if (!el) continue;
+            seenM.add(w.id);
+            const p = mp.getPointAtLength((((w.s / Lm) % 1) + 1) % 1 * miniLen.current);
+            el.setAttribute('cx', p.x.toFixed(1));
+            el.setAttribute('cy', p.y.toFixed(1));
+            el.style.display = '';
+          }
+          for (const [id, el] of miniDots.current) if (!seenM.has(id)) el.style.display = 'none';
+        }
+      }
       // Los accidentados quedan donde chocaron un rato (aunque ya figuren como abandono)
       for (const c of (cr.current ?? [])) {
         if (c.kind !== 'dnf' || parked.has(c.id)) continue;
@@ -730,6 +781,27 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       </div>
       <div className="pov-view map3d-view" ref={box}>
         <div className="map3d-plate"><b ref={hudName} /><span ref={hudSub} /></div>
+        {!mini.hidden ? (
+          <div className="map3d-minimap" style={miniStyle}>
+            <div className="map3d-minimap-head" onPointerDown={startMiniDrag} title="Arrastrá para mover el minimapa">
+              <span>🗺️ Minimapa</span>
+              <span className="map3d-mini-btns" onPointerDown={(e) => e.stopPropagation()}>
+                {[['br', '↘'], ['tr', '↗'], ['bl', '↙'], ['tl', '↖']].map(([m, ico]) => (
+                  <button key={m} type="button" onClick={() => saveMini({ ...mini, mode: m, x: null, y: null })} aria-label={`Minimapa ${m === 'br' ? 'abajo a la derecha' : m === 'tr' ? 'arriba a la derecha' : m === 'bl' ? 'abajo a la izquierda' : 'arriba a la izquierda'}`} title="Anclar en una esquina">{ico}</button>
+                ))}
+                <button type="button" onClick={() => saveMini({ ...mini, hidden: true })} aria-label="Ocultar minimapa" title="Ocultar minimapa">✕</button>
+              </span>
+            </div>
+            <svg viewBox={miniTrack.viewBox} className="map3d-mini-svg" aria-hidden="true">
+              <path ref={miniPath} d={miniTrack.d} className="mini-track" />
+              {Object.keys(info).map((id) => (
+                <circle key={id} ref={(el) => { if (el) miniDots.current.set(Number(id), el); else miniDots.current.delete(Number(id)); }} r="15" fill={info[id]?.color ?? '#888'} stroke="#fff" strokeWidth="3" />
+              ))}
+            </svg>
+          </div>
+        ) : (
+          <button type="button" className="btn small dark map3d-mini-show" onClick={() => saveMini({ ...mini, hidden: false })}>🗺️ Minimapa</button>
+        )}
         <button type="button" className="map3d-fs" onClick={toggleFull} aria-label={full ? 'Salir de pantalla completa' : 'Pantalla completa'} title={full ? 'Salir (Esc)' : 'Pantalla completa (o doble clic)'}>{full ? '✕' : '⛶'}</button>
         {circ?.status === 'cargando' && <div className="map3d-loading" role="status">Cargando el circuito en 3D{circ.mb ? ` (${circ.mb} MB)` : ''}…</div>}
       </div>
