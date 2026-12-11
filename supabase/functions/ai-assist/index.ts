@@ -249,19 +249,15 @@ Si hay opinión del piloto, priorizala. Si no, partí del tipo de circuito. Devo
       for (const l of logs ?? []) {
         if ((recentOf[l.driver_id] ?? []).length < 2) (recentOf[l.driver_id] ??= []).push(Number(l.delta));
       }
-      const matePos = (r: any) => {
-        const mates = results.filter((x: any) => x.team_id === r.team_id && x.driver_id !== r.driver_id && x.status === 'fin' && x.position != null);
-        return mates.length ? Math.min(...mates.map((x: any) => x.position)) : null;
-      };
       const hechos = [...results].sort((a: any, b: any) => (a.position ?? 99) - (b.position ?? 99)).map((r: any) => ({
         driver_id: r.driver_id, piloto: nameOf[r.driver_id] ?? `#${r.driver_id}`, equipo: teamName[r.team_id] ?? '—',
         posicion: r.position, estado: r.status, grilla: r.grid, vuelta_rapida: r.fastest_lap || undefined,
         abandono: r.status === 'fin' ? undefined : r.time_text,
-        rating_actual: ratingOf[r.driver_id], compañero_pos: matePos(r),
+        rating_actual: ratingOf[r.driver_id],
         suma_ultimas_2: (recentOf[r.driver_id] ?? []).reduce((a: number, b: number) => a + b, 0),
       }));
       const r = await gemini(`Valoraciones dinámicas de ${sim.session} en ${race?.name ?? 'la carrera'}. Para CADA piloto que corrió, proponé un delta ENTERO entre -2 y +2 (0 si no hay mérito ni demérito claro) y una razón corta en rioplatense.
-Criterios, en orden: 1) remontada o caída respecto de la grilla (largar P20 y llegar P3 es un gran mérito); 2) duelo con su compañero de equipo (compañero_pos); 3) resultado destacado: victoria, podio o vuelta rápida suman; 4) abandono por accidente propio resta; abandono por falla mecánica NO resta; 5) NO uses la posición esperada según el rating: un piloto de los de arriba que remonta merece crédito aunque no llegue a su posición "esperada", y uno de atrás que termina donde largó no suma puntos por eso solo. Respetá el tope de ±5 en tres carreras: si suma_ultimas_2 ya va alto, achicá el delta positivo (y al revés si va muy negativo).
+Criterios, en orden: 1) remontada o caída respecto de la grilla (largar P20 y llegar P3 es un gran mérito); 2) resultado destacado: victoria, podio o vuelta rápida suman; 3) abandono por accidente propio resta; abandono por falla mecánica NO resta; 4) NO compares con su compañero de equipo: ganarle o perderle a su compañero no suma ni resta, evaluá sólo su desempeño en la carrera; 5) NO uses la posición esperada según el rating: un piloto de los de arriba que remonta merece crédito aunque no llegue a su posición "esperada", y uno de atrás que termina donde largó no suma puntos por eso solo. Respetá el tope de ±5 en tres carreras: si suma_ultimas_2 ya va alto, achicá el delta positivo (y al revés si va muy negativo).
 Datos de la carrera (JSON): ${JSON.stringify(hechos)}`,
         { type: 'OBJECT', properties: { proposals: { type: 'ARRAY', items: { type: 'OBJECT', properties: { driver_id: { type: 'NUMBER' }, delta: { type: 'NUMBER' }, reason: { type: 'STRING' } }, required: ['driver_id', 'delta', 'reason'] } } }, required: ['proposals'] }, 0.3);
       const validIds = new Set(drvIds);

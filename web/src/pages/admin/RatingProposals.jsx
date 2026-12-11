@@ -50,7 +50,7 @@ export default function RatingProposals() {
       <div className="section-head">
         <div>
           <h2 className="h2" style={{ marginTop: 0 }}>Valoraciones dinámicas (IA)</h2>
-          <p className="muted">Al terminar cada carrera, la IA propone cuánto sube o baja cada piloto según su remontada, el duelo con su compañero, el podio/vuelta rápida y los abandonos (**sin** posición esperada). Nada se aplica solo: revisás la propuesta y la aprobás o rechazás. Topes: ±2 por carrera y ±5 en tres carreras seguidas. Ojo: sirve para carreras nuevas desde la activación; en las ya corridas con la fórmula vieja no generes la propuesta de nuevo (sumaría dos veces).</p>
+          <p className="muted">Al terminar cada carrera, la IA propone cuánto sube o baja cada piloto según su desempeño en la carrera: remontada desde la grilla, podio/vuelta rápida y abandonos (**sin** duelo con el compañero ni posición esperada). Nada se aplica solo: revisás la propuesta y la aprobás o rechazás. Topes: ±2 por carrera y ±5 en tres carreras seguidas. Ojo: sirve para carreras nuevas desde la activación; en las ya corridas con la fórmula vieja no generes la propuesta de nuevo (sumaría dos veces).</p>
         </div>
         <button type="button" className="btn" disabled={busyAi} onClick={askAi}>{busyAi ? 'Preguntando a la IA…' : 'Pedir propuesta IA del último GP'}</button>
       </div>
