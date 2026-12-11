@@ -20,7 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v2
+      - name: Instalar Supabase CLI
+        run: |
+          curl -fsSL -o /tmp/supabase.tar.gz https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.tar.gz
+          sudo tar -xzf /tmp/supabase.tar.gz -C /usr/local/bin supabase
+          supabase --version
       - name: Deploy simulate-race, generate-news y admin-users
         run: supabase functions deploy simulate-race generate-news admin-users --project-ref ksbhhczhjxorextqynjc --yes
         env:
