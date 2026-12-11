@@ -167,7 +167,10 @@ Deno.serve(async (req) => {
         if (dup[0].image_url || (kind !== 'sesion' && kind !== 'cronica')) return json({ skipped: 'Ya existe la noticia de esta sesión.', news_id: dup[0].id });
         const f2 = await gatherFacts(admin, season, raceId, kind, body.team_id ?? null, simId, simSession);
         const imgRes = await generateNewsImage(admin, f2, kind, simId);
-        if (imgRes.url) await admin.from('news').update({ image_url: imgRes.url }).eq('id', dup[0].id);
+        if (imgRes.url) {
+          const { error: uerr } = await admin.from('news').update({ image_url: imgRes.url }).eq('id', dup[0].id);
+          if (uerr) return json({ skipped: 'Ya existía sin foto: se generó la imagen pero no se pudo guardar.', news_id: dup[0].id, image_url: null, image_error: `no se pudo guardar la imagen: ${uerr.message}` });
+        }
         return json({ skipped: 'Ya existía sin foto: se intentó generar la imagen.', news_id: dup[0].id, image_url: imgRes.url, image_error: imgRes.reason ?? null });
       }
     } else if (cronSecret && raceId) {
@@ -370,8 +373,9 @@ async function generateNewsImage(admin: any, facts: any, kind: string, simId: nu
       : `Photorealistic motorsport photo: a Formula 1 car painted in the racing livery of team ${team.name} (main color ${team.color_primary ?? 'red'}, secondary color ${team.color_secondary ?? 'black'}), ${scene}`;
     const parts: any[] = [{ text: prompt }];
     if (refBytes) parts.push({ inlineData: { mimeType: mime, data: bytesToB64(refBytes) } });
-    const models = [...new Set([Deno.env.get('GEMINI_IMAGE_MODEL') || 'gemini-2.5-flash-image', 'gemini-2.5-flash-image-preview'])];
+    const models = [...new Set([Deno.env.get('GEMINI_IMAGE_MODEL') || 'gemini-2.5-flash-image', 'gemini-2.5-flash-image-preview', 'gemini-2.0-flash-preview-image-generation'])];
     let b64: string | undefined;
+    const errs: string[] = [];
     let lastErr = 'Gemini no devolvió imagen.';
     for (const model of models) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -384,7 +388,7 @@ async function generateNewsImage(admin: any, facts: any, kind: string, simId: nu
         signal: AbortSignal.timeout(60000),
       });
       const resText = await res.text().catch(() => '');
-      if (!res.ok) { console.log(`imagen: Gemini ${model} respondió ${res.status}: ${resText.slice(0, 300)}`); lastErr = `Gemini respondió ${res.status} (${model})`; continue; }
+      if (!res.ok) { console.log(`imagen: Gemini ${model} respondió ${res.status}: ${resText.slice(0, 300)}`); errs.push(`${model}: ${res.status}`); continue; }
       let data: any = {};
       try { data = JSON.parse(resText); } catch { /* sin JSON */ }
       const cand = data?.candidates?.[0];
@@ -392,9 +396,9 @@ async function generateNewsImage(admin: any, facts: any, kind: string, simId: nu
       b64 = part?.inline_data?.data ?? part?.inlineData?.data;
       if (b64) break;
       console.log('imagen: Gemini no devolvió imagen', model, cand?.finishReason ?? '', (cand?.content?.parts ?? []).map((p: any) => Object.keys(p).join('+')).join(','));
-      lastErr = 'Gemini no devolvió imagen.';
+      errs.push(`${model}: sin imagen`);
     }
-    if (!b64) return { url: null, reason: lastErr };
+    if (!b64) return { url: null, reason: errs.length ? errs.join(' · ') : lastErr };
     const path = `news-auto/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
     const { error } = await admin.storage.from('media').upload(path, b64ToBytes(b64), { contentType: 'image/png', upsert: false });
     if (error) { console.log('imagen: error subiendo', error.message); return { url: null, reason: `no se pudo guardar la imagen: ${error.message}` }; }
