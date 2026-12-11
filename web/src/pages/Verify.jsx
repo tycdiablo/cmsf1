@@ -58,10 +58,24 @@ function SimCheck({ sim }) {
         r.hashOut = (await outputHash(out)) === sim.output_hash;
         if (sim.status !== 'anulada') {
           const { data: feed } = await supabase.rpc('live_feed', { p_sim: sim.id, p_after_lap: 0, p_after_seq: -1 });
-          const key = (x) => `${x.lap}:${x.driver_id}:${x.total_ms}:${x.status}`;
-          const mine = new Set(out.laps.map(key));
-          r.laps = feed.laps.length === out.laps.length && feed.laps.every((x) => mine.has(key(x)));
+          // Las vueltas transmitidas en vivo se calculan por tramos: una orden de ritmo/ERS que llega
+          // a mitad de sector se redondea al tramo en vivo y en el replay se aplica en su instante
+          // exacto; eso puede mover unos pocos ms el sector de esa vuelta (y el total acumulado).
+          // El hash del resultado (control de arriba) no depende de eso: sigue siendo exacto.
+          const byKey = new Map(out.laps.map((x) => [`${x.lap}:${x.driver_id}`, x]));
+          let exact = 0, tol = 0, bad = 0, maxDiff = 0;
+          for (const x of feed.laps) {
+            const y = byKey.get(`${x.lap}:${x.driver_id}`);
+            if (!y || y.status !== x.status) { bad++; continue; }
+            const d = Math.abs((y.total_ms || 0) - (x.total_ms || 0));
+            maxDiff = Math.max(maxDiff, d);
+            if (d === 0 && y.lap_ms === x.lap_ms) exact++;
+            else if (d <= 25 && Math.abs((y.lap_ms || 0) - (x.lap_ms || 0)) <= 25) tol++;
+            else bad++;
+          }
+          r.laps = bad === 0 && feed.laps.length === out.laps.length;
           r.lapCount = feed.laps.length;
+          r.lapDetail = { exact, tol, bad, maxDiff };
           const raceLike = sim.session === 'carrera' || sim.session === 'sprint';
           const { data: official } = raceLike
             ? await supabase.from('race_results').select('driver_id, position, status').eq('race_id', sim.race_id).eq('session', sim.session)
@@ -101,7 +115,9 @@ function SimCheck({ sim }) {
               <Check ok={res.hashIn} title="La semilla y las entradas dan el hash publicado">Nadie cambió pilotos, valoraciones, autos ni clima después de sellar la carrera.</Check>
               {sim.live && <Check ok={res.hashOut} title={`Las órdenes de los jefes (${(sim.input.decisions ?? []).length}) están en el registro y dan la misma carrera`}>Corrida en tiempo real: cada orden quedó registrada con el instante en que llegó y vale desde el sector siguiente.</Check>}
               <Check ok={res.hashOut} title={`El simulador da exactamente la misma carrera (${res.ms} ms)`}>Corrida acá mismo, con el mismo código que usa el servidor. Ganador: {res.winner}.</Check>
-              {res.laps !== undefined && <Check ok={res.laps} title={`Las ${res.lapCount} vueltas transmitidas coinciden una por una`} />}
+              {res.laps !== undefined && <Check ok={res.laps} title={`Las ${res.lapCount} vueltas transmitidas coinciden una por una`}>
+                {res.lapDetail && (res.lapDetail.tol > 0 || res.lapDetail.bad > 0) && `${res.lapDetail.exact} exactas; ${res.lapDetail.tol} con diferencia de redondeo de hasta ${res.lapDetail.maxDiff} ms por órdenes a mitad de sector en vivo${res.lapDetail.bad ? `; ${res.lapDetail.bad} no coinciden` : ''}.`}
+              </Check>}
               {res.results !== undefined && <Check ok={res.results} title="El resultado oficial coincide">{res.results === null ? 'Todavía no se cargó el resultado oficial.' : null}</Check>}
             </ol>
           )}

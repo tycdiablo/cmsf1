@@ -78,6 +78,71 @@ function Apply({ b, season, onDone }) {
   );
 }
 
+function Disqualify({ b, season }) {
+  const races = useRaces(season);
+  const [raceId, setRaceId] = useState('');
+  const [session, setSession] = useState('carrera');
+  const [driverId, setDriverId] = useState('');
+  const [reason, setReason] = useState('');
+  const s = useSaver();
+  const resultsQ = useQuery(raceId ? `dsq-results:${raceId}:${session}` : null, async () =>
+    supabase.from('race_results').select('driver_id, position, status, points').eq('race_id', Number(raceId)).eq('session', session).order('position').then(must), [raceId, session]);
+  const dsqQ = useQuery(`dsq-list:${season}`, async () =>
+    supabase.from('race_results').select('driver_id, race_id, session, dsq_position, time_text, races!inner(name, round, season_id)').eq('status', 'dsq').eq('races.season_id', season).order('race_id', { ascending: false }).then(must), [season]);
+  const classified = (resultsQ.data ?? []).filter((r) => r.status === 'fin');
+  const pick = (r) => classified.find((x) => String(x.driver_id) === String(r));
+  const submit = async (e) => {
+    e.preventDefault();
+    const r = pick(driverId);
+    if (!r) return;
+    const race = (races.data ?? []).find((x) => String(x.id) === String(raceId));
+    if (!window.confirm(`¿Descalificar a ${b.driver[r.driver_id]?.name} de ${race?.name ?? 'la carrera'} (${session === 'sprint' ? 'sprint' : 'carrera'})?\n\nQueda sin posición ni puntos, los de atrás suben un puesto y se recalculan los puntos. Es reversible desde acá mismo. No revierte la plata ya pagada ni las valoraciones ya aplicadas.`)) return;
+    if (await s.run(() => supabase.rpc('admin_disqualify_driver', { p_race: Number(raceId), p_session: session, p_driver: Number(driverId), p_reason: reason }), 'Piloto descalificado y resultado recalculado.')) {
+      setReason(''); setDriverId(''); resultsQ.reload(); dsqQ.reload();
+    }
+  };
+  const undo = async (x) => {
+    if (!window.confirm(`¿Revertir la descalificación de ${b.driver[x.driver_id]?.name} en esa carrera? Vuelve a su posición original (P${x.dsq_position}) y se recalculan los puntos.`)) return;
+    if (await s.run(() => supabase.rpc('admin_undisqualify_driver', { p_race: x.race_id, p_session: x.session, p_driver: x.driver_id }), 'Descalificación revertida.')) { resultsQ.reload(); dsqQ.reload(); }
+  };
+  return (
+    <section className="grid">
+      <form className="panel pad form" onSubmit={submit}>
+        <h2 className="h3">Descalificar de una carrera</h2>
+        <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>Saca al piloto de la clasificación de esa carrera/sprint: queda DSQ, sin puntos, y los de atrás suben un puesto con los puntos recalculados. Queda en el registro público y se puede revertir.</p>
+        <div className="form-row">
+          <Field id="dqr" label="Carrera"><select id="dqr" required value={raceId} onChange={(e) => { setRaceId(e.target.value); setDriverId(''); }}><option value="">Elegí…</option>{(races.data ?? []).map((r) => <option key={r.id} value={r.id}>F{r.round} · {r.name}</option>)}</select></Field>
+          <Field id="dqs" label="Sesión"><select id="dqs" value={session} onChange={(e) => { setSession(e.target.value); setDriverId(''); }}><option value="carrera">Carrera</option><option value="sprint">Sprint</option></select></Field>
+        </div>
+        <Field id="dqd" label="Piloto clasificado" hint={raceId && !resultsQ.data ? 'Cargando resultados…' : raceId && !classified.length ? 'Esa carrera no tiene pilotos clasificados en esta sesión.' : undefined}>
+          <select id="dqd" required value={driverId} onChange={(e) => setDriverId(e.target.value)} disabled={!classified.length}>
+            <option value="">Elegí…</option>
+            {classified.map((r) => <option key={r.driver_id} value={r.driver_id}>P{r.position} · {b.driver[r.driver_id]?.name ?? `#${r.driver_id}`}</option>)}
+          </select>
+        </Field>
+        <Field id="dqm" label="Motivo público" hint="Mínimo 10 caracteres. Lo ve todo el mundo (queda en el resultado y en el registro)."><textarea id="dqm" required minLength={10} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <div className="btn-row"><button className="btn" disabled={s.busy || !driverId}>Descalificar</button></div>
+        {s.msg}
+      </form>
+      <div>
+        <h2 className="h3">Descalificados en la temporada</h2>
+        <div className="list-admin">
+          {(dsqQ.data ?? []).map((x) => (
+            <div key={`${x.race_id}-${x.session}-${x.driver_id}`}>
+              <span style={{ minWidth: 0 }}>
+                <strong>{b.driver[x.driver_id]?.name}</strong> · DSQ en {x.races?.name} ({x.session === 'sprint' ? 'sprint' : 'carrera'}) <span className="tag">era P{x.dsq_position}</span>
+                <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>{x.time_text}</span>
+              </span>
+              <button className="btn small ghost" onClick={() => undo(x)}>Revertir</button>
+            </div>
+          ))}
+          {dsqQ.data && !dsqQ.data.length && <div className="muted">Ninguno.</div>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Charges({ b, season }) {
   const { me } = useAuth();
   const q = useQuery(`charges:${season}`, async () => supabase.from('team_charges').select('*').eq('season_id', season).order('proposed_at', { ascending: false }).then(must), [season]);
@@ -134,6 +199,7 @@ export default function SanctionsAdmin() {
   const revoke = async (x) => { const note = prompt('Motivo de la revocación'); if (note && await s.run(() => supabase.rpc('revoke_sanction', { p_id: x.id, p_note: note }), 'Sanción revocada.')) list.reload(); };
   return (
     <div className="grid">
+      <Disqualify b={b} season={season} />
       <Apply b={b} season={season} onDone={list.reload} />
       {s.msg}
       <section>
