@@ -82,16 +82,26 @@ function DashboardInner({ sim, flags }) {
   // Tema del dashboard a gusto del usuario: preset, colores de un equipo o variante metálica (se recuerda)
   const dashTheme = useMemo(() => {
     const th = opts.theme || '';
+    const blend = (a, b, p) => {
+      const A = [1, 3, 5].map((i) => parseInt(String(a).slice(i, i + 2), 16) || 0);
+      const B = [1, 3, 5].map((i) => parseInt(String(b).slice(i, i + 2), 16) || 0);
+      return '#' + A.map((v, i) => Math.round((v * p) / 100 + (B[i] * (100 - p)) / 100).toString(16).padStart(2, '0')).join('');
+    };
+    const tinted = (c1, c2, metal) => ({
+      '--red': c1, '--red-ink': c1,
+      '--bg': blend(c1, '#15151e', 16), '--panel': blend(c1, '#1f1f2b', 18), '--panel-2': blend(c1, '#282836', 18),
+      '--line': blend(c1, '#3d3d55', 26),
+      background: metal
+        ? `linear-gradient(135deg, ${c1}99 0%, ${c2}59 45%, transparent 80%)`
+        : `linear-gradient(160deg, ${c1}38 0%, transparent 55%, ${c2}2e 130%)`,
+    });
     if (th.startsWith('team:') || th.startsWith('teamM:')) {
       const team = (base.data?.teams ?? []).find((x) => x.id === Number(th.split(':')[1]));
-      if (team) return {
-        '--red': team.color_primary, '--red-ink': team.color_primary,
-        ...(th.startsWith('teamM:') ? { background: `linear-gradient(135deg, ${team.color_primary}59 0%, transparent 45%, ${team.color_secondary}40 130%)` } : {}),
-      };
+      if (team) return tinted(team.color_primary, team.color_secondary, th.startsWith('teamM:'));
     }
-    if (th === 'f1') return { '--red': '#e10600', '--red-ink': '#ff2a1f' };
-    if (th === 'carbon') return { '--red': '#8b93a1', '--red-ink': '#c3cad4', background: 'linear-gradient(160deg, #23232e, #15151e 60%)' };
-    if (th === 'hielo') return { '--red': '#2563eb', '--red-ink': '#1d4ed8' };
+    if (th === 'f1') return tinted('#e10600', '#15151e', false);
+    if (th === 'carbon') return { '--red': '#9aa0a6', '--red-ink': '#c3cad4', '--bg': '#101016', '--panel': '#1b1b24', '--panel-2': '#23232f', '--line': '#2e2e3d', background: 'linear-gradient(160deg, #2a2a38, #15151e 60%)' };
+    if (th === 'hielo') return tinted('#2563eb', '#7dd3fc', false);
     return {};
   }, [opts.theme, base.data]);
 
