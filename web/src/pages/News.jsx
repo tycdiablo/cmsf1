@@ -27,9 +27,12 @@ export default function News() {
             <div>
               {q.data.slice(1).map((n) => (
                 <Link key={n.id} to={`/noticias/${n.slug}`} className="news-item reveal">
-                  <h3 className="h3">{n.title}</h3>
-                  {n.dek && <p className="muted" style={{ margin: 0 }}>{n.dek}</p>}
-                  <div className="news-meta">{fmtDate(n.published_at)}{b.team[n.team_id] ? ` · ${b.team[n.team_id].name}` : ''}</div>
+                  <div className="img"><NewsImage news={n} team={b.team[n.team_id]} /></div>
+                  <div>
+                    <h3 className="h3">{n.title}</h3>
+                    {n.dek && <p className="muted" style={{ margin: 0 }}>{n.dek}</p>}
+                    <div className="news-meta">{fmtDate(n.published_at)}{b.team[n.team_id] ? ` · ${b.team[n.team_id].name}` : ''}</div>
+                  </div>
                 </Link>
               ))}
             </div>
