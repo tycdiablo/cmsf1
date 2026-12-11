@@ -67,7 +67,7 @@ function DashboardInner({ sim, flags }) {
   const instant = endMs - startMs < 30000;
 
   // ── Opciones elegidas por el usuario (se recuerdan)
-  const [opts, setOpts] = useState(() => { try { return { names: true, micro: true, radios: true, incidents: true, pits: true, limits: true, theme: '', layout: 'clasico', showFeed: true, showWall: true, showSum: true, showChat: true, ...JSON.parse(localStorage.getItem('cmsf1-dash') ?? '{}') }; } catch { return { names: true, micro: true, radios: true, incidents: true, pits: true, limits: true, theme: '', layout: 'clasico', showFeed: true, showWall: true, showSum: true, showChat: true }; } });
+  const [opts, setOpts] = useState(() => { try { return { names: true, micro: true, radios: true, incidents: true, pits: true, limits: true, theme: '', ink: 'auto', inkCustom: '#ffffff', layout: 'clasico', showFeed: true, showWall: true, showSum: true, showChat: true, ...JSON.parse(localStorage.getItem('cmsf1-dash') ?? '{}') }; } catch { return { names: true, micro: true, radios: true, incidents: true, pits: true, limits: true, theme: '', ink: 'auto', inkCustom: '#ffffff', layout: 'clasico', showFeed: true, showWall: true, showSum: true, showChat: true }; } });
   const toggle = (k) => setOpts((o) => { const n = { ...o, [k]: !o[k] }; try { localStorage.setItem('cmsf1-dash', JSON.stringify(n)); } catch { /* sin storage */ } return n; });
   const setOpt = (k, v) => setOpts((o) => { const n = { ...o, [k]: v }; try { localStorage.setItem('cmsf1-dash', JSON.stringify(n)); } catch { /* sin storage */ } return n; });
   const [picked, setPicked] = useState(null);
@@ -79,7 +79,10 @@ function DashboardInner({ sim, flags }) {
   const setSide = (k) => { setSideRaw(k); try { localStorage.setItem('cmsf1-dash-side', k); } catch { /* sin storage */ } };
   const [fullTable, setFullTable] = useState(() => { try { return localStorage.getItem('cmsf1-dash-full') === '1'; } catch { return false; } });
   const toggleFull = () => setFullTable((v) => { try { localStorage.setItem('cmsf1-dash-full', v ? '0' : '1'); } catch { /* sin storage */ } return !v; });
-  // Tema del dashboard a gusto del usuario: preset, colores de un equipo o variante metálica (se recuerda)
+  // Tema del dashboard a gusto del usuario: preset, colores de un equipo o variante metálica (se recuerda).
+  // El color de las letras va con el fondo: en «automático» se aclara/oscurece según el panel
+  // (los temas siempre oscurecen el fondo, así que en modo claro del sitio el texto va claro igual);
+  // también se puede forzar claro, oscuro o un color a elección.
   const dashTheme = useMemo(() => {
     const th = opts.theme || '';
     const blend = (a, b, p) => {
@@ -87,23 +90,49 @@ function DashboardInner({ sim, flags }) {
       const B = [1, 3, 5].map((i) => parseInt(String(b).slice(i, i + 2), 16) || 0);
       return '#' + A.map((v, i) => Math.round((v * p) / 100 + (B[i] * (100 - p)) / 100).toString(16).padStart(2, '0')).join('');
     };
-    const tinted = (c1, c2, metal) => ({
-      '--red': c1, '--red-ink': c1,
-      '--bg': blend(c1, '#15151e', 16), '--panel': blend(c1, '#1f1f2b', 18), '--panel-2': blend(c1, '#282836', 18),
-      '--line': blend(c1, '#3d3d55', 26),
-      background: metal
-        ? `linear-gradient(135deg, ${c1}99 0%, ${c2}59 45%, transparent 80%)`
-        : `linear-gradient(160deg, ${c1}38 0%, transparent 55%, ${c2}2e 130%)`,
-    });
+    const lum = (hex) => {
+      const c = [1, 3, 5].map((i) => { const s = (parseInt(String(hex).slice(i, i + 2), 16) || 0) / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const contrast = (a2, b2) => { const x = lum(a2), y = lum(b2); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    let accent = '#e10600';
+    const tinted = (c1, c2, metal) => {
+      accent = c1;
+      return {
+        '--red': c1, '--red-ink': c1,
+        '--bg': blend(c1, '#15151e', 16), '--panel': blend(c1, '#1f1f2b', 18), '--panel-2': blend(c1, '#282836', 18),
+        '--line': blend(c1, '#3d3d55', 26),
+        background: metal
+          ? `linear-gradient(135deg, ${c1}99 0%, ${c2}59 45%, transparent 80%)`
+          : `linear-gradient(160deg, ${c1}38 0%, transparent 55%, ${c2}2e 130%)`,
+      };
+    };
+    let vars = {};
     if (th.startsWith('team:') || th.startsWith('teamM:')) {
       const team = (base.data?.teams ?? []).find((x) => x.id === Number(th.split(':')[1]));
-      if (team) return tinted(team.color_primary, team.color_secondary, th.startsWith('teamM:'));
+      if (team) vars = tinted(team.color_primary, team.color_secondary, th.startsWith('teamM:'));
+    } else if (th === 'f1') vars = tinted('#e10600', '#15151e', false);
+    else if (th === 'carbon') { accent = '#9aa0a6'; vars = { '--red': '#9aa0a6', '--red-ink': '#c3cad4', '--bg': '#101016', '--panel': '#1b1b24', '--panel-2': '#23232f', '--line': '#2e2e3d', background: 'linear-gradient(160deg, #2a2a38, #15151e 60%)' }; }
+    else if (th === 'hielo') vars = tinted('#2563eb', '#7dd3fc', false);
+    const mode = opts.ink || 'auto';
+    // Sin tema y en automático no se toca nada: ya manda el tema del sitio (claro u oscuro)
+    if (mode === 'auto' && !vars['--panel']) return vars;
+    const panelHex = vars['--panel'] || '#1f1f2b';
+    let textCol, mutedCol, faintCol, redInk = vars['--red-ink'];
+    if (mode === 'light') { textCol = '#f4f4f7'; mutedCol = '#b6b6c8'; faintCol = '#9090a6'; }
+    else if (mode === 'dark') { textCol = '#15151e'; mutedCol = '#45455c'; faintCol = '#6f6f88'; }
+    else if (mode === 'custom') {
+      textCol = /^#[0-9a-f]{6}$/i.test(String(opts.inkCustom || '')) ? opts.inkCustom : '#ffffff';
+      mutedCol = blend(textCol, panelHex, 68); faintCol = blend(textCol, panelHex, 45);
+    } else {
+      const darkBg = lum(panelHex) < 0.25;
+      if (darkBg) { textCol = '#f4f4f7'; mutedCol = '#b6b6c8'; faintCol = '#9090a6'; }
+      else { textCol = '#15151e'; mutedCol = '#45455c'; faintCol = '#6f6f88'; }
+      redInk = accent;
+      for (const p of [70, 55, 40, 25]) { if (contrast(redInk, panelHex) >= 3) break; redInk = blend(accent, darkBg ? '#ffffff' : '#15151e', p); }
     }
-    if (th === 'f1') return tinted('#e10600', '#15151e', false);
-    if (th === 'carbon') return { '--red': '#9aa0a6', '--red-ink': '#c3cad4', '--bg': '#101016', '--panel': '#1b1b24', '--panel-2': '#23232f', '--line': '#2e2e3d', background: 'linear-gradient(160deg, #2a2a38, #15151e 60%)' };
-    if (th === 'hielo') return tinted('#2563eb', '#7dd3fc', false);
-    return {};
-  }, [opts.theme, base.data]);
+    return { ...vars, '--text': textCol, '--muted': mutedCol, '--faint': faintCol, ...(redInk ? { '--red-ink': redInk } : {}), color: textCol };
+  }, [opts.theme, opts.ink, opts.inkCustom, base.data]);
 
   // ── Reloj: en vivo o repetición
   const finished = sim.status === 'terminada' || Date.now() > endMs + BROADCAST_DELAY_MS || instant;
@@ -305,7 +334,7 @@ function DashboardInner({ sim, flags }) {
   const layout = opts.layout || 'clasico';
   const sideHidden = layout === 'solo';
   return (
-    <div className={'live dash' + (opts.theme ? ' dash-themed' : '')} style={dashTheme}>
+    <div className={'live dash' + (opts.theme ? ' dash-themed' : '') + ((opts.ink === 'dark' || (opts.ink === 'custom' && opts.inkCustom && !isLight(opts.inkCustom))) ? ' dash-ink-dark' : '')} style={dashTheme}>
       <header className="live-head dash-head">
         <div className="wrap">
           <div>
@@ -334,6 +363,19 @@ function DashboardInner({ sim, flags }) {
                       {b.teams.map((t) => <option key={'m' + t.id} value={`teamM:${t.id}`}>{t.name} metálico</option>)}
                     </optgroup>
                   </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="dink">Color de las letras</label>
+                  <select id="dink" value={opts.ink || 'auto'} onChange={(e) => setOpt('ink', e.target.value)}>
+                    <option value="auto">Automático (según el tema)</option>
+                    <option value="light">Claro</option>
+                    <option value="dark">Oscuro</option>
+                    <option value="custom">A elección</option>
+                  </select>
+                  {(opts.ink || 'auto') === 'custom' && (
+                    <input type="color" aria-label="Color de las letras a elección" value={/^#[0-9a-f]{6}$/i.test(String(opts.inkCustom || '')) ? opts.inkCustom : '#ffffff'} onChange={(e) => setOpt('inkCustom', e.target.value)} style={{ width: '100%', height: 36, marginTop: 6, padding: 0, border: '1px solid var(--line)', borderRadius: 6, background: 'var(--panel-2)' }} />
+                  )}
+                  <p className="hint" style={{ margin: '4px 0 0' }}>En automático las letras se aclaran u oscurecen para que se lean sobre el fondo del tema.</p>
                 </div>
                 <div className="field">
                   <label htmlFor="dlay">Distribución</label>
