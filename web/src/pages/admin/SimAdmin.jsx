@@ -57,9 +57,14 @@ function SessionRow({ race, session, row, sim, onSaved, onSeal, onCancel, busy, 
         try { detail = (await error.context?.json())?.error ?? detail; } catch { /* sin detalle */ }
         throw new Error(detail);
       }
-      if (data?.skipped) throw new Error('Ya existe la noticia de esta sesión (queda pendiente en Noticias).');
       if (data?.error) throw new Error(data.error);
+      if (data?.skipped && !data?.image_url) throw new Error(data?.image_error ? `Ya existe la noticia; la foto falló: ${data.image_error}` : 'Ya existe la noticia de esta sesión (queda pendiente en Noticias).');
+      return data;
     }, 'Noticia de la sesión creada: queda pendiente de aprobación en Noticias.');
+    if (ok && typeof ok === 'object') {
+      if (ok.image_error) saver.setMsg({ err: true, t: `Noticia creada, pero sin foto: ${ok.image_error}` });
+      else if (ok.skipped) saver.setMsg({ t: 'La noticia ya existía: se le agregó la foto.' });
+    }
     if (ok) onSaved();
   };
   return (
