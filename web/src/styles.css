@@ -1157,7 +1157,9 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .dash-top .dash-clock { gap: 8px; }
 .dash-top .dash-clock .mono { font-size: 1.15rem; }
 .dash-theme { position: relative; }
-.dash-theme-panel { position: absolute; right: 0; top: calc(100% + 8px); width: 300px; max-width: 90vw; z-index: 80; }
+.dash-theme-panel { position: absolute; right: 0; top: calc(100% + 8px); width: 300px; max-width: 90vw; z-index: 80; color: var(--text); background: var(--panel); }
+.dash-theme-panel select { color: var(--text); background: var(--panel-2); }
+.dash-theme-panel label, .dash-theme-panel p { color: inherit; }
 .dash-theme-panel .check { display: flex; margin: 4px 0; }
 .map3d-minimap { position: absolute; width: 200px; max-width: 44%; background: rgba(10, 10, 16, 0.78); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; z-index: 6; touch-action: none; }
 .map3d-minimap-head { display: flex; justify-content: space-between; align-items: center; cursor: grab; color: #fff; font-size: 0.8rem; margin-bottom: 4px; user-select: none; }
