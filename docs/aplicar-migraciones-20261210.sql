@@ -14,9 +14,11 @@
 --   12) 20261210000089_data_circuitos.sql
 --   13) 20261211000090_valoraciones_sin_companero.sql
 --   14) 20261211000091_descalificar_piloto_admin.sql
--- Se puede pegar todo junto: son 14 migraciones independientes.
+--   15) 20261211000092_comunidad_edicion_y_cuentas_piloto.sql
+--   16) 20261211000093_noticia_jeddah_polemica.sql
+-- Se puede pegar todo junto: son 16 migraciones independientes.
 --
--- Generado: 2026-12-11T23:43:51.872Z
+-- Generado: 2026-12-12T02:31:32.901Z
 -- ─────────────────────────────────────────────────────────────
 -- 20261210000078_chat_privado_y_defensa.sql
 -- ─────────────────────────────────────────────────────────────
@@ -1069,3 +1071,53 @@ begin
 end $$;
 revoke all on function public.admin_undisqualify_driver(smallint, text, smallint) from public, anon;
 grant execute on function public.admin_undisqualify_driver(smallint, text, smallint) to authenticated;
+;
+
+-- ─────────────────────────────────────────────────────────────
+-- 20261211000092_comunidad_edicion_y_cuentas_piloto.sql
+-- ─────────────────────────────────────────────────────────────
+-- Comunidad: un admin ya no edita posteos de equipos ajenos. Edita sólo el jefe del
+-- equipo dueño del posteo; los posteos de la cuenta oficial (slug 'cmsf1') los puede
+-- editar un admin. Borrar sigue igual (dueño o admin, por moderación).
+drop policy if exists "social edita su equipo o admin" on public.social_posts;
+create policy "social edita su equipo u oficial" on public.social_posts for update to authenticated
+  using (((select private.my_role()) = 'jefe' and team_id = (select private.my_team()))
+      or ((select private.is_admin()) and team_id = (select id from public.teams where slug = 'cmsf1')))
+  with check (((select private.my_role()) = 'jefe' and team_id = (select private.my_team()))
+      or ((select private.is_admin()) and team_id = (select id from public.teams where slug = 'cmsf1')));
+
+-- Cuentas de jefes/admins que además son pilotos: se les carga su driver_id en el perfil
+-- (sólo si todavía no tienen piloto vinculado). Casos puntuales pedidos:
+update public.profiles set driver_id = 28 where driver_id is null and role = 'admin' and team_id = 2; -- TyC Diablo (admin y piloto de Inferno Diablo)
+update public.profiles set driver_id = 22 where driver_id is null and role = 'jefe' and team_id = 5;  -- Pou Soviético
+update public.profiles set driver_id = 29 where driver_id is null and role = 'jefe' and team_id = 22; -- TyC Micho
+update public.profiles set driver_id = 45 where driver_id is null and role = 'jefe' and team_id = 20; -- Merentielismo
+update public.profiles set driver_id = 38 where driver_id is null and role = 'jefe' and team_id = 19; -- Futbolero CAI
+update public.profiles set driver_id = 52 where driver_id is null and role = 'jefe' and team_id = 23; -- TyC Careta
+update public.profiles set driver_id = 19 where driver_id is null and role = 'jefe' and team_id = 4;  -- Meme Fútbol
+update public.profiles set driver_id = 63 where driver_id is null and role = 'jefe' and team_id = 21; -- Hinchada C.F.C
+-- Barrido general: cualquier otra cuenta de jefe/admin cuyo nombre visible sea el de un
+-- piloto activo de su mismo equipo queda vinculada (p. ej. Claude, equipo 16).
+update public.profiles p set driver_id = d.id
+from public.drivers d
+where p.driver_id is null and p.role in ('jefe', 'admin') and d.active
+  and p.team_id = d.team_id and lower(p.display_name) = lower(d.name);
+;
+
+-- ─────────────────────────────────────────────────────────────
+-- 20261211000093_noticia_jeddah_polemica.sql
+-- ─────────────────────────────────────────────────────────────
+-- Actualización de la noticia del triunfo de TyC Diablo en Jeddah (id 34, ya publicada):
+-- se le agrega al final la explicación de la polémica por las valoraciones y la resolución final.
+update public.news
+set body = coalesce(body, '') || $nota$
+
+Actualización (11/12): la polémica y la resolución final
+
+La victoria de TyC Diablo en Jeddah quedó envuelta en una polémica que la propia comunidad llevó a revisión: en el archivo público de la carrera, el piloto de Inferno Diablo figuraba con 95,3 de valoración y su compañero TyC Real con 94,9, por encima de los 93 y 92 de sus fichas públicas, y circularon versiones sobre un ritmo en Bahréin incompatible con el resto. La Dirección investigó los datos completos —entradas selladas por hash antes de largar, vueltas transmitidas, resultados e historial de valoraciones— y el 11 de diciembre dictó la resolución final del caso, que se desestima la denuncia y confirma ambos resultados.
+
+El veredicto se apoya en que el número del archivo no es la valoración pública, sino la suma de tres componentes iguales para todos: la valoración de la ficha (93 de Diablo, 92 de Real), un ajuste por los atributos del piloto, y un bono por el setup guardado por el equipo ese fin de semana, que va de −4 a +3 y en el equipo de Inferno rindió +2,3 y +1,9 por haber afinado bien el auto en las prácticas —el mismo bono, +2,3, obtuvo Pou Soviético, segundo en Jeddah a apenas 0,271 s de Diablo—. En Bahréin, la ventaja de 54,7 s se explicó por el desgaste: Diablo paró en la vuelta 17 y corrió con goma dura fresca, mientras Meme Fútbol estiró ese compuesto hasta la vuelta 40; hasta la mitad de carrera, ambos rodaban prácticamente empatados.
+
+Además, la re-simulación independiente de la carrera reproduce exactamente el hash oficial del resultado, lo que descarta cualquier alteración posterior. La valoración dinámica —que sube o baja el puntaje de cada piloto después de cada gran premio según su remontada, el podio, la vuelta rápida y los abandonos, con topes de ±2 por carrera— estaba activa y visible, con historial público en la ficha de cada piloto. Con la resolución firme, no hay descalificaciones: el campeonato sigue su curso y la documentación completa del caso quedó a disposición en el registro público y en la página de verificación de carreras.
+$nota$
+where id = 34 and coalesce(body, '') not like '%Actualización (11/12): la polémica%';

@@ -71,7 +71,10 @@ export default function SocialPost({ post, team, session, me, liked, saved, onCh
   const [keep, setKeep] = useState([]);
   const [efiles, setEfiles] = useState([]);
   const isAdmin = me?.role === 'admin';
-  const canManage = isAdmin || (me?.role === 'jefe' && me?.team_id === post.team_id);
+  // Editar sólo el dueño (jefe de su equipo); los posteos de la cuenta oficial los edita un admin.
+  // Borrar también lo puede hacer un admin (moderación).
+  const canEdit = (me?.role === 'jefe' && me?.team_id === post.team_id) || (isAdmin && team?.slug === 'cmsf1');
+  const canDelete = isAdmin || (me?.role === 'jefe' && me?.team_id === post.team_id);
   const paths = pathsOf(post);
   const cur = Math.min(idx, Math.max(0, paths.length - 1));
 
@@ -144,10 +147,10 @@ export default function SocialPost({ post, team, session, me, liked, saved, onCh
           <LogoPlate team={team} small />
           <span><strong>{team?.name ?? post.author_name}</strong><small>Publicó {post.author_name} · {fmtStamp(post.created_at)}</small></span>
         </Link>
-        {canManage && (
+        {(canEdit || canDelete) && (
           <span>
-            <button type="button" className="social-text-btn" disabled={busy !== null} onClick={openEdit}>Editar</button>
-            <button type="button" className="social-text-btn" disabled={busy !== null} onClick={remove}>Borrar</button>
+            {canEdit && <button type="button" className="social-text-btn" disabled={busy !== null} onClick={openEdit}>Editar</button>}
+            {canDelete && <button type="button" className="social-text-btn" disabled={busy !== null} onClick={remove}>Borrar</button>}
           </span>
         )}
       </header>
