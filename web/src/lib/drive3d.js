@@ -15,8 +15,8 @@ export function buildDrive(P, Lm, halfRoad, baseLapMs) {
   const nx = T.map((t) => -t.z), nz = T.map((t) => t.x);
   const limAt = (i) => (Array.isArray(halfRoad) ? halfRoad[i] : halfRoad) - 1.4;
   const o = new Float64Array(N);
-  // Suavizado por escalas: primero curvas largas, después el detalle
-  for (const h of [12, 6, 3, 2, 1]) {
+  // Suavizado por escalas: primero curvas largas (abre mucho antes de la curva), después el detalle
+  for (const h of [24, 12, 6, 3, 2, 1]) {
     for (let it = 0; it < 120; it++) {
       for (let i = 0; i < N; i++) {
         const a = (i - h + N) % N, b = (i + h) % N;
@@ -27,8 +27,12 @@ export function buildDrive(P, Lm, halfRoad, baseLapMs) {
       }
     }
   }
-  // Suavizado final para que el volante no dé tirones
-  const off = Array.from(o, (_, i) => { let x = 0; for (let j = -3; j <= 3; j++) x += o[(i + j + N) % N]; return x / 7; });
+  // Suavizado final (dos pasadas) para que el volante no dé tirones; se re-acota al asfalto
+  let off = Array.from(o);
+  for (let pass = 0; pass < 2; pass++) {
+    const src = off;
+    off = src.map((_, i) => { let x = 0; for (let j = -4; j <= 4; j++) x += src[(i + j + N) % N]; const lim = limAt(i); return Math.max(-lim, Math.min(lim, x / 9)); });
+  }
   // Curvatura de la trazada
   const Q = P.map((p, i) => new THREE.Vector3(p.x + nx[i] * off[i], p.y, p.z + nz[i] * off[i]));
   const k = Math.max(1, Math.round(12 / ds));

@@ -621,7 +621,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       } else if (camMode === 'chase') {
         // Atada al auto (su rumbo ya está suavizado): no se queda atrás aunque el video vaya a saltos
         const car = meshes.get(target); car.updateMatrixWorld();
-        camPos.copy(car.localToWorld(v.set(0, 2.5, -8.5)));
+        camPos.copy(car.localToWorld(v.set(0, 3.4, -10.5)));
         camLook.copy(car.localToWorld(v.set(0, 0.9, 10))); fov = 60;
       } else if (camMode === 'onboard') {
         // T-cam: arriba de la toma de aire, detrás de la cabeza del piloto; se ven la trompa, el halo y las ruedas delanteras

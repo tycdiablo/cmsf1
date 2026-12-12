@@ -4,6 +4,7 @@ import { useBase } from '../../lib/data';
 import { slugify } from '../../lib/format';
 import { Loading } from '../../components/ui';
 import { useSaver, Field, clean } from './shared';
+import { useQuery, must } from '../../lib/useQuery';
 import DrsZones from '../../components/DrsZones';
 
 function TrackPreview({ path, viewBox, drs }) {
@@ -46,6 +47,26 @@ export default function CircuitsAdmin() {
   const b = base.data;
   const set = (k) => (e) => setEdit({ ...edit, [k]: e.target.value });
   const setTyre = (k) => (e) => setEdit({ ...edit, tyre_life: { ...(edit.tyre_life ?? {}), [k]: e.target.value } });
+  // Duración de neumáticos: se carga en % de la carrera simulada; la vista puede mostrar vueltas
+  // (convertidas con las vueltas reales del circuito × el % de distancia del reglamento).
+  const [tyreUnit, setTyreUnit] = useState('pct');
+  const stQ = useQuery('settings', async () => supabase.from('settings').select('*').single().then(must));
+  const distPct = Number(stQ.data?.race_distance_pct) || 28;
+  const simLaps = Math.max(1, Math.round((Number(edit?.laps) || 57) * distPct / 100));
+  const tyreShown = (k) => {
+    const v = edit?.tyre_life?.[k];
+    if (v === '' || v == null) return '';
+    const p = Number(v);
+    if (!Number.isFinite(p)) return '';
+    return tyreUnit === 'pct' ? String(p) : String(Math.round((p / 100) * simLaps * 10) / 10);
+  };
+  const setTyreUnitVal = (k) => (e) => {
+    const v = e.target.value;
+    if (v === '' || tyreUnit === 'pct') return setTyre(k)(e);
+    const n = Number(String(v).replace(',', '.'));
+    if (!Number.isFinite(n)) return;
+    setEdit({ ...edit, tyre_life: { ...(edit.tyre_life ?? {}), [k]: String(Math.round((n / simLaps) * 1000) / 10) } });
+  };
 
   const fromSvg = async (file) => {
     const text = await file.text();
@@ -113,15 +134,19 @@ export default function CircuitsAdmin() {
             <Field id="cpl" label="Pérdida en boxes (s)" hint="Pasar por el pit lane, sin la detención. 21 si falta."><input id="cpl" type="number" step="0.1" min="5" max="60" value={edit.pit_loss_s} onChange={set('pit_loss_s')} /></Field>
             <Field id="ctu" label="Cantidad de curvas"><input id="ctu" type="number" min="1" max="40" value={edit.turns} onChange={set('turns')} /></Field>
           </div>
-          <p className="faint" style={{ margin: '2px 0', fontSize: '0.85rem' }}>Duración de cada neumático en este circuito (% de la carrera simulada hasta el bajón)</p>
-          <div className="form-row">
-            <Field id="tlS" label="Blando (%)" hint="Def. 30"><input id="tlS" type="number" min="5" max="200" step="1" value={edit.tyre_life?.S ?? ''} onChange={setTyre('S')} placeholder="30" /></Field>
-            <Field id="tlM" label="Medio (%)" hint="Def. 50"><input id="tlM" type="number" min="5" max="200" step="1" value={edit.tyre_life?.M ?? ''} onChange={setTyre('M')} placeholder="50" /></Field>
-            <Field id="tlH" label="Duro (%)" hint="Def. 72"><input id="tlH" type="number" min="5" max="200" step="1" value={edit.tyre_life?.H ?? ''} onChange={setTyre('H')} placeholder="72" /></Field>
-            <Field id="tlI" label="Intermedio (%)" hint="Def. 60"><input id="tlI" type="number" min="5" max="200" step="1" value={edit.tyre_life?.I ?? ''} onChange={setTyre('I')} placeholder="60" /></Field>
-            <Field id="tlW" label="Lluvia (%)" hint="Def. 80"><input id="tlW" type="number" min="5" max="200" step="1" value={edit.tyre_life?.W ?? ''} onChange={setTyre('W')} placeholder="80" /></Field>
+          <div className="form-row" style={{ alignItems: 'end' }}>
+            <Field id="tlu" label="Duración de neumáticos en" hint={tyreUnit === 'laps' ? `Convertido a ${simLaps} vueltas de carrera simulada (${distPct} % de las reales).` : 'Porcentaje de la carrera simulada hasta el bajón.'}>
+              <select id="tlu" value={tyreUnit} onChange={(e) => setTyreUnit(e.target.value)}><option value="pct">% de la carrera</option><option value="laps">Vueltas</option></select>
+            </Field>
           </div>
-          <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>Vacío = valor por defecto del motor. Es % de la carrera simulada (no de la real): ej. duro 72 % en una carrera de 42 vueltas ≈ hasta la vuelta 30 antes del bajón.</p>
+          <div className="form-row">
+            <Field id="tlS" label={`Blando (${tyreUnit === 'pct' ? '%' : 'vueltas'})`} hint={tyreUnit === 'pct' ? 'Def. 30' : `Def. ${Math.round(simLaps * 0.3)}`}><input id="tlS" type="number" min="5" max="200" step="1" value={tyreShown('S')} onChange={setTyreUnitVal('S')} placeholder={tyreUnit === 'pct' ? '30' : String(Math.round(simLaps * 0.3))} /></Field>
+            <Field id="tlM" label={`Medio (${tyreUnit === 'pct' ? '%' : 'vueltas'})`} hint={tyreUnit === 'pct' ? 'Def. 50' : `Def. ${Math.round(simLaps * 0.5)}`}><input id="tlM" type="number" min="5" max="200" step="1" value={tyreShown('M')} onChange={setTyreUnitVal('M')} placeholder={tyreUnit === 'pct' ? '50' : String(Math.round(simLaps * 0.5))} /></Field>
+            <Field id="tlH" label={`Duro (${tyreUnit === 'pct' ? '%' : 'vueltas'})`} hint={tyreUnit === 'pct' ? 'Def. 72' : `Def. ${Math.round(simLaps * 0.72)}`}><input id="tlH" type="number" min="5" max="200" step="1" value={tyreShown('H')} onChange={setTyreUnitVal('H')} placeholder={tyreUnit === 'pct' ? '72' : String(Math.round(simLaps * 0.72))} /></Field>
+            <Field id="tlI" label={`Intermedio (${tyreUnit === 'pct' ? '%' : 'vueltas'})`} hint={tyreUnit === 'pct' ? 'Def. 60' : `Def. ${Math.round(simLaps * 0.6)}`}><input id="tlI" type="number" min="5" max="200" step="1" value={tyreShown('I')} onChange={setTyreUnitVal('I')} placeholder={tyreUnit === 'pct' ? '60' : String(Math.round(simLaps * 0.6))} /></Field>
+            <Field id="tlW" label={`Lluvia (${tyreUnit === 'pct' ? '%' : 'vueltas'})`} hint={tyreUnit === 'pct' ? 'Def. 80' : `Def. ${Math.round(simLaps * 0.8)}`}><input id="tlW" type="number" min="5" max="200" step="1" value={tyreShown('W')} onChange={setTyreUnitVal('W')} placeholder={tyreUnit === 'pct' ? '80' : String(Math.round(simLaps * 0.8))} /></Field>
+          </div>
+          <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>Vacío = valor por defecto del motor. Se guarda siempre como % de la carrera simulada: ej. duro 72 % en una carrera de 42 vueltas ≈ hasta la vuelta 30 antes del bajón.</p>
           <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>La carrera simulada dura el % de vueltas reales que diga el Reglamento (por defecto 28 %).</p>
           <Field id="ck" label="Tipo">
             <select id="ck" value={edit.kind} onChange={set('kind')}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
