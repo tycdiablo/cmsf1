@@ -168,8 +168,10 @@ Deno.serve(async (req) => {
       if (kind !== 'race_ratings') return json({ error: 'Secreto inválido para este pedido.' }, 403);
       serverMode = true;
       isAdmin = true;
-    } else {
-      const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+    }
+    let token = '';
+    if (!cronSecret) {
+      token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
       const { data: u } = await admin.auth.getUser(token);
       if (!u?.user) return json({ error: 'Tenés que iniciar sesión.' }, 401);
       const { data: p2 } = await admin.from('profiles').select('role, team_id, display_name').eq('id', u.user.id).single();
