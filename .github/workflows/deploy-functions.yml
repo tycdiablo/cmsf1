@@ -33,3 +33,12 @@ jobs:
         run: supabase functions deploy live-tick --project-ref ksbhhczhjxorextqynjc --no-verify-jwt --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      # ai-assist vive como 'ai-assist' (valoraciones IA: botón del panel y llamada automática
+      # desde la base) y como 'smooth-task' (lib/ai.js del resto del sitio). Se copia la carpeta
+      # al momento de desplegar para que haya una sola fuente de código.
+      - name: "Deploy ai-assist, smooth-task y press-room"
+        run: |
+          cp -r supabase/functions/ai-assist supabase/functions/smooth-task
+          supabase functions deploy ai-assist smooth-task press-room --project-ref ksbhhczhjxorextqynjc --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
