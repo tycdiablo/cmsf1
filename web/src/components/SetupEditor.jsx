@@ -61,11 +61,21 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
     setFb(data);
   });
   const askAi = () => run(async () => {
-    const { data, error } = await supabase.functions.invoke('smooth-task', { body: { kind: 'setup_help', race_id: raceId, driver_id: Number(driver), current: vals } });
+    // Un reintento ante fallos de red del gateway (la generación puede tardar y saturar el modelo)
+    let data = null, error = null;
+    for (let intento = 0; intento < 2 && !data; intento++) {
+      ({ data, error } = await supabase.functions.invoke('smooth-task', { body: { kind: 'setup_help', race_id: raceId, driver_id: Number(driver), current: vals } }));
+      if (!error && !data?.error) break;
+      if (error && !String(error.message || '').includes('Failed to send')) break;
+      data = null;
+    }
     if (error || data?.error) {
       // Si la IA no responde, se cae al preset recomendado para el circuito
+      let detalle = data?.error ?? null;
+      if (!detalle && error) { try { detalle = (await error.context.json()).error ?? null; } catch { /* sin cuerpo */ } }
+      detalle = detalle ?? (String(error?.message || '').includes('Failed to send') ? 'no se pudo contactar la función de IA' : error?.message) ?? 'error desconocido';
       setVals({ ...PRESETS[rec].v });
-      setAi({ fallback: true, text: `La IA no respondió (${data?.error ?? error?.message}). Te cargué el preset recomendado: ${PRESETS[rec].label}.` });
+      setAi({ fallback: true, text: `La IA no respondió (${detalle}). Te cargué el preset recomendado: ${PRESETS[rec].label}.` });
       return;
     }
     setVals(Object.fromEntries(SETUP.map(([k]) => [k, Math.max(0, Math.min(100, Math.round(Number(data.values?.[k] ?? vals[k] ?? 50))))])));

@@ -128,8 +128,8 @@ function wearPerLap(tyre, kind, trackC, wearF, extra = 1, lapScale = null) {
  * (el blando llega al bajón, ~70 %, al 30 % de la carrera; el medio al 50 % y el duro al 72 %), con los mismos
  * ajustes de ritmo, temperatura, auto y tandas largas que antes.
  */
-function raceWearPerLap(tyre, kind, trackC, wearF, extra, L) {
-  const life = (TYRES[tyre]?.life ?? 0.5) * Math.max(1, L);
+function raceWearPerLap(tyre, kind, trackC, wearF, extra, L, circuit) {
+  const life = tyreLifeOf(circuit, tyre) * Math.max(1, L);
   return (70 / life) * (wearPerLapV1(tyre, kind, trackC, wearF, extra) / (WEAR_BASE[tyre] ?? 2));
 }
 function wearPerLapV1(tyre, kind, trackC, wearF, extra = 1) {
@@ -149,7 +149,7 @@ function usedWearIn(input, tyre, age, id, L = null) {
     const lo = clamp(Math.round(Number(ul[0]) || 0), 0, 100), hi = clamp(Math.round(Number(ul[1]) || lo), lo, 100);
     return 100 - (lo + ((id * 31 + age * 7 + tyre.charCodeAt(0)) % (hi - lo + 1)));
   }
-  if (L && input.features?.race_v2) return Math.round(Math.max(0, age) * (70 / ((TYRES[tyre]?.life ?? 0.5) * Math.max(1, L))) * 0.9 * 10) / 10;
+  if (L && input.features?.race_v2) return Math.round(Math.max(0, age) * (70 / (tyreLifeOf(input.circuit, tyre) * Math.max(1, L))) * 0.9 * 10) / 10;
   return usedWear(tyre, age, lapScaleOf(input));
 }
 
@@ -162,6 +162,9 @@ export const TYRES = {
   I: { name: 'intermedio', offset: 0, deg: 30, life: 0.6 },
   W: { name: 'lluvia', offset: 0, deg: 20, life: 0.8 },
 };
+/** Vida útil por compuesto de ESTE circuito (fracción de la carrera): la cargan los admins en
+ * Panel → Circuitos (circuits.tyre_life); si falta un compuesto, manda el valor por defecto de arriba. */
+const tyreLifeOf = (circuit, t) => { const v = Number(circuit?.tyre_life?.[t]); return Number.isFinite(v) && v > 0 ? v : TYRES[t].life; };
 /** Planes que pueden elegir los jefes de equipo (mismos que evalúa el optimizador). */
 export const PLANS = {
   MH: [['M', 0.48], ['H', 1]],
@@ -329,7 +332,7 @@ function autoPlan(seed, c, ctx, input) {
   const cost = (plan) => {
     let total = 0, from = 0;
     plan.forEach(([t, until], i) => {
-      const to = Math.round(L * until), life = TYRES[t].life * L;
+      const to = Math.round(L * until), life = tyreLifeOf(ctx.circuit, t) * L;
       for (let a = 0; a < to - from; a++) total += TYRES[t].offset + TYRES[t].deg * ctx.degScale * c.wearF * a + (a > life ? (a - life) * 300 : 0);
       if (i > 0) total += ctx.circuit.pit_loss_ms;
       from = to;
@@ -545,7 +548,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
     const rng = rngFor(seed, KEY.lap, st.id, lap, s);
     const p = cc.profile;
     const fuel = (1 - (lap - 1) / L) * (2600 - cc.car.efficiency * 6);
-    const life = TYRES[st.tyre].life * L;
+    const life = tyreLifeOf(ctx.circuit, st.tyre) * L;
     const paceDeg = st.pace === 'push' ? 1.4 : st.pace === 'conserve' ? 0.65 : 1;
     const tw = input.features?.tyre_wear;
     const degMs = tw ? wearMs(st.tyre, (st.wear ?? 0) + (st.wearX ?? 0) * 2) : TYRES[st.tyre].deg * ctx.degScale * cc.wearF * paceDeg * (st.age + (st.wearX ?? 0)) * (1 + (w.track_c - 30) * 0.012) * prepF(cc, st.tyre);
@@ -812,7 +815,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
     if (input.features?.tyre_wear) {
       const wl = ctx.weather[Math.min(lap, ctx.weather.length) - 1];
       const wr = input.features?.race_v2
-        ? raceWearPerLap(st.tyre, 'race_' + (st.pace ?? 'normal'), wl.track_c, cc.wearF, prepF(cc, st.tyre), L)
+        ? raceWearPerLap(st.tyre, 'race_' + (st.pace ?? 'normal'), wl.track_c, cc.wearF, prepF(cc, st.tyre), L, input.circuit)
         : wearPerLap(st.tyre, 'race_' + (st.pace ?? 'normal'), wl.track_c, cc.wearF, prepF(cc, st.tyre), lapScaleOf(input));
       st.wear = Math.round(((st.wear ?? 0) + wr * (S.flag.kind === 'verde' ? 1 : 0.4)) * 10) / 10;
       if (input.features?.wear_v2) st.wearRate = Math.round(wr * 100) / 100; // % por vuelta a este ritmo (lo muestra el muro de boxes)
@@ -906,7 +909,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       const dec = activeDecisions(decisions, c.id, t);
       let want = null;
       if (dec.box && dec.boxT !== c.usedBoxT) { want = dec.box.tyre ?? null; c.usedBoxT = dec.boxT; }
-      else if (!dec.manual && c.age > TYRES[c.tyre].life * L * 0.35) want = nextDry(c);
+      else if (!dec.manual && c.age > tyreLifeOf(input.circuit, c.tyre) * L * 0.35) want = nextDry(c);
       if (want && TYRES[want] && !c.pitThisLap) {
         const from = c.tyre;
         if (c.bag) { returnSet(c.bag, c.tyre, c.age); const got = takeSet(c.bag, want, true); c.tyre = got.tyre; c.age = got.age; }

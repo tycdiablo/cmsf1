@@ -109,6 +109,9 @@ export const TYRES = {
   I: { name: 'intermedio', offset: 0, deg: 30, life: 0.6 },
   W: { name: 'lluvia', offset: 0, deg: 20, life: 0.8 },
 };
+/** Vida útil por compuesto de ESTE circuito (fracción de la carrera): la cargan los admins en
+ * Panel → Circuitos (circuits.tyre_life); si falta un compuesto, manda el valor por defecto de arriba. */
+const tyreLifeOf = (circuit, t) => { const v = Number(circuit?.tyre_life?.[t]); return Number.isFinite(v) && v > 0 ? v : TYRES[t].life; };
 const DRY = ['S', 'M', 'H'];
 
 /** Penalización (ms) de un compuesto según la humedad de la pista (0 = seca, 1 = muy mojada). */
@@ -259,7 +262,7 @@ function planStrategy(rng, c, ctx) {
     plan.forEach(([t, until], i) => {
       const to = Math.round(L * until);
       const n = to - from;
-      const life = TYRES[t].life * L;
+      const life = tyreLifeOf(ctx.circuit, t) * L;
       for (let a = 0; a < n; a++) {
         total += TYRES[t].offset + TYRES[t].deg * ctx.degScale * wearF * a + (a > life ? (a - life) * 300 : 0);
       }
@@ -609,7 +612,7 @@ function simulateRace(input, seedHex) {
     const proposals = running.map((s, idx) => {
       const c = s.c, p = c.profile;
       const fuel = (1 - (lap - 1) / L) * (2600 - c.car.efficiency * 6);
-      const life = TYRES[s.tyre].life * L;
+      const life = tyreLifeOf(circuit, s.tyre) * L;
       const degMs = TYRES[s.tyre].deg * degScale * c.wearF * s.age * (1 + (wx.track_c - 30) * 0.012);
       const cliff = s.age > life ? (s.age - life) * 380 * c.wearF : 0;
       let t = circuit.base_lap_ms - c.carDelta - (p.pace - 70) * k.driver + fuel
@@ -648,7 +651,7 @@ function simulateRace(input, seedHex) {
         want = w < 0.08 ? (lap > L * 0.6 ? 'S' : 'M') : null;
       } else if (!need && nextStint && lap < L - 1) {
         const target = nextStint ? s.plan.stints[s.stint].until : L;
-        const life = TYRES[s.tyre].life * L;
+        const life = tyreLifeOf(circuit, s.tyre) * L;
         // Undercut: sólo si está trabado varias vueltas, cerca de la ventana y el equipo se la juega
         const undercut = s.stuck >= 3 && lap >= target - 2 && lap >= 3 && rng.chance(0.4);
         const cheap = (sc > 0 || vsc > 0) && lap >= target - 4;

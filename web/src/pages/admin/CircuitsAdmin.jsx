@@ -45,6 +45,7 @@ export default function CircuitsAdmin() {
   if (!base.data) return <Loading />;
   const b = base.data;
   const set = (k) => (e) => setEdit({ ...edit, [k]: e.target.value });
+  const setTyre = (k) => (e) => setEdit({ ...edit, tyre_life: { ...(edit.tyre_life ?? {}), [k]: e.target.value } });
 
   const fromSvg = async (file) => {
     const text = await file.text();
@@ -63,12 +64,18 @@ export default function CircuitsAdmin() {
     let drs;
     try { drs = JSON.parse(edit.drs_zones || '[]'); } catch { s.setMsg({ err: true, t: 'Las zonas de DRS no son JSON válido.' }); return; }
     const corners = edit.corners.split('\n').map((x) => x.trim()).filter(Boolean);
+    const tyreLife = {};
+    for (const k of ['S', 'M', 'H', 'I', 'W']) {
+      const v = Number(String(edit.tyre_life?.[k] ?? '').trim().replace(',', '.'));
+      if (Number.isFinite(v) && v > 0) tyreLife[k] = Math.min(2, Math.max(0.05, v / 100));
+    }
     const row = clean({
       name: edit.name.trim(), country: edit.country, city: edit.city, kind: edit.kind,
       length_km: toKm(edit.length_km), laps: edit.laps ? Number(edit.laps) : null,
       overtaking: Number(edit.overtaking), base_lap_s: toSeconds(edit.base_lap_s),
       pit_loss_s: edit.pit_loss_s ? Number(edit.pit_loss_s) : null, turns: edit.turns ? Number(edit.turns) : null,
       layout_path: edit.layout_path, layout_viewbox: edit.layout_viewbox, drs_zones: drs, corners,
+      ...(Object.keys(tyreLife).length ? { tyre_life: tyreLife } : {}),
     });
     const ok = edit.id ? await s.run(() => supabase.from('circuits').update(row).eq('id', edit.id))
       : await s.run(() => supabase.from('circuits').insert({ ...row, slug: slugify(row.name) }));
@@ -78,13 +85,13 @@ export default function CircuitsAdmin() {
   return (
     <div className="grid side">
       <div className="grid">
-        <div><button className="btn" onClick={() => setEdit({ name: '', kind: 'mixto', overtaking: 50, drs_zones: '[]', corners: '', pit_loss_s: '', turns: '' })}>Nuevo circuito</button></div>
+        <div><button className="btn" onClick={() => setEdit({ name: '', kind: 'mixto', overtaking: 50, drs_zones: '[]', corners: '', pit_loss_s: '', turns: '', tyre_life: {} })}>Nuevo circuito</button></div>
         {s.msg}
         <div className="list-admin">
           {b.circuits.map((c) => (
             <div key={c.id}>
               <span><strong>{c.name}</strong> <span className="muted">{c.country}</span> {c.layout_path ? <span className="tag">con trazado</span> : <span className="tag red">sin trazado</span>}</span>
-              <button className="btn small dark" onClick={() => setEdit({ ...c, country: c.country ?? '', city: c.city ?? '', length_km: c.length_km ?? '', laps: c.laps ?? '', base_lap_s: c.base_lap_s ?? '', pit_loss_s: c.pit_loss_s ?? '', turns: c.turns ?? '', layout_path: c.layout_path ?? '', layout_viewbox: c.layout_viewbox ?? '', drs_zones: JSON.stringify(c.drs_zones), corners: (c.corners ?? []).map((x) => (typeof x === 'string' ? x : x?.nombre ?? x?.name ?? '')).filter(Boolean).join('\n') })}>Editar</button>
+              <button className="btn small dark" onClick={() => setEdit({ ...c, country: c.country ?? '', city: c.city ?? '', length_km: c.length_km ?? '', laps: c.laps ?? '', base_lap_s: c.base_lap_s ?? '', pit_loss_s: c.pit_loss_s ?? '', turns: c.turns ?? '', layout_path: c.layout_path ?? '', layout_viewbox: c.layout_viewbox ?? '', drs_zones: JSON.stringify(c.drs_zones), tyre_life: Object.fromEntries(['S', 'M', 'H', 'I', 'W'].map((k) => [k, c.tyre_life?.[k] != null ? String(Math.round(Number(c.tyre_life[k]) * 1000) / 10) : ''])), corners: (c.corners ?? []).map((x) => (typeof x === 'string' ? x : x?.nombre ?? x?.name ?? '')).filter(Boolean).join('\n') })}>Editar</button>
             </div>
           ))}
         </div>
@@ -106,6 +113,15 @@ export default function CircuitsAdmin() {
             <Field id="cpl" label="Pérdida en boxes (s)" hint="Pasar por el pit lane, sin la detención. 21 si falta."><input id="cpl" type="number" step="0.1" min="5" max="60" value={edit.pit_loss_s} onChange={set('pit_loss_s')} /></Field>
             <Field id="ctu" label="Cantidad de curvas"><input id="ctu" type="number" min="1" max="40" value={edit.turns} onChange={set('turns')} /></Field>
           </div>
+          <p className="faint" style={{ margin: '2px 0', fontSize: '0.85rem' }}>Duración de cada neumático en este circuito (% de la carrera simulada hasta el bajón)</p>
+          <div className="form-row">
+            <Field id="tlS" label="Blando (%)" hint="Def. 30"><input id="tlS" type="number" min="5" max="200" step="1" value={edit.tyre_life?.S ?? ''} onChange={setTyre('S')} placeholder="30" /></Field>
+            <Field id="tlM" label="Medio (%)" hint="Def. 50"><input id="tlM" type="number" min="5" max="200" step="1" value={edit.tyre_life?.M ?? ''} onChange={setTyre('M')} placeholder="50" /></Field>
+            <Field id="tlH" label="Duro (%)" hint="Def. 72"><input id="tlH" type="number" min="5" max="200" step="1" value={edit.tyre_life?.H ?? ''} onChange={setTyre('H')} placeholder="72" /></Field>
+            <Field id="tlI" label="Intermedio (%)" hint="Def. 60"><input id="tlI" type="number" min="5" max="200" step="1" value={edit.tyre_life?.I ?? ''} onChange={setTyre('I')} placeholder="60" /></Field>
+            <Field id="tlW" label="Lluvia (%)" hint="Def. 80"><input id="tlW" type="number" min="5" max="200" step="1" value={edit.tyre_life?.W ?? ''} onChange={setTyre('W')} placeholder="80" /></Field>
+          </div>
+          <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>Vacío = valor por defecto del motor. Es % de la carrera simulada (no de la real): ej. duro 72 % en una carrera de 42 vueltas ≈ hasta la vuelta 30 antes del bajón.</p>
           <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>La carrera simulada dura el % de vueltas reales que diga el Reglamento (por defecto 28 %).</p>
           <Field id="ck" label="Tipo">
             <select id="ck" value={edit.kind} onChange={set('kind')}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>

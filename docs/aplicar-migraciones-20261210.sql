@@ -17,9 +17,10 @@
 --   15) 20261211000092_comunidad_edicion_y_cuentas_piloto.sql
 --   16) 20261211000093_noticia_jeddah_polemica.sql
 --   17) 20261211000094_valoraciones_arabia.sql
--- Se puede pegar todo junto: son 17 migraciones independientes.
+--   18) 20261212000095_duracion_neumaticos_por_circuito.sql
+-- Se puede pegar todo junto: son 18 migraciones independientes.
 --
--- Generado: 2026-12-12T03:04:16.644Z
+-- Generado: 2026-12-12T16:46:52.495Z
 -- ─────────────────────────────────────────────────────────────
 -- 20261210000078_chat_privado_y_defensa.sql
 -- ─────────────────────────────────────────────────────────────
@@ -1169,3 +1170,15 @@ end $$;
 update public.rating_proposals
 set status = 'rechazada', reviewed_by_name = 'Sistema (migración 94: ya cargadas por fórmula)', reviewed_at = now()
 where sim_id = 59 and status = 'pendiente';
+;
+
+-- ─────────────────────────────────────────────────────────────
+-- 20261212000095_duracion_neumaticos_por_circuito.sql
+-- ─────────────────────────────────────────────────────────────
+-- Panel → Circuitos: duración de cada compuesto por circuito (fracción de la carrera
+-- simulada hasta el "bajón"/cliff de cada goma). Ej.: {"S":0.3,"M":0.5,"H":0.72,"I":0.6,"W":0.8}.
+-- Si es null o falta un compuesto, el motor usa sus valores por defecto (los de siempre).
+-- Lo leen live.js y engine.js vía input.circuit.tyre_life (lo arma simulate-race).
+alter table public.circuits add column if not exists tyre_life jsonb;
+
+comment on column public.circuits.tyre_life is 'Vida útil por compuesto como fracción de la carrera simulada (S/M/H/I/W). Null = defaults del motor.';

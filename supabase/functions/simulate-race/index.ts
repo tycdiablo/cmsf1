@@ -224,6 +224,8 @@ Deno.serve(async (req) => {
         base_lap_ms: baseLap, kind: circuit.kind,
         overtaking: circuit.overtaking, pit_loss_ms: Math.round(Number(circuit.pit_loss_s ?? 21) * 1000),
         corners, turns: circuit.turns ?? 14,
+        // Duración de cada compuesto en este circuito (Panel → Circuitos); si falta, el motor usa sus valores por defecto
+        ...(circuit.tyre_life ? { tyre_life: circuit.tyre_life } : {}),
         // Cantidad de zonas de DRS (las cargadas en Panel → Circuitos; si no hay, 2)
         ...(live && physicsOn.drs ? { drs_zones: Array.isArray(circuit.drs_zones) && circuit.drs_zones.length ? Math.min(4, circuit.drs_zones.length) : 2 } : {}),
       },
