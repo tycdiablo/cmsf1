@@ -15,3 +15,10 @@ Pasos que se usaron con Sakhir (modelo «Bahrain International Circuit», Sketch
 Si se cambia el trazado del circuito en el panel, el largo deja de coincidir con `path_len` y el modelo no se carga
 (para no mostrar los autos fuera de la pista): hay que repetir los pasos 2, 3 y 6.
 Los créditos (`credit`) se muestran debajo del mapa.
+
+Suzuka (modelo «Suzuka Circuit» de Sketchfab, 11/12/2026): el modelo viene fragmentado en miles de
+nodos y sin una malla única de pista, así que la alineación se hizo contra los prims de los materiales
+oscuros de asfalto (textura promedio <110 de brillo) en vez de un nodo fijo, y las alturas/ejes salieron
+de ese mismo conjunto. Ojo con la escala: los radios de muestreo van en unidades del modelo (~96 m por
+unidad), no en metros. Además se retiraron los nodos de fondo `sky_01_hillsfar*` (un disco y un anillo
+de cerros lejanos que tapaban el trazado) poniéndoles escala 0 en el JSON antes de comprimir.
