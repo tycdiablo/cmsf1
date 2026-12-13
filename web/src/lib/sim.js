@@ -177,6 +177,22 @@ export function carStates(byDriver, simT, gridIds) {
   return out;
 }
 
+/**
+ * Bandera roja en curso (carrera): la última roja ya transmitida sin reanudación (SC, VSC o verde) después.
+ * Mientras dura, los autos esperan en la calle de boxes: el motor los congela y en el mapa no deben quedar en la pista.
+ */
+export function redFlagNow(events, t) {
+  let red = null;
+  for (const e of [...events].sort((a, b) => a.t - b.t)) {
+    if (e.t > t) break;
+    if (e.kind === 'red') red = e;
+    else if (red && ['sc', 'vsc', 'green'].includes(e.kind)) red = null;
+  }
+  return red;
+}
+/** Lugar en la calle de boxes (fracción de la vuelta, justo antes de la línea) para el auto en la posición pos. */
+export const pitParkFrac = (pos) => ((((0.985 - ((pos ?? 20) - 1) * 0.0035) % 1) + 1) % 1);
+
 export function fmtMs(ms) {
   if (ms == null) return '—';
   const m = Math.floor(ms / 60000);

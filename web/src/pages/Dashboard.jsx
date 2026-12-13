@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionBestOrder } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionBestOrder, redFlagNow, pitParkFrac } from '../lib/sim';
 import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
@@ -195,19 +195,25 @@ function DashboardInner({ sim, flags }) {
   const cars = useMemo(() => {
     if (t < 0) return [];
     if (positions && !replay) {
-      return positions.cars.map((c) => {
+      const list = positions.cars.map((c) => {
         if (c.w === 'out' || c.w === 'fin') return isRace ? { id: c.id, frac: 0, laps: c.lap, kind: c.w === 'out' ? 'dnf' : 'fin', lap: c.lap } : null;
         const at = livePlace(c, freezeT(positions, t), lastSecs[c.id]?.secs, baseMs, isRace ? pitOut[c.id] ?? null : null);
         if (!at) return null;
         return { id: c.id, frac: at.progress, laps: c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: c.lap + 1, pit: !!at.pit, s: c.s ?? 0, t0: c.t0 != null ? Number(c.t0) : null };
       }).filter(Boolean);
+      // Bandera roja (carrera): en el mapa esperan formados en la calle de boxes, en el orden de carrera
+      if (isRace && redFlagNow(feed.events, t)) {
+        const order = list.filter((c) => c.kind === 'run').sort((a, b) => b.laps - a.laps);
+        order.forEach((c, i) => { c.frac = pitParkFrac(i + 1); c.pit = true; });
+      }
+      return list;
     }
     if (isRace) return carStates(byDriver, t, ids).map((c) => ({ id: c.id, frac: ((c.progress % 1) + 1) % 1, laps: c.progress, kind: c.status === 'dnf' ? 'dnf' : c.status === 'fin' ? 'fin' : 'run', lap: c.lap }));
     return ids.map((id) => {
       const at = locate(buildSchedule(byDriver.get(id) ?? [], baseMs, id), t);
       return at ? { id, frac: ((at.progress % 1) + 1) % 1, laps: at.progress, kind: at.kind } : null;
     }).filter(Boolean);
-  }, [byDriver, t, isRace, positions, replay, lastSecs, pitOut]);
+  }, [byDriver, t, isRace, positions, replay, lastSecs, pitOut, feed.events]);
 
   // Vuelta en curso de cada auto (sectores en tiempo real en la tabla)
   // Pilotos del equipo del jefe (para el setup desde el dashboard)

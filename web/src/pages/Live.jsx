@@ -4,7 +4,7 @@ import { useBase, useStandings, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS, raceLapAt } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS, raceLapAt, redFlagNow, pitParkFrac } from '../lib/sim';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import Stints from '../components/Stints';
 import { isLight } from '../lib/format';
@@ -270,8 +270,11 @@ function RaceLive() {
     const pos = Object.fromEntries(towerRows.map((r) => [r.id, r]));
     const pitOut = {};
     for (const e of feed.events) if (e.kind === 'pit' && e.t <= simT) for (const id of e.drivers ?? []) pitOut[id] = e.t;
+    // Bandera roja: todos esperan formados en la calle de boxes (en el orden de carrera)
+    const red = redFlagNow(feed.events, simT);
     return livePos.cars.map((c) => {
       if (c.w === 'out') return { ...(pos[c.id] ?? {}), id: c.id, status: 'dnf', progress: c.lap };
+      if (red && c.w !== 'fin') return { ...(pos[c.id] ?? {}), id: c.id, status: 'run', progress: c.lap + pitParkFrac(pos[c.id]?.pos), pit: true, red: true };
       const at = livePlace(c, freezeT(livePos, simT), lastSecs[c.id]?.secs, sim.input.circuit.base_lap_ms, pitOut[c.id] ?? null);
       return { ...(pos[c.id] ?? {}), id: c.id, status: c.w === 'fin' ? 'fin' : 'run', progress: c.lap + (at?.progress ?? 0), pit: !!at?.pit };
     });
