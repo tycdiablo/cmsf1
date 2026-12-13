@@ -301,7 +301,8 @@ function prepare(input, rng) {
   const circuit = input.circuit;
   const L = Math.max(3, circuit.laps);
   const teamName = Object.fromEntries((input.teams ?? []).map((t) => [t.id, t.name]));
-  const carOf = Object.fromEntries(input.cars.map((c) => [c.team_id, c]));
+  const carOf = Object.fromEntries(input.cars.filter((c) => c.driver_id == null).map((c) => [c.team_id, c]));
+  const carOfDriver = Object.fromEntries(input.cars.filter((c) => c.driver_id != null).map((c) => [c.driver_id, c]));
   const k = {
     car: circuit.base_lap_ms * 0.00032,
     driver: circuit.base_lap_ms * 0.00026,
@@ -310,7 +311,7 @@ function prepare(input, rng) {
   const setup = {};
   for (const t of [...new Set(input.drivers.map((d) => d.team_id))].sort((a, b) => a - b)) setup[t] = rng.n() * circuit.base_lap_ms * 0.0016;
   const cars = [...input.drivers].sort(byId).map((d) => {
-    const car = carOf[d.team_id] ?? { power: 50, drag: 50, downforce: 50, grip: 50, efficiency: 50, tyre_wear: 50, reliability: 50, pit_crew: 50 };
+    const car = carOfDriver[d.id] ?? carOf[d.team_id] ?? { power: 50, drag: 50, downforce: 50, grip: 50, efficiency: 50, tyre_wear: 50, reliability: 50, pit_crew: 50 };
     const form = rng.n() * circuit.base_lap_ms * 0.0026;
     return {
       id: d.id, name: d.name, team_id: d.team_id, team: teamName[d.team_id] ?? '',
@@ -521,7 +522,8 @@ function simulateRace(input, seedHex) {
   const L = Math.max(3, circuit.laps);
   const sprint = !!input.race.sprint;
   const teamName = Object.fromEntries((input.teams ?? []).map((t) => [t.id, t.name]));
-  const carOf = Object.fromEntries(input.cars.map((c) => [c.team_id, c]));
+  const carOf = Object.fromEntries(input.cars.filter((c) => c.driver_id == null).map((c) => [c.team_id, c]));
+  const carOfDriver = Object.fromEntries(input.cars.filter((c) => c.driver_id != null).map((c) => [c.driver_id, c]));
   const k = {
     car: circuit.base_lap_ms * 0.00032, // ms por punto de auto
     driver: circuit.base_lap_ms * 0.00026, // ms por punto de piloto
@@ -538,7 +540,7 @@ function simulateRace(input, seedHex) {
   const setup = {};
   for (const t of [...new Set(input.drivers.map((d) => d.team_id))].sort((a, b) => a - b)) setup[t] = rng.n() * circuit.base_lap_ms * 0.0016;
   const cars = [...input.drivers].sort(byId).map((d) => {
-    const car = carOf[d.team_id] ?? { power: 50, drag: 50, downforce: 50, grip: 50, efficiency: 50, tyre_wear: 50, reliability: 50, pit_crew: 50 };
+    const car = carOfDriver[d.id] ?? carOf[d.team_id] ?? { power: 50, drag: 50, downforce: 50, grip: 50, efficiency: 50, tyre_wear: 50, reliability: 50, pit_crew: 50 };
     const form = rng.n() * circuit.base_lap_ms * 0.0026;
     return {
       id: d.id, name: d.name, team_id: d.team_id, team: teamName[d.team_id] ?? '',

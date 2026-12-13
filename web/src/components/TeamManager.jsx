@@ -119,14 +119,22 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
       {parcActive && <div className="msg err" role="status"><strong>Parc fermé{parcUntil ? ` hasta que termine ${parcUntil}` : ''}.</strong> No se pueden instalar, prender ni apagar mejoras ni montar o sacar piezas, y el setup queda congelado hasta que termina la carrera. Sí podés diseñar mejoras nuevas, fabricar piezas y cambiar la estrategia de carrera (hasta que se arma la carrera). Las órdenes en vivo (boxes, rebufo, dejar pasar) se dan desde la transmisión.</div>}
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
       <div className="grid" style={{ gap: 16 }}>
-        {f('upgrade_toggle') && (
-          <Block title="Mejoras instaladas" hint={parcActive ? "Parc fermé: las mejoras quedan como están hasta que termine la carrera (no se pueden prender, apagar ni agregar)." : "Elegí cuáles usa el auto. Una mejora apagada no suma rendimiento (pero la plata ya está gastada). Se puede cambiar fuera del parc fermé."}>
+        {(f('upgrade_toggle') || installed.length > 0) && (
+          <Block title="Mejoras instaladas" hint={parcActive ? "Parc fermé: las mejoras quedan como están hasta que termine la carrera (no se pueden prender, apagar, agregar ni cambiar de auto)." : "Elegí en qué auto va cada mejora (en los dos o en el de un piloto) y cuáles usa. Una mejora apagada no suma rendimiento (pero la plata ya está gastada). Se puede cambiar fuera del parc fermé."}>
             {!installed.length ? <p className="muted">Todavía no instalaste ninguna mejora.</p> : (
               <ul className="toggles">
                 {installed.map((p) => (
                   <li key={p.id}>
                     <span><strong>{cat(p.catalog_id)?.name}</strong> <span className="tag">{cat(p.catalog_id)?.area}</span></span>
-                    <label className="switch"><input type="checkbox" checked={p.active} disabled={busy || parcActive} onChange={(e) => call(() => supabase.rpc('rd_toggle', { p_project: p.id, p_active: e.target.checked }), e.target.checked ? 'Mejora activada.' : 'Mejora desactivada.')} /><span>{p.active ? 'En uso' : 'Apagada'}</span></label>
+                    <span className="car-pick">
+                      <label className="sr-only" htmlFor={`rdcar${p.id}`}>Auto de la mejora</label>
+                      <select id={`rdcar${p.id}`} value={p.driver_id ?? ''} disabled={busy || parcActive}
+                        onChange={(e) => call(() => supabase.rpc('rd_assign', { p_project: p.id, p_driver: e.target.value ? Number(e.target.value) : null }), e.target.value ? `Mejora puesta sólo en el auto de ${drivers.find((x) => x.id === Number(e.target.value))?.name}.` : 'Mejora puesta en los dos autos.')}>
+                        <option value="">🚗🚗 En los dos autos</option>
+                        {drivers.map((x) => <option key={x.id} value={x.id}>🚗 Sólo en el auto de {x.name}</option>)}
+                      </select>
+                      {f('upgrade_toggle') && <label className="switch"><input type="checkbox" checked={p.active} disabled={busy || parcActive} onChange={(e) => call(() => supabase.rpc('rd_toggle', { p_project: p.id, p_active: e.target.checked }), e.target.checked ? 'Mejora activada.' : 'Mejora desactivada.')} /><span>{p.active ? 'En uso' : 'Apagada'}</span></label>}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -134,7 +142,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
           </Block>
         )}
 
-        {f('parts') && <PartsBlock d={d} canMake={canMake} cat={cat} busy={busy} parcActive={parcActive} call={call} />}
+        {f('parts') && <PartsBlock d={d} canMake={canMake} cat={cat} busy={busy} parcActive={parcActive} call={call} drivers={drivers} />}
 
         {(f('setups') || f('session_control') || f('tow') || f('race_strategy')) && !d.next && <Block title="Fin de semana"><p className="muted">No hay una próxima carrera cargada.</p></Block>}
 
@@ -151,14 +159,16 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
 }
 
 // ───────────── Piezas
-function PartsBlock({ d, canMake, cat, busy, parcActive, call }) {
+function PartsBlock({ d, canMake, cat, busy, parcActive, call, drivers }) {
   const [sel, setSel] = useState('');
+  const [carFor, setCarFor] = useState({}); // pieza → auto elegido para montarla
+  const who = (id) => drivers.find((x) => x.id === id)?.name;
   const [qty, setQty] = useState(1);
   const c = cat(Number(sel));
   const live = d.units.filter((u) => u.status !== 'gastada');
   const ready = (u) => u.status === 'fabricando' && new Date(u.done_at) <= Date.now() ? 'stock' : u.status;
   return (
-    <Block title="Piezas y fabricación" hint="Cuando terminás el diseño de una pieza en I+D, podés fabricar unidades de repuesto (15 % del costo cada una). Una pieza montada suma la mitad de su efecto y se gasta en cada carrera.">
+    <Block title="Piezas y fabricación" hint="Cuando terminás el diseño de una pieza en I+D, podés fabricar unidades de repuesto (15 % del costo cada una). Cada pieza se monta en el auto de un piloto: suma la mitad de su efecto y se gasta en cada carrera. Si ese auto ya tenía una pieza de la misma parte, vuelve al depósito.">
       {canMake.length ? (
         <div className="form-row" style={{ alignItems: 'end' }}>
           <div className="field"><label htmlFor="pm-sel">Pieza</label>
@@ -180,8 +190,20 @@ function PartsBlock({ d, canMake, cat, busy, parcActive, call }) {
               <li key={u.id}>
                 <span><strong>{cat(u.catalog_id)?.name}</strong> <span className="tag">{st === 'fabricando' ? 'fabricando' : st === 'montada' ? 'montada' : 'en depósito'}</span>
                   <span className="bar" style={{ width: 120, display: 'inline-block', marginLeft: 8, verticalAlign: 'middle' }} aria-label={`Estado ${u.condition} %`}><i style={{ width: `${u.condition}%` }} /></span> <small className="faint">{u.condition} %</small></span>
-                {st === 'stock' && <button className="btn small" disabled={busy || parcActive} onClick={() => call(() => supabase.rpc('part_use', { p_unit: u.id, p_use: true }), 'Pieza montada en el auto.')}>Usar</button>}
-                {st === 'montada' && <button className="btn small ghost" disabled={busy || parcActive} onClick={() => call(() => supabase.rpc('part_use', { p_unit: u.id, p_use: false }), 'Pieza guardada en el depósito.')}>No usar</button>}
+                {st === 'montada' && <span className="tag">{u.driver_id ? `🚗 auto de ${who(u.driver_id) ?? 'otro piloto'}` : '🚗🚗 los dos autos'}</span>}
+                {st === 'stock' && (
+                  <span className="car-pick">
+                    <label className="sr-only" htmlFor={`pcar${u.id}`}>Auto donde se monta</label>
+                    <select id={`pcar${u.id}`} value={carFor[u.id] ?? drivers[0]?.id ?? ''} onChange={(e) => setCarFor({ ...carFor, [u.id]: e.target.value })}>
+                      {drivers.map((x) => <option key={x.id} value={x.id}>Auto de {x.name}</option>)}
+                    </select>
+                    <button className="btn small" disabled={busy || parcActive || !drivers.length} onClick={() => {
+                      const dId = Number(carFor[u.id] ?? drivers[0]?.id);
+                      call(() => supabase.rpc('part_use', { p_unit: u.id, p_use: true, p_driver: dId }), `Pieza montada en el auto de ${who(dId)}.`);
+                    }}>Montar</button>
+                  </span>
+                )}
+                {st === 'montada' && <button className="btn small ghost" disabled={busy || parcActive} onClick={() => call(() => supabase.rpc('part_use', { p_unit: u.id, p_use: false }), 'Pieza guardada en el depósito.')}>Sacar</button>}
               </li>
             );
           })}
@@ -296,7 +318,9 @@ function PlanBlock({ d, drivers, sessions, busy, call, control, tow }) {
 
 // ───────────── Estrategia de carrera
 // Vida aproximada de cada compuesto en vueltas de la carrera (misma proporción que usa el motor).
-const LIFE = { S: 0.3, M: 0.5, H: 0.72 };
+const LIFE = { S: 0.3, M: 0.5, H: 0.72 }; // valores por defecto del motor (si el circuito no tiene los suyos)
+/** Duración de cada compuesto en ESTE Gran Premio (fracción de la carrera): la que cargan los admins por circuito. */
+const lifeIn = (circ, t) => { const v = Number(circ?.tyre_life?.[t]); return Number.isFinite(v) && v > 0 ? v : LIFE[t]; };
 const PRESETS_STRAT = {
   una: { label: '1 parada', start: 'M', stops: [{ pct: 0.48, tyre: 'H' }] },
   dos: { label: '2 paradas', start: 'S', stops: [{ pct: 0.3, tyre: 'M' }, { pct: 0.66, tyre: 'S' }] },
@@ -314,8 +338,10 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
     const c = cur?.plan === 'custom' ? cur.custom : null;
     setCustom(true); setStart(c?.start ?? 'M'); setStartSet(c?.start_set ?? 'new'); setStops(c?.stops?.length ? c.stops.map((x) => ({ ...x, set: x.set ?? 'new' })) : [{ pct: 0.48, tyre: 'H', set: 'new' }]);
   }, [driver, cur]);
+  const circ = b.circuit[d.next.circuit_id];
+  const own = DRY.some((t) => Number(circ?.tyre_life?.[t]) > 0);
+  const lifeLaps = (t) => Math.round(lifeIn(circ, t) * total);
   const total = useMemo(() => {
-    const circ = b.circuit[d.next.circuit_id];
     return d.next.laps ?? Math.max(5, Math.round(((circ?.laps ?? 57) * d.settings.race_distance_pct) / 100));
   }, [d.next, b, d.settings]);
   if (!drivers.length) return null;
@@ -323,7 +349,7 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
   const lapOf = (pct) => Math.max(1, Math.round(total * pct));
   const stints = (() => { let t = start, prev = 0; const out = []; for (const s of stops) { out.push([t, prev + 1, lapOf(s.pct)]); t = s.tyre; prev = lapOf(s.pct); } out.push([t, prev + 1, total]); return out; })();
   const ordered = stops.every((s, i) => s.pct > (i ? stops[i - 1].pct + 0.05 : 0.05) && s.pct <= 0.92);
-  const tooLong = stints.filter(([t, a, z]) => z - a + 1 > Math.round(LIFE[t] * total) + 2);
+  const tooLong = stints.filter(([t, a, z]) => z - a + 1 > lifeLaps(t) + 2);
   // Juegos que le quedan al piloto (después de la última sesión): ¿alcanza para esta estrategia?
   const bagNow = (() => {
     const last = [...(d.tyres ?? [])].filter((u) => u.driver_id === Number(driver)).pop();
@@ -368,6 +394,11 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
             <span className="faint">Empezar desde:</span>
             {Object.entries(PRESETS_STRAT).map(([k, p]) => <button key={k} type="button" className="btn small ghost" onClick={() => { setStart(p.start); setStartSet('new'); setStops(p.stops.map((x) => ({ ...x, set: 'new' }))); }}>{p.label}</button>)}
           </div>
+          <p className="strat-life">
+            <strong>Cuánto dura cada neumático en {circ?.name ?? 'este circuito'}</strong> (hasta el bajón, en una carrera de {total} vueltas):{' '}
+            {DRY.map((t) => <span key={t} className="strat-life-chip" style={{ '--tyre': TYRE[t].color }}><b>{TYRE[t].short}</b> {TYRE[t].name.toLowerCase()} ~{lifeLaps(t)} v</span>)}
+            <small className="faint">{own ? ' Valores cargados por los admins para este Gran Premio.' : ' Este circuito todavía no tiene valores propios: son los de referencia.'}</small>
+          </p>
           {/* La carrera de punta a punta, con cada stint en el color de su neumático */}
           <div className="strat-bar" role="img" aria-label={stints.map(([t, a, z]) => `${TYRE[t].name} vueltas ${a} a ${z}`).join(', ')}>
             {stints.map(([t, a, z], i) => (
@@ -378,13 +409,13 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
           </div>
           <div className="strat-scale faint"><span>V1</span><span>V{Math.round(total / 2)}</span><span>V{total}</span></div>
           <div className="run-row"><strong>Largada</strong>
-            <label>Neumático<select value={start} onChange={(e) => setStart(e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name} (aguanta ~{Math.round(LIFE[t] * total)} v)</option>)}</select></label>
+            <label>Neumático<select value={start} onChange={(e) => setStart(e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name} (aguanta ~{lifeLaps(t)} v)</option>)}</select></label>
             <label>Juego<select value={startSet} onChange={(e) => setStartSet(e.target.value)}><option value="new">Nuevo ({bagNow.n[start] ?? 0})</option><option value="used">Usado ({bagNow.u[start]?.length ?? 0})</option></select></label></div>
           {stops.map((s, i) => (
             <div key={i} className="run-row">
               <strong>Parada {i + 1}</strong>
               <label>En la vuelta <b>{lapOf(s.pct)}</b><input type="range" min="5" max="92" value={Math.round(s.pct * 100)} onChange={(e) => upd(i, 'pct', Number(e.target.value) / 100)} aria-label={`Vuelta de la parada ${i + 1}`} /></label>
-              <label>Pone<select value={s.tyre} onChange={(e) => upd(i, 'tyre', e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name}</option>)}</select></label>
+              <label>Pone<select value={s.tyre} onChange={(e) => upd(i, 'tyre', e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name} (~{lifeLaps(t)} v)</option>)}</select></label>
               <label>Juego<select value={s.set ?? 'new'} onChange={(e) => upd(i, 'set', e.target.value)}><option value="new">Nuevo ({bagNow.n[s.tyre] ?? 0})</option><option value="used">Usado ({bagNow.u[s.tyre]?.length ?? 0})</option></select></label>
               <button type="button" className="btn small ghost" disabled={stops.length < 2} onClick={() => setStops(stops.filter((_, j) => j !== i))}>Quitar</button>
             </div>
@@ -394,7 +425,7 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
             {setWarnings.map((w, i) => <li key={'s' + i} className="warn">⚠️ {w}</li>)}
             <li>Juegos que le quedan: {DRY.map((t) => `${TYRE[t].name.toLowerCase()} ${bagNow.n[t] ?? 0} nuevos${bagNow.u[t].length ? ` + ${bagNow.u[t].length} usados (${bagNow.u[t].map((a) => `${a}v`).join(', ')})` : ''}`).join(' · ')}.{usedLife ? ` En esta carrera los usados llegan con ${usedLife[0]}–${usedLife[1]} % de vida.` : ' Un usado arranca con el desgaste que ya tiene: dura menos que uno nuevo.'}</li>
             <li>Cada parada cuesta el tiempo de entrar y salir de boxes (más o menos 20 segundos según el circuito y tu pit crew).</li>
-            {tooLong.map(([t, a, z]) => <li key={a} className="warn">⚠️ El stint de {TYRE[t].name.toLowerCase()} de las vueltas {a} a {z} es más largo de lo que aguanta (~{Math.round(LIFE[t] * total)} v): al final va a perder mucho ritmo.</li>)}
+            {tooLong.map(([t, a, z]) => <li key={a} className="warn">⚠️ El stint de {TYRE[t].name.toLowerCase()} de las vueltas {a} a {z} es más largo de lo que aguanta en este circuito (~{lifeLaps(t)} v): al final va a perder mucho ritmo.</li>)}
             {oneCompound && <li className="warn">⚠️ Usás un solo compuesto en seco: si no llueve, el equipo agrega una parada al final para cumplir la regla de los dos compuestos.</li>}
             {!ordered && <li className="warn">⚠️ Las paradas tienen que ir en orden y separadas al menos unas vueltas.</li>}
             <li>Si llueve, el equipo pone intermedios o de lluvia aunque no esté en el plan. Con Safety Car puede adelantar una parada si conviene.</li>

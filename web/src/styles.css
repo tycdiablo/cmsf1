@@ -1452,3 +1452,17 @@ body.no-scroll { overflow: hidden; }
   .expediente-head { display: grid; gap: 6px; }
   .expediente-date { white-space: normal; }
 }
+.strat-life { margin: 0 0 10px; font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.strat-life-chip { display: inline-flex; gap: 4px; align-items: center; padding: 2px 8px; border-radius: 12px; background: var(--panel-2); border-left: 4px solid var(--tyre); }
+.car-pick { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; } .car-pick select { max-width: 240px; }
+.tyre-life-edit { border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+.tyre-life-table { width: 100%; border-collapse: collapse; }
+.tyre-life-table th { text-align: left; font-size: 0.78rem; color: var(--faint, #888); font-weight: 600; padding: 2px 6px; }
+.tyre-life-table td { padding: 4px 6px; vertical-align: middle; }
+.tyre-life-table input { width: 80px; }
+.tl-chip { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; border: 1px solid #0003; }
+.tl-bar-cell { min-width: 160px; }
+.tl-bar { position: relative; height: 10px; background: var(--panel-2); border-radius: 5px; overflow: hidden; }
+.tl-bar i { display: block; height: 100%; border-radius: 5px; }
+.tl-bar em { position: absolute; right: 4px; top: -3px; font-size: 0.65rem; font-style: normal; }
+@media (max-width: 640px) { .tl-bar-h, .tl-bar-cell { display: none; } }

@@ -144,6 +144,8 @@ Deno.serve(async (req) => {
     if (!entries?.length) return fail(pretest ? 'El test no tiene pilotos.' : 'La temporada no tiene pilotos inscriptos.');
     const teamIds = [...new Set(entries.map((e: any) => e.team_id))].sort((a, b) => a - b);
     const { data: cars } = await admin.from('car_attributes').select('*').eq('season_id', pretest?.season_id ?? race.season_id).in('team_id', teamIds);
+    // Auto de cada piloto (mejoras y piezas asignadas a un auto): sólo se manda si es distinto del auto del equipo
+    const { data: driverCars } = await admin.from('car_attributes_driver').select('*').eq('season_id', pretest?.season_id ?? race.season_id).in('team_id', teamIds);
     // Estrategias elegidas por los jefes y penalizaciones de grilla pendientes (sólo carrera y sprint)
     const { data: priv } = await admin.rpc('race_inputs_private', { p_race: race.id });
     const strategies = isRace && session === 'carrera'
@@ -240,7 +242,11 @@ Deno.serve(async (req) => {
         const c: any = cars?.find((x: any) => x.team_id === id) ?? {};
         return { team_id: id, power: c.power ?? 50, drag: c.drag ?? 50, downforce: c.downforce ?? 50, grip: c.grip ?? 50,
           efficiency: c.efficiency ?? 50, tyre_wear: c.tyre_wear ?? 50, reliability: c.reliability ?? 50, pit_crew: c.pit_crew ?? 50 };
-      }),
+      }).concat((driverCars ?? []).filter((dc: any) => entries.some((e: any) => e.driver_id === dc.driver_id && e.team_id === dc.team_id)).filter((dc: any) => {
+        const c: any = cars?.find((x: any) => x.team_id === dc.team_id) ?? {};
+        return ['power', 'drag', 'downforce', 'grip', 'efficiency', 'tyre_wear', 'reliability', 'pit_crew'].some((k) => (dc[k] ?? 50) !== (c[k] ?? 50));
+      }).sort((a: any, b: any) => a.driver_id - b.driver_id).map((dc: any) => ({ team_id: dc.team_id, driver_id: dc.driver_id, power: dc.power, drag: dc.drag, downforce: dc.downforce,
+        grip: dc.grip, efficiency: dc.efficiency, tyre_wear: dc.tyre_wear, reliability: dc.reliability, pit_crew: dc.pit_crew }))),
     };
 
     const seed = hex(crypto.getRandomValues(new Uint8Array(16)));
