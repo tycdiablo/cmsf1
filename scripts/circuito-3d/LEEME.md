@@ -22,3 +22,11 @@ oscuros de asfalto (textura promedio <110 de brillo) en vez de un nodo fijo, y l
 de ese mismo conjunto. Ojo con la escala: los radios de muestreo van en unidades del modelo (~96 m por
 unidad), no en metros. Además se retiraron los nodos de fondo `sky_01_hillsfar*` (un disco y un anillo
 de cerros lejanos que tapaban el trazado) poniéndoles escala 0 en el JSON antes de comprimir.
+El eje/ancho final (`center_off`/`half_width`/`edge_lo`/`edge_hi`) se calcula sobre los vértices cuyo
+texel es asfalto estricto (brillo 35–120, saturación <28), con seguimiento de span continuo; el mapa
+acota autos y trazada entre `edge_lo`/`edge_hi` para que nunca salgan del asfalto.
+
+Canadá (Gilles Villeneuve 2019) e Indianápolis (óvalo) cargados el 12/12/2026 con el mismo pipeline
+(alineación contra materiales de pista, alturas baricéntricas, eje por spans). Sepang quedó sin 3D:
+su modelo mezcla el asfalto con edificios/paddock en las mismas mallas y la extracción del eje no
+salió confiable; tiene SVG propio (migración 98) para el mapa 2D/simple.
