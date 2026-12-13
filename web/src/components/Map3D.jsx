@@ -108,6 +108,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   const [err, setErr] = useState(null);
   const [focus, setFocus] = useState(followId);
   const [circ, setCirc] = useState(null); // modelo 3D del circuito: { status, credit, mb }
+  const edgeRef = useRef(null); // bordes reales del asfalto del modelo (edge_lo/edge_hi), para que los autos no salgan de la pista
   const [line, setLine] = useState(false); // trazada y puntos de frenada
   // Minimapa 2D: visible por defecto abajo a la derecha; se puede arrastrar, anclar a una esquina u ocultar (se recuerda)
   const [mini, setMini] = useState(() => { try { return { hidden: false, mode: 'br', x: null, y: null, ...JSON.parse(localStorage.getItem('cmsf1-minimap') ?? '{}') }; } catch { return { hidden: false, mode: 'br', x: null, y: null }; } });
@@ -181,6 +182,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const HW = new Array(N).fill(HALF_ROAD);                 // medio ancho del asfalto en cada punto
     const pitLat = new Array(N).fill(-(HALF_ROAD + 9));      // dónde va la calle de boxes respecto del eje
     let drive = buildDrive(P, Lm, HW, baseLapMs);
+    const resArr = (arr, i) => { const f = (i / N) * arr.length, a = Math.floor(f) % arr.length; return arr[a] + (arr[(a + 1) % arr.length] - arr[a]) * (f - Math.floor(f)); };
 
     const scene = new THREE.Scene();
     const sky = new THREE.Color(0x8fb4dd);
@@ -314,6 +316,14 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           } else if (e.pit_lat != null) pitLat.fill(e.pit_lat);
           if (e.half_width?.length) for (let i = 0; i < N; i++) HW[i] = res(e.half_width, i);
           drive = buildDrive(P, Lm, HW, baseLapMs);
+          // Bordes reales del asfalto: la trazada se acota entre ellos (nunca por afuera)
+          if (e.edge_lo?.length && e.edge_hi?.length && e.center_off?.length) {
+            edgeRef.current = { lo: e.edge_lo, hi: e.edge_hi, cen: e.center_off };
+            for (let i2 = 0; i2 < N; i2++) {
+              const c0 = res(e.center_off, i2), lo = res(e.edge_lo, i2) + 0.9, hi = res(e.edge_hi, i2) - 0.9;
+              if (hi > lo) drive.off[i2] = Math.max(lo, Math.min(hi, c0 + drive.off[i2])) - c0;
+            }
+          }
           buildLine();
           deco.visible = false;
           if (e.ground) ground.material.color.set(e.ground);
@@ -543,7 +553,13 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         const { p, tan, i, roff, hw } = at(sUse);
         // Lateral: trazada + maniobra para esquivar, siempre dentro del asfalto y los pianos; en boxes, la calle de boxes
         const inPit = kindOf[r.id] === 'pit';
-        const want = inPit ? pitLat[i] : Math.max(-(hw - 0.6), Math.min(hw - 0.6, roff + r.lat * 0.8));
+        let want = inPit ? pitLat[i] : Math.max(-(hw - 0.6), Math.min(hw - 0.6, roff + r.lat * 0.8));
+        // Acote extra contra los bordes reales del asfalto del modelo (salvo incidentes, más abajo)
+        const ed = edgeRef.current;
+        if (!inPit && ed) {
+          const c0 = resArr(ed.cen, i), lo = resArr(ed.lo, i) + 0.7, hi = resArr(ed.hi, i) - 0.7;
+          if (hi > lo) want = Math.max(lo, Math.min(hi, c0 + want)) - c0;
+        }
         if (sm.lat == null) sm.lat = want;
         const rate = (inPit || Math.abs(sm.lat) > hw ? 5 : 9) * dt;
         sm.lat += Math.max(-rate, Math.min(rate, want - sm.lat));
