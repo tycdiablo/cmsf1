@@ -28,6 +28,7 @@ import NotFound from './pages/NotFound';
 import Simulator from './pages/Simulator';
 import Market from './pages/Market';
 import Press from './pages/Press';
+const Telemetry = lazy(() => import('./pages/Telemetry'));
 import ResetPassword from './pages/ResetPassword';
 import RecoverPassword from './pages/RecoverPassword';
 import DriverRoom from './pages/DriverRoom';
@@ -67,6 +68,8 @@ export default function App() {
         <Route path="verificar" element={<Verify />} />
         <Route path="prode" element={<Prode />} />
         <Route path="mercado" element={<Market />} />
+        <Route path="telemetria" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Telemetry /></Suspense>} />
+        <Route path="telemetria/:simId" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Telemetry /></Suspense>} />
         <Route path="prensa" element={<Press />} />
         <Route path="prensa/:simId" element={<Press />} />
         <Route path="recuperar" element={<RecoverPassword />} />

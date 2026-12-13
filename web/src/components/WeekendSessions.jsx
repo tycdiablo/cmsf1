@@ -54,6 +54,7 @@ export default function WeekendSessions({ race, b, season }) {
       <p style={{ margin: '0 0 10px', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Link className="btn small" to={`/vivo?sim=${cur.id}`}>Ver la repetición</Link>
         <Link className="btn small ghost" to={`/dashboard/${cur.id}`}>Dashboard: vueltas, sectores y telemetría</Link>
+        <Link className="btn small ghost" to={`/telemetria/${cur.id}`}>📈 Telemetría</Link>
         <PressLink simId={cur.id} />
         <ShareImageButton build={() => ({
           title: race.name, subtitle: `${LABEL[cur.session]} · ${season.name}`, file: `${race.name}-${cur.session}`,

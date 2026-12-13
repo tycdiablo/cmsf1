@@ -1,0 +1,423 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import { useBase, teamIn } from '../lib/data';
+import { useQuery, must } from '../lib/useQuery';
+import { useFeed, lapsByDriver, fmtMs, TYRE } from '../lib/sim';
+import { circuitForSim } from '../lib/circuit';
+import { trackFor } from '../lib/track';
+import { trackProfile, sessionSectors } from '../lib/telemetry';
+import { fmtDateTime } from '../lib/format';
+import { Loading, ErrorBox, PageHead } from '../components/ui';
+import LineChart from '../components/LineChart';
+import LapCompare from '../components/LapCompare';
+
+/**
+ * Telemetría: en vivo (se actualiza con cada vuelta que se transmite) y después de la sesión.
+ * Todo sale de las vueltas reales del motor (tiempos, parciales, neumático, edad, paradas, posiciones y diferencias).
+ * El desgaste es ESTIMADO con la duración de cada compuesto en ese circuito (la que cargan los admins).
+ */
+
+export const SESSION_LABEL = {
+  practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5',
+  clasificacion: 'Clasificación', clasificacion_sprint: 'Clasificación sprint', sprint: 'Sprint', carrera: 'Carrera',
+};
+const DEF_LIFE = { S: 0.3, M: 0.5, H: 0.72, I: 0.6, W: 0.8 };      // fracción de la carrera hasta el bajón
+const SESSION_LIFE = { S: 8, M: 13, H: 18, I: 12, W: 15 };         // vueltas típicas en prácticas/qualy
+const PALETTE = ['#e10600', '#2b7bd8', '#19c26b', '#f5c400', '#b04fe0', '#ff8a00', '#00c2d1', '#ff4fa3'];
+const secs = (ms) => (ms == null ? '—' : (ms / 1000).toFixed(3));
+const lapFmt = (ms) => { if (ms == null) return '—'; const m = Math.floor(ms / 60000), s = ((ms % 60000) / 1000).toFixed(1).padStart(4, '0'); return `${m}:${s}`; };
+
+/** Recta de mejor ajuste (pendiente en ms por vuelta). */
+function slope(pts) {
+  if (pts.length < 3) return null;
+  const n = pts.length, mx = pts.reduce((a, p) => a + p.x, 0) / n, my = pts.reduce((a, p) => a + p.y, 0) / n;
+  const num = pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0), den = pts.reduce((a, p) => a + (p.x - mx) ** 2, 0);
+  return den ? num / den : null;
+}
+const stdev = (a) => { if (a.length < 2) return null; const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
+
+/** Períodos neutralizados (SC, VSC, roja) en tiempo de sesión. */
+function flagPeriods(events) {
+  const out = [];
+  let open = null;
+  for (const e of [...events].sort((a, b) => a.t - b.t)) {
+    if (['sc', 'vsc', 'red'].includes(e.kind) && !open) open = { a: e.t, kind: e.kind };
+    else if (e.kind === 'green' && open) { out.push({ ...open, b: e.t }); open = null; }
+  }
+  if (open) out.push({ ...open, b: Infinity });
+  return out;
+}
+
+/** Stints de cada piloto a partir de las vueltas (cambia el neumático o vuelve a edad cero). */
+function buildStints(byDriver, periods) {
+  const all = [];
+  for (const [id, rows] of byDriver) {
+    let cur = null;
+    rows.forEach((r, i) => {
+      const prev = rows[i - 1];
+      const fresh = !prev || r.tyre !== prev.tyre || (r.tyre_age ?? 0) < (prev.tyre_age ?? 0) || (r.pits ?? 0) > (prev.pits ?? 0);
+      if (fresh) { cur = { key: `${id}:${all.length}`, driver_id: id, tyre: r.tyre, rows: [] }; all.push(cur); }
+      const start = (r.total_ms ?? 0) - (r.lap_ms ?? 0);
+      const neutral = periods.some((p) => start < p.b && (r.total_ms ?? 0) > p.a);
+      // El motor guarda la vuelta en la que para ya con el neumático nuevo (edad 0): esa es la de entrada a boxes,
+      // y la siguiente, la de salida. Las dos son lentas y no cuentan para el ritmo.
+      const inLap = fresh && i > 0;
+      const outLap = !fresh && cur.rows.length === 1 && cur.rows[0].inLap;
+      cur.rows.push({ ...r, neutral, inLap, outLap });
+    });
+  }
+  for (const s of all) {
+    const clean = s.rows.filter((r) => r.lap_ms && !r.neutral && !r.inLap && !r.outLap && !r.deleted && r.status !== 'dnf');
+    s.from = s.rows[0]?.lap; s.to = s.rows[s.rows.length - 1]?.lap; s.laps = s.rows.length;
+    s.clean = clean;
+    s.best = clean.length ? Math.min(...clean.map((r) => r.lap_ms)) : null;
+    s.avg = clean.length ? clean.reduce((a, r) => a + r.lap_ms, 0) / clean.length : null;
+    s.deg = slope(clean.map((r) => ({ x: r.tyre_age ?? 0, y: r.lap_ms })));
+    s.sd = stdev(clean.map((r) => r.lap_ms));
+    s.startAge = s.rows[0]?.tyre_age ?? 0;
+  }
+  return all;
+}
+
+function DriverPicker({ ids, picked, setPicked, info, max = 6 }) {
+  return (
+    <div className="tele-pick" role="group" aria-label="Pilotos">
+      {ids.map((id) => {
+        const on = picked.includes(id);
+        return (
+          <button key={id} type="button" className={'chip' + (on ? ' on' : '')} aria-pressed={on} style={{ '--team': info[id]?.color }}
+            onClick={() => setPicked(on ? picked.filter((x) => x !== id) : picked.length >= max ? [...picked.slice(1), id] : [...picked, id])}>
+            <i style={{ background: info[id]?.color }} />{info[id]?.short ?? info[id]?.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ───────────── Muro del jefe (sólo sus autos, en vivo)
+function BossWall({ sim, info }) {
+  const [cars, setCars] = useState(null);
+  const hist = useRef(new Map());
+  const [, force] = useState(0);
+  const running = ['programada', 'en_vivo'].includes(sim.status) && sim.live;
+  useEffect(() => {
+    if (!running) return undefined;
+    let alive = true;
+    const load = async () => {
+      const { data } = await supabase.rpc('live_my_cars', { p_sim: sim.id });
+      if (!alive) return;
+      setCars(data ?? []);
+      const now = Date.now();
+      for (const c of data ?? []) {
+        const h = hist.current.get(c.driver_id) ?? [];
+        h.push({ t: now, wear: c.wear_pct, bat: c.battery, brk: c.brakes, age: c.age, tyre: c.tyre });
+        hist.current.set(c.driver_id, h.slice(-400));
+      }
+      force((x) => x + 1);
+    };
+    load();
+    const t = setInterval(load, 3000);
+    return () => { alive = false; clearInterval(t); };
+  }, [sim.id, running]);
+  if (!running) return <p className="muted">El muro en vivo funciona mientras la sesión está en vivo. Después, todo el análisis de tus autos está en las otras pestañas (stints, desgaste, paradas y sectores).</p>;
+  if (!cars) return <Loading rows={2} />;
+  if (!cars.length) return <p className="muted">No hay autos tuyos en esta sesión (o todavía no largó).</p>;
+  return (
+    <div className="tele-wall">
+      {cars.map((c) => {
+        const h = hist.current.get(c.driver_id) ?? [];
+        const t0 = h[0]?.t ?? Date.now();
+        const pts = (k) => h.filter((p) => p[k] != null).map((p) => ({ x: Math.round((p.t - t0) / 1000), y: p[k] }));
+        return (
+          <section key={c.driver_id} className="panel pad tele-car" style={{ '--team': info[c.driver_id]?.color }}>
+            <h3 className="h4" style={{ marginTop: 0 }}>{info[c.driver_id]?.name}</h3>
+            <dl className="tele-gauges">
+              <div><dt>Neumático</dt><dd>{c.tyre ? <><i className="tyre-dot" style={{ background: TYRE[c.tyre]?.color }} /> {TYRE[c.tyre]?.name} · {c.age} v</> : '—'}</dd></div>
+              <div><dt>Desgaste</dt><dd><span className="bar"><i style={{ width: `${Math.min(100, c.wear_pct ?? 0)}%`, background: (c.wear_pct ?? 0) > 85 ? '#e10600' : (c.wear_pct ?? 0) > 60 ? '#f5c400' : '#19c26b' }} /></span> {c.wear_pct ?? '—'} %</dd></div>
+              <div><dt>Le quedan</dt><dd>{c.laps_left ?? '—'} v</dd></div>
+              <div><dt>Batería</dt><dd>{c.battery ?? '—'} % {c.ers ? <small className="faint">({c.ers})</small> : null}</dd></div>
+              <div><dt>Frenos</dt><dd>{c.brakes != null ? `${c.brakes} %` : '—'}</dd></div>
+              <div><dt>Ritmo</dt><dd>{{ push: 'Atacar', conserve: 'Cuidar', normal: 'Normal' }[c.pace] ?? c.pace}</dd></div>
+              <div><dt>Paradas</dt><dd>{c.pits}</dd></div>
+              <div><dt>Estado</dt><dd>{c.is_out ? 'Afuera' : c.on_track ? 'En pista' : 'En boxes'}{c.box_pending ? ' · entra a boxes' : ''}</dd></div>
+            </dl>
+            {h.length > 2 && (
+              <LineChart height={170} title="Esta sesión (desde que abriste la página)" xLabel="segundos" yLabel="%" yMin={0} yMax={100}
+                series={[
+                  { key: 'w', label: 'Desgaste', color: '#e10600', points: pts('wear') },
+                  { key: 'b', label: 'Batería', color: '#2b7bd8', points: pts('bat') },
+                  { key: 'k', label: 'Frenos', color: '#ff8a00', dash: '4 3', points: pts('brk') },
+                ]} />
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function Room({ simId }) {
+  const { me } = useAuth();
+  const base = useBase();
+  const q = useQuery(`tele:${simId}`, async () => {
+    const sim = await supabase.from('race_sims').select('*, races(id, name, round, season_id, circuit_id)').eq('id', simId).single().then(must);
+    const circuit = await circuitForSim(sim);
+    return { sim, circuit };
+  }, [simId]);
+  const sim = q.data?.sim;
+  const feed = useFeed(sim);
+  const [tab, setTab] = useState('laps');
+  const [picked, setPicked] = useState([]);
+  const [clean, setClean] = useState(true);
+  const [cmp, setCmp] = useState([]);
+  const [secDriver, setSecDriver] = useState(null);
+
+  const b = base.data;
+  const info = useMemo(() => {
+    if (!sim || !b) return {};
+    const season = b.season[sim.races?.season_id];
+    return Object.fromEntries(sim.input.drivers.map((d, i) => {
+      const t = teamIn(b.team[d.team_id], season?.number);
+      const words = d.name.split(/\s+/);
+      return [d.id, { ...d, team: t, color: t?.color_primary ?? PALETTE[i % PALETTE.length], short: words.length > 1 ? words[words.length - 1] : d.name }];
+    }));
+  }, [sim?.id, b]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const byDriver = useMemo(() => lapsByDriver(feed.laps), [feed.laps]);
+  const periods = useMemo(() => flagPeriods(feed.events), [feed.events]);
+  const stints = useMemo(() => buildStints(byDriver, periods), [byDriver, periods]);
+  const isRace = sim && (sim.session === 'carrera' || sim.session === 'sprint');
+  // Orden: posición de la última vuelta (carrera) o mejor vuelta (prácticas/qualy)
+  const order = useMemo(() => {
+    const ids = [...byDriver.keys()];
+    if (isRace) return ids.sort((a, c) => { const la = byDriver.get(a).at(-1), lc = byDriver.get(c).at(-1); return (lc.lap - la.lap) || ((la.pos ?? 99) - (lc.pos ?? 99)); });
+    const best = (id) => Math.min(...byDriver.get(id).filter((r) => r.lap_ms && !r.deleted).map((r) => r.lap_ms), Infinity);
+    return ids.sort((a, c) => best(a) - best(c));
+  }, [byDriver, isRace]);
+  useEffect(() => { if (!picked.length && order.length) setPicked(order.slice(0, 3)); }, [order.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Bandas de Safety Car en el eje de vueltas (vuelta del líder)
+  const leaderEnds = useMemo(() => {
+    const m = new Map();
+    for (const r of feed.laps.values()) if (r.total_ms && (!m.has(r.lap) || r.total_ms < m.get(r.lap))) m.set(r.lap, r.total_ms);
+    return [...m.entries()].sort((a, c) => a[0] - c[0]);
+  }, [feed.laps]);
+  const lapAtT = (t) => { let k = 0; for (const [lap, end] of leaderEnds) { if (end <= t) k = lap; else { const prevEnd = leaderEnds.find((x) => x[0] === lap - 1)?.[1] ?? 0; return k + (t - prevEnd) / Math.max(1, end - prevEnd); } } return k + 1; };
+  const bands = isRace ? periods.map((p) => ({ from: lapAtT(p.a), to: Math.min(lapAtT(p.b === Infinity ? leaderEnds.at(-1)?.[1] ?? p.a : p.b), leaderEnds.length + 1), label: p.kind === 'sc' ? 'SC' : p.kind === 'vsc' ? 'VSC' : 'Roja', color: p.kind === 'red' ? '#e1060033' : '#ffd40044' })) : [];
+
+  const circ = q.data?.circuit;
+  const lifeOf = (t) => {
+    if (!isRace) return SESSION_LIFE[t] ?? 12;
+    const v = Number(sim.input?.circuit?.tyre_life?.[t] ?? circ?.tyre_life?.[t]);
+    return (Number.isFinite(v) && v > 0 ? v : DEF_LIFE[t] ?? 0.5) * Math.max(1, sim.laps_total ?? 20);
+  };
+  const wearAt = (t, age) => Math.min(130, Math.round((Math.max(0, age) * 70) / Math.max(1, lifeOf(t))));
+
+  const prof = useMemo(() => (circ && sim ? trackProfile(trackFor(circ), { lengthKm: circ.length_km, baseLapMs: sim.input.circuit?.base_lap_ms }) : null), [circ, sim?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sec = useMemo(() => (prof ? sessionSectors(feed.laps, prof) : null), [prof, feed.laps]);
+
+  const myTeamIn = me && ['jefe', 'admin'].includes(me.role) && me.team_id && sim?.input.drivers.some((d) => d.team_id === me.team_id);
+  const pits = useMemo(() => feed.events.filter((e) => e.kind === 'pit').map((e) => {
+    const m = e.text.match(/:\s*([^→]+?)\s*→\s*([^(.]+?)\s*\(([\d.,]+)\s*s\)/);
+    return { t: e.t, lap: e.lap, driver_id: e.drivers?.[0], from: m?.[1], to: m?.[2], stop: m ? Number(m[3].replace(',', '.')) : null, slow: /lenta|demora|problema/i.test(e.text) };
+  }), [feed.events]);
+
+  if (q.error || base.error) return <ErrorBox error={q.error || base.error} />;
+  if (!sim || !b) return <Loading rows={6} />;
+  const live = sim.status === 'en_vivo';
+  const tabs = [['laps', 'Vuelta a vuelta'], ['stints', 'Stints y desgaste'], ...(isRace ? [['gaps', 'Posiciones y diferencias']] : []), ['sectors', 'Sectores'], ['speed', 'Velocidad'], ...(myTeamIn ? [['wall', 'Muro (mi equipo)']] : [])];
+
+  // ── Vuelta a vuelta
+  const lapSeries = picked.filter((id) => byDriver.has(id)).map((id) => {
+    const st = stints.filter((s) => s.driver_id === id).flatMap((s) => s.rows);
+    const pts = st.filter((r) => r.lap_ms && (!clean || (!r.neutral && !r.inLap && !r.outLap && !r.deleted)))
+      .map((r) => ({ x: r.lap, y: r.lap_ms, mark: TYRE[r.tyre]?.color, tip: `${TYRE[r.tyre]?.name ?? r.tyre} ${r.tyre_age ?? ''}v${r.inLap ? ' · entra a boxes' : ''}${r.outLap ? ' · sale de boxes' : ''}${r.neutral ? ' · SC' : ''}` }));
+    return { key: String(id), label: info[id]?.name ?? id, color: info[id]?.color, points: pts };
+  });
+
+  // ── Stints
+  const visibleStints = stints.filter((s) => s.rows.length >= 2).sort((a, c) => order.indexOf(a.driver_id) - order.indexOf(c.driver_id) || a.from - c.from);
+  const cmpStints = cmp.map((k) => stints.find((s) => s.key === k)).filter(Boolean);
+  const degSeries = cmpStints.map((s, i) => {
+    const base0 = s.best ?? s.rows.find((r) => r.lap_ms)?.lap_ms ?? 0;
+    return { key: s.key, label: `${info[s.driver_id]?.short} · ${TYRE[s.tyre]?.name} V${s.from}–${s.to}`, color: i === 0 ? info[s.driver_id]?.color : PALETTE[(i + 1) % PALETTE.length], dash: i % 2 ? '6 3' : undefined,
+      points: s.rows.filter((r) => r.lap_ms && !r.inLap && !r.outLap && !r.neutral).map((r) => ({ x: r.tyre_age ?? 0, y: (r.lap_ms - base0) / 1000, tip: `V${r.lap} · ${lapFmt(r.lap_ms)}` })) };
+  });
+  const wearSeries = cmpStints.map((s, i) => ({ key: 'w' + s.key, label: `${info[s.driver_id]?.short} · ${TYRE[s.tyre]?.name}`, color: degSeries[i].color, dash: degSeries[i].dash,
+    points: s.rows.map((r) => ({ x: r.tyre_age ?? 0, y: wearAt(s.tyre, r.tyre_age ?? 0), tip: `V${r.lap}` })) }));
+
+  // ── Posiciones y diferencias
+  const posSeries = picked.filter((id) => byDriver.has(id)).map((id) => ({ key: 'p' + id, label: info[id]?.name, color: info[id]?.color, points: byDriver.get(id).filter((r) => r.pos).map((r) => ({ x: r.lap, y: r.pos })) }));
+  const gapSeries = picked.filter((id) => byDriver.has(id)).map((id) => ({ key: 'g' + id, label: info[id]?.name, color: info[id]?.color, points: byDriver.get(id).filter((r) => r.gap_ms != null && r.status !== 'dnf').map((r) => ({ x: r.lap, y: r.gap_ms / 1000 })) }));
+
+  // ── Sectores
+  const secRows = order.map((id) => {
+    const rows = (sec?.byDriver.get(id) ?? []).filter((r) => r.secs && !r.deleted && r.lap_ms);
+    const bestS = [0, 1, 2].map((k) => (rows.length ? Math.min(...rows.map((r) => r.secs[k])) : null));
+    const best = rows.length ? Math.min(...rows.map((r) => r.lap_ms)) : null;
+    const ideal = bestS.every((x) => x != null) ? bestS.reduce((a, x) => a + x, 0) : null;
+    const cleanLaps = stints.filter((s) => s.driver_id === id).flatMap((s) => s.clean.map((r) => r.lap_ms));
+    return { id, bestS, best, ideal, sd: stdev(cleanLaps), n: rows.length };
+  }).filter((r) => r.n);
+  const sd = secDriver ?? order[0];
+  // Vueltas que no sirven para comparar sectores: entrada/salida de boxes y Safety Car
+  const skipLaps = new Set(stints.filter((x) => x.driver_id === sd).flatMap((x) => x.rows).filter((r) => r.inLap || r.outLap || r.neutral).map((r) => r.lap));
+  const secSeries = sd ? [0, 1, 2].map((k) => ({ key: 's' + k, label: `Sector ${k + 1}`, color: ['#e10600', '#2b7bd8', '#19c26b'][k],
+    points: (sec?.byDriver.get(sd) ?? []).filter((r) => r.secs && !r.deleted && !skipLaps.has(r.lap)).map((r) => ({ x: r.lap, y: r.secs[k] / 1000 })) })) : [];
+
+  return (
+    <>
+      <p className="lede" style={{ marginTop: 0 }}>
+        <Link to={`/carreras/${sim.race_id}`}>{sim.races?.name}</Link> · {SESSION_LABEL[sim.session] ?? sim.session}
+        {live ? <> · <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span> se actualiza con cada vuelta</> : ''}
+        {' · '}<Link to={`/dashboard/${sim.id}`}>Dashboard</Link>
+      </p>
+      {!feed.loaded ? <Loading rows={4} /> : !feed.laps.size ? <p className="muted">Todavía no hay vueltas transmitidas.</p> : (
+        <>
+          <div className="seg" role="tablist" style={{ margin: '8px 0 14px', flexWrap: 'wrap' }}>
+            {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+          </div>
+
+          {['laps', 'gaps'].includes(tab) && <DriverPicker ids={order} picked={picked} setPicked={setPicked} info={info} />}
+
+          {tab === 'laps' && (
+            <section className="panel pad">
+              <label className="check" style={{ marginBottom: 6 }}><input type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} /> Sin vueltas de entrada/salida de boxes ni con Safety Car</label>
+              <LineChart title="Tiempo de cada vuelta" xLabel="vuelta" yLabel="tiempo" yFmt={lapFmt} series={lapSeries} bands={bands} height={300} />
+              <p className="faint" style={{ fontSize: '0.8rem', margin: '6px 0 0' }}>El color de cada punto es el neumático. Las franjas amarillas son Safety Car o VSC.</p>
+            </section>
+          )}
+
+          {tab === 'stints' && (
+            <>
+              <section className="panel pad">
+                <h3 className="h4" style={{ marginTop: 0 }}>Elegí stints para comparar (hasta 4)</h3>
+                <p className="faint" style={{ marginTop: 0, fontSize: '0.85rem' }}>Se alinean por vueltas con ese neumático: así comparás, por ejemplo, el duro de uno desde su parada con el del otro desde la suya.</p>
+                <div className="table-scroll">
+                  <table className="tele-table">
+                    <thead><tr><th /><th>Piloto</th><th>Neumático</th><th>Vueltas</th><th>Ritmo medio</th><th>Mejor</th><th>Cambio por vuelta</th><th>Regularidad</th></tr></thead>
+                    <tbody>
+                      {visibleStints.map((s) => {
+                        const on = cmp.includes(s.key);
+                        return (
+                          <tr key={s.key} className={on ? 'on' : ''}>
+                            <td><input type="checkbox" checked={on} onChange={() => setCmp(on ? cmp.filter((x) => x !== s.key) : cmp.length >= 4 ? [...cmp.slice(1), s.key] : [...cmp, s.key])} aria-label="Comparar este stint" /></td>
+                            <td><i className="tyre-dot" style={{ background: info[s.driver_id]?.color }} /> {info[s.driver_id]?.name}</td>
+                            <td><i className="tyre-dot" style={{ background: TYRE[s.tyre]?.color }} /> {TYRE[s.tyre]?.name}{s.startAge > 1 ? <small className="faint"> (usado, {s.startAge} v)</small> : null}</td>
+                            <td>V{s.from}–{s.to} <small className="faint">({s.laps})</small></td>
+                            <td className="mono">{lapFmt(s.avg)}</td>
+                            <td className="mono">{lapFmt(s.best)}</td>
+                            <td className="mono">{s.deg != null ? `${s.deg >= 0 ? '+' : ''}${(s.deg / 1000).toFixed(3)} s` : '—'}</td>
+                            <td className="mono">{s.sd != null ? `±${(s.sd / 1000).toFixed(2)} s` : '—'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+              {cmpStints.length > 0 && (
+                <div className="grid two" style={{ marginTop: 14 }}>
+                  <section className="panel pad"><LineChart title="Pérdida de ritmo (contra la mejor vuelta del stint)" xLabel="vueltas con el neumático" yLabel="seg." yFmt={(y) => `+${Number(y).toFixed(2)}`} series={degSeries} height={260} /></section>
+                  <section className="panel pad"><LineChart title="Desgaste estimado" xLabel="vueltas con el neumático" yLabel="%" yFmt={(y) => `${Math.round(y)} %`} yMin={0} series={wearSeries} refs={[{ y: 70, label: 'bajón' }, { y: 100, label: 'gastado', color: '#888' }]} height={260} /></section>
+                </div>
+              )}
+              <p className="faint" style={{ fontSize: '0.8rem' }}>"Cambio por vuelta": cuánto más lento (+) o más rápido (−) va cada vuelta con ese neumático, sin vueltas de boxes ni Safety Car. Incluye el efecto del combustible: el auto se aliviana, así que un número chico o negativo es un neumático que aguanta bien. El desgaste es una estimación con la duración de cada compuesto en este circuito{isRace ? '' : ' (en prácticas y qualy, vueltas típicas de cada goma)'}.</p>
+              {pits.length > 0 && (
+                <section className="panel pad" style={{ marginTop: 14 }}>
+                  <h3 className="h4" style={{ marginTop: 0 }}>Paradas en boxes</h3>
+                  <div className="table-scroll">
+                    <table className="tele-table">
+                      <thead><tr><th>Vuelta</th><th>Piloto</th><th>Cambio</th><th>Detenido</th></tr></thead>
+                      <tbody>
+                        {[...pits].sort((a, c) => (a.stop ?? 99) - (c.stop ?? 99)).map((p, i) => (
+                          <tr key={i}><td>V{p.lap}</td><td>{info[p.driver_id]?.name}</td><td>{p.from} → {p.to}</td><td className="mono">{p.stop != null ? `${p.stop.toFixed(1)} s` : '—'}{i === 0 && p.stop != null ? ' 🏆' : ''}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+
+          {tab === 'gaps' && isRace && (
+            <div className="grid" style={{ gap: 14 }}>
+              <section className="panel pad"><LineChart title="Posición vuelta a vuelta" xLabel="vuelta" yLabel="pos." yInvert yMin={1} yFmt={(y) => `P${Math.round(y)}`} series={posSeries} bands={bands} height={280} /></section>
+              <section className="panel pad"><LineChart title="Diferencia con el líder" xLabel="vuelta" yLabel="seg." yInvert yFmt={(y) => `+${Number(y).toFixed(1)}`} series={gapSeries} bands={bands} height={280} /></section>
+            </div>
+          )}
+
+          {tab === 'sectors' && (
+            <>
+              <section className="panel pad">
+                <div className="table-scroll">
+                  <table className="tele-table">
+                    <thead><tr><th>Piloto</th><th>Mejor S1</th><th>Mejor S2</th><th>Mejor S3</th><th>Vuelta ideal</th><th>Mejor vuelta</th><th>Le faltó</th><th>Regularidad</th></tr></thead>
+                    <tbody>
+                      {secRows.map((r) => (
+                        <tr key={r.id}>
+                          <td><button type="button" className="link-btn" onClick={() => setSecDriver(r.id)}><i className="tyre-dot" style={{ background: info[r.id]?.color }} /> {info[r.id]?.name}</button></td>
+                          {r.bestS.map((x, k) => <td key={k} className={'mono' + (x != null && x === Math.min(...secRows.map((y) => y.bestS[k] ?? Infinity)) ? ' purple' : '')}>{secs(x)}</td>)}
+                          <td className="mono">{fmtMs(r.ideal)}</td>
+                          <td className="mono">{fmtMs(r.best)}</td>
+                          <td className="mono">{r.ideal && r.best ? `${((r.best - r.ideal) / 1000).toFixed(3)} s` : '—'}</td>
+                          <td className="mono">{r.sd != null ? `±${(r.sd / 1000).toFixed(2)} s` : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="faint" style={{ fontSize: '0.8rem', margin: '6px 0 0' }}>En violeta, el mejor sector de la sesión. "Vuelta ideal": la suma de sus tres mejores sectores. Tocá un piloto para ver sus sectores vuelta a vuelta.</p>
+              </section>
+              {sd && <section className="panel pad" style={{ marginTop: 14 }}><LineChart title={`Sectores de ${info[sd]?.name} vuelta a vuelta`} xLabel="vuelta" yLabel="seg." yFmt={(y) => Number(y).toFixed(2)} series={secSeries} bands={bands} height={260} /></section>}
+            </>
+          )}
+
+          {tab === 'speed' && (
+            <section className="panel pad">
+              {prof && sec ? <LapCompare sec={sec} prof={prof} info={info} drivers={sim.input.drivers} t={Infinity} /> : <Loading rows={3} />}
+              <p className="faint" style={{ fontSize: '0.8rem', margin: '6px 0 0' }}>Velocidad a lo largo de la mejor vuelta de cada piloto, ajustada a sus parciales reales, y la diferencia acumulada.</p>
+            </section>
+          )}
+
+          {tab === 'wall' && myTeamIn && <BossWall sim={sim} info={info} />}
+        </>
+      )}
+    </>
+  );
+}
+
+function List() {
+  const q = useQuery('tele:list', async () => supabase.from('race_sims').select('id, session, status, starts_at, ends_at, races(name, round)')
+    .in('status', ['en_vivo', 'terminada']).order('starts_at', { ascending: false }).limit(40).then(must));
+  if (q.error) return <ErrorBox error={q.error} />;
+  if (!q.data) return <Loading rows={5} />;
+  return (
+    <ul className="press-list">
+      {q.data.map((s) => (
+        <li key={s.id} className="panel pad">
+          <Link to={`/telemetria/${s.id}`}><b>{s.races?.name}</b> · {SESSION_LABEL[s.session] ?? s.session}</Link>
+          <span className="faint"> · {fmtDateTime(s.starts_at)}{s.status === 'en_vivo' ? ' · 🔴 en vivo' : ''}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function Telemetry() {
+  const { simId } = useParams();
+  return (
+    <>
+      <PageHead title="Telemetría">
+        <p className="lede">Tiempos vuelta a vuelta, stints, desgaste, paradas, posiciones, sectores y velocidad. En vivo y después de cada sesión.</p>
+      </PageHead>
+      <div className="wrap section" style={{ paddingTop: 16 }}>
+        {simId ? <><p style={{ margin: '0 0 8px' }}><Link to="/telemetria">← Todas las sesiones</Link></p><Room simId={Number(simId)} /></> : <List />}
+      </div>
+    </>
+  );
+}

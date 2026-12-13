@@ -20,6 +20,7 @@ const LINKS = [
 const MORE = [
   ['/comunidad', 'Comunidad'],
   ['/expedientes', 'Expedientes'],
+  ['/telemetria', 'Telemetría'],
   ['/prensa', 'Prensa'],
   ['/reglamento', 'Reglamento'],
   ['/guias', 'Guías'],

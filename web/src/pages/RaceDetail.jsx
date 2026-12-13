@@ -123,7 +123,7 @@ export default function RaceDetail() {
                 </div>
               )}
               <p style={{ margin: '0 0 10px', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                {(() => { const sm = q.data.sims?.find((x) => x.session === session); return sm ? <PressLink simId={sm.id} /> : null; })()}
+                {(() => { const sm = q.data.sims?.find((x) => x.session === session); return sm ? <><Link className="btn small ghost" to={`/telemetria/${sm.id}`}>📈 Telemetría</Link><PressLink simId={sm.id} /></> : null; })()}
                 <ShareImageButton label="Compartir resultado como imagen" build={() => ({
                   title: race.name, subtitle: `${session === 'sprint' ? 'Sprint' : 'Carrera'} · ${season.name}`, file: `${race.name}-${session}`,
                   columns: ['Tiempo', 'Pts'],

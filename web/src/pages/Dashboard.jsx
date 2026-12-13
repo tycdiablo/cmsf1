@@ -403,6 +403,7 @@ function DashboardInner({ sim, flags }) {
           <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={isRace} total={sim.input.circuit.laps}
             lap={cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} />
           <div className="dash-clock">
+            <Link className="btn small dark" to={`/telemetria/${sim.id}`}>📈 Telemetría</Link>
             {(() => {
               if (t < 0) return <b className="mono">Por largar</b>;
               if (isRace) return <b className="mono">{mmss(t)}</b>;
