@@ -59,6 +59,18 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Las tres migraciones del 9/12 (`75`, `76`, `77`) todavía hay que aplicarlas en Supabase** (SQL editor o
   `supabase db push`). Sin eso, esas tres pantallas avisan que falta la tabla.
 
+## Cambios del 13/12/2026
+- **Mejoras y piezas por auto** (mig 100): `rd_projects.driver_id` (null = los dos autos) y `part_units.driver_id`
+  (auto donde está montada). `private.recompute_car` ahora también llena `car_attributes_driver` (un auto por piloto).
+  RPC: `rd_assign(p_project, p_driver)` y `part_use(p_unit, p_use, p_driver)`. `simulate-race` manda en `input.cars`
+  entradas con `driver_id` **sólo si** el auto del piloto difiere del del equipo; los motores (`live.js`, `engine.js`)
+  usan primero el auto del piloto y si no el del equipo (las carreras viejas se reproducen igual).
+- **Duración de neumáticos del GP**: la estrategia de Mi equipo y el muro en vivo (`live_my_cars`, mig 101) usan
+  `circuits.tyre_life` / `input.circuit.tyre_life`. En Panel → Circuitos se cargan vueltas o % (se guarda en %/fracción).
+- **Telemetría**: `/telemetria/:simId` (`web/src/pages/Telemetry.jsx` + `components/LineChart.jsx`). Sale del feed en
+  vivo (`useFeed`), así que funciona en vivo y después. El desgaste es estimado (vueltas × 70 / vida del compuesto).
+- Sc_v2 (Safety Car sin "teletransporte" ni paradas gratis) ya está en el motor; la carrera 52 quedó anulada.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
