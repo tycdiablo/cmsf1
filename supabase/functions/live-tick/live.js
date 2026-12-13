@@ -693,6 +693,18 @@ function advanceRace(state, input, seed, decisions, horizon) {
     const crash = st.note === 'crash', fail = st.note === 'failure';
     if (crash) end = t0 + t * 0.55;
     else if (fail) end = t0 + t * 0.4;
+    else if (S.flag.kind === 'SC' && input.features?.sc_v2) {
+      // sc_v2 — Safety Car: cada auto se acerca al auto de SU MISMA VUELTA que va adelante (los doblados no frenan a
+      // nadie) descontando hasta un 30 % del tiempo de sector detrás del SC, sin quedar a menos de 0,1 s: en una o dos
+      // vueltas se arma la fila detrás del líder. El que para en boxes conserva su tiempo (la parada cuesta) y al que
+      // está entrando o saliendo de boxes se lo pasa (va por la calle de boxes).
+      const pitting = (x) => (x.pitThisLap && s === 2) || (s === 0 && x.pits > 0 && x.age === 0);
+      const ref = S.secLastLap?.[`${s}:${st.laps}`];
+      const rSt = ref && ref.id !== st.id ? S.cars[ref.id] : null;
+      if (!pitting(st) && rSt && !rSt.out && ref.tEnd != null && !pitting(rSt)) {
+        end = Math.max(ref.tEnd + 100, end - ctx.base * 1.38 * SECTOR_SPLIT[s] * 0.3);
+      }
+    }
     else if (ahead && ahead.id !== st.id && ahead.tEnd !== null && !S.cars[ahead.id].out
       // Con SC o VSC sólo cuenta el auto de adelante en la misma vuelta (o que nos saca vuelta): el líder sigue al Safety Car
       && (S.flag.kind === 'verde' || S.cars[ahead.id].laps >= st.laps)) {
@@ -753,6 +765,8 @@ function advanceRace(state, input, seed, decisions, horizon) {
     st.tEnd = Math.round(Math.max(end, t0 + 1000));
     st.sectorPace = st.pace; st.sectorErs = st.ers ?? 'balanced';
     S.secLast[s] = { id: st.id, tEnd: st.tEnd, tStart: t0 };
+    // sc_v2: el último auto de cada vuelta que empezó este sector (para armar la fila detrás del Safety Car)
+    if (input.features?.sc_v2) { S.secLastLap ??= {}; S.secLastLap[`${s}:${st.laps}`] = { id: st.id, tEnd: st.tEnd, tStart: t0 }; }
   }
 
   function nextDry(st) {
@@ -925,6 +939,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       }
     }
     for (const k of [0, 1, 2]) if (S.secLast[k]) { S.secLast[k].tStart += dur; if (S.secLast[k].tEnd != null) S.secLast[k].tEnd += dur; }
+    for (const x of Object.values(S.secLastLap ?? {})) { x.tStart += dur; if (x.tEnd != null) x.tEnd += dur; }
     for (const cr of Object.values(S.cross)) { cr.first += dur; if (cr.last != null) cr.last += dur; }
     S.flag = { kind: 'SC', untilLap: Math.max(S.leaderLap, lap) + 2, since: S.rfUntil };
     ev(S.rfUntil, lap, 'sc', '🟡 Se reanuda la carrera detrás del Safety Car.');

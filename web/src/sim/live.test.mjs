@@ -352,3 +352,23 @@ for (const session of ['practica1', 'clasificacion']) {
   if (after.length) fail(`sesión orders_v2: siguió cronometrando tras la orden de boxes (${after.length} vueltas de más)`);
   ok(`sesión orders_v2: boxes al terminar la vuelta ${boxLap.lap} de la orden, sin in-lap extra (${mine.length} vueltas cronometradas)`);
 }
+
+// sc_v2: con Safety Car la fila se arma detrás del líder (no quedan diferencias de 15 s) y parar cuesta tiempo
+{
+  let checked = 0;
+  for (let k = 0; k < 200 && checked < 3; k++) {
+    const seed = (k.toString(16).padStart(4, '0')).repeat(8);
+    const input = makeInput(18, 26, { rel: 8, input: { features: { race_v2: true, wear_v2: true, tyre_wear: true, sc_v2: true } } });
+    const out = replay(input, seed, []);
+    const sc = out.events.find((e) => e.kind === 'sc');
+    const green = sc && out.events.find((e) => e.kind === 'green' && e.t > sc.t);
+    if (!sc || !green || green.lap - sc.lap < 2) continue;
+    const rows = out.laps.filter((l) => l.lap === green.lap - 1 && l.status === 'run' && l.gap_ms != null).sort((a, b) => a.pos - b.pos);
+    const p8 = rows[7]?.gap_ms;
+    if (p8 == null) continue;
+    if (p8 > 4000) fail(`sc_v2: con Safety Car el P8 sigue a ${(p8 / 1000).toFixed(1)} s del líder (semilla ${k})`);
+    checked++;
+  }
+  if (!checked) fail('sc_v2: no encontré ninguna carrera de prueba con Safety Car');
+  ok(`sc_v2: con Safety Car la fila se arma detrás del líder (${checked} carreras de prueba)`);
+}

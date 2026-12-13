@@ -51,7 +51,11 @@ export default function CircuitsAdmin() {
   // (convertidas con las vueltas reales del circuito × el % de distancia del reglamento).
   const stQ = useQuery('settings', async () => supabase.from('settings').select('*').single().then(must));
   const distPct = Number(stQ.data?.race_distance_pct) || 28;
-  const simLaps = Math.max(1, Math.round((Number(edit?.laps) || 57) * distPct / 100));
+  // Si la próxima carrera en este circuito tiene sus propias vueltas cargadas, mandan esas (son las que usa la simulación)
+  const raceQ = useQuery(edit?.id ? `circ-next-race:${edit.id}` : null, async () => supabase.from('races').select('name, laps, status, round, seasons!inner(status)')
+    .eq('circuit_id', edit.id).eq('seasons.status', 'activa').neq('status', 'terminada').order('round').limit(1).then(must), [edit?.id]);
+  const nextRace = raceQ.data?.[0] ?? null;
+  const simLaps = Number(nextRace?.laps) > 0 ? Number(nextRace.laps) : Math.max(1, Math.round((Number(edit?.laps) || 57) * distPct / 100));
 
   const fromSvg = async (file) => {
     const text = await file.text();
@@ -122,7 +126,7 @@ export default function CircuitsAdmin() {
           <fieldset className="tyre-life-edit">
             <legend>Duración de cada neumático en este circuito (hasta el bajón)</legend>
             <p className="faint" style={{ margin: '0 0 8px', fontSize: '0.85rem' }}>
-              La carrera simulada tiene <b>{simLaps} vueltas</b> ({distPct} % de las {Number(edit?.laps) || 57} reales). Cargá cuántas vueltas aguanta cada compuesto
+              La carrera simulada tiene <b>{simLaps} vueltas</b>{Number(nextRace?.laps) > 0 ? <> (las que tiene cargadas {nextRace.name})</> : <> ({distPct} % de las {Number(edit?.laps) || 57} reales)</>}. Cargá cuántas vueltas aguanta cada compuesto
               o el % de la carrera: el otro se calcula solo. Vacío = el valor por defecto.
             </p>
             <table className="tyre-life-table">
@@ -137,10 +141,10 @@ export default function CircuitsAdmin() {
                   return (
                     <tr key={k}>
                       <td><span className="tl-chip" style={{ background: color }} aria-hidden="true" /> {name}</td>
-                      <td><input aria-label={`${name}: vueltas`} type="number" min="1" max="200" step="1" value={pct == null ? '' : Math.round((pct / 100) * simLaps * 10) / 10}
+                      <td><input aria-label={`${name}: vueltas`} type="number" inputMode="decimal" min="0" step="any" value={pct == null ? '' : Math.round((pct / 100) * simLaps * 10) / 10}
                         placeholder={String(Math.round(simLaps * def / 100))}
                         onChange={(e) => { const n = Number(String(e.target.value).replace(',', '.')); setPct(e.target.value === '' || !Number.isFinite(n) ? '' : String(Math.round((n / simLaps) * 1000) / 10)); }} /></td>
-                      <td><input aria-label={`${name}: % de la carrera`} type="number" min="5" max="200" step="1" value={pct == null ? '' : pct} placeholder={String(def)} onChange={(e) => setPct(e.target.value)} /></td>
+                      <td><input aria-label={`${name}: % de la carrera`} type="number" inputMode="decimal" min="0" step="any" value={pct == null ? '' : pct} placeholder={String(def)} onChange={(e) => setPct(e.target.value)} /></td>
                       <td className="tl-bar-cell">
                         <div className="tl-bar" title={`${name}: hasta la vuelta ${Math.round(laps)} de ${simLaps}`}>
                           <i style={{ width: `${Math.min(100, eff)}%`, background: color }} />
