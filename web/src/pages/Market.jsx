@@ -7,6 +7,7 @@ import { useQuery, must } from '../lib/useQuery';
 import { fmtDateTime } from '../lib/format';
 import { Loading, ErrorBox, PageHead, Stripe } from '../components/ui';
 import Countdown from '../components/Countdown';
+import SillySeason from '../components/SillySeason';
 
 export const MARKET_STATUS = {
   libre: ['Libre', 'Sin equipo: sale a subasta.'],
@@ -378,6 +379,7 @@ export default function Market({ adminView = false }) {
           })}
         </ul>
       )}
+      <SillySeason />
     </>
   );
 
