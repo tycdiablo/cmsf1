@@ -61,7 +61,14 @@ export function buildDrive(P, Lm, halfRoad, baseLapMs, opts = {}) {
   let grip = 1.6;
   const lapS = Number(baseLapMs) > 0 ? Number(baseLapMs) / 1000 : 0;
   if (lapS) { let lo = 0.5, hi = 3; for (let it = 0; it < 18; it++) { grip = (lo + hi) / 2; if (lapTime(solveLap(kap, ds, grip), ds) > lapS) lo = grip; else hi = grip; } }
-  const v = solveLap(kap, ds, grip);
+  let v = solveLap(kap, ds, grip);
+  // Velocidad real medida (opts.speedProfile, km/h a lo largo de la vuelta, p. ej. Sepang con la onboard de Verstappen):
+  // reemplaza a la física estimada. Se escala para que la vuelta dure lo mismo que la base del circuito.
+  if (Array.isArray(opts.speedProfile) && opts.speedProfile.length > 20) {
+    const sp = opts.speedProfile, M = sp.length;
+    const real = v.map((_, i) => { const x = (i / N) * M, a = Math.floor(x) % M, b = (a + 1) % M, f = x - Math.floor(x); return Math.max(5, (sp[a] * (1 - f) + sp[b] * f) / 3.6); });
+    if (lapS) { const tReal = real.reduce((acc, x) => acc + ds / x, 0), k = tReal / lapS; v = real.map((x) => x * k); } else v = real;
+  }
   // Pedales: frenada (rojo), acelerador a fondo (verde), parcial (amarillo)
   const phase = new Int8Array(N); // -1 freno, 0 parcial, 1 a fondo
   for (let i = 0; i < N; i++) {
