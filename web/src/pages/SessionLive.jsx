@@ -22,6 +22,7 @@ import { circuitForSim } from '../lib/circuit';
 import { useFlag } from '../lib/features';
 import { redPeriods, withReds, segments } from '../lib/sessionClock';
 import RainAlert from '../components/RainAlert';
+import RainRadar from '../components/RainRadar';
 
 export const SESSION_LABEL = {
   practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5',
@@ -164,6 +165,7 @@ export default function SessionLive({ sim }) {
             <p className="muted" style={{ marginTop: 12 }}>Sesión ya simulada y sellada: <span className="code hash">{sim.input_hash}</span></p>
           </div>
         )}
+        {phase === 'pre' && <RainRadar simId={sim.id} />}
         {phase === 'pre' && extra.data && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={NO_LAPS} offset={feed.offset} live={false} highlight={highlight} />}
         {phase !== 'pre' && phase !== 'anulada' && (
           <div className="grid side">
@@ -181,6 +183,7 @@ export default function SessionLive({ sim }) {
                 </div>
               )}
               {phase === 'live' && <RainAlert weather={feed.weather} t={t} />}
+              {phase === 'live' && <RainRadar simId={sim.id} compact />}
               {phase === 'live' && feed.weather?.length > 0 && <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={false} clock={mmss(Math.max(0, t))} />}
               {phase === 'live' && <BossPanel sim={sim} info={info} />}
               {phase === 'live' && <PilotRadio sim={sim} />}

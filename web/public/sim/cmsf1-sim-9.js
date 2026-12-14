@@ -1388,6 +1388,10 @@ function advanceSession(S, input, seed, decisions, horizon) {
 }
 
 // ───────────────────────── Puntos de entrada (carrera o sesión) ─────────────────────────
+/** Plan de clima de la sesión (lo mismo que usa el motor): para el radar de lluvia. No cambia la simulación. */
+export function weatherPlan(input, seed) {
+  return context(input, seed).weather.map((w) => ({ rain: w.rain, wet: w.wet }));
+}
 export function initState(input, seed) { return isSession(input) ? initSession(input, seed) : initRace(input, seed); }
 export function advance(state, input, seed, decisions, horizon) {
   return state.kind === 'session' ? advanceSession(state, input, seed, decisions, horizon) : advanceRace(state, input, seed, decisions, horizon);

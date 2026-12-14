@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth';
 import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS, raceLapAt, redFlagNow, pitParkFrac, liveTower } from '../lib/sim';
 import RainOverlay from '../components/RainOverlay';
 import RainAlert from '../components/RainAlert';
+import RainRadar from '../components/RainRadar';
 import { rainLevel, trackWetness } from '../lib/weather';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import Stints from '../components/Stints';
@@ -418,6 +419,7 @@ function RaceLive() {
                 <div><dt>Lluvia</dt><dd>{sim.input.weather.rain_prob}%</dd></div>
                 <div><dt>Viento</dt><dd>{sim.input.weather.wind_kmh} km/h</dd></div>
               </dl>
+              <RainRadar simId={sim.id} />
               <p className="faint" style={{ fontSize: '0.85rem' }}>{total} vueltas · aprox. {Math.round((endMs - startMs) / 60000)} minutos de transmisión.</p>
             </aside>
           </div>
@@ -433,6 +435,7 @@ function RaceLive() {
             </div>
             {phase === 'live' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
             <RainAlert weather={feed.weather} t={simT} />
+            <RainRadar simId={sim.id} compact />
             {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={simT} rain={wx?.rain ?? 0} /> : (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
                 {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} totalLaps={total} />}
