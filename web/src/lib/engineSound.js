@@ -1,5 +1,10 @@
+import { ENGINE_WORKLET } from './engineWorklet';
+
 /**
  * Sonido de motor para el mapa 3D (Web Audio).
+ *  · Principal: motor V6 turbo híbrido sintetizado explosión por explosión en un AudioWorklet (engineWorklet.js):
+ *    pulsos de escape por cilindro, resonancias del caño, turbo, MGU-K, cortes al cambiar y petardeo. Con Doppler y
+ *    filtro por distancia para los autos que pasan.
  *  · Por defecto, un V6 turbo sintetizado: frecuencia de encendido (3 explosiones por vuelta del cigüeñal), armónicos,
  *    distorsión suave, silbido del turbo con el acelerador y "petardeo" al levantar.
  *  · Si existe /sounds/engine/engine.json con grabaciones en loop ({ "samples": [{ "rpm": 6000, "file": "on_6000.ogg" }, …] }),
@@ -26,8 +31,18 @@ export class EngineAudio {
     this.master.gain.value = this.volume;
     const comp = this.ctx.createDynamicsCompressor();
     this.master.connect(comp).connect(this.ctx.destination);
-    this.samples = await this.loadSamples().catch(() => null);
-    for (let i = 0; i < MAX_VOICES; i++) this.voices.push(this.samples ? this.sampleVoice() : this.synthVoice());
+    // Motor sintetizado en un hilo de audio aparte (no traba la imagen); si el navegador no puede, el sintetizador simple
+    let worklet = false;
+    try {
+      if (this.ctx.audioWorklet) {
+        const url = URL.createObjectURL(new Blob([ENGINE_WORKLET], { type: 'application/javascript' }));
+        await this.ctx.audioWorklet.addModule(url);
+        URL.revokeObjectURL(url);
+        worklet = true;
+      }
+    } catch { worklet = false; }
+    this.samples = worklet ? null : await this.loadSamples().catch(() => null);
+    for (let i = 0; i < MAX_VOICES; i++) this.voices.push(worklet ? this.workletVoice(i) : this.samples ? this.sampleVoice() : this.synthVoice());
   }
 
   async loadSamples() {
@@ -51,7 +66,32 @@ export class EngineAudio {
     return list.length ? list.sort((a, b) => a.rpm - b.rpm) : null;
   }
 
-  // ── Voz sintetizada
+  // ── Voz del AudioWorklet (la principal)
+  workletVoice(i) {
+    const c = this.ctx;
+    const node = new AudioWorkletNode(c, 'cmsf1-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+    node.parameters.get('seed').value = 1 + i * 37;
+    const air = c.createBiquadFilter(); air.type = 'lowpass'; air.frequency.value = 16000; air.Q.value = 0.5; // aire: de lejos se pierden los agudos
+    const out = c.createGain(); out.gain.value = 0;
+    const pan = c.createStereoPanner ? c.createStereoPanner() : null;
+    node.connect(air).connect(out);
+    if (pan) out.connect(pan).connect(this.master); else out.connect(this.master);
+    const P = (k) => node.parameters.get(k);
+    return {
+      kind: 'worklet', out, pan,
+      set: (rpm, thr, gain, inside, t, x = {}) => {
+        const now = c.currentTime;
+        P('rpm').setTargetAtTime(Math.max(2500, Math.min(15500, rpm * (x.dop ?? 1))), now, 0.015);
+        P('thr').setTargetAtTime(thr, now, 0.03);
+        P('cut').setValueAtTime(x.cut ? 1 : 0, now);
+        P('inside').setValueAtTime(inside ? 1 : 0, now);
+        air.frequency.setTargetAtTime(inside ? 16000 : Math.max(1800, 16000 - (x.dist ?? 0) * 40), now, 0.05);
+        out.gain.setTargetAtTime(gain * 0.9, now, 0.04);
+      },
+    };
+  }
+
+  // ── Voz sintetizada (navegadores sin AudioWorklet)
   synthVoice() {
     const c = this.ctx;
     const out = c.createGain(); out.gain.value = 0;
@@ -131,13 +171,13 @@ export class EngineAudio {
     };
   }
 
-  /** list: [{ rpm, thr (0–1), gain (0–1), pan (−1…1), inside }] — hasta 4 autos; el resto se calla. */
+  /** list: [{ rpm, thr (0–1), gain (0–1), pan (−1…1), inside, cut, dop (Doppler), dist (m) }] — hasta 4 autos. */
   update(list, t) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     this.voices.forEach((v, i) => {
       const x = list[i];
       if (!x) { v.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1); return; }
-      v.set(x.rpm, x.thr, x.gain, x.inside, t);
+      v.set(x.rpm, x.thr, x.gain, x.inside, t, x);
       if (v.pan) v.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, x.pan ?? 0)), this.ctx.currentTime, 0.05);
     });
   }

@@ -52,9 +52,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - Valoraciones de los pilotos que estaban en 70: calculadas como 66 + 2,4 × puntos por carrera (menos de 8 carreras
   se acerca a 66; techo 90).
 - Bahréin (Sakhir) tiene circuito 3D real alineado. El resto usa la pista simple.
-- Sonido del motor: **grabación real de un F1 V8** (CC0, Freesound 181187 de Ears68) recortada en cuatro loops
-  (`web/public/sounds/engine/`, 6700/9000/11000/13000 RPM). `engineSound.js` los usa si están; si falta alguno,
-  vuelve al motor sintetizado.
+- Sonido del motor (14/12): **V6 turbo híbrido sintetizado explosión por explosión** en un AudioWorklet
+  (`web/src/lib/engineWorklet.js`): pulsos de escape por cilindro, resonancias, turbo, MGU-K, corte al subir de marcha,
+  "blip" al bajar, petardeo, Doppler y filtro por distancia. Los loops grabados de `public/sounds/engine/` (0,58 s de
+  una largada: sonaban mal al repetirse) quedan sólo para navegadores sin AudioWorklet.
 - Sugerencias de los pilotos: `/mi-piloto` (piloto) y "Mi equipo → Sugerencias de los pilotos" (jefe). Al aprobar, el
   jefe reutiliza `save_session_plan` / `set_strategy` / `set_custom_strategy`: no se tocó el motor.
 - Expedientes: los carga un admin en Panel → Expedientes, se publican en `/expedientes` y el archivo sale de un bucket
@@ -94,6 +95,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   hasta 30 m). `montreal` usa el mismo modelo. **Indianápolis**: el trazado de la base era un óvalo a mano; mig 103 lo
   reemplaza por el circuito de F1 trazado sobre el modelo, y `tracks.json` lleva `fix` (corrección de alineación),
   `heights_m` (alturas en metros) y bordes. El piso del mapa baja si el modelo está por debajo de 0.
+- **HUD del 3D y personalización** (14/12): torre de posiciones, velocímetro circular, cartel de vuelta rápida y radio del
+  equipo (estilo transmisión, con las tipografías del sitio; NO se usan las fuentes ni logos oficiales de la F1 del pack
+  que mandó el usuario). Botón "⚙ Personalizar" en el mapa: qué se ve, etiquetas, ritmo del director, vibración,
+  calidad, árboles, cantidad de autos que suenan y Doppler (se guarda en `localStorage` 'cmsf1-3d-prefs').
+  Las páginas pasan en `carsRef` también `gap`, `int` y `tyre` para la torre.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

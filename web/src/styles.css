@@ -1500,3 +1500,59 @@ body.no-scroll { overflow: hidden; }
 .tele-gauges dd { margin: 2px 0 0; font-weight: 700; display: flex; align-items: center; gap: 6px; }
 .tele-gauges .bar { width: 90px; display: inline-block; }
 .tele-pick .chip.on { background: var(--panel); color: var(--text, #15151e); }
+
+/* ── HUD del mapa 3D (torre, velocímetro, carteles) y panel de personalización */
+.map3d-tower { position: absolute; left: 10px; top: 10px; z-index: 3; list-style: none; margin: 0; padding: 0; width: 168px; max-height: calc(100% - 90px); overflow: hidden; font-family: var(--font); background: rgba(12,12,18,.82); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+.map3d-tower li { display: grid; grid-template-columns: 22px 4px 1fr auto 14px; align-items: center; gap: 6px; height: 22px; padding: 0 6px 0 4px; color: #fff; font-size: 0.74rem; border-bottom: 1px solid rgba(255,255,255,.06); cursor: pointer; transition: background .2s; }
+.map3d-tower li:hover { background: rgba(255,255,255,.08); }
+.map3d-tower li.on { background: rgba(255,255,255,.16); }
+.map3d-tower li.out { opacity: .45; }
+.map3d-tower .p { font-family: 'F1 Pos', var(--display); text-align: center; font-size: 0.8rem; }
+.map3d-tower i { display: block; width: 4px; height: 14px; background: var(--team); border-radius: 1px; }
+.map3d-tower b { font-family: var(--display); letter-spacing: .04em; font-weight: 700; overflow: hidden; white-space: nowrap; }
+.map3d-tower .g { font-variant-numeric: tabular-nums; color: #d7d9e3; font-size: 0.7rem; }
+.map3d-tower .ty { font-weight: 700; font-size: 0.68rem; text-align: center; }
+@media (max-width: 640px) { .map3d-tower { width: 132px; } .map3d-tower li:nth-child(n+7) { display: none; } .map3d-tower li { grid-template-columns: 18px 4px 1fr auto; } .map3d-tower .ty { display: none; } }
+.map3d-dial { position: absolute; right: 12px; bottom: 12px; z-index: 3; width: 150px; height: 150px; pointer-events: none; filter: drop-shadow(0 4px 10px rgba(0,0,0,.4)); }
+.map3d-minimap ~ .map3d-dial, .map3d-dial:has(~ .map3d-minimap) { right: 222px; }
+.map3d-dial svg { width: 100%; height: 100%; display: block; }
+.map3d-dial .dial-bg { fill: rgba(18,19,26,.86); stroke: rgba(255,255,255,.12); stroke-width: 1.2; }
+.map3d-dial path { fill: none; }
+.map3d-dial .dial-track { stroke: rgba(13,91,217,.3); }
+.map3d-dial .dial-track.thr { stroke: rgba(22,163,74,.22); }
+.map3d-dial .dial-track.brk { stroke: rgba(225,6,0,.22); }
+.map3d-dial .dial-speed { stroke: #2f7bff; }
+.map3d-dial .dial-thr { stroke: #19c26b; }
+.map3d-dial .dial-brk { stroke: #ff2a1f; }
+.map3d-dial text { fill: #fff; text-anchor: middle; font-family: var(--display); }
+.map3d-dial .dial-tick { font-size: 8px; fill: #e5e7ef; font-family: var(--font); }
+.map3d-dial .dial-kmh { font-size: 34px; font-weight: 900; }
+.map3d-dial .dial-unit { font-size: 9px; fill: #a9adbd; letter-spacing: .1em; }
+.map3d-dial .dial-gear { font-size: 26px; font-weight: 900; }
+.map3d-dial .dial-rpm { font-size: 10px; fill: #c9ccda; font-family: var(--font); }
+.map3d-dial .dial-side { font-size: 7px; fill: #8f93a3; letter-spacing: .08em; }
+@media (max-width: 640px) { .map3d-dial { width: 96px; height: 96px; } .map3d-minimap ~ .map3d-dial, .map3d-dial:has(~ .map3d-minimap), .map3d-dial { right: 8px; bottom: auto; top: 54px; } .map3d-minimap { width: 150px; } }
+.map3d-pop { position: absolute; z-index: 4; color: #fff; pointer-events: none; animation: popIn .35s ease-out; font-family: var(--font); }
+@keyframes popIn { from { transform: translateX(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
+.map3d-pop.fastest { left: 50%; top: 14px; transform: translateX(-50%); animation: popDown .4s ease-out; display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 0; background: linear-gradient(90deg, #8a17c9, #b02ef0); border-left: 6px solid var(--team); box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+@keyframes popDown { from { transform: translate(-50%, -20px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+.map3d-pop.fastest .pop-tag { background: rgba(0,0,0,.25); padding: 4px 8px; font-family: var(--display); font-size: 0.72rem; letter-spacing: .08em; }
+.map3d-pop.fastest b { font-family: var(--display); font-size: 0.95rem; text-transform: uppercase; }
+.map3d-pop.fastest .pop-time { font-variant-numeric: tabular-nums; font-weight: 700; }
+.map3d-pop.radio { right: 12px; top: 60px; width: min(320px, 70%); background: rgba(12,12,18,.9); border-left: 5px solid var(--team); box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.map3d-pop.radio .radio-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: color-mix(in srgb, var(--team) 35%, #0c0c12); }
+.map3d-pop.radio .radio-head b { font-family: var(--display); font-size: 0.85rem; }
+.map3d-pop.radio .radio-head span { font-size: 0.68rem; letter-spacing: .12em; color: #d7d9e3; }
+.map3d-pop.radio .eq { display: inline-flex; gap: 2px; align-items: center; height: 14px; margin-left: auto; }
+.map3d-pop.radio .eq i { width: 2px; height: 100%; background: #fff; transform-origin: center; animation: eq .45s ease-in-out infinite alternate; }
+@keyframes eq { from { transform: scaleY(.15); } to { transform: scaleY(1); } }
+.map3d-pop.radio p { margin: 0; padding: 8px 10px; font-size: 0.82rem; text-transform: uppercase; text-align: right; line-height: 1.3; }
+@media (prefers-reduced-motion: reduce) { .map3d-pop, .map3d-pop.radio .eq i { animation: none; } }
+.map3d-prefs { position: absolute; top: 10px; right: 56px; z-index: 7; width: min(330px, calc(100% - 70px)); max-height: calc(100% - 20px); overflow: auto; background: var(--card, #fff); color: var(--ink, #15151e); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 30px rgba(0,0,0,.35); font-size: 0.86rem; }
+.map3d-prefs .prefs-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.map3d-prefs .prefs-head button { background: none; border: 0; font-size: 1rem; cursor: pointer; color: inherit; }
+.map3d-prefs fieldset { border: 0; border-top: 1px solid var(--line); margin: 6px 0 0; padding: 6px 0 2px; display: grid; gap: 6px; }
+.map3d-prefs legend { font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #666); padding: 0; }
+.map3d-prefs select { max-width: 100%; }
+.map3d-tower ~ .map3d-plate.top, .map3d-plate.top:has(~ .map3d-tower) { left: 188px; }
+@media (max-width: 640px) { .map3d-tower ~ .map3d-plate.top, .map3d-plate.top:has(~ .map3d-tower) { left: 150px; } }

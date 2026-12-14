@@ -69,7 +69,13 @@ export default function Track3DLab() {
         if (pits.has(lap - 1) && p % 1 < 0.06) pit = true;
         list.push({ id: id2, prog: p, kind: L.at(-1)[1] < now && !sim.out.laps.some((r) => r.driver_id === id2 && r.status === 'fin') ? 'dnf' : pit ? 'pit' : 'run' });
       }
-      list.sort((a, c) => c.prog - a.prog).forEach((c, i) => { c.pos = i + 1; });
+      list.sort((a, c) => c.prog - a.prog).forEach((c, i, arr) => {
+        c.pos = i + 1;
+        const lapMs = sim.input.circuit.base_lap_ms;
+        c.gap = i ? `+${((arr[0].prog - c.prog) * lapMs / 1000).toFixed(1)}` : '';
+        c.int = i ? `+${((arr[i - 1].prog - c.prog) * lapMs / 1000).toFixed(1)}` : '';
+        c.tyre = sim.out.laps.filter((r) => r.driver_id === c.id && r.total_ms <= now).at(-1)?.tyre ?? 'M';
+      });
       carsRef.current = list;
     }, 200);
     return () => clearInterval(id);

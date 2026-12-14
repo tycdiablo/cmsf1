@@ -1,3 +1,7 @@
+> **Desde el 14/12/2026 el mapa usa un motor sintetizado** (`web/src/lib/engineWorklet.js`). Estos loops quedan sólo
+> como respaldo para navegadores sin AudioWorklet: duran 0,58 s y son de una aceleración, así que al repetirse suenan
+> con un vaivén.
+
 # Sonido del motor (F1 V8 real)
 
 Los loops de `on_*.ogg` salen de una grabación real de un F1 V8:

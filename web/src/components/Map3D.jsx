@@ -6,7 +6,7 @@ import { manifest, loadModel, paintLivery } from '../lib/car3d';
 import { samplePath } from '../lib/telemetry';
 import { HALF_ROAD } from '../lib/physics';
 import { makeFollower, follow, makeTrack, trackAt, traffic } from '../lib/carMotion';
-import { buildDrive, gearRpm } from '../lib/drive3d';
+import { buildDrive, gearRpm, GEAR_LO } from '../lib/drive3d';
 import { EngineAudio } from '../lib/engineSound';
 import { trackFor, trackPoint } from '../lib/track';
 
@@ -98,10 +98,49 @@ function wall(P, T, off0, h, color, L) {
 // Posición de la cámara T-cam respecto del auto (metros; +z es hacia adelante)
 const TCAM = { x: 0, y: 1.2, z: -0.6, lookY: 0.55, lookZ: 14 };
 
+const PREF_KEY = 'cmsf1-3d-prefs';
+export const DEFAULT_PREFS = {
+  tower: true, towerGap: 'int', dial: true, fastest: true, radio: true, plate: true,
+  quality: 'auto', trees: true, shake: true, director: 'normal', voices: 4, doppler: true, labels: 'codigo',
+};
+const pixelRatioFor = (q) => { const d = window.devicePixelRatio || 1; return q === 'baja' ? 0.7 : q === 'media' ? 1 : q === 'alta' ? Math.min(2, d) : Math.min(1.5, d); };
+const TYRE_C = { S: '#e10600', M: '#ffd400', H: '#f0f0f0', I: '#21b24b', W: '#1e6fe0' };
+
 // Circuitos cargados con otro nombre en la base (mismo trazado)
 const TRACK_ALIAS = { montreal: 'gilles-villeneuve' };
 
 const wrapD = (d, L) => ((((d + L / 2) % L) + L) % L) - L / 2;
+
+// ── HUD: velocímetro circular (estilo transmisión). Se arma una vez y el mapa le cambia los valores en cada cuadro.
+const polar = (r, deg) => { const a = ((deg - 90) * Math.PI) / 180; return [110 + r * Math.cos(a), 110 + r * Math.sin(a)]; };
+const arc = (r, a0, a1) => { const [sx, sy] = polar(r, a0), [ex, ey] = polar(r, a1); return `M ${sx.toFixed(1)} ${sy.toFixed(1)} A ${r} ${r} 0 ${Math.abs(a1 - a0) > 180 ? 1 : 0} 1 ${ex.toFixed(1)} ${ey.toFixed(1)}`; };
+const arcLen = (r, a0, a1) => ((a1 - a0) / 360) * 2 * Math.PI * r;
+function Dial({ dialRef }) {
+  const S = { len: arcLen(94, -140, 140), t: arcLen(74, -132, -12), b: arcLen(74, 12, 132) };
+  const set = (k) => (el) => { if (!dialRef.current) dialRef.current = { state: { v: 0, t: 0, b: 0 }, lenS: S.len, lenT: S.t, lenB: S.b }; dialRef.current[k] = el; };
+  return (
+    <div className="map3d-dial" ref={set('root')} aria-hidden="true">
+      <svg viewBox="0 0 220 220">
+        <circle cx="110" cy="110" r="106" className="dial-bg" />
+        <path d={arc(94, -140, 140)} className="dial-track" strokeWidth="15" />
+        <path ref={set('speed')} d={arc(94, -140, 140)} className="dial-speed" strokeWidth="15" strokeDasharray={S.len.toFixed(1)} strokeDashoffset={S.len.toFixed(1)} />
+        {[0, 60, 120, 180, 240, 300, 360].map((v) => { const a = -140 + (v / 360) * 280, [x, y] = polar(94, a); return <text key={v} x="0" y="3" transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a.toFixed(1)})`} className="dial-tick">{v}</text>; })}
+        <path d={arc(74, -132, -12)} className="dial-track thr" strokeWidth="11" />
+        <path ref={set('thr')} d={arc(74, -132, -12)} className="dial-thr" strokeWidth="11" strokeDasharray={S.t.toFixed(1)} strokeDashoffset={S.t.toFixed(1)} />
+        <path d={arc(74, 12, 132)} className="dial-track brk" strokeWidth="11" />
+        <path ref={set('brk')} d={arc(74, 12, 132)} className="dial-brk" strokeWidth="11" strokeDasharray={S.b.toFixed(1)} strokeDashoffset={S.b.toFixed(1)} />
+        <text x="110" y="104" className="dial-kmh" ref={set('kmh')}>0</text>
+        <text x="110" y="120" className="dial-unit">KM/H</text>
+        <text x="110" y="156" className="dial-gear" ref={set('gear')}>N</text>
+        <text x="110" y="176" className="dial-rpm" ref={set('rpm')}>0</text>
+        <text x="58" y="150" className="dial-side">ACEL.</text>
+        <text x="162" y="150" className="dial-side">FRENO</text>
+      </svg>
+    </div>
+  );
+}
+
+const fmtGap = (ms) => (ms == null ? '' : `+${(ms / 1000).toFixed(1)}`);
 
 export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height }) {
   const box = useRef(null);
@@ -114,6 +153,14 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   const [circ, setCirc] = useState(null); // modelo 3D del circuito: { status, credit, mb }
   const edgeRef = useRef(null); // bordes reales del asfalto del modelo (edge_lo/edge_hi), para que los autos no salgan de la pista
   const [line, setLine] = useState(false); // trazada y puntos de frenada
+  // Preferencias del 3D (cada uno las suyas, se guardan en el navegador)
+  const [prefs, setPrefs] = useState(() => { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') }; } catch { return { ...DEFAULT_PREFS }; } });
+  const setPref = (k, v) => setPrefs((p) => { const n = { ...p, [k]: v }; try { localStorage.setItem(PREF_KEY, JSON.stringify(n)); } catch { /* sin storage */ } return n; });
+  const [showPrefs, setShowPrefs] = useState(false);
+  const [tower, setTower] = useState([]);       // torre de posiciones (4 veces por segundo)
+  const [popup, setPopup] = useState(null);     // vuelta rápida / radio del equipo
+  const dialRef = useRef(null);                 // velocímetro circular (se actualiza en cada cuadro, sin React)
+  const rendererRef = useRef(null);
   // Minimapa 2D: visible por defecto abajo a la derecha; se puede arrastrar, anclar a una esquina u ocultar (se recuerda)
   const [mini, setMini] = useState(() => { try { return { hidden: false, mode: 'br', x: null, y: null, ...JSON.parse(localStorage.getItem('cmsf1-minimap') ?? '{}') }; } catch { return { hidden: false, mode: 'br', x: null, y: null }; } });
   const miniRef = useRef(mini);
@@ -160,7 +207,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   useEffect(() => { audio.current?.setVolume(vol); }, [vol]);
   useEffect(() => { if (followId != null) setFocus(followId); }, [followId]);
   const props = useRef({});
-  props.current = { carsRef, info, mode, focus, names, telemetry, rain, line, sound, timing, events, simT };
+  props.current = { carsRef, info, mode, focus, names, telemetry, rain, line, sound, timing, events, simT, prefs };
+  useEffect(() => { const r = rendererRef.current; if (r) r.setPixelRatio(pixelRatioFor(prefs.quality)); window.dispatchEvent(new Event('resize')); }, [prefs.quality]);
+  useEffect(() => { if (!popup) return undefined; const id = setTimeout(() => setPopup(null), popup.ms ?? 5000); return () => clearTimeout(id); }, [popup]);
 
   useEffect(() => {
     const el = box.current;
@@ -248,6 +297,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const mtx = new THREE.Matrix4();
     trees.forEach(([x, z, s], i) => { mtx.makeScale(s, s, s).setPosition(x, 6.5 * s, z); treeMesh.setMatrixAt(i, mtx); });
     deco.add(treeMesh);
+    treeMesh.userData.trees = true;
 
     // Cámaras de TV: cada ~180 m, del lado de afuera, elevadas
     const tvCams = [];
@@ -355,7 +405,8 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const statics = [];
     scene.traverse((o) => statics.push(o));
     const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, Math.max(6000, span * 4));
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setPixelRatio(pixelRatioFor(props.current.prefs?.quality));
+    rendererRef.current = renderer;
     el.appendChild(renderer.domElement);
     Object.assign(renderer.domElement.style, { width: '100%', display: 'block', touchAction: 'none' });
     const resize = () => {
@@ -422,6 +473,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         l.type = 'button';
         l.className = 'pov-label map3d-label';
         l.textContent = d?.code ?? (d?.name ?? '').split(' ').pop().slice(0, 3).toUpperCase();
+        l.dataset.code = l.textContent; l.dataset.name = (d?.name ?? '').split(' ').pop();
         l.style.setProperty('--team', d?.color ?? '#888');
         l.addEventListener('click', () => { setFocus(id); onFollow?.(id); });
         el.appendChild(l); labels.set(id, l);
@@ -458,14 +510,24 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       for (const e of evs) {
         if (e.t > st || seenEv.has(e.seq)) continue;
         seenEv.add(e.seq);
-        if (!INC[e.kind] || st - e.t > 8000) continue;
         const ids = e.drivers ?? [];
-        ids.forEach((id, n) => {
+        if (st - e.t > 8000) continue;
+        if (INC[e.kind]) ids.forEach((id, n) => {
           const sn = sNow[id];
           if (sn == null) return;
           const i = Math.floor((((sn / Lm) % 1 + 1) % 1) * N) % N;
           anims.set(id, { kind: e.kind, at: now, dur: INC[e.kind], out: outSide(i), dir: (e.seq + n) % 2 ? 1 : -1, s0: sn, bump: n === 0 ? 1 : -1 });
         });
+        if (e.kind === 'fastest' && props.current.prefs?.fastest && st - e.t < 6000 && ids[0] != null && /Vuelta rápida para|mejor tiempo|se pone primero/.test(e.text ?? '')) {
+          const m = (e.text ?? '').match(/(\d+:\d{2}\.\d{3}|\d+\.\d{3})/);
+          setPopup({ kind: 'fastest', id: ids[0], time: m?.[1] ?? '', ms: 5000, key: e.seq });
+        }
+        if (e.kind === 'radio' && props.current.prefs?.radio && st - e.t < 6000) {
+          const txt = (e.text ?? '').replace(/^📻\s*/, '');
+          const who = ids[0];
+          setPopup({ kind: 'radio', id: who, text: txt.includes(':') ? txt.slice(txt.indexOf(':') + 1).trim() : txt, ms: 7000, key: e.seq });
+        }
+        if (!INC[e.kind]) continue;
         if (ids.length) incidentFocus = { id: ids[0], until: now + 9000 };
         if (e.kind === 'collision' && ids.length) sparkBurst(ids, now);
       }
@@ -487,7 +549,8 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       dir.target = props.current.focus ?? (incidentFocus && now < incidentFocus.until ? incidentFocus.id : null) ?? best?.id ?? run[0]?.id ?? null;
       const opts = ['tv', 'tv', 'chase', 'heli', 'tv', 'onboard'];
       dir.cam = incidentFocus && now < incidentFocus.until && dir.target === incidentFocus.id ? (rnd() < 0.6 ? 'tv' : 'heli') : opts[Math.floor(rnd() * opts.length)];
-      dir.until = now + 7000 + rnd() * 6000;
+      const pace = props.current.prefs?.director === 'rapido' ? 0.55 : props.current.prefs?.director === 'lento' ? 1.7 : 1;
+      dir.until = now + (7000 + rnd() * 6000) * pace;
     };
 
     let raf, last = performance.now(), hudAt = 0, tvIdx = 0;
@@ -632,6 +695,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       }
       for (const [id, m] of meshes) if (!seen.has(id)) m.visible = false;
       lineGroup.visible = !!props.current.line;
+      treeMesh.visible = props.current.prefs?.trees !== false;
 
       // ── Cámara
       let camMode = md, target = fid;
@@ -666,7 +730,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         // T-cam: arriba de la toma de aire, detrás de la cabeza del piloto; se ven la trompa, el halo y las ruedas delanteras
         const car = meshes.get(target);
         car.updateMatrixWorld();
-        const shake = Math.sin(now * 0.07) * 0.004 + Math.sin(now * 0.031) * 0.003;
+        const shake = props.current.prefs?.shake === false ? 0 : Math.sin(now * 0.07) * 0.004 + Math.sin(now * 0.031) * 0.003;
         camPos.copy(car.localToWorld(v.set(TCAM.x, TCAM.y + shake, TCAM.z)));
         // Mira hacia donde va la pista (en las curvas gira con el auto, no con la cuerda)
         const ahead = at(me.s + 25).p;
@@ -698,17 +762,31 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         const list = [];
         const voice = (id, main) => {
           const pl = place[id]; if (!pl) return;
-          const kmh = pl.spd * 3.6, { rpm } = gearRpm(kmh);
+          const sm = smooth.get(id); if (!sm) return;
+          const kmh = pl.spd * 3.6;
           const ph = drive.phase[pl.i];
-          const thr = ph === 1 ? 1 : ph === 0 ? 0.55 : 0.05;
+          const thr = ph === 1 ? 1 : ph === 0 ? 0.5 : 0.04;
+          // Caja de 8 marchas con memoria: sube cerca del corte y baja (con "blip") al frenar
+          const g = sm.gear ?? gearRpm(kmh).gear;
+          const rpmIn = (gg) => { const lo = GEAR_LO[gg - 1], hi = GEAR_LO[gg] ?? 345; return 8200 + ((kmh - lo) / Math.max(1, hi - lo)) * 4100; };
+          let gear = g;
+          if (rpmIn(gear) > 12100 && gear < 8) { gear += 1; sm.cutUntil = now + 70; }
+          else if (gear > 1 && rpmIn(gear - 1) < 11300) { gear -= 1; sm.blipUntil = now + 120; } // rebaja sólo si la marcha de abajo no queda al corte
+          sm.gear = gear;
+          let rpm = Math.max(4200, Math.min(12500, rpmIn(gear)));
+          if (now < (sm.blipUntil ?? 0)) rpm = Math.min(12800, rpm + 900);
           const dist = Math.max(1, pl.p.distanceTo(camera.position));
+          // Doppler: cuánto se acerca (o aleja) de la cámara
+          const dPrev = sm.camDist ?? dist; sm.camDist = dist;
+          const vr = dt > 0 ? (dist - dPrev) / dt : 0;
           const inside = main && camMode === 'onboard';
-          const gain = inside ? 0.9 : Math.min(main ? 0.75 : 0.5, 22 / dist);
+          const dop = inside || props.current.prefs?.doppler === false ? 1 : Math.max(0.8, Math.min(1.25, 343 / (343 + Math.max(-120, Math.min(120, vr)))));
+          const gain = inside ? 0.9 : Math.min(main ? 0.8 : 0.55, 28 / dist);
           const dir2 = pl.p.clone().sub(camera.position).normalize();
-          list.push({ rpm: Math.max(4000, rpm), thr, gain, inside, pan: inside ? 0 : dir2.dot(camR) * 0.8 });
+          list.push({ rpm, thr, gain, inside, pan: inside ? 0 : dir2.dot(camR) * 0.85, cut: now < (sm.cutUntil ?? 0), dop, dist: inside ? 0 : dist });
         };
         if (target != null && camMode !== 'overview') voice(target, true);
-        out.map((r) => r.id).filter((id) => id !== target && place[id]).sort((a, b) => place[a].p.distanceTo(camera.position) - place[b].p.distanceTo(camera.position)).slice(0, 3).forEach((id) => voice(id, false));
+        out.map((r) => r.id).filter((id) => id !== target && place[id]).sort((a, b) => place[a].p.distanceTo(camera.position) - place[b].p.distanceTo(camera.position)).slice(0, Math.max(0, (props.current.prefs?.voices ?? 4) - 1)).forEach((id) => voice(id, false));
         audio.current.update(list, now / 1000);
       }
 
@@ -726,15 +804,48 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           v.project(camera);
           if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
           const l = labelFor(r.id);
+          const lp = props.current.prefs?.labels;
+          const txt = lp === 'nombre' ? l.dataset.name : lp === 'posicion' ? (posOf[r.id] ? `P${posOf[r.id]}` : l.dataset.code) : l.dataset.code;
+          if (l.textContent !== txt) l.textContent = txt;
           l.style.display = 'block';
           l.classList.toggle('on', r.id === target);
           l.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
         }
       }
+      // ── Velocímetro circular del auto seguido (cada cuadro, directo al SVG)
+      const dial = dialRef.current;
+      if (dial) {
+        const showDial = props.current.prefs?.dial && me && camMode !== 'overview';
+        dial.root.style.display = showDial ? '' : 'none';
+        if (showDial) {
+          const smT = smooth.get(target);
+          const kmh = Math.min(360, me.spd * 3.6), ph = drive.phase[me.i];
+          const thrW = ph === 1 ? 1 : ph === 0 ? 0.5 : 0, brkW = ph === -1 ? 1 : 0;
+          const ds = dial.state;
+          ds.v += (kmh - ds.v) * Math.min(1, dt * 8); ds.t += (thrW - ds.t) * Math.min(1, dt * 10); ds.b += (brkW - ds.b) * Math.min(1, dt * 12);
+          dial.speed.setAttribute('stroke-dashoffset', (dial.lenS * (1 - ds.v / 360)).toFixed(1));
+          dial.thr.setAttribute('stroke-dashoffset', (dial.lenT * (1 - ds.t)).toFixed(1));
+          dial.brk.setAttribute('stroke-dashoffset', (dial.lenB * (1 - ds.b)).toFixed(1));
+          const g = smT?.gear ?? gearRpm(kmh).gear;
+          dial.kmh.textContent = String(Math.round(ds.v));
+          dial.gear.textContent = kmh < 3 ? 'N' : String(g);
+          const lo = GEAR_LO[g - 1] ?? 0, hi = GEAR_LO[g] ?? 345;
+          dial.rpm.textContent = String(Math.round(Math.max(4000, Math.min(12500, 8200 + ((kmh - lo) / Math.max(1, hi - lo)) * 4100)) / 100) * 100);
+        }
+      }
+      // ── Torre de posiciones (4 veces por segundo)
+      if (props.current.prefs?.tower && now - (loop.towerAt ?? 0) > 250) {
+        loop.towerAt = now;
+        const extra = Object.fromEntries((cr.current ?? []).map((c) => [c.id, c]));
+        const rows = Object.values(extra).filter((c) => c.pos != null).sort((a, b) => (a.kind === 'dnf') - (b.kind === 'dnf') || a.pos - b.pos)
+          .map((c) => ({ id: c.id, pos: c.pos, gap: c.gap, int: c.int, tyre: c.tyre, age: c.age, pit: c.kind === 'pit', out: c.kind === 'dnf', on: c.id === target }));
+        setTower(rows);
+      }
       // ── Placa de TV
       if (now - hudAt > 150) {
         hudAt = now;
         const d = props.current.info[target];
+        if (hudName.current) hudName.current.parentElement.style.display = props.current.prefs?.plate === false ? 'none' : '';
         if (hudName.current) {
           hudName.current.textContent = camMode === 'overview' ? 'VISTA GENERAL' : d ? `${posOf[target] ? `P${posOf[target]}  ` : ''}${d.name.toUpperCase()}` : '';
           hudName.current.parentElement.style.setProperty('--team', d?.color ?? '#e10600');
@@ -810,6 +921,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
             {ids.map((id) => <option key={id} value={id}>{info[id].name}</option>)}
           </select>
         </label>
+        <button type="button" className={'btn small ' + (showPrefs ? '' : 'ghost')} onClick={() => setShowPrefs(!showPrefs)} aria-expanded={showPrefs}>⚙ Personalizar</button>
         <label className="check"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} /> Nombres</label>
         <label className="check" title="Trazada ideal: rojo frena, amarillo a medio acelerador, verde a fondo"><input type="checkbox" checked={line} onChange={(e) => setLine(e.target.checked)} /> Trazada y frenadas</label>
         <span className="map3d-sound">
@@ -820,6 +932,59 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       </div>
       <div className="pov-view map3d-view" ref={box}>
         <div className="map3d-plate"><b ref={hudName} /><span ref={hudSub} /></div>
+        {prefs.tower && tower.length > 0 && (
+          <ol className="map3d-tower" aria-label="Posiciones">
+            {tower.map((r) => {
+              const d = info[r.id];
+              const gap = r.pos === 1 ? 'LÍDER' : r.out ? 'OUT' : r.pit ? 'BOX' : (prefs.towerGap === 'gap' ? r.gap : r.int) ?? '';
+              return (
+                <li key={r.id} className={(r.on ? 'on ' : '') + (r.out ? 'out' : '')} style={{ '--team': d?.color ?? '#888' }} onClick={() => { setFocus(r.id); onFollow?.(r.id); }}>
+                  <span className="p">{r.out ? '' : r.pos}</span><i /><b>{d?.code ?? (d?.name ?? '').split(' ').pop().slice(0, 3).toUpperCase()}</b>
+                  <span className="g">{typeof gap === 'number' ? fmtGap(gap) : gap}</span>
+                  {r.tyre && <span className="ty" style={{ color: TYRE_C[r.tyre] ?? '#ccc' }}>{r.tyre}</span>}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        {prefs.dial && <Dial dialRef={dialRef} />}
+        {popup?.kind === 'fastest' && (
+          <div className="map3d-pop fastest" key={popup.key} style={{ '--team': info[popup.id]?.color ?? '#a020f0' }}>
+            <span className="pop-tag">VUELTA RÁPIDA</span><b>{info[popup.id]?.name ?? ''}</b><span className="pop-time">{popup.time}</span>
+          </div>
+        )}
+        {popup?.kind === 'radio' && (
+          <div className="map3d-pop radio" key={popup.key} style={{ '--team': info[popup.id]?.color ?? '#888' }}>
+            <div className="radio-head"><b>{(info[popup.id]?.name ?? 'Equipo').toUpperCase()}</b><span>RADIO</span><span className="eq" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ animationDelay: `${(i * 37) % 300}ms` }} />)}</span></div>
+            <p>«{popup.text}»</p>
+          </div>
+        )}
+        {showPrefs && (
+          <div className="map3d-prefs" role="dialog" aria-label="Personalizar la transmisión 3D">
+            <div className="prefs-head"><b>Personalizar</b><button type="button" onClick={() => setShowPrefs(false)} aria-label="Cerrar">✕</button></div>
+            <fieldset><legend>En pantalla</legend>
+              {[['tower', 'Torre de posiciones'], ['dial', 'Velocímetro (velocidad, acelerador, freno, marcha)'], ['plate', 'Placa del piloto'], ['fastest', 'Cartel de vuelta rápida'], ['radio', 'Radio del equipo']].map(([k, l]) => (
+                <label key={k} className="check"><input type="checkbox" checked={!!prefs[k]} onChange={(e) => setPref(k, e.target.checked)} /> {l}</label>
+              ))}
+              <label className="check"><input type="checkbox" checked={!mini.hidden} onChange={(e) => saveMini({ ...mini, hidden: !e.target.checked })} /> Minimapa</label>
+              <label>Torre: <select value={prefs.towerGap} onChange={(e) => setPref('towerGap', e.target.value)}><option value="int">Intervalo</option><option value="gap">Diferencia con el líder</option></select></label>
+              <label>Etiquetas de los autos: <select value={prefs.labels} onChange={(e) => setPref('labels', e.target.value)}><option value="codigo">Código</option><option value="nombre">Apellido</option><option value="posicion">Posición</option></select></label>
+            </fieldset>
+            <fieldset><legend>Cámaras</legend>
+              <label>Director: <select value={prefs.director} onChange={(e) => setPref('director', e.target.value)}><option value="rapido">Cambia seguido</option><option value="normal">Normal</option><option value="lento">Tomas largas</option></select></label>
+              <label className="check"><input type="checkbox" checked={!!prefs.shake} onChange={(e) => setPref('shake', e.target.checked)} /> Vibración en la onboard</label>
+            </fieldset>
+            <fieldset><legend>Imagen</legend>
+              <label>Calidad: <select value={prefs.quality} onChange={(e) => setPref('quality', e.target.value)}><option value="auto">Automática</option><option value="baja">Baja (celulares viejos)</option><option value="media">Media</option><option value="alta">Alta</option></select></label>
+              <label className="check"><input type="checkbox" checked={!!prefs.trees} onChange={(e) => setPref('trees', e.target.checked)} /> Árboles (pista simple)</label>
+            </fieldset>
+            <fieldset><legend>Sonido</legend>
+              <label>Autos que se escuchan: <select value={prefs.voices} onChange={(e) => setPref('voices', Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? 'Sólo el que sigo' : n}</option>)}</select></label>
+              <label className="check"><input type="checkbox" checked={!!prefs.doppler} onChange={(e) => setPref('doppler', e.target.checked)} /> Efecto Doppler al pasar</label>
+            </fieldset>
+            <button type="button" className="btn small ghost" onClick={() => { setPrefs({ ...DEFAULT_PREFS }); try { localStorage.removeItem(PREF_KEY); } catch { /* sin storage */ } }}>Volver a lo de fábrica</button>
+          </div>
+        )}
         {!mini.hidden ? (
           <div className="map3d-minimap" style={miniStyle}>
             <div className="map3d-minimap-head" onPointerDown={startMiniDrag} title="Arrastrá para mover el minimapa">

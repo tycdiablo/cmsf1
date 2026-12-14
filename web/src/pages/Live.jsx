@@ -292,7 +292,9 @@ function RaceLive() {
 
   // Mapa 3D: lee los autos en cada cuadro (sin renderizar React)
   const cars3d = useRef([]);
-  cars3d.current = mapCars.map((c) => ({ id: c.id, prog: c.progress ?? 0, kind: c.status === 'dnf' ? 'dnf' : c.pit ? 'pit' : 'run', pos: c.pos }));
+  const gapTxt = (ms, laps) => (laps > 0 ? `+${laps} V` : ms == null ? '' : `+${(Math.max(0, ms) / 1000).toFixed(1)}`);
+  cars3d.current = mapCars.map((c) => ({ id: c.id, prog: c.progress ?? 0, kind: c.status === 'dnf' ? 'dnf' : c.pit ? 'pit' : 'run', pos: c.pos,
+    gap: gapTxt(c.gapMs, c.lapsDown), int: gapTxt(c.intMs, c.lapsDownInt), tyre: livePos?.cars?.find((x) => x.id === c.id)?.tyre ?? c.row?.tyre }));
   const track3d = useMemo(() => (extra.data?.circuit ? trackFor(extra.data.circuit) : null), [extra.data?.circuit]);
 
   const leaderLap = towerRows[0] ? Math.max(1, Math.ceil(towerRows[0].progress || 1)) : 1;

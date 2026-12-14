@@ -78,6 +78,7 @@ export function buildDrive(P, Lm, halfRoad, baseLapMs) {
 
 /** Marchas y vueltas de motor a partir de la velocidad (km/h). */
 const GEARS = [0, 85, 120, 155, 190, 228, 265, 300];
+export const GEAR_LO = GEARS;
 export function gearRpm(kmh) {
   let gear = 1;
   for (let g = 0; g < GEARS.length; g++) if (kmh >= GEARS[g]) gear = g + 1;
