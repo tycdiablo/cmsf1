@@ -108,7 +108,8 @@ function wall(P, T, off0, h, color, L) {
 }
 
 // Posición de la cámara T-cam respecto del auto (metros; +z es hacia adelante)
-const TCAM = { x: 0, y: 1.2, z: -0.6, lookY: 0.55, lookZ: 14 };
+// T-cam del AM26 (am26.glb): justo arriba del soporte de la cámara (que va de 1,05 a 1,2 m de alto, 0,3–0,55 m detrás del centro)
+const TCAM = { x: 0, y: 1.34, z: -0.42, lookY: 0.6, lookZ: 14 };
 
 const PREF_KEY = 'cmsf1-3d-prefs';
 export const DEFAULT_PREFS = {

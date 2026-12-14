@@ -40,6 +40,17 @@ for ni, n in enumerate(j['nodes']):
 for g in groups.values():
     g['P'] = np.vstack(g['P']); g['N'] = np.vstack(g['N']); g['U'] = np.vstack(g['U']); g['I'] = np.vstack(g['I'])
 
+# El aro del halo no es una pieza aparte: viene dentro de la pintura del chasis (safetycell). Se separa por posición
+# (en metros del auto ya escalado: más de 0,84 m de alto, sobre el cockpit) y va a su propio material.
+_all = np.vstack([g['P'] for g in groups.values()]); _mn, _mx = _all.min(0), _all.max(0)
+KS = 5.6 / (_mx[2] - _mn[2]); KZ = (_mn[2] + _mx[2]) / 2
+def meters(P): return np.c_[P[:, 0] * KS, (P[:, 1] - _mn[1]) * KS, (P[:, 2] - KZ) * KS]
+g = groups['paint_primary']; cm = meters(g['P'][g['I']].reshape(-1, 3)).reshape(-1, 3, 3).mean(1)
+hoop = (cm[:, 1] > 0.84) & (np.abs(cm[:, 0]) < 0.4) & (cm[:, 2] > -0.5) & (cm[:, 2] < 0.8)
+groups['halo_hoop'] = {'P': g['P'], 'N': g['N'], 'U': g['U'], 'I': g['I'][hoop], 'src': g['src']}
+g['I'] = g['I'][~hoop]
+print('aro del halo: triángulos', int(hoop.sum()))
+
 # ── Coordenadas de la plantilla (convención glTF: u a la derecha, v hacia abajo). El auto: largo en z (trompa +z),
 # alto en y, ancho en x (+x = lado izquierdo del piloto).
 allP = np.vstack([g['P'] for g in groups.values()])
@@ -49,7 +60,8 @@ SC = (TEX - 2 * MARG) / (mx[2] - mn[2])
 HS, HT = (mx[1] - mn[1]) * SC, (mx[0] - mn[0]) * SC
 B0 = MARG + TITLE; B1 = B0 + HS + TITLE + 24; B2 = B1 + HT + TITLE + 24; B3 = B2 + HS + TITLE + 24   # arriba de cada banda
 hal = groups['halo']['P']; hmn, hmx = hal.min(0), hal.max(0)
-HALO_BOX = {0: (MARG + 20, B1 + 40, 660, 190), 2: (MARG + 20, B1 + HT - 200, 660, 190), 1: (MARG + 300, B3, TEX - 2 * MARG - 600, TEX - B3 - 24)}
+STRIP_W = TEX - 2 * MARG - 400                                   # el aro del halo, desenrollado, abajo de todo
+HALO_BOX = {0: (MARG + 20, B1 + 40, 660, 190), 2: (MARG + 20, B1 + HT - 200, 660, 190), 1: (MARG + STRIP_W + 40, B3, 360, TEX - B3 - 24)}
 HSC = min((TEX - 2 * MARG - 2 * 40) / 3 / (hmx[2] - hmn[2]), (TEX - MARG - B3) / max(hmx[1] - hmn[1], hmx[0] - hmn[0]))
 def views(P, N, halo=False):
     """Vista de cada triángulo (por su normal) y coordenadas en píxeles de sus vértices."""
@@ -72,6 +84,30 @@ def to_px(P, view, halo=False):
                 out[m, 0] = x0 + ((hmx[2] - P[m, 2]) if v == 0 else (P[m, 2] - hmn[2])) * sc; out[m, 1] = y0 + (hmx[1] - P[m, 1]) * sc
     return out
 tri_px = {}
+# ── Aro del halo desenrollado: a lo largo del aro (u) y alrededor del tubo (v; arriba del tubo en el medio de la franja)
+g = groups['halo_hoop']; I0 = g['I']; P = g['P'][I0.ravel()]; Nn = g['N'][I0.ravel()]; I = np.arange(len(P)).reshape(-1, 3)
+M = meters(P); zc = (M[:, 2].min() + M[:, 2].max()) / 2 - 0.05
+th = np.arctan2(M[:, 0], M[:, 2] - zc); r = np.hypot(M[:, 0], M[:, 2] - zc)
+bins = np.linspace(th.min(), th.max(), 121); bc = (bins[:-1] + bins[1:]) / 2
+rc = np.array([r[(th >= a) & (th < c)].mean() if ((th >= a) & (th < c)).any() else np.nan for a, c in zip(bins[:-1], bins[1:])])
+yc = np.array([M[(th >= a) & (th < c), 1].mean() if ((th >= a) & (th < c)).any() else np.nan for a, c in zip(bins[:-1], bins[1:])])
+ok = ~np.isnan(rc); rc = np.interp(bc, bc[ok], rc[ok]); yc = np.interp(bc, bc[ok], yc[ok])
+k = np.ones(5) / 5; rc = np.convolve(np.r_[rc[:2], rc, rc[-2:]], k, 'valid'); yc = np.convolve(np.r_[yc[:2], yc, yc[-2:]], k, 'valid')
+cx, cz = rc * np.sin(bc), rc * np.cos(bc) + zc
+occ = np.r_[ok[:-1] | ok[1:]].astype(float)                 # tramos sin malla (huecos entre piezas) casi no ocupan lugar
+arc = np.r_[0, np.cumsum(np.hypot(np.diff(cx), np.diff(cz)) * np.maximum(occ, 0.08))]
+ri, yi, ai = np.interp(th, bc, rc), np.interp(th, bc, yc), np.interp(th, bc, arc)
+phi = np.arctan2(r - ri, M[:, 1] - yi)                     # 0 = arriba del tubo, ±π = abajo (costura)
+SH = TEX - B3 - 24
+U = MARG + (ai - arc[0]) / (arc[-1] - arc[0]) * STRIP_W
+V = B3 + (phi + np.pi) / (2 * np.pi) * SH
+V = V.reshape(-1, 3)
+for t in range(len(V)):                                     # triángulos que cruzan la costura de abajo: del mismo lado
+    if V[t].max() - V[t].min() > SH / 2: V[t][V[t] < B3 + SH / 2] += SH
+V = np.clip(V.ravel(), B3, B3 + SH)
+px = np.c_[U, V]
+g['P'], g['N'], g['I'], g['U'] = P, Nn, I, px / TEX; tri_px['halo_hoop'] = (px, I)
+print('aro: largo %.2f m, alrededor del tubo %d px, %.0f px por metro' % (arc[-1] - arc[0], SH, STRIP_W / (arc[-1] - arc[0])))
 for name in ('paint_primary', 'paint_secondary', 'halo'):
     g = groups[name]; P, Nn, I = g['P'], g['N'], g['I']
     fn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
@@ -88,16 +124,16 @@ for name in ('paint_primary', 'paint_secondary', 'halo'):
     print(name, 'triángulos', len(g['I']), 'vértices', len(newP))
 
 # ── Plantilla (con contornos) y base sin líneas
-FILL = {'paint_primary': (225, 6, 0), 'paint_secondary': (244, 244, 247), 'halo': (40, 40, 48)}
+FILL = {'paint_primary': (225, 6, 0), 'paint_secondary': (244, 244, 247), 'halo': (40, 40, 48), 'halo_hoop': (40, 40, 48)}
 def draw(lines):
     img = Image.new('RGB', (TEX, TEX), (58, 58, 66)); dr = ImageDraw.Draw(img)
-    for name in ('paint_primary', 'paint_secondary', 'halo'):
+    for name in ('paint_primary', 'paint_secondary', 'halo', 'halo_hoop'):
         px, I = tri_px[name]
         for t in I: dr.polygon([tuple(px[k]) for k in t], fill=FILL[name])
     if lines:
-        for name in ('paint_primary', 'paint_secondary', 'halo'):
+        for name in ('paint_primary', 'paint_secondary', 'halo', 'halo_hoop'):
             px, I = tri_px[name]
-            col = (0, 0, 0) if name != 'halo' else (150, 150, 160)
+            col = (0, 0, 0) if not name.startswith('halo') else (150, 150, 160)
             for t in I[::1]:
                 pts = [tuple(px[k]) for k in t]
                 # sólo bordes de las piezas (las aristas que no comparte otro triángulo) para que se vea limpio
@@ -108,7 +144,7 @@ def draw(lines):
         try: font = ImageFont.truetype('DejaVuSans-Bold.ttf', 38); small = ImageFont.truetype('DejaVuSans.ttf', 26)
         except Exception: font = small = ImageFont.load_default()
         for y, t in ((B0, 'LADO IZQUIERDO  (trompa a la izquierda)'), (B1, 'VISTA DE ARRIBA  (trompa a la izquierda)'),
-                     (B2, 'LADO DERECHO  (trompa a la derecha)'), (B3, 'HALO  (vista de arriba, ampliado)'), (B1 + 40, 'HALO izq.'), (B1 + HT - 200, 'HALO der.')):
+                     (B2, 'LADO DERECHO  (trompa a la derecha)'), (B3, 'HALO: el aro estirado (pata izq. → frente → pata der.)'), (B1 + 40, 'HALO, pilar (izq.)'), (B1 + HT - 200, 'HALO, pilar (der.)')):
             dr.text((MARG, y - TITLE + 4) if not t.startswith('HALO ') or 'vista' in t else (MARG + 20, y - 36), t, fill=(255, 255, 255), font=font if 'vista' in t or not t.startswith('HALO') else small)
         dr.text((MARG, 14), "CM'S F1 · Plantilla de livery 3D (AM26) · Rojo = color principal · Blanco = secundario (alerones) · Gris oscuro = halo", fill=(220, 220, 228), font=small)
     return img
@@ -176,12 +212,12 @@ def add(data, target=None):
     off = len(buf); buf.extend(data); views_.append({'buffer': 0, 'byteOffset': off, 'byteLength': len(data), **({'target': target} if target else {})}); return len(views_) - 1
 def add_img(data, mt):
     images.append({'bufferView': add(data), 'mimeType': mt}); textures.append({'source': len(images) - 1, 'sampler': 0}); return len(textures) - 1
-PBR = {'paint_primary': ([1, 1, 1, 1], 0.3, 0.35), 'paint_secondary': ([1, 1, 1, 1], 0.3, 0.35), 'halo': ([0.08, 0.08, 0.09, 1], 0.2, 0.45),
+PBR = {'paint_primary': ([1, 1, 1, 1], 0.3, 0.35), 'paint_secondary': ([1, 1, 1, 1], 0.3, 0.35), 'halo': ([0.08, 0.08, 0.09, 1], 0.2, 0.45), 'halo_hoop': ([0.08, 0.08, 0.09, 1], 0.2, 0.45),
        'tyre_sidewall': ([1, 1, 1, 1], 0.0, 0.85), 'tyre_tread': ([1, 1, 1, 1], 0.0, 0.92), 'disc': ([0.25, 0.25, 0.27, 1], 0.6, 0.5)}
 tyre_tex = None
 for name, g in sorted(groups.items()):
     if name in PBR:
-        col, met, rough = PBR[name]; mat = {'name': name, 'pbrMetallicRoughness': {'baseColorFactor': col, 'metallicFactor': met, 'roughnessFactor': rough}}
+        col, met, rough = PBR[name]; mat = {'name': 'halo' if name == 'halo_hoop' else name, 'pbrMetallicRoughness': {'baseColorFactor': col, 'metallicFactor': met, 'roughnessFactor': rough}}
         if name == 'tyre_sidewall':
             tb = io.BytesIO(); Image.open(os.path.join(OUT, 'tyre-M.jpg')).save(tb, 'JPEG', quality=85)
             mat['pbrMetallicRoughness']['baseColorTexture'] = {'index': add_img(tb.getvalue(), 'image/jpeg')}
@@ -194,7 +230,7 @@ for name, g in sorted(groups.items()):
         tx = texture_for(g['src'])
         if tx: mat['pbrMetallicRoughness']['baseColorTexture'] = {'index': add_img(*tx)}
         if name == 'glass': mat['alphaMode'] = 'BLEND'
-    if name in ('paint_primary', 'paint_secondary', 'halo', 'glass'): mat['doubleSided'] = True
+    if name in ('paint_primary', 'paint_secondary', 'halo', 'halo_hoop', 'glass'): mat['doubleSided'] = True
     materials.append(mat)
     P = g['P'].astype(np.float32); Nn = g['N'].astype(np.float32); U = g['U'].astype(np.float32); I = g['I'].ravel()
     I = I.astype(np.uint32 if len(P) > 65535 else np.uint16)
