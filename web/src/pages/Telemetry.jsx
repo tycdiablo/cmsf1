@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
-import { useFeed, lapsByDriver, fmtMs, TYRE } from '../lib/sim';
+import { useFeed, lapsByDriver, fmtMs, TYRE, useLivePositions, liveTower, liveLap, freezeT, BROADCAST_DELAY_MS } from '../lib/sim';
 import { circuitForSim } from '../lib/circuit';
 import { trackFor } from '../lib/track';
 import { trackProfile, sessionSectors } from '../lib/telemetry';
@@ -159,6 +159,76 @@ function BossWall({ sim, info }) {
   );
 }
 
+// ── En vivo: lo que pasa en este instante (con la demora de la transmisión). Se redibuja 4 veces por segundo.
+function LiveNow({ sim, feed, byDriver, info, isRace, order, picked, setPicked }) {
+  const pos = useLivePositions(sim, true);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, []);
+  const startMs = new Date(sim.starts_at).getTime();
+  const t = Math.max(0, (now + feed.offset - startMs - BROADCAST_DELAY_MS) / Number(sim.live_scale || 1));
+  const tt = freezeT(pos, t);
+  const tower = useMemo(() => (isRace && pos ? liveTower(pos, byDriver, t) : null), [isRace, pos, byDriver, t]);
+  // Historial de diferencias con el líder (una muestra por segundo, sólo mientras tenés la página abierta)
+  const hist = useRef({ sec: -1, pts: new Map() });
+  const sec = Math.floor(t / 1000);
+  if (tower && sec !== hist.current.sec) {
+    hist.current.sec = sec;
+    for (const [id, x] of tower) {
+      if (x.out || x.gapMs == null || x.lapsDown) continue;
+      const a = hist.current.pts.get(id) ?? [];
+      a.push({ x: Math.round(x.p * 100) / 100, y: x.gapMs / 1000 });
+      if (a.length > 1800) a.shift();
+      hist.current.pts.set(id, a);
+    }
+  }
+  if (!pos) return <Loading rows={4} />;
+  const cars = new Map(pos.cars.map((c) => [c.id, c]));
+  const ids = tower ? [...tower.entries()].sort((a, c) => a[1].pos - c[1].pos).map(([id]) => id) : order.filter((id) => cars.has(id)).concat(pos.cars.map((c) => c.id).filter((id) => !order.includes(id)));
+  const bestSec = [0, 1, 2].map((k) => Math.min(...[...byDriver.values()].flat().filter((r) => Array.isArray(r.secs) && !r.deleted && r.total_ms <= t).map((r) => Number(r.secs[k]) || Infinity)));
+  const gapTxt = (ms, laps) => (laps ? `+${laps} V` : ms == null ? '—' : `+${(ms / 1000).toFixed(1)}`);
+  const series = picked.map((id) => ({ key: 'lg' + id, label: info[id]?.name, color: info[id]?.color, points: hist.current.pts.get(id) ?? [] })).filter((x) => x.points.length);
+  return (
+    <div className="grid" style={{ gap: 14 }}>
+      <section className="panel pad">
+        <div className="table-scroll">
+          <table className="tele-table">
+            <thead><tr><th>Pos</th><th>Piloto</th>{isRace && <><th>Líder</th><th>Intervalo</th></>}<th>Vuelta</th><th>Va por</th><th>S1</th><th>S2</th><th>S3</th><th>Última</th><th>Neum.</th></tr></thead>
+            <tbody>
+              {ids.map((id, i) => {
+                const c = cars.get(id), x = tower?.get(id), rows = byDriver.get(id) ?? [];
+                const last = [...rows].reverse().find((r) => r.total_ms <= t && r.lap_ms);
+                const ll = c ? liveLap(c, tt) : null;
+                const out = c?.w === 'out' || x?.out;
+                const tyre = c?.tyre ?? last?.tyre;
+                return (
+                  <tr key={id} className={out ? 'muted' : ''}>
+                    <td className="mono">{out ? '—' : x?.pos ?? i + 1}</td>
+                    <td><i className="tyre-dot" style={{ background: info[id]?.color }} /> {info[id]?.name ?? id}</td>
+                    {isRace && <><td className="mono">{out ? 'Abandonó' : i === 0 ? 'Líder' : gapTxt(x?.gapMs, x?.lapsDown)}</td><td className="mono">{out || i === 0 ? '' : gapTxt(x?.intMs, x?.lapsDownInt)}</td></>}
+                    <td className="mono">{c?.w === 'fin' ? 'Llegó' : (c?.lap ?? 0) + (ll ? 1 : 0) || '—'}</td>
+                    <td style={{ minWidth: 90 }}>{ll && ll.cur < 3 ? <><span className="faint" style={{ fontSize: '0.75rem' }}>S{ll.cur + 1}{c?.k === 'in' ? ' · a boxes' : c?.k === 'out' ? ' · sale de boxes' : ''}</span><div className="bar" style={{ height: 4, background: 'var(--line)', borderRadius: 2 }}><div style={{ width: `${Math.round(ll.frac * 100)}%`, height: 4, background: info[id]?.color ?? 'var(--accent)', borderRadius: 2 }} /></div></> : c?.w === 'garage' ? 'Boxes' : ''}</td>
+                    {[0, 1, 2].map((k) => { const v = ll?.done?.[k]; return <td key={k} className={'mono' + (v != null && v <= bestSec[k] ? ' purple' : '')}>{v != null ? (v / 1000).toFixed(3) : ''}</td>; })}
+                    <td className="mono">{last ? fmtMs(last.lap_ms) : '—'}</td>
+                    <td>{tyre ? <><i className="tyre-dot" style={{ background: TYRE[tyre]?.color }} /> {TYRE[tyre]?.name ?? tyre}{last?.tyre === tyre && last?.tyre_age != null ? ` · ${last.tyre_age} v` : ''}</> : ''}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="faint" style={{ fontSize: '0.8rem', margin: '6px 0 0' }}>Se actualiza todo el tiempo (4 veces por segundo), con la misma demora que la transmisión. S1–S3: parciales de la vuelta que está haciendo; en violeta, el mejor de la sesión.</p>
+      </section>
+      {isRace && (
+        <section className="panel pad">
+          <DriverPicker ids={ids} picked={picked} setPicked={setPicked} info={info} />
+          <LineChart title="Diferencia con el líder, en vivo" xLabel="vueltas del auto" yLabel="seg." yInvert xFmt={(x) => Number(x).toFixed(1)} yFmt={(y) => `+${Number(y).toFixed(1)}`} series={series} height={280} />
+          <p className="faint" style={{ fontSize: '0.8rem', margin: '6px 0 0' }}>Se va dibujando mientras tenés la página abierta (una muestra por segundo). Para la carrera entera vuelta a vuelta, mirá "Posiciones y diferencias".</p>
+        </section>
+      )}
+    </div>
+  );
+}
+
 function Room({ simId }) {
   const { me } = useAuth();
   const base = useBase();
@@ -170,6 +240,9 @@ function Room({ simId }) {
   const sim = q.data?.sim;
   const feed = useFeed(sim);
   const [tab, setTab] = useState('laps');
+  // Sesión en vivo: arranca en la pestaña que se mueve todo el tiempo; si termina, vuelve a vuelta a vuelta
+  const isLive = sim?.status === 'en_vivo';
+  useEffect(() => { if (isLive) setTab((x) => (x === 'laps' ? 'now' : x)); else setTab((x) => (x === 'now' ? 'laps' : x)); }, [isLive]);
   const [picked, setPicked] = useState([]);
   const [clean, setClean] = useState(true);
   const [cmp, setCmp] = useState([]);
@@ -228,7 +301,7 @@ function Room({ simId }) {
   if (q.error || base.error) return <ErrorBox error={q.error || base.error} />;
   if (!sim || !b) return <Loading rows={6} />;
   const live = sim.status === 'en_vivo';
-  const tabs = [['laps', 'Vuelta a vuelta'], ['stints', 'Stints y desgaste'], ...(isRace ? [['gaps', 'Posiciones y diferencias']] : []), ['sectors', 'Sectores'], ['speed', 'Velocidad'], ...(myTeamIn ? [['wall', 'Muro (mi equipo)']] : [])];
+  const tabs = [...(live ? [['now', 'En vivo']] : []), ['laps', 'Vuelta a vuelta'], ['stints', 'Stints y desgaste'], ...(isRace ? [['gaps', 'Posiciones y diferencias']] : []), ['sectors', 'Sectores'], ['speed', 'Velocidad'], ...(myTeamIn ? [['wall', 'Muro (mi equipo)']] : [])];
 
   // ── Vuelta a vuelta
   const lapSeries = picked.filter((id) => byDriver.has(id)).map((id) => {
@@ -272,7 +345,7 @@ function Room({ simId }) {
     <>
       <p className="lede" style={{ marginTop: 0 }}>
         <Link to={`/carreras/${sim.race_id}`}>{sim.races?.name}</Link> · {SESSION_LABEL[sim.session] ?? sim.session}
-        {live ? <> · <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span> se actualiza con cada vuelta</> : ''}
+        {live ? <> · <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span> la pestaña "En vivo" se mueve todo el tiempo; los gráficos, con cada vuelta</> : ''}
         {' · '}<Link to={`/dashboard/${sim.id}`}>Dashboard</Link>
       </p>
       {!feed.loaded ? <Loading rows={4} /> : !feed.laps.size ? <p className="muted">Todavía no hay vueltas transmitidas.</p> : (
@@ -384,6 +457,7 @@ function Room({ simId }) {
             </section>
           )}
 
+          {tab === 'now' && live && <LiveNow sim={sim} feed={feed} byDriver={byDriver} info={info} isRace={isRace} order={order} picked={picked} setPicked={setPicked} />}
           {tab === 'wall' && myTeamIn && <BossWall sim={sim} info={info} />}
         </>
       )}

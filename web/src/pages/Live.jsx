@@ -4,7 +4,7 @@ import { useBase, useStandings, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS, raceLapAt, redFlagNow, pitParkFrac, timingTower } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS, raceLapAt, redFlagNow, pitParkFrac, liveTower } from '../lib/sim';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import Stints from '../components/Stints';
 import { isLight } from '../lib/format';
@@ -23,8 +23,9 @@ import BossPanel from '../components/BossPanel';
 import PilotRadio from '../components/PilotRadio';
 const Map3D = lazy(() => import('../components/Map3D'));
 
-// ───────────────── Reloj de transmisión (60 fps sólo para el mapa)
-function useNow(offset, fps = 30) {
+// ───────────────── Reloj de transmisión. 10 por segundo alcanza: el mapa 3D suaviza solo el movimiento y el 2D tiene
+// transición; redibujar toda la página 30 veces por segundo era lo que la trababa.
+function useNow(offset, fps = 10) {
   const [now, setNow] = useState(() => Date.now() + offset);
   useEffect(() => {
     let raf, last = 0;
@@ -262,9 +263,10 @@ function RaceLive() {
       const lapsDownInt = !prev ? 0 : finished && prev.status === 'fin' ? Math.max(0, (prev.last?.lap ?? 0) - (s.last?.lap ?? 0)) : Math.floor(prev.progress - s.progress);
       return { ...s, pos: i + 1, total, pen: s.row?.pen_ms ?? 0, gapMs, intMs, lapsDown, lapsDownInt };
     });
-    const timing = phase === 'live' ? timingTower(livePos, byDriver, simT) : null;
+    const timing = phase === 'live' ? liveTower(livePos, byDriver, simT) : null;
     if (!timing || !timing.size) return rows;
-    // Orden y diferencias reales de cronometraje; si a alguno le falta un dato, se queda con el cálculo de antes
+    // Orden y diferencias de cronometraje continuo (dónde está cada auto en este instante y cuánto antes pasó el otro por
+    // ese mismo punto); si a alguno le falta un dato, se queda con el cálculo de antes
     return [...rows].sort((a, c) => (timing.get(a.id)?.pos ?? 99) - (timing.get(c.id)?.pos ?? 99)).map((r, i) => {
       const x = timing.get(r.id);
       if (!x || x.out) return { ...r, pos: i + 1 };

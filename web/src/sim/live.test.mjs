@@ -412,3 +412,49 @@ for (const session of ['practica1', 'clasificacion']) {
   }
   ok(`cronometraje en vivo: orden igual al real en ${n} momentos de la transmisión`);
 }
+
+// Cronometraje CONTINUO (liveTower): en cualquier instante, orden y diferencia con el líder iguales a los reales
+// (posición interpolada dentro de cada sector), con Safety Car y abandonos incluidos.
+{
+  const { liveTower } = await import('../lib/timing.js');
+  let n = 0, worst = 0;
+  for (const seed of [seeds[1], '13572468'.repeat(4)]) {
+    const input = makeInput(16, 12, { input: { features: { race_v2: true, wear_v2: true, tyre_wear: true, sc_v2: true, luck_v2: true } } });
+    const full = replay(input, seed, []);
+    const byAll = new Map(); for (const r of full.laps) { if (!byAll.has(r.driver_id)) byAll.set(r.driver_id, []); byAll.get(r.driver_id).push(r); }
+    const lines = new Map(), dnfAt = new Map();
+    for (const [id, rows] of byAll) {
+      rows.sort((a, b) => a.lap - b.lap); const L = [];
+      for (const r of rows) { if (r.status === 'dnf' || r.lap_ms == null) break; let a = r.total_ms - r.lap_ms; for (let k = 0; k < 3; k++) { L.push([3 * (r.lap - 1) + k, a]); a += r.secs[k]; } }
+      const last = rows.filter((r) => r.status !== 'dnf').at(-1); if (last) L.push([3 * last.lap, last.total_ms]);
+      lines.set(id, L); dnfAt.set(id, rows.find((r) => r.status === 'dnf')?.total_ms ?? Infinity);
+    }
+    const posAt = (id, t) => { const L = lines.get(id); for (let i = L.length - 1; i >= 0; i--) if (L[i][1] <= t) { const nx = L[i + 1]; return nx ? (L[i][0] + (t - L[i][1]) / (nx[1] - L[i][1])) / 3 : L[i][0] / 3; } return 0; };
+    const timeAtP = (id, p) => { const L = lines.get(id), g = p * 3; for (let i = 0; i < L.length - 1; i++) if (L[i][0] <= g && g <= L[i + 1][0]) return L[i][1] + (g - L[i][0]) * (L[i + 1][1] - L[i][1]); return null; };
+    // Fuera de la comparación: autos que ya no cruzan otra línea (abandonan antes; la "verdad" los deja quietos)
+    const skip = (id, t) => t >= dnfAt.get(id) || (dnfAt.get(id) < Infinity && (!lines.get(id).length || lines.get(id).at(-1)[1] <= t));
+    let state = JSON.parse(JSON.stringify(initState(input, seed))); const pub = []; let h = 0;
+    while (!state.done) {
+      h += 3000; pub.push(...advance(state, input, seed, [], h).laps);
+      for (const t of [h - 12000, h - 10500, h - 9000]) {
+        if (t < 60000) continue;
+        const positions = { cars: Object.values(state.cars).map((c) => ({ id: c.id, w: c.out ? 'out' : c.done ? 'fin' : 'track', s: c.sec, t0: c.tStart, te: c.tEnd, ls: c.lapStart, sm: [...c.secMs], lap: c.laps })) };
+        const by = new Map(); for (const r of pub.filter((r) => r.total_ms <= t)) { if (!by.has(r.driver_id)) by.set(r.driver_id, []); by.get(r.driver_id).push(r); }
+        const tm = liveTower(positions, by, t);
+        const got = [...tm.entries()].sort((a, b) => a[1].pos - b[1].pos).map(([id]) => id).filter((id) => !skip(id, t));
+        const truth = [...byAll.keys()].filter((id) => !skip(id, t)).map((id) => [id, posAt(id, t)])
+          .sort((a, b) => (b[1] - a[1]) || (lines.get(a[0]).at(-1)[1] - lines.get(b[0]).at(-1)[1])).map(([id]) => id);
+        if (JSON.stringify(got) !== JSON.stringify(truth)) fail(`cronometraje continuo: orden distinto del real en t=${t}`);
+        const lead = truth[0];
+        for (const id of got.slice(1)) {
+          const x = tm.get(id); if (x.lapsDown || x.gapMs == null || x.fin) continue;
+          const T = timeAtP(lead, posAt(id, t)); if (T == null) continue;
+          worst = Math.max(worst, Math.abs(t - T - x.gapMs));
+        }
+        n++;
+      }
+    }
+  }
+  if (worst > 100) fail(`cronometraje continuo: diferencia con el líder errada en ${Math.round(worst)} ms`);
+  ok(`cronometraje continuo: orden y diferencias iguales a las reales en ${n} momentos (error máx. ${Math.round(worst)} ms)`);
+}

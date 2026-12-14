@@ -236,7 +236,7 @@ export function useLivePositions(sim, active) {
 
 const SPLIT = [0.33, 0.35, 0.32];
 const LAP_MUL = { out: 1.25, in: 1.2, cool: 1.14 };
-export { freezeT, timingTower } from './timing';
+export { freezeT, timingTower, liveTower } from './timing';
 import { freezeT } from './timing';
 
 /**

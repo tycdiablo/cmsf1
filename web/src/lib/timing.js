@@ -68,3 +68,77 @@ export function timingTower(positions, byDriver, t) {
   return out;
 }
 
+
+/**
+ * Cronometraje CONTINUO (lo que muestra la transmisión): en cada instante, dónde está cada auto dentro de su sector
+ * (el motor sabe cuándo empezó y cuándo termina el sector en curso) y, para la diferencia, cuánto antes pasó el líder
+ * (o el de adelante) por ESE MISMO punto de la pista. Así orden y diferencias se mueven todo el tiempo, igual que el mapa.
+ * Devuelve Map(id → { pos, p (vueltas recorridas), gapMs, intMs, lapsDown, lapsDownInt, out, fin }) o null.
+ */
+export function liveTower(positions, byDriver, t) {
+  if (!positions?.cars?.length) return null;
+  const tt = freezeT(positions, t);
+  // Hora en que el auto pasó (o va a pasar, si el motor ya lo sabe) por la línea g = inicio del sector g%3 de la vuelta g/3+1
+  const lineAt = (c, g) => {
+    if (g < 0) return null;
+    const gs = 3 * (c.lap ?? 0) + (c.s ?? 0);
+    if (c.w === 'track' && g === gs && c.t0 != null) return Number(c.t0);
+    if (c.w === 'track' && g === gs + 1 && c.te != null) return Number(c.te);
+    const rows = byDriver.get(c.id) ?? [];
+    const L = Math.floor(g / 3) + 1, k = g % 3, cur = (c.lap ?? 0) + 1;
+    const row = rows.find((r) => r.lap === L);
+    let start, secs;
+    if (L === cur && c.ls != null) { start = Number(c.ls); secs = c.sm; }
+    else if (row?.lap_ms != null && Array.isArray(row.secs)) { start = row.total_ms - row.lap_ms; secs = row.secs; }
+    else if (L === cur - 1 && (c.s ?? 0) === 0 && c.ls != null && Array.isArray(c.sm)) { secs = c.sm; start = Number(c.ls) - c.sm.reduce((a, v) => a + (Number(v) || 0), 0); }
+    else { if (k === 0) { const p = rows.find((r) => r.lap === L - 1); return L === 1 ? 0 : p?.total_ms ?? null; } return null; }
+    let at = start;
+    for (let j = 0; j < k; j++) { const v = Number(secs?.[j]); if (!Number.isFinite(v)) return null; at += v; }
+    return at;
+  };
+  const list = [];
+  for (const c of positions.cars) {
+    if (c.w === 'out') { list.push({ id: c.id, out: true, p: -1, c }); continue; }
+    if (c.w === 'fin') {
+      const row = (byDriver.get(c.id) ?? []).find((r) => r.lap === c.lap);
+      if (row && row.total_ms <= tt) { list.push({ id: c.id, fin: true, p: c.lap ?? 0, at: row.total_ms, c }); continue; }
+    }
+    // Sector en el que está para el que mira (el motor puede ir unos segundos adelante)
+    let g = 3 * (c.lap ?? 0) + (c.s ?? 0);
+    if (c.w === 'fin') g = 3 * (c.lap ?? 0) - 1;
+    let a = lineAt(c, g);
+    for (let back = 0; (a == null || a > tt) && back < 4 && g > 0; back++) { g -= 1; a = lineAt(c, g); }
+    if (a == null || a > tt) { list.push({ id: c.id, p: 0, g: 0, f: 0, c }); continue; }
+    const b = lineAt(c, g + 1);
+    const f = b != null && b > a ? Math.max(0, Math.min(0.999, (tt - a) / (b - a))) : 0;
+    list.push({ id: c.id, p: (g + f) / 3, g, f, c });
+  }
+  list.sort((x, y) => (x.out - y.out) || (y.p - x.p) || ((x.at ?? 0) - (y.at ?? 0)));
+  const lead = list[0];
+  const timeAt = (ref, g, f) => {
+    const a = lineAt(ref.c, g), b = lineAt(ref.c, g + 1);
+    if (a == null) return null;
+    return b != null && b > a ? a + f * (b - a) : a;
+  };
+  const diff = (x, ref) => {
+    if (!ref || ref === x || ref.out) return { ms: 0, laps: 0 };
+    if (x.fin && ref.fin) {
+      const laps = Math.round(ref.p - x.p);
+      return laps >= 1 ? { ms: null, laps } : { ms: Math.max(0, x.at - ref.at), laps: 0 };
+    }
+    const laps = Math.floor(ref.p - x.p + 1e-9);
+    if (laps >= 1) return { ms: null, laps };
+    const T = x.fin ? x.at : timeAt(ref, x.g, x.f);
+    const T2 = x.fin ? timeAt(ref, 3 * Math.round(x.p), 0) : T;
+    if (T2 == null) return { ms: null, laps: 0 };
+    return { ms: Math.max(0, (x.fin ? x.at : tt) - T2), laps: 0 };
+  };
+  const out = new Map();
+  list.forEach((x, i) => {
+    if (x.out) { out.set(x.id, { pos: i + 1, out: true }); return; }
+    const prev = list[i - 1];
+    const gl = diff(x, lead), gi = diff(x, prev);
+    out.set(x.id, { pos: i + 1, p: x.p, fin: !!x.fin, gapMs: gl.ms, intMs: gi.ms, lapsDown: gl.laps, lapsDownInt: gi.laps });
+  });
+  return out;
+}

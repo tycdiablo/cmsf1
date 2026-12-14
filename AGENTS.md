@@ -78,6 +78,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   El 13/12 se corrigió: con SC cada auto se acerca al de su misma vuelta (la fila se arma en 1–2 vueltas).
 - **luck_v2** (14/12): la mitad de azar por carrera (forma del día y acierto de setup) en `context()` de `live.js`.
   Antes equivalía a ~10 puntos de valoración por carrera; ahora ~5. Sólo carreras/sesiones nuevas.
+- **Cronometraje continuo** (14/12): `liveTower` en `web/src/lib/timing.js` (sin dependencias). Orden y diferencias se
+  calculan en cada instante (dónde está cada auto dentro del sector con `t0`/`te` y cuándo pasó el otro por ese mismo
+  punto). Lo usan En vivo, Dashboard y la pestaña "En vivo" de Telemetría. Test en `live.test.mjs`. La página En vivo
+  se redibuja 10 veces por segundo (antes 30: la trababa); el mapa 3D suaviza solo.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

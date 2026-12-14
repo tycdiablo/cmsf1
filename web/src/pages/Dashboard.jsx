@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionBestOrder, redFlagNow, pitParkFrac, timingTower } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionBestOrder, redFlagNow, pitParkFrac, liveTower } from '../lib/sim';
 import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
@@ -148,7 +148,7 @@ function DashboardInner({ sim, flags }) {
     let raf, last = performance.now(), lastSet = 0;
     const loop = (ts) => {
       const L = live.current, dt = ts - last; last = ts;
-      if (ts - lastSet > 50) {
+      if (ts - lastSet > 100) { // 10 por segundo: alcanza y no traba la página
         lastSet = ts;
         if (L.replay) {
           const liveT = finished ? L.maxT : Date.now() + L.offset - startMs - BROADCAST_DELAY_MS;
@@ -235,8 +235,8 @@ function DashboardInner({ sim, flags }) {
 
   // ── Microsectores del piloto elegido (o del líder)
   const sec = useMemo(() => (prof ? sessionSectors(feed.laps, prof) : null), [feed.laps, prof]);
-  // Cronometraje en vivo por líneas (carrera): mismo orden y diferencias que la transmisión
-  const timing = useMemo(() => (isRace && positions && !replay && t >= 0 ? timingTower(positions, byDriver, t) : null), [isRace, positions, replay, byDriver, t]);
+  // Cronometraje en vivo continuo (carrera): orden y diferencias se mueven todo el tiempo, igual que el mapa
+  const timing = useMemo(() => (isRace && positions && !replay && t >= 0 ? liveTower(positions, byDriver, t) : null), [isRace, positions, replay, byDriver, t]);
   const order = useMemo(() => {
     if (isRace && timing?.size) return [...timing.entries()].sort((a, c) => a[1].pos - c[1].pos).map(([id]) => id);
     if (isRace) return [...cars].sort((a, c) => {
