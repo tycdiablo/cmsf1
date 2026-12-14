@@ -17,6 +17,9 @@ import { F1TeamRadioHud } from '../huds/F1TeamRadioHud';
 import { registerHudTeams } from '../huds/f1TeamLogos';
 import { hudAudio } from '../huds/hudAudio';
 import '../huds/f1-broadcast-huds.css';
+import '@fontsource/titillium-web/400.css';
+import '@fontsource/titillium-web/600.css';
+import '@fontsource/titillium-web/700.css';
 
 /**
  * Mapa 3D de la transmisión: la pista con los monoplazas (cada uno con su livery) y cámaras como en la TV.
@@ -109,7 +112,7 @@ const TCAM = { x: 0, y: 1.2, z: -0.6, lookY: 0.55, lookZ: 14 };
 const PREF_KEY = 'cmsf1-3d-prefs';
 export const DEFAULT_PREFS = {
   tower: true, towerGap: 'int', sector: true, halo: true, dial: true, fastest: true, radio: true, plate: true,
-  quality: 'auto', trees: true, shake: true, director: 'normal', voices: 4, doppler: true, labels: 'codigo',
+  quality: 'auto', trees: true, shake: true, director: 'normal', voices: 4, doppler: true, labels: 'apellido', towerNames: 'apellido', towerRows: 22, towerWidth: 230, layout: {},
 };
 const pixelRatioFor = (q) => { const d = window.devicePixelRatio || 1; return q === 'baja' ? 0.7 : q === 'media' ? 1 : q === 'alta' ? Math.min(2, d) : Math.min(1.5, d); };
 
@@ -121,6 +124,11 @@ const wrapD = (d, L) => ((((d + L / 2) % L) + L) % L) - L / 2;
 // Código de 3 letras del piloto para los HUD
 const codeOf = (d) => (d?.code ?? (d?.name ?? '').split(' ').pop().slice(0, 3)).toUpperCase().slice(0, 3);
 const TYRES_OK = new Set(['S', 'M', 'H', 'I', 'W']);
+const surname = (d) => (d?.name ?? '').trim().split(/\s+/).pop() ?? '';
+/** Cómo se muestra un piloto: 'completo', 'apellido', 'codigo' (3 letras) o 'numero'. */
+const nameAs = (d, mode) => (mode === 'completo' ? d?.name ?? '' : mode === 'apellido' ? surname(d) : mode === 'numero' ? `#${d?.num ?? d?.number ?? ''}` : codeOf(d));
+// Lugares de los HUD que se pueden mover y escalar (en % del recuadro del mapa)
+const SLOTS = { tower: 'Torre', halo: 'Halo (onboard)', dial: 'Velocímetro', fastest: 'Vuelta rápida', radio: 'Radio', plate: 'Placa del piloto' };
 
 export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps }) {
   const box = useRef(null);
@@ -137,6 +145,8 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   const [prefs, setPrefs] = useState(() => { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') }; } catch { return { ...DEFAULT_PREFS }; } });
   const setPref = (k, v) => setPrefs((p) => { const n = { ...p, [k]: v }; try { localStorage.setItem(PREF_KEY, JSON.stringify(n)); } catch { /* sin storage */ } return n; });
   const [showPrefs, setShowPrefs] = useState(false);
+  const [editing, setEditing] = useState(false);   // mover y escalar los HUD
+  const [slotsReady, setSlotsReady] = useState(0);
   // HUD de la transmisión (torre + sectores, halo de la onboard, velocímetro, vuelta rápida y radio): se manejan desde el ciclo
   const huds = useRef(null);
   const rendererRef = useRef(null);
@@ -195,6 +205,57 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     registerHudTeams([...teams.values()]);
   }, [info]);
   useEffect(() => { hudAudio.setMuted(!sound); }, [sound]);
+  // Diseño de los HUD: posición (% del recuadro) y escala de cada uno; en modo edición se arrastran y se escalan
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    el.classList.toggle('editing', editing);
+    el.style.setProperty('--lb-rows', String(prefs.towerRows ?? 22));
+    el.style.setProperty('--lb-w', `${prefs.towerWidth ?? 230}px`);
+    const L = prefs.layout ?? {};
+    for (const slot of el.querySelectorAll('[data-slot]')) {
+      const k = slot.dataset.slot, p = L[k];
+      if (p) Object.assign(slot.style, { left: `${p.x}%`, top: `${p.y}%`, right: 'auto', bottom: 'auto', transform: `scale(${p.s})` });
+      else Object.assign(slot.style, { left: '', top: '', right: '', bottom: '', transform: '' });
+    }
+    if (!editing) return undefined;
+    const rectOf = (slot) => { const r = slot.getBoundingClientRect(), c = el.getBoundingClientRect(); return { x: ((r.left - c.left) / c.width) * 100, y: ((r.top - c.top) / c.height) * 100 }; };
+    const scaleOf = (slot) => { const m = /scale\(([\d.]+)\)/.exec(slot.style.transform || getComputedStyle(slot).transform); if (m) return Number(m[1]); const t = getComputedStyle(slot).transform; const mm = /matrix\(([-\d.]+)/.exec(t); return mm ? Number(mm[1]) : 1; };
+    const save = (k, v) => setPrefs((pp) => { const n = { ...pp, layout: { ...(pp.layout ?? {}), [k]: v } }; try { localStorage.setItem(PREF_KEY, JSON.stringify(n)); } catch { /* sin storage */ } return n; });
+    const onDown = (e) => {
+      const tool = e.target.closest('[data-tool]');
+      const slot = e.target.closest('[data-slot]');
+      if (!slot || !el.contains(slot)) return;
+      e.preventDefault(); e.stopPropagation();
+      const k = slot.dataset.slot;
+      if (tool) {
+        const s0 = scaleOf(slot), pos = rectOf(slot);
+        const step = tool.dataset.tool === '+' ? 0.1 : -0.1;
+        save(k, { ...pos, s: Math.round(Math.max(0.35, Math.min(2.5, s0 + step)) * 100) / 100 });
+        return;
+      }
+      const c = el.getBoundingClientRect(), r = slot.getBoundingClientRect();
+      const offX = e.clientX - r.left, offY = e.clientY - r.top, s0 = scaleOf(slot);
+      Object.assign(slot.style, { right: 'auto', bottom: 'auto', transform: `scale(${s0})` });
+      const move = (ev) => {
+        const x = Math.max(0, Math.min(c.width - 20, ev.clientX - c.left - offX)), y = Math.max(0, Math.min(c.height - 20, ev.clientY - c.top - offY));
+        slot.style.left = `${(x / c.width) * 100}%`; slot.style.top = `${(y / c.height) * 100}%`;
+      };
+      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); save(k, { ...rectOf(slot), s: s0 }); };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    };
+    el.addEventListener('pointerdown', onDown, true);
+    // Herramientas (− / +) en cada HUD mientras se edita
+    const tools = [];
+    for (const slot of el.querySelectorAll('[data-slot]')) {
+      const t = document.createElement('div'); t.className = 'slot-tools';
+      t.innerHTML = '<button type="button" data-tool="-" aria-label="Achicar">−</button><button type="button" data-tool="+" aria-label="Agrandar">+</button>';
+      const lab = document.createElement('span'); lab.textContent = slot.dataset.label ?? ''; t.prepend(lab);
+      slot.appendChild(t); tools.push(t);
+    }
+    return () => { el.removeEventListener('pointerdown', onDown, true); tools.forEach((t) => t.remove()); };
+  }, [editing, prefs.layout, prefs.towerRows, prefs.towerWidth, slotsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Se crean una vez y viven dentro del recuadro del mapa
   useEffect(() => {
     const el = box.current;
@@ -203,10 +264,18 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       board: new F1LeaderboardHud({ onCycleDisplayColumn: (c) => setPref('towerGap', c === 'leader' ? 'gap' : c === 'tyre_age' ? 'tyre' : 'int') }),
       halo: new HaloTelemetryHud(), dial: new F1CircularDialHud(), fastest: new F1FastestLapHud(), radio: new F1TeamRadioHud(),
     };
-    for (const h of Object.values(H)) el.appendChild(h.getElement());
+    const slotOf = { board: 'tower', halo: 'halo', dial: 'dial', fastest: 'fastest', radio: 'radio' };
+    const made = [];
+    for (const [k, h] of Object.entries(H)) {
+      const slot = document.createElement('div');
+      slot.className = `hud-slot slot-${slotOf[k]}`; slot.dataset.slot = slotOf[k]; slot.dataset.label = SLOTS[slotOf[k]];
+      slot.appendChild(h.getElement());
+      el.appendChild(slot); made.push(slot);
+    }
     H.board.setVisible(false); H.halo.setVisible(false); H.dial.setVisible(false);
     huds.current = H;
-    return () => { huds.current = null; for (const h of Object.values(H)) { try { h.dispose(); } catch { /* ya estaba */ } h.getElement().remove(); } };
+    setSlotsReady((x) => x + 1);
+    return () => { huds.current = null; for (const h of Object.values(H)) { try { h.dispose(); } catch { /* ya estaba */ } } made.forEach((x) => x.remove()); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -758,6 +827,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = cut ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
       camera.position.copy(camPos);
       camera.lookAt(camLook);
+      // Nivel de detalle según el zoom: con el teleobjetivo de TV un auto lejano se ve grande y tiene que ser el modelo completo
+      const lodD = 140 * Math.max(1, 50 / camera.fov);
+      for (const m of meshes.values()) if (m.levels?.[1] && Math.abs(m.levels[1].distance - lodD) > 1) m.levels[1].distance = lodD;
       // En onboard no se ve el auto propio
       // Lejos de la cámara no se dibujan (rendimiento en celulares), salvo en la vista general
       if (camMode !== 'overview') for (const m of meshes.values()) if (m.visible && m.position.distanceTo(camera.position) > 1600) m.visible = false;
@@ -811,8 +883,10 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           v.project(camera);
           if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
           const l = labelFor(r.id);
-          const lp = props.current.prefs?.labels;
-          const txt = lp === 'nombre' ? l.dataset.name : lp === 'posicion' ? (posOf[r.id] ? `P${posOf[r.id]}` : l.dataset.code) : l.dataset.code;
+          const lp = props.current.prefs?.labels ?? 'apellido';
+          if (lp === 'ninguno') continue;
+          const dd = props.current.info[r.id];
+          const txt = lp === 'posicion' ? (posOf[r.id] ? `P${posOf[r.id]} ${surname(dd)}` : surname(dd)) : nameAs(dd, lp === 'nombre' ? 'apellido' : lp);
           if (l.textContent !== txt) l.textContent = txt;
           l.style.display = 'block';
           l.classList.toggle('on', r.id === target);
@@ -845,9 +919,11 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
             driverAheadName: ahead ? (ahead.name ?? '').split(' ').pop().toUpperCase() : null, driverAheadPosition: k > 0 ? k : null,
             driverBehindName: behind ? (behind.name ?? '').split(' ').pop().toUpperCase() : null, driverBehindPosition: behind ? k + 2 : null };
         }
-        const halo = show && camMode === 'onboard' && pf.halo !== false;
+        const editingNow = box.current?.classList.contains('editing');
+        if (editingNow && !tele) tele = { speedKmh: 287, gear: 7, rpm: 11200, throttle: 1, brake: 0, drsOpen: false, ersBatteryPct: 64, turnNumber: null, turnDirection: 'straight', driverName: surname(d).toUpperCase(), driverPosition: posOf[target] ?? 1 };
+        const halo = ((show && camMode === 'onboard') || editingNow) && pf.halo !== false;
         H.halo.setVisible(halo); if (halo) H.halo.setTelemetry(tele, dt);
-        const dialOn = show && !halo && pf.dial !== false;
+        const dialOn = ((show && !halo) || editingNow) && pf.dial !== false;
         H.dial.setVisible(dialOn); if (dialOn) H.dial.setTelemetry(tele, dt);
         H.fastest.update(dt); H.radio.update(dt);
         // Torre de posiciones + tarjeta de sectores del auto seguido (5 veces por segundo)
@@ -855,16 +931,16 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           loop.towerAt = now;
           const list = (cr.current ?? []).filter((c) => c.pos != null);
           const hasGaps = list.some((c) => c.gapMs != null || c.intMs != null);
-          const towerOn = pf.tower !== false && list.length > 0 && hasGaps;
+          const towerOn = pf.tower !== false && list.length > 0 && (hasGaps || box.current?.classList.contains('editing'));
           H.board.setVisible(towerOn);
           if (towerOn) {
             const lead = list.reduce((a, c) => (c.pos < a.pos ? c : a), list[0]);
             const lap = Math.max(1, Math.floor(Number(lead.prog ?? lead.frac ?? 0) || 0) + 1);
             const col = pf.towerGap === 'gap' ? 'leader' : pf.towerGap === 'tyre' ? 'tyre_age' : 'interval';
             H.board.setData({ sessionType: 'race', lap: Math.min(lap, props.current.totalLaps || lap), totalLaps: props.current.totalLaps || lap, displayColumn: col,
-              fastestLapDriverCode: fastestId != null ? codeOf(props.current.info[fastestId]) : null,
+              fastestLapDriverCode: fastestId != null ? `D${fastestId}` : null,
               entries: list.slice(0, 22).map((c) => { const dd = props.current.info[c.id]; return {
-                code: codeOf(dd), fullName: dd?.name ?? '', teamId: String(dd?.team?.id ?? 'liga'), position: c.pos,
+                code: `D${c.id}`, label: nameAs(dd, pf.towerNames ?? 'apellido'), fullName: dd?.name ?? '', teamId: String(dd?.team?.id ?? 'liga'), position: c.pos,
                 tyre: TYRES_OK.has(c.tyre) ? c.tyre : 'M', tyreAgeLaps: c.age ?? 0,
                 intervalSec: c.intMs != null ? c.intMs / 1000 : undefined, gapToLeaderSec: c.gapMs != null ? c.gapMs / 1000 : undefined,
                 lapsDown: col === 'leader' ? c.down ?? 0 : c.downInt ?? 0, inPit: c.kind === 'pit', retired: c.kind === 'dnf', isPlayer: c.id === target }; }) });
@@ -882,11 +958,11 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       if (now - hudAt > 150) {
         hudAt = now;
         const d = props.current.info[target];
-        if (hudName.current) hudName.current.parentElement.style.display = props.current.prefs?.plate === false ? 'none' : '';
+        if (hudName.current) hudName.current.parentElement.parentElement.style.display = props.current.prefs?.plate === false ? 'none' : '';
+        box.current?.classList.toggle('cam-onboard', camMode === 'onboard');
         if (hudName.current) {
           hudName.current.textContent = camMode === 'overview' ? 'VISTA GENERAL' : d ? `${posOf[target] ? `P${posOf[target]}  ` : ''}${d.name.toUpperCase()}` : '';
           hudName.current.parentElement.style.setProperty('--team', d?.color ?? '#e10600');
-          hudName.current.parentElement.classList.toggle('top', camMode === 'onboard');
         }
         if (hudSub.current) {
           const kmh = me ? Math.round(me.spd * 3.6) : 0;
@@ -968,7 +1044,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         <button type="button" className="btn small ghost" onClick={toggleFull}>{full ? 'Salir de pantalla completa' : 'Pantalla completa'}</button>
       </div>
       <div className="pov-view map3d-view" ref={box}>
-        <div className="map3d-plate"><b ref={hudName} /><span ref={hudSub} /></div>
+        <div className="hud-slot slot-plate" data-slot="plate" data-label={SLOTS.plate}><div className="map3d-plate"><b ref={hudName} /><span ref={hudSub} /></div></div>
         {showPrefs && (
           <div className="map3d-prefs" role="dialog" aria-label="Personalizar la transmisión 3D">
             <div className="prefs-head"><b>Personalizar</b><button type="button" onClick={() => setShowPrefs(false)} aria-label="Cerrar">✕</button></div>
@@ -977,8 +1053,13 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
                 <label key={k} className="check"><input type="checkbox" checked={!!prefs[k]} onChange={(e) => setPref(k, e.target.checked)} /> {l}</label>
               ))}
               <label className="check"><input type="checkbox" checked={!mini.hidden} onChange={(e) => saveMini({ ...mini, hidden: !e.target.checked })} /> Minimapa</label>
+              <button type="button" className={'btn small ' + (editing ? '' : 'ghost')} onClick={() => setEditing(!editing)}>{editing ? '✓ Listo, guardar diseño' : '✥ Mover, achicar y agrandar los HUD'}</button>
+              {editing && <p className="faint" style={{ margin: 0, fontSize: '0.78rem' }}>Arrastrá cada recuadro amarillo a donde quieras y usá − / + para el tamaño. Se guarda solo.</p>}
               <label>Torre: <select value={prefs.towerGap} onChange={(e) => setPref('towerGap', e.target.value)}><option value="int">Intervalo</option><option value="gap">Diferencia con el líder</option><option value="tyre">Vueltas del neumático</option></select></label>
-              <label>Etiquetas de los autos: <select value={prefs.labels} onChange={(e) => setPref('labels', e.target.value)}><option value="codigo">Código</option><option value="nombre">Apellido</option><option value="posicion">Posición</option></select></label>
+              <label>Nombres en la torre: <select value={prefs.towerNames} onChange={(e) => setPref('towerNames', e.target.value)}><option value="apellido">Apellido</option><option value="completo">Nombre completo</option><option value="codigo">Abreviatura (3 letras)</option><option value="numero">Número</option></select></label>
+              <label>Largo de la torre: {prefs.towerRows >= 22 ? 'todos' : `${prefs.towerRows} puestos`}<input type="range" min="3" max="22" value={prefs.towerRows} onChange={(e) => setPref('towerRows', Number(e.target.value))} /></label>
+              <label>Ancho de la torre: {prefs.towerWidth} px<input type="range" min="170" max="380" step="10" value={prefs.towerWidth} onChange={(e) => setPref('towerWidth', Number(e.target.value))} /></label>
+              <label>Etiquetas de los autos: <select value={prefs.labels} onChange={(e) => setPref('labels', e.target.value)}><option value="apellido">Apellido</option><option value="completo">Nombre completo</option><option value="codigo">Abreviatura (3 letras)</option><option value="numero">Número</option><option value="posicion">Posición y apellido</option><option value="ninguno">Ninguna</option></select></label>
             </fieldset>
             <fieldset><legend>Cámaras</legend>
               <label>Director: <select value={prefs.director} onChange={(e) => setPref('director', e.target.value)}><option value="rapido">Cambia seguido</option><option value="normal">Normal</option><option value="lento">Tomas largas</option></select></label>
@@ -992,7 +1073,10 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
               <label>Autos que se escuchan: <select value={prefs.voices} onChange={(e) => setPref('voices', Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n === 1 ? 'Sólo el que sigo' : n}</option>)}</select></label>
               <label className="check"><input type="checkbox" checked={!!prefs.doppler} onChange={(e) => setPref('doppler', e.target.checked)} /> Efecto Doppler al pasar</label>
             </fieldset>
-            <button type="button" className="btn small ghost" onClick={() => { setPrefs({ ...DEFAULT_PREFS }); try { localStorage.removeItem(PREF_KEY); } catch { /* sin storage */ } }}>Volver a lo de fábrica</button>
+            <div className="btn-row">
+              <button type="button" className="btn small ghost" onClick={() => setPref('layout', {})}>HUD a su lugar original</button>
+              <button type="button" className="btn small ghost" onClick={() => { setPrefs({ ...DEFAULT_PREFS }); try { localStorage.removeItem(PREF_KEY); } catch { /* sin storage */ } }}>Volver todo a lo de fábrica</button>
+            </div>
           </div>
         )}
         {!mini.hidden ? (

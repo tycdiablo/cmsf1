@@ -1,8 +1,8 @@
-/* CM'S F1: las fuentes oficiales "Formula1" NO se publican; el nombre apunta a las tipografías propias del sitio. */
-@font-face { font-family: 'Formula1'; src: url('/fonts/F1-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'Formula1'; src: url('/fonts/F1-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'Formula1'; src: url('/fonts/F1-Display-Black.otf') format('opentype'); font-weight: 900; font-display: swap; }
-@font-face { font-family: 'Formula1 Wide'; src: url('/fonts/F1-Display-Bold.otf') format('opentype'); font-weight: 700; font-display: swap; }
+/* Fuentes Formula1 que vienen con el pack de HUD (public/fonts/hud/) */
+@font-face { font-family: 'Formula1'; src: url('/fonts/hud/Formula1-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Formula1'; src: url('/fonts/hud/Formula1-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Formula1'; src: url('/fonts/hud/Formula1-Black.woff2') format('woff2'); font-weight: 900; font-display: swap; }
+@font-face { font-family: 'Formula1 Wide'; src: url('/fonts/hud/Formula1-Wide.woff2') format('woff2'); font-weight: 700; font-display: swap; }
 
 
 :root {

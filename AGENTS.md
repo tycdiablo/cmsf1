@@ -104,6 +104,12 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   vibración, calidad, árboles, autos que suenan y Doppler. Las páginas pasan en `carsRef` `gapMs`, `intMs`, `down`,
   `downInt`, `tyre`, `age` y el mapa recibe `totalLaps`. El motor sintetizado se sirve desde `public/audio/engine-worklet.js`
   (copia de `src/lib/engineWorklet.js`: si se cambia uno, regenerar el otro).
+  Pedido del usuario: la torre y los HUD usan las fuentes **Formula1 del pack** (`public/fonts/hud/`) y Titillium Web
+  (`@fontsource`). Cada HUD vive en un `.hud-slot` que se mueve y escala (Personalizar → "Mover, achicar y agrandar";
+  `prefs.layout` en %), la torre tiene largo (`towerRows`) y ancho (`towerWidth`), y los nombres (torre y etiquetas)
+  pueden ser apellido, nombre completo, abreviatura, número o ninguno.
+- **Laboratorio 3D** para admins: `/laboratorio-3d` (link en el Panel). Carrera de prueba con pilotos y equipos reales,
+  vueltas, velocidad, "otra carrera" y un campo para pegar un trazado SVG y probarlo sin guardarlo.
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

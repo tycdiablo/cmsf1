@@ -65,6 +65,7 @@ export default function Admin() {
       <div className="wrap admin">
         <nav className="admin-nav" aria-label="Secciones del panel">
           {tabs.map(([to, label, n]) => <NavLink key={to} to={`/admin/${to}`}>{label}{n ? <span className="badge" aria-label={`${n} pendientes`}>{n}</span> : null}</NavLink>)}
+          <NavLink to="/laboratorio-3d">Laboratorio 3D</NavLink>
         </nav>
         <Routes>
           <Route index element={<Navigate to="ajustes" replace />} />

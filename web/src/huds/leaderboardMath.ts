@@ -27,8 +27,10 @@ export type LeaderboardColumnMode = 'interval' | 'leader' | 'tyre_age';
  * Pure external input row for a single driver in the Leaderboard.
  */
 export interface LeaderboardDriverInput {
-  /** 3-letter broadcast code (e.g. 'RUS', 'VER', 'LEC') */
+  /** Identificador único del piloto en la torre (antes: código de 3 letras) */
   code: string;
+  /** CM'S F1: texto a mostrar (código, apellido o nombre). Si falta, el código. */
+  label?: string;
   /** Full surname or display name (e.g. 'VERSTAPPEN') */
   fullName: string;
   /** Team identifier for authentic emblem & team color */
@@ -113,6 +115,7 @@ export interface LeaderboardInput {
 
 export interface NormalizedLeaderboardRow {
   code: string;
+  label: string;
   fullName: string;
   teamId: F1TeamId;
   teamColor: string;
@@ -238,7 +241,8 @@ export function normalizeLeaderboardInput(input: LeaderboardInput): NormalizedLe
 
   const rows: NormalizedLeaderboardRow[] = sorted.map((entry, idx) => {
     const pos = entry.position > 0 ? Math.round(entry.position) : idx + 1;
-    const code = entry.code.trim().toUpperCase().slice(0, 3);
+    const code = entry.code.trim().toUpperCase();
+    const label = (entry.label ?? code).trim().toUpperCase().slice(0, 18);
     const team = F1_TEAMS[entry.teamId] ?? F1_TEAMS.redbull;
     const retired = Boolean(entry.retired);
     const inPit = !retired && Boolean(entry.inPit);
@@ -277,6 +281,7 @@ export function normalizeLeaderboardInput(input: LeaderboardInput): NormalizedLe
 
     return {
       code,
+      label,
       fullName: (entry.fullName || code).trim().toUpperCase(),
       teamId: team.id,
       teamColor: team.color,

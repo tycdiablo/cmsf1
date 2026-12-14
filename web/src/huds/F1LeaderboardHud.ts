@@ -431,7 +431,7 @@ export class F1LeaderboardHud {
       refs.lastTeamId = row.teamId;
     }
 
-    refs.codeEl.textContent = row.code;
+    refs.codeEl.textContent = row.label;
     refs.valEl.textContent = row.valueText;
     refs.valEl.classList.toggle('is-header-val', row.valueText === 'Interval' || row.valueText === 'Leader');
     refs.valEl.classList.toggle('is-tyre-age', isTyreAge && !row.retired);

@@ -38,7 +38,7 @@ import { Loading } from './components/ui';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Admin = lazy(() => import('./pages/admin/Admin'));
-const Track3DLab = import.meta.env.DEV ? lazy(() => import('./pages/dev/Track3DLab')) : null;
+const Track3DLab = lazy(() => import('./pages/dev/Track3DLab'));
 
 export default function App() {
   return (
@@ -46,7 +46,8 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="vivo" element={<Live />} />
-        {Track3DLab && <Route path="dev/3d" element={<Suspense fallback={<Loading />}><Track3DLab /></Suspense>} />}
+        <Route path="laboratorio-3d" element={<Suspense fallback={<Loading />}><Track3DLab /></Suspense>} />
+        <Route path="dev/3d" element={<Suspense fallback={<Loading />}><Track3DLab /></Suspense>} />
         <Route path="dashboard" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Dashboard /></Suspense>} />
         <Route path="dashboard/:simId" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Dashboard /></Suspense>} />
         <Route path="calendario" element={<Calendar />} />
