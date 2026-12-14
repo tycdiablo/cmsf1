@@ -534,7 +534,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           if (e.edge_lo?.length && e.edge_hi?.length && e.center_off?.length) {
             edgeRef.current = { lo: e.edge_lo, hi: e.edge_hi, cen: e.center_off };
             for (let i2 = 0; i2 < N; i2++) {
-              const mg = (margin ?? 1) * 0.9, c0 = res(e.center_off, i2), lo = res(e.edge_lo, i2) + mg, hi = res(e.edge_hi, i2) - mg;
+              const mg = (margin ?? 2) * 0.9, c0 = res(e.center_off, i2), lo = res(e.edge_lo, i2) + mg, hi = res(e.edge_hi, i2) - mg;
               if (hi > lo) drive.off[i2] = Math.max(lo, Math.min(hi, c0 + drive.off[i2])) - c0;
             }
           }
@@ -906,9 +906,22 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         const yawTo = Math.atan2(x2 - x0, z2 - z0);
         if (sm.yaw == null) sm.yaw = yawTo;
         let dy = yawTo - sm.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-        sm.yaw += dy * Math.min(1, dt * 14);
+        sm.yaw += dy * Math.min(1, dt * 7); // el auto sigue la curva con un poco de retraso, sin pivotear de golpe
         m.position.set(x, floorAt(x, z, p.y) + 0.02, z);
+        m.rotation.order = 'YXZ';
         m.rotation.y = sm.yaw + yawAdd;
+        // Carrocería: se inclina hacia afuera en las curvas (aceleración lateral) y cabecea al frenar/acelerar
+        if (dt > 0) {
+          const v0 = Math.max(0, sm.spd || 0);
+          const yr0 = sm.prevYaw2 == null ? 0 : Math.atan2(Math.sin(sm.yaw - sm.prevYaw2), Math.cos(sm.yaw - sm.prevYaw2)) / dt;
+          sm.prevYaw2 = sm.yaw;
+          const ax = sm.prevSpd == null ? 0 : (v0 - sm.prevSpd) / dt; sm.prevSpd = v0;
+          const rollT = Math.max(-0.05, Math.min(0.05, (v0 * yr0) / 9.81 * 0.012));
+          const pitchT = Math.max(-0.03, Math.min(0.03, (ax / 9.81) * 0.012));
+          sm.roll = (sm.roll ?? 0) + (rollT - (sm.roll ?? 0)) * Math.min(1, dt * 5);
+          sm.pitch = (sm.pitch ?? 0) + (pitchT - (sm.pitch ?? 0)) * Math.min(1, dt * 5);
+          m.rotation.z = an ? 0 : sm.roll; m.rotation.x = an ? 0 : -sm.pitch;
+        }
         m.visible = true;
         // Ruedas: giran según lo que avanza el auto y las delanteras doblan con la curva (modelo con ruedas sueltas)
         {

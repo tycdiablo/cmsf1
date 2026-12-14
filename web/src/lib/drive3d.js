@@ -21,7 +21,7 @@ export function buildDrive(P, Lm, halfRoad, baseLapMs, opts = {}) {
   // vértice y sale abierto; en Montreal es ~3 s por vuelta más rápida que la versión anterior (que casi seguía el eje).
   // opts.margin: metros entre la trazada y el borde (ajustable desde el Laboratorio 3D); opts.bias: corrimiento a mano
   // de la trazada por punto (tramos ajustados por un admin), se suma después de calcularla y se re-acota al asfalto.
-  const margin = Number.isFinite(opts.margin) ? Math.max(0, opts.margin) : 1.0;
+  const margin = Number.isFinite(opts.margin) ? Math.max(0, opts.margin) : 2.0; // 2 m del borde: trazada menos abierta
   const limAt = (i) => Math.max(0, (Array.isArray(halfRoad) ? halfRoad[i] : halfRoad) - margin);
   const o = new Float64Array(N);
   const ax = new Float64Array(N), az = new Float64Array(N);
