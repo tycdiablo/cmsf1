@@ -69,7 +69,11 @@ export function buildDrive(P, Lm, halfRoad, baseLapMs, opts = {}) {
     phase[i] = dv2 < -0.8 && (-dv2 / decOf(a, grip)) > 0.25 ? -1 : (dv2 > 0.3 || a >= VMAX - 0.5) ? 1 : 0;
   }
   // Tiempo acumulado (normalizado) por tercio y por vuelta, para pasar de "fracción de tiempo" a distancia
-  const cum = (from, to) => { const c = [0]; for (let i = from; i < to; i++) c.push(c[c.length - 1] + 1 / v[i % N]); const tot = c[c.length - 1]; return c.map((x) => x / tot); };
+  // Qué tan marcadas se ven las frenadas: 0 = física pura, más alto = ritmo más parejo (opts.soften, 0–0,6)
+  const soften = Math.max(0, Math.min(0.6, Number(opts.soften ?? 0.3)));
+  const vMean = v.reduce((a, x) => a + x, 0) / N;
+  const vw = v.map((x) => x * (1 - soften) + vMean * soften);
+  const cum = (from, to) => { const c = [0]; for (let i = from; i < to; i++) c.push(c[c.length - 1] + 1 / vw[i % N]); const tot = c[c.length - 1]; return c.map((x) => x / tot); };
   const whole = { a: 0, b: N, c: cum(0, N) };
   // Cada sector del motor dura SECTOR_SPLIT de la vuelta. Si el sector k se dibujara sobre el tercio k de la distancia,
   // donde la física del circuito no reparte igual (Sepang: 35,7 / 33,5 / 30,9 %) el auto cambiaría de golpe de ritmo

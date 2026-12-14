@@ -114,6 +114,8 @@ function wall(P, T, off0, h, color, L) {
 // T-cam del AM26 (am26.glb): justo arriba del soporte de la cámara (que va de 1,05 a 1,2 m de alto, 0,3–0,55 m detrás del centro)
 // Onboard como la de la tele: desde la T-cam, atrás y arriba del casco (se ven el halo y las dos ruedas delanteras).
 // Cada uno la puede mover en Personalizar → Cámaras (prefs.onb); esto es la de fábrica.
+/** Frenadas en el 3D: cuánto se suaviza el ritmo de la física (0 = como en la realidad). */
+const SOFTEN = { suaves: 0.45, normal: 0.3, real: 0 };
 export const ONB_DEFAULT = { x: 0, y: 1.2, z: -0.26, tilt: 20, fov: 62 };
 
 const PREF_KEY = 'cmsf1-3d-prefs';
@@ -344,7 +346,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     // ── Manejo: eje real de la pista, ancho, trazada, velocidad y calle de boxes
     const HW = new Array(N).fill(HALF_ROAD);                 // medio ancho del asfalto en cada punto
     const pitLat = new Array(N).fill(-(HALF_ROAD + 9));      // dónde va la calle de boxes respecto del eje
-    let drive = buildDrive(P, Lm, HW, baseLapMs);
+    let drive = buildDrive(P, Lm, HW, baseLapMs, { soften: SOFTEN[props.current.prefs?.brakes ?? 'normal'] });
     // Pista para interpolar con splines (se rehace si se carga el modelo 3D y cambian el eje o la trazada)
     let tr = null;
     // Altura real del piso del modelo 3D cerca de la pista (grilla de 1 m): el asfalto tiene peralte y los pianos están
@@ -473,7 +475,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       Promise.all([fetch('/tracks/tracks.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})), twP]).then(([list, tw0]) => {
         const tw = tw0 && typeof tw0 === 'object' ? tw0 : {};
         const margin = tw.margin !== '' && tw.margin != null && Number.isFinite(Number(tw.margin)) ? Number(tw.margin) : undefined;
-        const dOpts = () => ({ margin, bias: sectionBias(tw.sections, 'line', N, Lm) });
+        const dOpts = () => ({ margin, bias: sectionBias(tw.sections, 'line', N, Lm), soften: SOFTEN[props.current.prefs?.brakes ?? 'normal'] });
         const e = list?.[circuitSlug] ?? list?.[TRACK_ALIAS[circuitSlug]];
         // Si el trazado cambió desde que se alineó el modelo, no se usa (quedaría corrido); un admin también lo puede apagar
         if (!e || disposed || tw.model === false || (e.path_len && Math.abs(len - e.path_len) / e.path_len > 0.01)) {
@@ -794,7 +796,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
 
       // Posiciones: se suaviza en el tiempo (el dato llega a saltos) y después se reparte la distancia según la velocidad
       // física del lugar (frena antes de las curvas, acelera en las rectas) sin cambiar los tiempos de sector.
-      const raw = (cr.current ?? []).filter((c) => c.kind !== 'dnf');
+      const raw = (cr.current ?? []).filter((c) => c.kind !== 'dnf' && c.kind !== 'garage'); // los del garaje sólo van en la torre
       const posOf = {};
       const wanted = raw.map((c) => {
         posOf[c.id] = c.pos;
@@ -872,9 +874,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         const want = latWant(sUse, i, roff, hw);
         if (sm.lat == null) sm.lat = want;
         // Masa-resorte amortiguado: el auto se corre de costado como un auto (para entrar a boxes, más despacio)
-        const kL = inPit ? 2.5 : 9, cL = 2 * Math.sqrt(kL);
+        const kL = inPit ? 2.5 : 5, cL = 2 * Math.sqrt(kL);
         sm.latV += (kL * (want - sm.lat) - cL * sm.latV) * dt;
-        sm.latV = Math.max(-6, Math.min(6, sm.latV));
+        sm.latV = Math.max(-3, Math.min(3, sm.latV)); // un auto se corre de costado despacio (antes hasta 6 m/s: zigzag en la recta)
         sm.lat += sm.latV * dt;
         let latDraw = sm.lat, yawAdd = 0;
         if (an) {
@@ -901,6 +903,25 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         m.position.set(x, floorAt(x, z, p.y) + 0.02, z);
         m.rotation.y = sm.yaw + yawAdd;
         m.visible = true;
+        // Ruedas: giran según lo que avanza el auto y las delanteras doblan con la curva (modelo con ruedas sueltas)
+        {
+          const body = m.levels?.[0]?.object;
+          if (body && body.userData.wh === undefined) {
+            const w = ['wheel_fl', 'wheel_fr', 'wheel_bl', 'wheel_br'].map((nm) => body.getObjectByName(nm));
+            body.userData.wh = w.every(Boolean) ? w : null;
+            if (body.userData.wh) for (const o of body.userData.wh) o.rotation.order = 'YXZ';
+          }
+          const wh = body?.userData.wh;
+          if (wh && dt > 0) {
+            const v = Math.max(0, sm.spd || 0);
+            sm.spin = ((sm.spin ?? 0) + (v * dt) / 0.36) % (Math.PI * 2);
+            const yr = sm.prevYaw == null ? 0 : Math.atan2(Math.sin(sm.yaw - sm.prevYaw), Math.cos(sm.yaw - sm.prevYaw)) / dt;
+            sm.prevYaw = sm.yaw;
+            const steerT = v > 3 ? Math.max(-0.35, Math.min(0.35, Math.atan((yr * 3.6) / v))) : 0;
+            sm.steer = (sm.steer ?? 0) + (steerT - (sm.steer ?? 0)) * Math.min(1, dt * 8);
+            for (let q = 0; q < 4; q++) { wh[q].rotation.x = sm.spin; wh[q].rotation.y = q < 2 ? sm.steer : 0; }
+          }
+        }
         place[r.id] = { p: m.position, tan, s: r.s, i, spd: sm.spd };
       }
       for (const [id, pk] of parked) {
@@ -1147,7 +1168,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
                 code: `D${c.id}`, label: nameAs(dd, pf.towerNames ?? 'apellido'), fullName: dd?.name ?? '', teamId: String(dd?.team?.id ?? 'liga'), position: c.pos,
                 tyre: TYRES_OK.has(c.tyre) ? c.tyre : 'M', tyreAgeLaps: c.age ?? 0,
                 intervalSec: c.intMs != null ? c.intMs / 1000 : undefined, gapToLeaderSec: c.gapMs != null ? c.gapMs / 1000 : undefined,
-                lapsDown: col === 'leader' ? c.down ?? 0 : c.downInt ?? 0, inPit: c.kind === 'pit', retired: c.kind === 'dnf', isPlayer: c.id === target }; }) });
+                lapsDown: col === 'leader' ? c.down ?? 0 : c.downInt ?? 0, inPit: c.kind === 'pit' || c.kind === 'garage', retired: c.kind === 'dnf', isPlayer: c.id === target }; }) });
           }
           // La torre nueva redibuja la tarjeta de sectores al actualizarse: se carga después
           H.board.setSectorTiming(secT);
@@ -1266,6 +1287,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
             <fieldset><legend>Cámaras</legend>
               <label>Director: <select value={prefs.director} onChange={(e) => setPref('director', e.target.value)}><option value="rapido">Cambia seguido</option><option value="normal">Normal</option><option value="lento">Tomas largas</option></select></label>
               <label className="check"><input type="checkbox" checked={!!prefs.shake} onChange={(e) => setPref('shake', e.target.checked)} /> Vibración en la onboard</label>
+              <label>Frenadas: <select value={prefs.brakes ?? 'normal'} onChange={(e) => setPref('brakes', e.target.value)}><option value="suaves">Suaves</option><option value="normal">Normales</option><option value="real">Como en la realidad (fuertes)</option></select> <small className="faint">(se aplica al volver a abrir el mapa)</small></label>
               <p style={{ margin: '6px 0 0', fontWeight: 600 }}>Cámara onboard <span className="faint" style={{ fontWeight: 400 }}>(se guarda en este navegador)</span></p>
               {[['y', 'Altura', 0.75, 1.6, 0.01, 'm'], ['z', 'Adelante / atrás', -1.2, 0.6, 0.01, 'm'], ['x', 'Costado', -0.4, 0.4, 0.01, 'm'], ['tilt', 'Inclinación hacia abajo', -5, 30, 0.5, '°'], ['fov', 'Ángulo de visión', 35, 95, 1, '°']].map(([k, l, a, b, st, u]) => {
                 const val = { ...ONB_DEFAULT, ...(prefs.onb ?? {}) }[k];

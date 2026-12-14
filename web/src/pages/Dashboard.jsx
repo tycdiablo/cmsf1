@@ -326,6 +326,8 @@ function DashboardInner({ sim, flags }) {
   }, [isRace, order, feed.laps, t < 0 ? -1 : Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
   carsRef.current = cars.map((c) => { const tm = timing?.get(c.id) ?? sessTower?.get(c.id); return { id: c.id, frac: c.frac, prog: Math.floor(c.laps ?? 0) + (c.frac ?? 0), kind: c.pit ? 'pit' : c.kind, pos: tm?.pos ?? c.pos,
     gapMs: tm?.gapMs, intMs: tm?.intMs, down: tm?.lapsDown ?? 0, downInt: tm?.lapsDownInt ?? 0, tyre: liveTyres?.[c.id] }; });
+  // Torre completa: los que están en el garaje (prácticas/qualy) también figuran, marcados en boxes
+  if (!isRace) for (const id of order) if (!carsRef.current.some((c) => c.id === id)) { const tm = sessTower?.get(id); carsRef.current.push({ id, kind: 'garage', pos: tm?.pos, gapMs: tm?.gapMs, intMs: tm?.intMs, tyre: liveTyres?.[id] }); }
 
   if (base.error) return <div className="wrap section"><ErrorBox error={base.error} /></div>;
   if (!b || !prof) return <div className="wrap section"><Loading rows={8} /></div>;

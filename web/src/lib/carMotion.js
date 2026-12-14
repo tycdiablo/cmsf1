@@ -124,7 +124,7 @@ export function traffic(state, cars, L, dt) {
       const theirAbs = absOf(ahead);
       const closing = (a.rate ?? 0) > (ahead.rate ?? 0) * 1.0015;
       const sameLine = Math.abs(theirAbs - myAbs) < CAR_W * 1.3;
-      if (sameLine && (dsA < 14 || (closing && dsA < 35)) && st.since > 0.9) {
+      if (sameLine && (dsA < 12 || (closing && dsA < 30)) && st.since > 2.2) { // decide y se queda: no zigzaguea en la recta
         // Lado con más lugar respecto del de adelante
         const opts = [theirAbs - CAR_W * 1.45, theirAbs + CAR_W * 1.45].filter((x) => Math.abs(x) <= a.lim + 1e-6);
         if (opts.length) {
@@ -143,9 +143,9 @@ export function traffic(state, cars, L, dt) {
       st.want = Math.max(-a.lim - (a.off ?? 0), Math.min(a.lim - (a.off ?? 0), st.want + toward * dt * 2));
     }
     // Carril con aceleración limitada (masa-resorte amortiguado): cambia de lado como un auto, no de golpe
-    const k = 5, c = 2 * Math.sqrt(k);
+    const k = 3, c = 2 * Math.sqrt(k);
     st.laneV += (k * (st.want - st.lane) - c * st.laneV) * dt;
-    st.laneV = Math.max(-3.5, Math.min(3.5, st.laneV));
+    st.laneV = Math.max(-2.2, Math.min(2.2, st.laneV));
     st.lane += st.laneV * dt;
     // No atravesarse: si quedo pegado al de adelante en el mismo lugar, me retraso de a poco; si no, recupero
     let need = 0;
