@@ -188,7 +188,7 @@ export default function DriverRoom() {
     ]);
     const next = races.find((r) => r.status !== 'terminada');
     const sessions = next ? await supabase.from('race_sessions').select('session, starts_at').eq('race_id', next.id).order('starts_at').then(must) : [];
-    return { next, sessions, entries, suggestions, settings };
+    return { races, next, sessions, entries, suggestions, settings };
   }, [me?.driver_id, season?.id, session?.user?.id]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
