@@ -19,6 +19,20 @@ export const GENERIC_TRACK = {
 
 /** Busca qué simulación mostrar: la pedida, la que está en vivo / por largar, o la última terminada. */
 export async function findSim(simParam) {
+  return dedupeDrivers(await findSim0(simParam));
+}
+/**
+ * Un piloto una sola vez: si una sesión salió con el mismo piloto en dos autos (inscripción vieja en otro equipo), las
+ * tablas con claves repetidas se mezclaban y mostraban a ese piloto en varias filas. Queda el primero.
+ */
+export function dedupeDrivers(sim) {
+  const ds = sim?.input?.drivers;
+  if (!Array.isArray(ds)) return sim;
+  const seen = new Set();
+  const uniq = ds.filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true)));
+  return uniq.length === ds.length ? sim : { ...sim, input: { ...sim.input, drivers: uniq } };
+}
+async function findSim0(simParam) {
   const cols = '*, races!inner(id, name, round, season_id, circuit_id, sprint, show_live, seasons!inner(hidden))';
   if (simParam) return supabase.from('race_sims').select(cols).eq('id', simParam).maybeSingle().then(must);
   // Visibles: las de temporadas públicas y las de prueba marcadas para mostrarse

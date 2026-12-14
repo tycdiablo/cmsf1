@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
-import { useFeed, lapsByDriver, fmtMs, TYRE, useLivePositions, liveTower, liveLap, freezeT, BROADCAST_DELAY_MS } from '../lib/sim';
+import { useFeed, lapsByDriver, fmtMs, TYRE, useLivePositions, liveTower, liveLap, freezeT, BROADCAST_DELAY_MS, dedupeDrivers } from '../lib/sim';
 import { useLiveWall } from '../lib/liveWall';
 import { circuitForSim } from '../lib/circuit';
 import { trackFor } from '../lib/track';
@@ -229,7 +229,7 @@ function Room({ simId }) {
   const { me } = useAuth();
   const base = useBase();
   const q = useQuery(`tele:${simId}`, async () => {
-    const sim = await supabase.from('race_sims').select('*, races(id, name, round, season_id, circuit_id)').eq('id', simId).single().then(must);
+    const sim = dedupeDrivers(await supabase.from('race_sims').select('*, races(id, name, round, season_id, circuit_id)').eq('id', simId).single().then(must));
     const circuit = await circuitForSim(sim);
     return { sim, circuit };
   }, [simId]);
