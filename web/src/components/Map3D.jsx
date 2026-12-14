@@ -4,7 +4,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { manifest, loadModel, paintLivery } from '../lib/car3d';
 import { samplePath } from '../lib/telemetry';
-import { resolveCars, HALF_ROAD } from '../lib/physics';
+import { HALF_ROAD } from '../lib/physics';
+import { makeFollower, follow, makeTrack, trackAt, traffic } from '../lib/carMotion';
 import { buildDrive, gearRpm } from '../lib/drive3d';
 import { EngineAudio } from '../lib/engineSound';
 import { trackFor, trackPoint } from '../lib/track';
@@ -97,6 +98,9 @@ function wall(P, T, off0, h, color, L) {
 // Posición de la cámara T-cam respecto del auto (metros; +z es hacia adelante)
 const TCAM = { x: 0, y: 1.2, z: -0.6, lookY: 0.55, lookZ: 14 };
 
+// Circuitos cargados con otro nombre en la base (mismo trazado)
+const TRACK_ALIAS = { montreal: 'gilles-villeneuve' };
+
 const wrapD = (d, L) => ((((d + L / 2) % L) + L) % L) - L / 2;
 
 export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height }) {
@@ -118,7 +122,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   const miniPath = useRef(null);
   const miniLen = useRef(0);
   const saveMini = (n) => { setMini(n); try { localStorage.setItem('cmsf1-minimap', JSON.stringify(n)); } catch { /* sin storage */ } };
-  const miniTrack = trackFor({ slug: circuitSlug });
+  const miniTrack = track?.d ? track : trackFor({ slug: circuitSlug });
   const miniStyle = mini.x != null && mini.y != null
     ? { left: mini.x, top: mini.y }
     : ({ br: { right: 10, bottom: 10 }, tr: { right: 10, top: 10 }, bl: { left: 10, bottom: 10 }, tl: { left: 10, top: 10 } }[mini.mode] ?? { right: 10, bottom: 10 });
@@ -165,7 +169,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { setErr('Tu navegador no pudo iniciar gráficos 3D (WebGL).'); return undefined; }
 
     // ── Pista en metros
-    const N = 600;
+    const N = 1000;
     const { pts, len } = samplePath(track.d, N);
     const Lm = Math.max(1500, (Number(lengthKm) || 5) * 1000);
     const k = Lm / len;
@@ -182,6 +186,10 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const HW = new Array(N).fill(HALF_ROAD);                 // medio ancho del asfalto en cada punto
     const pitLat = new Array(N).fill(-(HALF_ROAD + 9));      // dónde va la calle de boxes respecto del eje
     let drive = buildDrive(P, Lm, HW, baseLapMs);
+    // Pista para interpolar con splines (se rehace si se carga el modelo 3D y cambian el eje o la trazada)
+    let tr = null;
+    const rebuildTrack = () => { tr = makeTrack(P.map((p) => p.x), P.map((p) => p.y), P.map((p) => p.z), Array.from(drive.off), HW.slice(), Lm); };
+    rebuildTrack();
     const resArr = (arr, i) => { const f = (i / N) * arr.length, a = Math.floor(f) % arr.length; return arr[a] + (arr[(a + 1) % arr.length] - arr[a]) * (f - Math.floor(f)); };
 
     const scene = new THREE.Scene();
@@ -290,7 +298,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const loaded = [];
     if (circuitSlug) {
       fetch('/tracks/tracks.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((list) => {
-        const e = list?.[circuitSlug];
+        const e = list?.[circuitSlug] ?? list?.[TRACK_ALIAS[circuitSlug]];
         // Si el trazado cambió desde que se alineó el modelo, no se usa (quedaría corrido)
         if (!e || disposed || (e.path_len && Math.abs(len - e.path_len) / e.path_len > 0.01)) return;
         setCirc({ status: 'cargando', credit: e.credit, mb: e.size_mb });
@@ -302,10 +310,18 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           const inner = gltf.scene;
           inner.applyMatrix4(new THREE.Matrix4().fromArray(e.matrix));
           holder.add(inner); holder.scale.setScalar(k);
-          scene.add(holder); loaded.push(holder);
+          // Corrección de la alineación (giro, escala y desplazamiento en el plano, en metros), calculada después
+          let top = holder;
+          if (e.fix) {
+            top = new THREE.Group(); top.add(holder);
+            top.rotation.y = e.fix.rot ?? 0; top.scale.setScalar(e.fix.s ?? 1); top.position.set(e.fix.tx ?? 0, e.fix.ty ?? 0, e.fix.tz ?? 0);
+          }
+          scene.add(top); loaded.push(top);
           // Alturas del asfalto a lo largo de la vuelta
           const H = e.heights ?? [];
-          if (H.length) for (let i = 0; i < N; i++) { const f = (i / N) * H.length, a = Math.floor(f) % H.length, b2 = (a + 1) % H.length, t = f - Math.floor(f); P[i].y = (H[a] * (1 - t) + H[b2] * t) * k; }
+          const Hm = e.heights_m ?? []; // alturas ya en metros (medidas sobre el modelo alineado)
+          if (Hm.length) for (let i = 0; i < N; i++) { const f = (i / N) * Hm.length, a = Math.floor(f) % Hm.length, b2 = (a + 1) % Hm.length, t = f - Math.floor(f); P[i].y = Hm[a] * (1 - t) + Hm[b2] * t; }
+          else if (H.length) for (let i = 0; i < N; i++) { const f = (i / N) * H.length, a = Math.floor(f) % H.length, b2 = (a + 1) % H.length, t = f - Math.floor(f); P[i].y = (H[a] * (1 - t) + H[b2] * t) * k; }
           for (const c of tvCams) c.pos.y += P[c.i].y;
           // Eje real de la pista y ancho del asfalto (sacados del modelo)
           const res = (arr, i) => { const f = (i / N) * arr.length, a = Math.floor(f) % arr.length; return arr[a] + (arr[(a + 1) % arr.length] - arr[a]) * (f - Math.floor(f)); };
@@ -324,9 +340,13 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
               if (hi > lo) drive.off[i2] = Math.max(lo, Math.min(hi, c0 + drive.off[i2])) - c0;
             }
           }
+          rebuildTrack();
           buildLine();
           deco.visible = false;
           if (e.ground) ground.material.color.set(e.ground);
+          // El piso del mapa va por debajo del modelo (si no, tapa el asfalto cuando el modelo está más abajo de 0)
+          const mb = new THREE.Box3().setFromObject(top);
+          if (Number.isFinite(mb.min.y)) ground.position.y = Math.min(-0.5, mb.min.y - 0.6);
           setCirc({ status: 'listo', credit: e.credit, mb: e.size_mb });
         }, undefined, () => !disposed && setCirc({ status: 'error', credit: e.credit }));
       });
@@ -372,6 +392,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const labels = new Map();
     const lat = new Map();
     const smooth = new Map();
+    // Para las pruebas automáticas (laboratorio 3D): posición y rumbo de cada auto, sólo lectura
+    const P0 = P.map((p) => p.clone());
+    el.__probe = { meshes, smooth, scene, P, P0, k, get tr() { return tr; }, loaded, Lm, N };
     const getMesh = (id) => {
       let m = meshes.get(id);
       if (m) return m;
@@ -405,10 +428,10 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       }
       return l;
     };
+    // Punto de la pista en la distancia s (splines: sin quiebres entre los puntos del trazado)
     const at = (s) => {
-      const f = ((((s / Lm) % 1) + 1) % 1) * N, i = Math.floor(f), t = f - i;
-      const a = i % N, b = (i + 1) % N;
-      return { p: P[a].clone().lerp(P[b], t), tan: T[a].clone().lerp(T[b], t).normalize(), i: a, roff: drive.off[a] + (drive.off[b] - drive.off[a]) * t, hw: HW[a] };
+      const q = trackAt(tr, s);
+      return { p: new THREE.Vector3(q.x, q.y, q.z), tan: new THREE.Vector3(q.tx, 0, q.tz), i: q.i, roff: q.off, hw: q.hw };
     };
 
     // ── Incidentes: trompos, pasadas de largo, accidentes, abandonos y toques (se animan donde está el auto en ese momento)
@@ -484,18 +507,11 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       const posOf = {};
       const wanted = raw.map((c) => {
         posOf[c.id] = c.pos;
-        const target = (c.prog ?? c.frac ?? 0) * Lm;
         let sm = smooth.get(c.id);
-        if (!sm) { sm = { s: target, v: 0, tgt: target, tAt: now, lat: null, yaw: null, px: null, pz: null, spd: 0, sw: null }; smooth.set(c.id, sm); }
-        if (target !== sm.tgt) {
-          const el2 = (now - sm.tAt) / 1000;
-          if (el2 > 0.04) sm.v = Math.max(0, Math.min(110, wrapD(target - sm.tgt, Lm) / el2)) * 0.6 + sm.v * 0.4;
-          sm.tgt = target; sm.tAt = now;
-        }
-        const ext = sm.tgt + sm.v * Math.min(1.5, (now - sm.tAt) / 1000);
-        const d = wrapD(ext - sm.s, Lm);
-        if (Math.abs(d) > 400) sm.s = ext; else sm.s += sm.v * dt + d * Math.min(1, dt * 2.5);
-        const sw = drive.warp(sm.s / Lm, props.current.timing) * Lm;
+        if (!sm) { sm = { f: makeFollower(), lat: null, latV: 0, yaw: null, spd: 0, sw: null, swAt: null }; smooth.set(c.id, sm); }
+        // Avance continuo (en vueltas "de tiempo") y después a distancia según la física del lugar
+        const sT = follow(sm.f, c.prog ?? c.frac ?? 0, now, dt, Number(baseLapMs) || 90000);
+        const sw = drive.warp(sT, props.current.timing) * Lm;
         // Velocidad real del auto en pantalla (para el sonido y el velocímetro)
         const el3 = sm.swAt != null ? (now - sm.swAt) / 1000 : 0;
         if (sm.sw != null && el3 > 0.001) { const ins = Math.abs(wrapD(sw - sm.sw, Lm)) / el3; if (ins < 140) sm.spd += (ins - sm.spd) * Math.min(1, el3 * 6); }
@@ -532,7 +548,8 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       }
       // Los que están en boxes no se cruzan con los de pista
       const onTrack = wanted.filter((w) => w.kind !== 'pit' && !anims.has(w.id));
-      const out = [...resolveCars(lat, onTrack, Lm, dt), ...wanted.filter((w) => w.kind === 'pit' || anims.has(w.id)).map((w) => ({ id: w.id, s: w.s, lat: lat.get(w.id)?.lat ?? 0 }))];
+      const tf = traffic(lat, onTrack.map((w) => ({ id: w.id, s: w.s, lim: Math.max(0.5, trackAt(tr, w.s).hw - 1.6) })), Lm, dt);
+      const out = [...onTrack.map((w) => ({ id: w.id, s: tf.get(w.id).s, lat: tf.get(w.id).lane })), ...wanted.filter((w) => w.kind === 'pit' || anims.has(w.id)).map((w) => ({ id: w.id, s: w.s, lat: lat.get(w.id)?.lane ?? 0 }))];
       const kindOf = Object.fromEntries(wanted.map((w) => [w.id, w.kind]));
       const seen = new Set();
       const place = {};
@@ -551,18 +568,21 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           if (!hold && u > 1.8) sUse = r.s;
         }
         const { p, tan, i, roff, hw } = at(sUse);
-        // Lateral: trazada + maniobra para esquivar, siempre dentro del asfalto y los pianos; en boxes, la calle de boxes
+        // Lateral: trazada + carril para pasar, siempre dentro del asfalto; en boxes, la calle de boxes
         const inPit = kindOf[r.id] === 'pit';
-        let want = inPit ? pitLat[i] : Math.max(-(hw - 0.6), Math.min(hw - 0.6, roff + r.lat * 0.8));
-        // Acote extra contra los bordes reales del asfalto del modelo (salvo incidentes, más abajo)
         const ed = edgeRef.current;
-        if (!inPit && ed) {
-          const c0 = resArr(ed.cen, i), lo = resArr(ed.lo, i) + 0.7, hi = resArr(ed.hi, i) - 0.7;
-          if (hi > lo) want = Math.max(lo, Math.min(hi, c0 + want)) - c0;
-        }
+        const latWant = (s2, i2, roff2, hw2) => {
+          let w = inPit ? pitLat[i2] : Math.max(-(hw2 - 0.8), Math.min(hw2 - 0.8, roff2 + r.lat));
+          if (!inPit && ed) { const c0 = resArr(ed.cen, i2), lo = resArr(ed.lo, i2) + 0.7, hi = resArr(ed.hi, i2) - 0.7; if (hi > lo) w = Math.max(lo, Math.min(hi, c0 + w)) - c0; }
+          return w;
+        };
+        const want = latWant(sUse, i, roff, hw);
         if (sm.lat == null) sm.lat = want;
-        const rate = (inPit || Math.abs(sm.lat) > hw ? 5 : 9) * dt;
-        sm.lat += Math.max(-rate, Math.min(rate, want - sm.lat));
+        // Masa-resorte amortiguado: el auto se corre de costado como un auto (para entrar a boxes, más despacio)
+        const kL = inPit ? 2.5 : 9, cL = 2 * Math.sqrt(kL);
+        sm.latV += (kL * (want - sm.lat) - cL * sm.latV) * dt;
+        sm.latV = Math.max(-6, Math.min(6, sm.latV));
+        sm.lat += sm.latV * dt;
         let latDraw = sm.lat, yawAdd = 0;
         if (an) {
           const uu = Math.min(1, u);
@@ -573,12 +593,15 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           else if (an.kind === 'collision') { latDraw += an.bump * 1.3 * Math.sin(Math.PI * uu); yawAdd = 0.3 * Math.sin(uu * 20) * (1 - uu) * an.bump; }
         }
         const x = p.x - tan.z * latDraw, z = p.z + tan.x * latDraw;
-        // Rumbo: hacia donde se mueve el auto, con giro suave (no de golpe)
-        const yawTo = sm.px != null && Math.hypot(x - sm.px, z - sm.pz) > 0.03 ? Math.atan2(x - sm.px, z - sm.pz) : Math.atan2(tan.x, tan.z);
+        // Rumbo: la tangente del recorrido real (trazada + desplazamiento lateral unos metros más adelante)
+        const look = Math.max(2.5, Math.min(8, (sm.spd || 30) * 0.08));
+        const q2 = trackAt(tr, sUse + look);
+        const lat2 = latDraw + sm.latV * (look / Math.max(5, sm.spd || 30)) + (latWant(sUse + look, q2.i, q2.off, q2.hw) - want);
+        const x2 = q2.x - q2.tz * lat2, z2 = q2.z + q2.tx * lat2;
+        const yawTo = Math.atan2(x2 - x, z2 - z);
         if (sm.yaw == null) sm.yaw = yawTo;
         let dy = yawTo - sm.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-        sm.yaw += dy * Math.min(1, dt * 10);
-        sm.px = x; sm.pz = z;
+        sm.yaw += dy * Math.min(1, dt * 14);
         m.position.set(x, p.y, z);
         m.rotation.y = sm.yaw + yawAdd;
         m.visible = true;

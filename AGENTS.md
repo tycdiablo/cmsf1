@@ -86,6 +86,14 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   hasta 15; `file_path` queda con el primero). Acepta fotos (también HEIC), PDF, Word, ODT y RTF; 10 MB por archivo.
 - **Mercado**: los pilotos libres figuran con `drivers.active = false` (no tienen equipo); el filtro de "retirados" los
   escondía a todos. Ahora los libres y los que están en subasta se ven siempre.
+- **Mapa 3D, movimiento nuevo** (14/12): `web/src/lib/carMotion.js` (sin dependencias). Seguidor del avance con inercia
+  (nunca para atrás ni salta), pista con splines (Catmull-Rom), rumbo por la tangente del recorrido y tráfico con carriles
+  y "retraso" suave (antes el de atrás se teletransportaba detrás del de adelante). Laboratorio sólo en desarrollo:
+  `/dev/3d?c=<slug>` (corre una carrera con el motor en el navegador). `el.__probe` en el mapa es para pruebas.
+- **Montreal (gilles-villeneuve)**: eje y bordes del asfalto recalculados con rayos sobre el modelo (estaba corrido
+  hasta 30 m). `montreal` usa el mismo modelo. **Indianápolis**: el trazado de la base era un óvalo a mano; mig 103 lo
+  reemplaza por el circuito de F1 trazado sobre el modelo, y `tracks.json` lleva `fix` (corrección de alineación),
+  `heights_m` (alturas en metros) y bordes. El piso del mapa baja si el modelo está por debajo de 0.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
