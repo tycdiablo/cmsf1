@@ -35,9 +35,12 @@ export class EngineAudio {
     let worklet = false;
     try {
       if (this.ctx.audioWorklet) {
-        const url = URL.createObjectURL(new Blob([ENGINE_WORKLET], { type: 'application/javascript' }));
-        await this.ctx.audioWorklet.addModule(url);
-        URL.revokeObjectURL(url);
+        // Archivo del propio sitio (no blob:), para que funcione aunque se aplique la política de seguridad (CSP)
+        try { await this.ctx.audioWorklet.addModule('/audio/engine-worklet.js'); } catch {
+          const url = URL.createObjectURL(new Blob([ENGINE_WORKLET], { type: 'application/javascript' }));
+          await this.ctx.audioWorklet.addModule(url);
+          URL.revokeObjectURL(url);
+        }
         worklet = true;
       }
     } catch { worklet = false; }

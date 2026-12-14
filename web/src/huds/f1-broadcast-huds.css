@@ -1,0 +1,995 @@
+/* CM'S F1: las fuentes oficiales "Formula1" NO se publican; el nombre apunta a las tipografías propias del sitio. */
+@font-face { font-family: 'Formula1'; src: url('/fonts/F1-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Formula1'; src: url('/fonts/F1-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Formula1'; src: url('/fonts/F1-Display-Black.otf') format('opentype'); font-weight: 900; font-display: swap; }
+@font-face { font-family: 'Formula1 Wide'; src: url('/fonts/F1-Display-Bold.otf') format('opentype'); font-weight: 700; font-display: swap; }
+
+
+:root {
+  --f1-font-display: 'Formula1', 'Titillium Web', 'Chakra Petch', sans-serif;
+  --f1-font-wide: 'Formula1 Wide', 'Formula1', 'Orbitron', sans-serif;
+  --f1-font-body: 'Titillium Web', 'Inter', -apple-system, sans-serif;
+}
+
+/* ============================================================================
+ * PURE TRANSPARENT VECTOR F1 HALO TELEMETRY HUD (Modeled on image_0a7ba5b1.png)
+ * Positioned directly over our 3D F1 Halo hoop in Sobre Halo camera.
+ * Zero background box, zero fog, strict SVG clipPaths so no text overflows.
+ * ============================================================================ */
+.f1-halo-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 7.2vh;
+  transform: translateX(-50%);
+  width: min(1160px, 82vw);
+  min-width: 520px;
+  max-width: 1200px;
+  pointer-events: none;
+  z-index: 16;
+  opacity: 1;
+  background: transparent;
+  transition: opacity 0.18s ease, bottom 0.2s ease, transform 0.2s ease;
+}
+
+.f1-halo-hud.hidden {
+  display: none;
+}
+
+.f1-halo-hud.studio-mode {
+  bottom: 22vh;
+  width: min(1180px, 83vw);
+}
+
+.f1-halo-hud.dock-collapsed {
+  bottom: 6.8vh;
+}
+
+.f1-halo-hud.studio-mode.dock-collapsed {
+  bottom: 22vh;
+}
+
+.f1-halo-hud-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  background: transparent;
+}
+
+@media (max-width: 1160px) {
+  .f1-halo-hud {
+    width: min(760px, 84vw);
+    min-width: 360px;
+  }
+}
+
+/* ============================================================================
+ * OFFICIAL F1 TV BROADCAST LEADERBOARD TOWER + DRIVER SECTOR CARD
+ * Authentic sleek proportions: 202px translucent charcoal glass, crisp bold white
+ * numbers (ONLY P1 gets the #e10600 red square — P2..22 have NO box!), bold
+ * 3-letter codes, clear intervals, and vivid tyre compound letters.
+ * ============================================================================ */
+.f1-lb-root {
+  position: fixed;
+  left: 14px;
+  top: 96px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 15;
+  transition: top 0.2s ease;
+}
+
+body.tv-mode-active .f1-lb-root {
+  top: 14px;
+}
+
+.f1-lb-root.hidden {
+  display: none;
+}
+
+.f1-lb-tower {
+  width: 202px;
+  background: rgba(16, 16, 20, 0.86);
+  backdrop-filter: blur(5px);
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+  pointer-events: auto;
+}
+
+.f1-lb-header {
+  background: linear-gradient(180deg, rgba(38, 39, 46, 0.94) 0%, rgba(22, 23, 28, 0.92) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0;
+  overflow: hidden;
+}
+
+.f1-lb-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 10px 8px;
+  min-height: 44px;
+}
+
+.f1-lb-brand svg,
+.f1-lb-brand img {
+  display: block;
+}
+
+.f1-lb-session-btn {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(12, 12, 16, 0.86);
+  color: #f8fafc;
+  font-family: var(--f1-font-body);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 4px 6px 4.5px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.f1-lb-session-btn:hover {
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.f1-lb-lap-prefix {
+  font-family: var(--f1-font-display);
+  color: rgba(235, 237, 242, 0.92);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+.f1-lb-lap-num {
+  font-family: var(--f1-font-display);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.f1-lb-lap-total {
+  font-family: var(--f1-font-display);
+  color: rgba(215, 219, 228, 0.86);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.f1-lb-session-btn.is-quali .f1-lb-quali-tag {
+  font-family: var(--f1-font-display);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.f1-lb-session-btn.is-quali .f1-lb-quali-clock {
+  font-family: var(--f1-font-display);
+  color: #f87171;
+  font-size: 11.5px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.f1-lb-col-subheader {
+  text-align: center;
+  padding: 3px 6px;
+  background: rgba(24, 24, 30, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  color: #f1f5f9;
+  font-family: var(--f1-font-display);
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.f1-lb-col-subheader.hidden {
+  display: none;
+}
+
+.f1-lb-rows {
+  position: relative;
+  width: 100%;
+  overflow: visible;
+  transition: height 0.2s ease;
+}
+
+.f1-lb-rows.no-anim .f1-lb-row {
+  transition: none !important;
+}
+
+.f1-lb-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 21px;
+  display: flex;
+  align-items: center;
+  padding: 0 5px 0 0;
+  gap: 3px;
+  font-family: var(--f1-font-body);
+  font-size: 13px;
+  color: #ffffff;
+  will-change: transform;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.22s ease;
+}
+
+.f1-lb-row.is-player {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.f1-lb-row.is-retired {
+  opacity: 0.52;
+}
+
+/* Authentic 2025 F1 TV full-bleed left position rail: bold crisp P1 red, large tight P2..22 */
+.f1-lb-pos {
+  position: relative;
+  width: 24px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--f1-font-display);
+  font-size: 12px;
+  font-weight: 400;
+  color: #f3f4f6;
+  background: rgba(5, 5, 8, 0.82);
+  border: none;
+  border-radius: 0;
+  flex-shrink: 0;
+  margin-right: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.f1-lb-pos.is-p1 {
+  background: #e10600;
+  color: #ffffff;
+  font-weight: 700;
+  border-radius: 0;
+}
+
+.f1-lb-pos.is-elim {
+  color: #fca5a5;
+}
+
+.f1-lb-arrow {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.f1-lb-arrow.up {
+  top: 0;
+}
+
+.f1-lb-arrow.down {
+  bottom: 0;
+}
+
+.f1-lb-arrow.active {
+  display: block;
+}
+
+.f1-lb-logo {
+  width: 19px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.f1-lb-logo svg,
+.f1-lb-logo img {
+  display: block;
+}
+
+/* Official Formula 1 Bold on 3-letter broadcast driver codes — larger & tighter */
+.f1-lb-code {
+  width: 44px;
+  font-family: var(--f1-font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+/* Authentic Titillium Web on race intervals/gaps (+6.490, Interval, Out); Formula1 Bold on Tyre Age */
+.f1-lb-val {
+  flex: 1;
+  text-align: right;
+  padding-right: 3px;
+  font-family: var(--f1-font-body);
+  font-size: 13px;
+  font-weight: 600;
+  color: #f1f3f6;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+.f1-lb-val.is-header-val {
+  font-family: var(--f1-font-body);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #f3f4f6;
+}
+
+.f1-lb-val.is-tyre-age {
+  font-family: var(--f1-font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+/* Slim refined S / M / H compound letters (Titillium Web 600, matching image_4656b87c.png) */
+.f1-lb-tyre {
+  width: 11px;
+  text-align: center;
+  font-family: var(--f1-font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Flush protruding right-edge status badge: Purple Stopwatch / Pit 'P' / SVG Checkered Flag */
+.f1-lb-status {
+  position: absolute;
+  right: -21px;
+  top: 0;
+  width: 21px;
+  height: 21px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0 2px 2px 0;
+  font-family: var(--f1-font-body);
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.48);
+}
+
+.f1-lb-status.badge-fl {
+  display: inline-flex;
+  background: #9333ea;
+  box-shadow: 0 0 10px rgba(147, 51, 234, 0.55);
+}
+
+.f1-lb-status.badge-pit {
+  display: inline-flex;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.f1-lb-status.badge-fin {
+  display: inline-flex;
+  background: #0f172a;
+  overflow: hidden;
+}
+
+/* Full-row vivid purple FASTEST LAP highlight overlay */
+.f1-lb-fl-flash {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #7e22ce 0%, #9333ea 65%, #a855f7 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  animation: f1FlRowPulse 0.35s ease-out;
+}
+
+.f1-lb-fl-flash.hidden {
+  display: none;
+}
+
+.f1-lb-fl-flash-text {
+  font-family: var(--f1-font-display);
+  font-size: 9.5px;
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+@keyframes f1FlRowPulse {
+  from {
+    opacity: 0;
+    transform: scaleX(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.f1-lb-elim-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(90deg, rgba(64, 8, 12, 0.94), rgba(110, 12, 16, 0.95), rgba(64, 8, 12, 0.94));
+  border-top: 1px solid rgba(239, 68, 68, 0.55);
+  border-bottom: 1px solid rgba(239, 68, 68, 0.55);
+  color: #ef4444;
+  font-family: var(--f1-font-display);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  z-index: 2;
+  transition: transform 0.25s ease;
+}
+
+.f1-lb-elim-bar.hidden {
+  display: none;
+}
+
+/* ============================================================================
+ * BOTTOM-LEFT OFFICIAL DRIVER SECTOR TIMING CARD
+ * Translucent dark glass + 2px team-color divider + tabular timer + S1/S2/S3 bars
+ * ============================================================================ */
+.f1-sector-card {
+  width: 202px;
+  background: rgba(16, 16, 20, 0.86);
+  backdrop-filter: blur(5px);
+  border: none;
+  border-radius: 0;
+  overflow: hidden;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.48);
+}
+
+.f1-sector-card.hidden {
+  display: none;
+}
+
+.f1-sector-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px 4px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.f1-sector-pos {
+  font-family: var(--f1-font-display);
+  font-size: 11px;
+  font-weight: 400;
+  color: #ffffff;
+  min-width: 15px;
+  text-align: center;
+}
+
+.f1-sector-logo {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.f1-sector-name {
+  flex: 1;
+  font-family: var(--f1-font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.f1-sector-tyre {
+  font-family: var(--f1-font-body);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Signature 2px team-color horizontal divider line */
+.f1-sector-divider {
+  height: 2px;
+  width: 100%;
+  background: #3671c6;
+}
+
+.f1-sector-timer {
+  padding: 5px 8px 4px;
+  font-family: var(--f1-font-display);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.08;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.f1-sector-bars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 0 8px 6px;
+}
+
+.f1-sector-seg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.f1-sector-seg-label {
+  font-family: var(--f1-font-display);
+  font-size: 8.5px;
+  font-weight: 700;
+  color: rgba(226, 232, 240, 0.85);
+  letter-spacing: 0.03em;
+}
+
+.f1-sector-seg-track {
+  width: 100%;
+  height: 4.5px;
+  border-radius: 1.5px;
+  background: rgba(148, 163, 184, 0.24);
+  overflow: hidden;
+}
+
+.f1-sector-seg-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 1.5px;
+  background: rgba(248, 250, 252, 0.88);
+  transition: width 0.12s linear, background-color 0.2s ease;
+}
+
+.f1-sector-seg.color-purple .f1-sector-seg-fill {
+  background: #a855f7;
+}
+
+.f1-sector-seg.color-purple .f1-sector-seg-label {
+  color: #d8b4fe;
+}
+
+.f1-sector-seg.color-green .f1-sector-seg-fill {
+  background: #00e639;
+}
+
+.f1-sector-seg.color-green .f1-sector-seg-label {
+  color: #69f08a;
+}
+
+.f1-sector-seg.color-yellow .f1-sector-seg-fill {
+  background: #facc15;
+}
+
+.f1-sector-seg.color-yellow .f1-sector-seg-label {
+  color: #fde047;
+}
+
+/* ============================================================================
+ * OFFICIAL MAGENTA SPEED-SLASH TEXTURED F1 FASTEST LAP POPUP
+ * Glowing neon magenta FASTEST LAP block + 3 diagonal chevron slashes (///) +
+ * textured translucent dark-purple broadcast glass strip (Max VERSTAPPEN 1:21.707)
+ * ============================================================================ */
+.f1-fl-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 242px;
+  transform: translate(-50%, 20px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 28;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    bottom 0.22s ease;
+}
+
+.f1-fl-hud.dock-collapsed {
+  bottom: 72px;
+}
+
+.f1-fl-hud.is-open {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.f1-fl-hud.hidden {
+  display: none;
+}
+
+.f1-fl-bar {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  height: 38px;
+  background: rgba(20, 8, 38, 0.80);
+  backdrop-filter: blur(8px);
+  border-top: 1.5px solid rgba(232, 121, 249, 0.88);
+  border-bottom: 1.5px solid rgba(232, 121, 249, 0.88);
+  border-left: none;
+  border-right: none;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.62),
+    0 0 24px rgba(217, 70, 239, 0.40),
+    inset 0 0 18px rgba(192, 38, 211, 0.22);
+}
+
+.f1-fl-badge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 22px 0 16px;
+  background: linear-gradient(
+    102deg,
+    #f0abfc 0%,
+    #e879f9 18%,
+    #d946ef 56%,
+    #a21caf 100%
+  );
+  clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+  box-shadow: 0 0 20px rgba(217, 70, 239, 0.65);
+  z-index: 2;
+}
+
+.f1-fl-badge-text {
+  font-family: var(--f1-font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(88, 28, 135, 0.65);
+  white-space: nowrap;
+}
+
+/* 3 signature angled translucent magenta speed-slash chevrons (///) */
+.f1-fl-slashes {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  margin-left: -6px;
+  margin-right: 4px;
+  padding-right: 4px;
+  z-index: 1;
+}
+
+.f1-fl-slash {
+  display: block;
+  width: 11px;
+  height: 100%;
+  transform: skewX(-24deg);
+}
+
+.f1-fl-slash.s1 {
+  background: linear-gradient(180deg, rgba(240, 171, 252, 0.85) 0%, rgba(217, 70, 239, 0.72) 100%);
+}
+
+.f1-fl-slash.s2 {
+  background: linear-gradient(180deg, rgba(232, 121, 249, 0.56) 0%, rgba(192, 38, 211, 0.44) 100%);
+}
+
+.f1-fl-slash.s3 {
+  background: linear-gradient(180deg, rgba(217, 70, 239, 0.30) 0%, rgba(162, 28, 175, 0.22) 100%);
+}
+
+/* Textured translucent dark-purple broadcast strip with diagonal speed-line hatch */
+.f1-fl-content {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 18px 0 10px;
+  background-image:
+    repeating-linear-gradient(
+      -55deg,
+      rgba(217, 70, 239, 0.17) 0px,
+      rgba(217, 70, 239, 0.17) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    linear-gradient(
+      90deg,
+      rgba(168, 85, 247, 0.18) 0%,
+      rgba(20, 8, 38, 0.04) 55%,
+      rgba(168, 85, 247, 0.20) 100%
+    );
+}
+
+.f1-fl-driver {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.f1-fl-first {
+  font-family: var(--f1-font-display);
+  font-size: 12px;
+  font-weight: 400;
+  color: rgba(248, 250, 252, 0.94);
+}
+
+.f1-fl-last {
+  font-family: var(--f1-font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+}
+
+.f1-fl-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 20px;
+}
+
+.f1-fl-time {
+  font-family: var(--f1-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: #f0abfc;
+  text-shadow: 0 0 10px rgba(217, 70, 239, 0.72);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.015em;
+}
+
+/* ============================================================================
+ * OFFICIAL F1 TV TEAM RADIO HUD (Modeled on image_4656b87c.png & image_0a7ba5b1.png)
+ * Pure data-driven right-side broadcast graphic with team emblem + live waveform
+ * ============================================================================ */
+.f1-radio-hud {
+  position: fixed;
+  right: 18px;
+  top: 204px;
+  width: 204px;
+  pointer-events: none;
+  z-index: 17;
+  opacity: 0;
+  transform: translateX(36px);
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.tv-mode-active .f1-radio-hud {
+  top: 268px;
+}
+
+/* When Circular TV Dial is visible (non-Halo cameras), sit cleanly below the 168px dial */
+body[data-dial-visible='on'] .f1-radio-hud {
+  top: 374px;
+}
+
+body.tv-mode-active[data-dial-visible='on'] .f1-radio-hud {
+  top: 240px;
+}
+
+.f1-radio-hud.is-open {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.f1-radio-hud.hidden {
+  display: none;
+}
+
+.f1-radio-card {
+  --radio-team-color: #e8002d;
+  --radio-text-color: #f24452;
+  background: rgba(14, 15, 20, 0.90);
+  border-radius: 0;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62);
+}
+
+.f1-radio-header-top {
+  padding: 8px 10px 2px;
+  text-align: right;
+  line-height: 1.0;
+}
+
+.f1-radio-driver {
+  font-family: var(--f1-font-display);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--radio-team-color);
+  text-transform: uppercase;
+}
+
+.f1-radio-label {
+  font-family: var(--f1-font-display);
+  font-size: 17.5px;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  color: #ffffff;
+  text-transform: uppercase;
+  margin-top: 1px;
+}
+
+.f1-radio-wave-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 10px 0 8px;
+  height: 36px;
+}
+
+.f1-radio-number {
+  font-family: var(--f1-font-display);
+  font-size: 28px;
+  font-style: italic;
+  font-weight: 900;
+  line-height: 0.80;
+  color: var(--radio-team-color);
+  letter-spacing: -0.03em;
+  flex-shrink: 0;
+  min-width: 34px;
+}
+
+.f1-radio-waveform {
+  flex: 1;
+  height: 28px;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.f1-radio-bar {
+  flex: 1;
+  height: 100%;
+  background: var(--radio-team-color);
+  opacity: 0.94;
+  border-radius: 0;
+  transform-origin: bottom center;
+  transform: scaleY(0.14);
+  transition: transform 0.055s linear;
+}
+
+.f1-radio-logo {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-bottom: 3px;
+}
+
+.f1-radio-logo svg {
+  display: block;
+}
+
+.f1-radio-divider {
+  height: 2px;
+  width: 100%;
+  background: var(--radio-team-color);
+}
+
+.f1-radio-transcript {
+  padding: 11px 10px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  text-align: right;
+}
+
+.f1-radio-transcript.empty {
+  display: none;
+}
+
+.f1-radio-line {
+  margin: 0;
+  font-family: var(--f1-font-body);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.19;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+.f1-radio-line.speaker-driver {
+  color: var(--radio-text-color);
+}
+
+.f1-radio-line.speaker-engineer {
+  color: #f8fafc;
+}
+
+/* ============================================================================
+ * OFFICIAL F1 TV TOP-RIGHT WATERMARK (shown in Modo TV)
+ * ============================================================================ */
+.f1-tv-bug {
+  position: fixed;
+  top: 16px;
+  right: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 16;
+  opacity: 0.92;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
+}
+
+.f1-tv-bug.hidden {
+  display: none;
+}
+
+.f1-tv-bug-tv {
+  font-family: var(--f1-font-display);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.03em;
+  line-height: 1;
+}
+
+/* ============================================================================
+ * CIRCULAR F1 BROADCAST TELEMETRY DIAL (Modeled on image_aef83757.png)
+ * Shown on non-Halo cameras in Circuit mode
+ * ============================================================================ */
+.f1-circular-dial {
+  position: fixed;
+  right: 18px;
+  top: 196px;
+  width: 168px;
+  height: 168px;
+  pointer-events: none;
+  z-index: 15;
+  transition: top 0.2s ease;
+}
+
+body.tv-mode-active .f1-circular-dial {
+  top: 56px;
+}
+
+.f1-circular-dial.dock-collapsed {
+  top: 196px;
+}
+
+body.tv-mode-active .f1-circular-dial.dock-collapsed {
+  top: 56px;
+}
+
+.f1-circular-dial.hidden {
+  display: none;
+}
+
+.f1-circular-dial-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.62));
+}

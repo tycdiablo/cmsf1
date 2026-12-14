@@ -95,12 +95,15 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   hasta 30 m). `montreal` usa el mismo modelo. **Indianápolis**: el trazado de la base era un óvalo a mano; mig 103 lo
   reemplaza por el circuito de F1 trazado sobre el modelo, y `tracks.json` lleva `fix` (corrección de alineación),
   `heights_m` (alturas en metros) y bordes. El piso del mapa baja si el modelo está por debajo de 0.
-- **HUD del 3D y personalización** (14/12): torre de posiciones, velocímetro circular, cartel de vuelta rápida y radio del
-  equipo (estilo transmisión, con las tipografías del sitio; NO se usan las fuentes ni logos oficiales de la F1 del pack
-  que mandó el usuario). Botón "⚙ Personalizar" en el mapa: qué se ve, etiquetas, ritmo del director, vibración,
-  calidad, árboles, cantidad de autos que suenan y Doppler (se guarda en `localStorage` 'cmsf1-3d-prefs').
-  Las páginas pasan en `carsRef` también `gap`, `int` y `tyre` para la torre.
-
+- **HUD del 3D (pack de transmisión del usuario)** en `web/src/huds/` (TS, sin dependencias): torre + tarjeta de sectores
+  (`F1LeaderboardHud`), halo en la onboard (`HaloTelemetryHud`), velocímetro circular (`F1CircularDialHud`), vuelta rápida
+  y radio. Adaptado: equipos de la liga (`registerHudTeams`, logos de `teams.logo_url`), logo de CM'S F1 en vez de
+  F1/FIA, sin escudos de escuderías reales, textos en castellano, y la fuente "Formula1" apunta a las del sitio
+  (NO se publican las fuentes oficiales). `.map3d-view .f1-*` en `styles.css` los mete dentro del recuadro del mapa.
+  "⚙ Personalizar" (`localStorage` 'cmsf1-3d-prefs'): qué HUD se ve, columna de la torre, etiquetas, director,
+  vibración, calidad, árboles, autos que suenan y Doppler. Las páginas pasan en `carsRef` `gapMs`, `intMs`, `down`,
+  `downInt`, `tyre`, `age` y el mapa recibe `totalLaps`. El motor sintetizado se sirve desde `public/audio/engine-worklet.js`
+  (copia de `src/lib/engineWorklet.js`: si se cambia uno, regenerar el otro).
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

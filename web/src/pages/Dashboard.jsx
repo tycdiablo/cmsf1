@@ -316,9 +316,8 @@ function DashboardInner({ sim, flags }) {
 
   // ── Para la cámara delantera (se lee cada cuadro, sin renderizar React)
   const carsRef = useRef([]);
-  const gapTxt3 = (ms, laps) => (laps > 0 ? `+${laps} V` : ms == null ? '' : `+${(Math.max(0, ms) / 1000).toFixed(1)}`);
-  carsRef.current = cars.map((c) => { const tm = timing?.get(c.id); return { id: c.id, frac: c.frac, kind: c.pit ? 'pit' : c.kind, pos: tm?.pos ?? c.pos,
-    gap: tm ? gapTxt3(tm.gapMs, tm.lapsDown) : undefined, int: tm ? gapTxt3(tm.intMs, tm.lapsDownInt) : undefined, tyre: liveTyres?.[c.id] }; });
+  carsRef.current = cars.map((c) => { const tm = timing?.get(c.id); return { id: c.id, frac: c.frac, prog: Math.floor(c.laps ?? 0) + (c.frac ?? 0), kind: c.pit ? 'pit' : c.kind, pos: tm?.pos ?? c.pos,
+    gapMs: tm?.gapMs, intMs: tm?.intMs, down: tm?.lapsDown ?? 0, downInt: tm?.lapsDownInt ?? 0, tyre: liveTyres?.[c.id] }; });
 
   if (base.error) return <div className="wrap section"><ErrorBox error={base.error} /></div>;
   if (!b || !prof) return <div className="wrap section"><Loading rows={8} /></div>;

@@ -72,8 +72,8 @@ export default function Track3DLab() {
       list.sort((a, c) => c.prog - a.prog).forEach((c, i, arr) => {
         c.pos = i + 1;
         const lapMs = sim.input.circuit.base_lap_ms;
-        c.gap = i ? `+${((arr[0].prog - c.prog) * lapMs / 1000).toFixed(1)}` : '';
-        c.int = i ? `+${((arr[i - 1].prog - c.prog) * lapMs / 1000).toFixed(1)}` : '';
+        c.gapMs = i ? (arr[0].prog - c.prog) * lapMs : 0;
+        c.intMs = i ? (arr[i - 1].prog - c.prog) * lapMs : 0;
         c.tyre = sim.out.laps.filter((r) => r.driver_id === c.id && r.total_ms <= now).at(-1)?.tyre ?? 'M';
       });
       carsRef.current = list;
@@ -94,7 +94,7 @@ export default function Track3DLab() {
       {sim && circuit && (
         <Suspense fallback={<Loading />}>
           <Map3D key={slug} track={trackFor(circuit)} circuitSlug={slug} baseLapMs={sim.input.circuit.base_lap_ms} timing="sector" events={sim.out.events.map((e, i) => ({ ...e, t: e.t_ms ?? e.t, seq: i }))} simT={t}
-            lengthKm={circuit.length_km} carsRef={carsRef} info={sim.info} initialMode={params.get('cam') ?? 'director'} />
+            lengthKm={circuit.length_km} carsRef={carsRef} info={sim.info} totalLaps={sim.input.circuit.laps} initialMode={params.get('cam') ?? 'director'} />
         </Suspense>
       )}
     </div>

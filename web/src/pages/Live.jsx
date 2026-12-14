@@ -292,9 +292,8 @@ function RaceLive() {
 
   // Mapa 3D: lee los autos en cada cuadro (sin renderizar React)
   const cars3d = useRef([]);
-  const gapTxt = (ms, laps) => (laps > 0 ? `+${laps} V` : ms == null ? '' : `+${(Math.max(0, ms) / 1000).toFixed(1)}`);
   cars3d.current = mapCars.map((c) => ({ id: c.id, prog: c.progress ?? 0, kind: c.status === 'dnf' ? 'dnf' : c.pit ? 'pit' : 'run', pos: c.pos,
-    gap: gapTxt(c.gapMs, c.lapsDown), int: gapTxt(c.intMs, c.lapsDownInt), tyre: livePos?.cars?.find((x) => x.id === c.id)?.tyre ?? c.row?.tyre }));
+    gapMs: c.gapMs, intMs: c.intMs, down: c.lapsDown ?? 0, downInt: c.lapsDownInt ?? 0, tyre: livePos?.cars?.find((x) => x.id === c.id)?.tyre ?? c.row?.tyre, age: c.row?.tyre_age }));
   const track3d = useMemo(() => (extra.data?.circuit ? trackFor(extra.data.circuit) : null), [extra.data?.circuit]);
 
   const leaderLap = towerRows[0] ? Math.max(1, Math.ceil(towerRows[0].progress || 1)) : 1;
@@ -431,7 +430,7 @@ function RaceLive() {
             {phase === 'live' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
             {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={simT} /> : (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-                {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} />}
+                {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} totalLaps={total} />}
               </Suspense>
             )}
             <Conditions wx={wx} lap={leaderLap} total={total} flag={flag} />

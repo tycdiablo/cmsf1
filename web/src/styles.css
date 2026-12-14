@@ -1556,3 +1556,23 @@ body.no-scroll { overflow: hidden; }
 .map3d-prefs select { max-width: 100%; }
 .map3d-tower ~ .map3d-plate.top, .map3d-plate.top:has(~ .map3d-tower) { left: 188px; }
 @media (max-width: 640px) { .map3d-tower ~ .map3d-plate.top, .map3d-plate.top:has(~ .map3d-tower) { left: 150px; } }
+
+/* ── HUD del pack de transmisión dentro del recuadro del mapa 3D (el pack los pone fijos en la pantalla) */
+.map3d-view .f1-halo-hud { position: absolute; bottom: 3%; width: 74%; min-width: 0; z-index: 3; }
+.map3d-view .f1-lb-root { position: absolute; left: 8px; top: 8px; z-index: 3; transform: scale(.82); transform-origin: top left; }
+.map3d-view .f1-fl-hud { position: absolute; bottom: 24%; z-index: 4; }
+.map3d-view .f1-radio-hud { position: absolute; right: 10px; top: 58px; z-index: 4; }
+.map3d-view .f1-circular-dial { position: absolute; top: auto; bottom: 12px; right: 222px; width: 150px; height: 150px; z-index: 3; }
+.map3d-view .f1-lb-root ~ .map3d-plate.top, .map3d-plate.top:has(~ .f1-lb-root) { left: 190px; }
+.map3d.map3d-full .map3d-view .f1-lb-root { top: 56px; transform: scale(.95); }
+@media (max-width: 760px) {
+  .map3d-view .f1-lb-root { transform: scale(.58); max-height: 250px; overflow: hidden; }
+  .map3d-view .f1-lb-root > :not(:first-child) { display: none; }
+  .map3d-plate.top, .map3d-view .f1-lb-root ~ .map3d-plate.top, .map3d-plate.top:has(~ .f1-lb-root) { display: none; }
+  .map3d-mini-show { bottom: auto; top: 54px; right: 8px; font-size: 0.72rem; padding: 3px 8px; }
+  .map3d-plate b { font-size: 0.8rem; } .map3d-plate span { font-size: 0.68rem; }
+  .map3d-view .f1-circular-dial { width: 100px; height: 100px; right: 8px; bottom: auto; top: 54px; }
+  .map3d-view .f1-radio-hud { transform: scale(.8); transform-origin: top right; top: 160px; }
+  .map3d-view .f1-halo-hud { width: 96%; }
+  .map3d-view .f1-fl-hud { transform: translate(-50%, 0) scale(.75); }
+}
