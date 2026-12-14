@@ -382,3 +382,33 @@ for (const session of ['practica1', 'clasificacion']) {
   if (!rb.results.length || rb.results.length !== ra.results.length) fail('luck_v2: resultado incompleto');
   ok('luck_v2: la carrera corre completa con la mitad de azar');
 }
+
+// Cronometraje en vivo (lib/timing.js): con el estado del motor adelantado ~9 s respecto de la transmisión,
+// el orden por líneas de cronometraje coincide con el real en todo momento.
+{
+  const { timingTower } = await import('../lib/timing.js');
+  const input = makeInput(16, 10, { input: { features: { race_v2: true, wear_v2: true, tyre_wear: true, sc_v2: true } } });
+  const full = replay(input, seeds[1], []);
+  const byAll = new Map(); for (const r of full.laps) { if (!byAll.has(r.driver_id)) byAll.set(r.driver_id, []); byAll.get(r.driver_id).push(r); }
+  const truth = (t) => [...byAll.entries()].map(([id, rows]) => {
+    let g = 0, at = 0, out = false;
+    for (const r of [...rows].sort((a, b) => a.lap - b.lap)) {
+      if (r.status === 'dnf') { if (r.total_ms <= t) out = true; break; }
+      const st = r.total_ms - (r.lap_ms ?? 0);
+      for (let k = 0; k < 3; k++) { const ln = st + (r.secs ?? []).slice(0, k).reduce((a, b) => a + b, 0); if (ln <= t) { g = 3 * (r.lap - 1) + k; at = ln; } }
+      if (r.total_ms <= t) { g = 3 * r.lap; at = r.total_ms; }
+    }
+    return { id, g, at, out };
+  }).sort((a, b) => (a.out - b.out) || (b.g - a.g) || (a.at - b.at)).map((x) => x.id);
+  let state = JSON.parse(JSON.stringify(initState(input, seeds[1]))); const pub = []; let h = 0, n = 0;
+  while (!state.done) {
+    h += 4000; pub.push(...advance(state, input, seeds[1], [], h).laps);
+    const t = h - 9000; if (t < 60000) continue;
+    const positions = { cars: Object.values(state.cars).map((c) => ({ id: c.id, w: c.out ? 'out' : c.done ? 'fin' : 'track', s: c.sec, t0: c.tStart, te: c.tEnd, ls: c.lapStart, sm: c.secMs, lap: c.laps })) };
+    const by = new Map(); for (const r of pub.filter((r) => r.total_ms <= t)) { if (!by.has(r.driver_id)) by.set(r.driver_id, []); by.get(r.driver_id).push(r); }
+    const got = [...timingTower(positions, by, t).entries()].sort((a, b) => a[1].pos - b[1].pos).map(([id]) => id);
+    if (JSON.stringify(got) !== JSON.stringify(truth(t))) fail(`cronometraje en vivo: orden distinto del real en t=${t}`);
+    n++;
+  }
+  ok(`cronometraje en vivo: orden igual al real en ${n} momentos de la transmisión`);
+}
