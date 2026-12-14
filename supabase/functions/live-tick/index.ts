@@ -4,7 +4,7 @@
 // Si un paso falla o llega tarde, el siguiente sigue desde el último estado guardado: el motor
 // avanza todo lo atrasado y la base ignora lo que ya estaba (no hay eventos duplicados).
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
-import { initState, advance, replay, outputHash, ENGINE_VERSION } from './live.js';
+import { initState, advance, replay, outputHash, ENGINE_VERSION, weatherPlan } from './live.js';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const SAFETY_MS = 800; // margen para que una orden recién enviada ya esté guardada antes de usarla (latencia mínima)
@@ -21,6 +21,16 @@ Deno.serve(async (req) => {
     const { data: prof } = u?.user ? await admin.from('profiles').select('role').eq('id', u.user.id).single() : { data: null };
     if (prof?.role !== 'admin') return json({ error: 'No autorizado.' }, 401);
   }
+
+  // Radar de lluvia: plan de clima de las sesiones que empiezan pronto (privado; la página sólo ve el radar)
+  try {
+    const { data: pend } = await admin.rpc('live_forecast_pending');
+    for (const { sim_id } of pend ?? []) {
+      const { data: L } = await admin.rpc('live_load', { p_sim: sim_id });
+      if (!L?.input || !L.seed || L.input?.engine !== ENGINE_VERSION) continue;
+      await admin.rpc('live_save_forecast', { p_sim: sim_id, p_plan: weatherPlan(L.input, L.seed), p_base: Math.round(Number(L.input.circuit?.base_lap_ms) || 90000) });
+    }
+  } catch { /* el radar no frena la transmisión */ }
 
   const { data: list, error } = await admin.rpc('live_running');
   if (error) return json({ error: error.message }, 500);
