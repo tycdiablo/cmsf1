@@ -1551,3 +1551,11 @@ body.no-scroll { overflow: hidden; }
   .map3d-view .map3d-mini-show { bottom: auto; top: 54px; right: 8px; font-size: 0.72rem !important; padding: 3px 8px !important; min-height: 0; }
 }
 
+.map3d-bar[hidden] { display: none !important; }
+.map3d-gear { position: absolute; top: 10px; right: 54px; z-index: 4; width: 38px; height: 38px; border: 0; border-radius: 6px; background: rgba(15,15,22,.7); color: #fff; font-size: 1.15rem; cursor: pointer; }
+.map3d-gear:hover { background: rgba(15,15,22,.9); }
+/* Edición de los HUD con el dedo: que arrastrar no mueva la página ni haga zoom */
+.map3d-view.editing, .map3d-view.editing .hud-slot, .map3d-view.editing .slot-tools button { touch-action: none; -webkit-user-select: none; user-select: none; }
+.map3d-view.editing .slot-tools button { width: 30px; height: 30px; font-size: 1.1rem; }
+.map3d-editbar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 8; display: flex; gap: 8px; align-items: center; background: #ffd400; color: #15151e; padding: 4px 6px 4px 10px; border-radius: 8px; font: 700 0.78rem var(--font); box-shadow: 0 4px 14px rgba(0,0,0,.35); max-width: calc(100% - 100px); }
+@media (max-width: 640px) { .map3d-editbar span { display: none; } }

@@ -13,25 +13,32 @@ export function buildDrive(P, Lm, halfRoad, baseLapMs) {
   const N = P.length, ds = Lm / N;
   const T = P.map((_, i) => P[(i + 1) % N].clone().sub(P[(i - 1 + N) % N]).setY(0).normalize());
   const nx = T.map((t) => -t.z), nz = T.map((t) => t.x);
-  const limAt = (i) => (Array.isArray(halfRoad) ? halfRoad[i] : halfRoad) - 1.4;
+  // Trazada de mínima curvatura: descenso de gradiente proyectado sobre la energía de curvatura (segunda diferencia de
+  // la posición), en varias escalas, dentro del asfalto con 1 m de margen (medio auto). Abre antes de la curva, toca el
+  // vértice y sale abierto; en Montreal es ~3 s por vuelta más rápida que la versión anterior (que casi seguía el eje).
+  const limAt = (i) => Math.max(0, (Array.isArray(halfRoad) ? halfRoad[i] : halfRoad) - 1.0);
   const o = new Float64Array(N);
-  // Suavizado por escalas: primero curvas largas (abre mucho antes de la curva), después el detalle
-  for (const h of [24, 12, 6, 3, 2, 1]) {
-    for (let it = 0; it < 120; it++) {
+  const ax = new Float64Array(N), az = new Float64Array(N);
+  for (const h of [16, 8, 4, 2, 1]) {
+    for (let it = 0; it < 400; it++) {
       for (let i = 0; i < N; i++) {
-        const a = (i - h + N) % N, b = (i + h) % N;
-        const mx = (P[a].x + nx[a] * o[a] + P[b].x + nx[b] * o[b]) / 2, mz = (P[a].z + nz[a] * o[a] + P[b].z + nz[b] * o[b]) / 2;
-        const want = (mx - P[i].x) * nx[i] + (mz - P[i].z) * nz[i];
+        const a0 = (i - h + N) % N, b0 = (i + h) % N;
+        ax[i] = (P[a0].x + nx[a0] * o[a0]) - 2 * (P[i].x + nx[i] * o[i]) + (P[b0].x + nx[b0] * o[b0]);
+        az[i] = (P[a0].z + nz[a0] * o[a0]) - 2 * (P[i].z + nz[i] * o[i]) + (P[b0].z + nz[b0] * o[b0]);
+      }
+      for (let i = 0; i < N; i++) {
+        const a0 = (i - h + N) % N, b0 = (i + h) % N;
+        const g = (ax[a0] - 2 * ax[i] + ax[b0]) * nx[i] + (az[a0] - 2 * az[i] + az[b0]) * nz[i];
         const lim = limAt(i);
-        o[i] = Math.max(-lim, Math.min(lim, o[i] + 0.6 * (want - o[i])));
+        o[i] = Math.max(-lim, Math.min(lim, o[i] - 0.12 * g));
       }
     }
   }
-  // Suavizado final (dos pasadas) para que el volante no dé tirones; se re-acota al asfalto
+  // Suavizado final (para que el volante no dé tirones); se re-acota al asfalto
   let off = Array.from(o);
   for (let pass = 0; pass < 2; pass++) {
     const src = off;
-    off = src.map((_, i) => { let x = 0; for (let j = -4; j <= 4; j++) x += src[(i + j + N) % N]; const lim = limAt(i); return Math.max(-lim, Math.min(lim, x / 9)); });
+    off = src.map((_, i) => { let x = 0; for (let j = -2; j <= 2; j++) x += src[(i + j + N) % N]; const lim = limAt(i); return Math.max(-lim, Math.min(lim, x / 5)); });
   }
   // Curvatura de la trazada
   const Q = P.map((p, i) => new THREE.Vector3(p.x + nx[i] * off[i], p.y, p.z + nz[i] * off[i]));

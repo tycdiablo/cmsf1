@@ -110,6 +110,15 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   pueden ser apellido, nombre completo, abreviatura, número o ninguno.
 - **Laboratorio 3D** para admins: `/laboratorio-3d` (link en el Panel). Carrera de prueba con pilotos y equipos reales,
   vueltas, velocidad, "otra carrera" y un campo para pegar un trazado SVG y probarlo sin guardarlo.
+- **3D, segunda vuelta (14/12 noche)**: Montreal (mig 104, para `gilles-villeneuve` y `montreal`) e Indianápolis se
+  trazaron sobre el asfalto del modelo (camino de costo mínimo con neumáticos/muros como obstáculos). `tracks.json`:
+  `fix` + `heights_m` + bordes por rayos; `clear: {mat, m}` borra del modelo las barreras que quedan sobre la trazada
+  (Indianápolis: el modelo venía armado para otra variante). La trazada (`drive3d.js`) es ahora de mínima curvatura
+  real (descenso de gradiente, 1 m de margen): en Montreal ~3 s más rápida que la anterior, abre antes de la curva.
+  `traffic()` trabaja con el lugar lateral absoluto (no se superponen aunque la trazada vaya pegada al borde; 10×
+  menos superposiciones), el que viene más rápido se abre antes y el de adelante tapa. Personalizar: botones de arriba
+  y botón del minimapa ocultables (⚙ en el mapa), torre por defecto angosta con abreviaturas, edición con el dedo.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

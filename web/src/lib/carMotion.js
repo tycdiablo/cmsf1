@@ -90,50 +90,71 @@ export function placeOn(tr, s, lat, latNext = lat, ds = 2) {
 const CAR_LEN = 5.6, CAR_W = 2.0;
 
 /**
- * Tráfico: cada auto tiene un carril (desplazamiento respecto de la trazada) que cambia con aceleración limitada, y un
- * "retraso" (m) que crece si queda atrapado detrás de otro en el mismo carril y se devuelve de a poco cuando puede.
- * cars: [{ id, s (m, distancia ya sobre la pista), lim (medio ancho útil) }]. Devuelve Map id → { s, lane }.
+ * Tráfico, con el lugar lateral ABSOLUTO de cada auto en la pista (trazada + carril, siempre dentro del asfalto).
+ *  · El que viene más rápido y llega a menos de ~35 m del de adelante se abre hacia el lado con lugar (como para
+ *    tirarle el auto en la frenada), con histéresis para no zigzaguear.
+ *  · El de adelante, si lo están por pasar, tapa un poco ese lado (defensa).
+ *  · Si igual quedan pegados en el mismo lugar, el de atrás se retrasa de a poco (nunca se atraviesan ni saltan).
+ * cars: [{ id, s (m), off (trazada, m), lim (medio ancho útil), rate (vueltas/s del seguidor) }]. Devuelve Map id → { s, lane }.
  */
 export function traffic(state, cars, L, dt) {
   const list = cars.map((c) => {
     let st = state.get(c.id);
-    if (!st) { st = { lane: 0, laneV: 0, want: 0, hold: 0, since: 0 }; state.set(c.id, st); }
+    if (!st) { st = { lane: 0, laneV: 0, want: 0, hold: 0, since: 9, side: 0 }; state.set(c.id, st); }
     return { ...c, st, sEff: c.s - st.hold };
   });
+  const absOf = (c, lane = c.st.lane) => Math.max(-c.lim, Math.min(c.lim, (c.off ?? 0) + lane));
   list.sort((a, b) => b.sEff - a.sEff);
   for (const a of list) {
     const st = a.st;
-    // Autos adelante y cerca (hasta 40 m)
-    let blocker = null, bestDs = Infinity, near = false;
-    for (const b of list) {
-      if (b === a) continue;
-      const ds = wrap(b.sEff - a.sEff, L);
-      if (ds <= 0 || ds > 40) continue;
-      near = true;
-      if (Math.abs(b.st.lane - st.want) < CAR_W * 1.2 && ds < bestDs) { bestDs = ds; blocker = b; }
-    }
-    // Elegir carril: si el de adelante ocupa el mío, voy al costado con más lugar (con histéresis: no cambio cada cuadro)
     st.since += dt;
-    if (blocker && st.since > 0.8) {
-      const opts = [blocker.st.lane - CAR_W * 1.35, blocker.st.lane + CAR_W * 1.35].filter((x) => Math.abs(x) <= a.lim);
-      if (opts.length) { st.want = opts.sort((x, y) => Math.abs(x - st.lane) - Math.abs(y - st.lane))[0]; st.since = 0; }
-    } else if (!near && st.since > 1.5) st.want *= Math.max(0, 1 - dt * 0.6); // sin nadie cerca, vuelve a la trazada
-    st.want = Math.max(-a.lim, Math.min(a.lim, st.want));
-    // Carril con aceleración limitada (masa-resorte amortiguado): cambia de lado como un auto, no de golpe
-    const k = 6, c = 2 * Math.sqrt(k);
-    st.laneV += (k * (st.want - st.lane) - c * st.laneV) * dt;
-    st.laneV = Math.max(-4, Math.min(4, st.laneV));
-    st.lane += st.laneV * dt;
-    // Si quedó pegado detrás de otro en el mismo carril: se retrasa lo justo (de a poco); si no, recupera
-    let need = 0;
+    // El de adelante más cercano (hasta 40 m) y si estoy por atacarlo
+    let ahead = null, dsA = Infinity, behind = null, dsB = Infinity;
     for (const b of list) {
       if (b === a) continue;
       const ds = wrap(b.sEff - a.sEff, L);
-      if (ds > 0 && ds < CAR_LEN * 1.15 && Math.abs(b.st.lane - st.lane) < CAR_W * 1.05) need = Math.max(need, CAR_LEN * 1.15 - ds);
+      if (ds > 0 && ds < 40 && ds < dsA) { dsA = ds; ahead = b; }
+      if (ds < 0 && -ds < 20 && -ds < dsB) { dsB = -ds; behind = b; }
     }
-    if (need > 0) st.hold += Math.min(need, 25 * dt);
-    else st.hold = Math.max(0, st.hold - 8 * dt);
-    st.hold = Math.min(st.hold, 60);
+    const myAbs = absOf(a, st.want);
+    if (ahead) {
+      const theirAbs = absOf(ahead);
+      const closing = (a.rate ?? 0) > (ahead.rate ?? 0) * 1.0015;
+      const sameLine = Math.abs(theirAbs - myAbs) < CAR_W * 1.3;
+      if (sameLine && (dsA < 14 || (closing && dsA < 35)) && st.since > 0.9) {
+        // Lado con más lugar respecto del de adelante
+        const opts = [theirAbs - CAR_W * 1.45, theirAbs + CAR_W * 1.45].filter((x) => Math.abs(x) <= a.lim + 1e-6);
+        if (opts.length) {
+          const pick = opts.length === 1 ? opts[0] : (st.side ? opts.find((x) => Math.sign(x - theirAbs) === st.side) ?? opts[0] : opts.sort((x, y) => Math.abs(x - (a.off ?? 0)) - Math.abs(y - (a.off ?? 0)))[0]);
+          st.side = Math.sign(pick - theirAbs) || 1;
+          st.want = pick - (a.off ?? 0); st.since = 0;
+        }
+      }
+    } else if (st.since > 1.6) {
+      st.want *= Math.max(0, 1 - dt * 0.7); st.side = 0; // sin nadie adelante, vuelve a la trazada
+    }
+    // Defensa: si el de atrás se me tira por un lado, tapo un poco ese lado
+    if (behind && behind.st.side && dsB < 12 && st.since > 1.2) {
+      const cover = absOf(behind, behind.st.want);
+      const toward = Math.max(-1.2, Math.min(1.2, (cover - absOf(a)) * 0.35));
+      st.want = Math.max(-a.lim - (a.off ?? 0), Math.min(a.lim - (a.off ?? 0), st.want + toward * dt * 2));
+    }
+    // Carril con aceleración limitada (masa-resorte amortiguado): cambia de lado como un auto, no de golpe
+    const k = 5, c = 2 * Math.sqrt(k);
+    st.laneV += (k * (st.want - st.lane) - c * st.laneV) * dt;
+    st.laneV = Math.max(-3.5, Math.min(3.5, st.laneV));
+    st.lane += st.laneV * dt;
+    // No atravesarse: si quedo pegado al de adelante en el mismo lugar, me retraso de a poco; si no, recupero
+    let need = 0;
+    const meAbs = absOf(a);
+    for (const b of list) {
+      if (b === a) continue;
+      const ds = wrap(b.sEff - a.sEff, L);
+      if (ds > 0 && ds < CAR_LEN * 1.15 && Math.abs(absOf(b) - meAbs) < CAR_W * 1.05) need = Math.max(need, CAR_LEN * 1.15 - ds);
+    }
+    if (need > 0) st.hold += Math.min(need, 22 * dt);
+    else st.hold = Math.max(0, st.hold - 6 * dt);
+    st.hold = Math.min(st.hold, 50);
     a.sEff = a.s - st.hold;
   }
   return new Map(list.map((a) => [a.id, { s: a.sEff, lane: a.st.lane }]));

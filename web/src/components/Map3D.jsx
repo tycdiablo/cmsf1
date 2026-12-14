@@ -112,7 +112,7 @@ const TCAM = { x: 0, y: 1.2, z: -0.6, lookY: 0.55, lookZ: 14 };
 const PREF_KEY = 'cmsf1-3d-prefs';
 export const DEFAULT_PREFS = {
   tower: true, towerGap: 'int', sector: true, halo: true, dial: true, fastest: true, radio: true, plate: true,
-  quality: 'auto', trees: true, shake: true, director: 'normal', voices: 4, doppler: true, labels: 'apellido', towerNames: 'apellido', towerRows: 22, towerWidth: 230, layout: {},
+  quality: 'auto', trees: true, shake: true, director: 'normal', voices: 4, doppler: true, labels: 'apellido', towerNames: 'codigo', towerRows: 22, towerWidth: 202, layout: {}, showBar: true, miniBtn: true, v: 2,
 };
 const pixelRatioFor = (q) => { const d = window.devicePixelRatio || 1; return q === 'baja' ? 0.7 : q === 'media' ? 1 : q === 'alta' ? Math.min(2, d) : Math.min(1.5, d); };
 
@@ -142,7 +142,14 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   const edgeRef = useRef(null); // bordes reales del asfalto del modelo (edge_lo/edge_hi), para que los autos no salgan de la pista
   const [line, setLine] = useState(false); // trazada y puntos de frenada
   // Preferencias del 3D (cada uno las suyas, se guardan en el navegador)
-  const [prefs, setPrefs] = useState(() => { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}') }; } catch { return { ...DEFAULT_PREFS }; } });
+  const [prefs, setPrefs] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PREF_KEY) ?? '{}');
+      // v2: la torre viene más angosta y con abreviaturas (lo guardado antes se ajusta una vez)
+      if ((saved.v ?? 1) < 2) { delete saved.towerNames; delete saved.towerWidth; saved.v = 2; }
+      return { ...DEFAULT_PREFS, ...saved };
+    } catch { return { ...DEFAULT_PREFS }; }
+  });
   const setPref = (k, v) => setPrefs((p) => { const n = { ...p, [k]: v }; try { localStorage.setItem(PREF_KEY, JSON.stringify(n)); } catch { /* sin storage */ } return n; });
   const [showPrefs, setShowPrefs] = useState(false);
   const [editing, setEditing] = useState(false);   // mover y escalar los HUD
@@ -462,6 +469,28 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           rebuildTrack();
           buildLine();
           deco.visible = false;
+          // Barreras del modelo que quedan sobre la trazada (el modelo venía armado para otra variante del circuito):
+          // se borran sólo esos triángulos, para que los autos no "atraviesen" neumáticos
+          if (e.clear?.mat) {
+            const re = new RegExp(e.clear.mat, 'i'), lim2 = (e.clear.m ?? 3.5) ** 2, cell = 12, grid = new Map();
+            P.forEach((pp, i) => { const key = `${Math.floor(pp.x / cell)},${Math.floor(pp.z / cell)}`; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(i); });
+            const near = (x, z) => { const cx = Math.floor(x / cell), cz = Math.floor(z / cell); for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const i of grid.get(`${cx + dx},${cz + dz}`) ?? []) { const a = P[i], b = P[(i + 1) % N]; const vx = b.x - a.x, vz = b.z - a.z, L2 = vx * vx + vz * vz || 1; const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / L2)); if ((a.x + vx * t - x) ** 2 + (a.z + vz * t - z) ** 2 < lim2) return true; } return false; };
+            top.updateMatrixWorld(true);
+            const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+            top.traverse((o) => {
+              if (!o.isMesh) return;
+              const mt = Array.isArray(o.material) ? o.material[0] : o.material;
+              if (!re.test(mt?.name ?? '')) return;
+              const g = o.geometry, pos = g.attributes.position, idx = g.index;
+              const n = idx ? idx.count : pos.count, keep = [];
+              for (let i = 0; i < n; i += 3) {
+                const ia = idx ? idx.getX(i) : i, ib = idx ? idx.getX(i + 1) : i + 1, ic = idx ? idx.getX(i + 2) : i + 2;
+                va.fromBufferAttribute(pos, ia).applyMatrix4(o.matrixWorld); vb.fromBufferAttribute(pos, ib).applyMatrix4(o.matrixWorld); vc.fromBufferAttribute(pos, ic).applyMatrix4(o.matrixWorld);
+                if (!near((va.x + vb.x + vc.x) / 3, (va.z + vb.z + vc.z) / 3)) keep.push(ia, ib, ic);
+              }
+              if (keep.length < n) { const ng = g.clone(); ng.setIndex(keep); o.geometry = ng; }
+            });
+          }
           if (e.ground) ground.material.color.set(e.ground);
           // El piso del mapa va por debajo del modelo (si no, tapa el asfalto cuando el modelo está más abajo de 0)
           const mb = new THREE.Box3().setFromObject(top);
@@ -514,7 +543,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const smooth = new Map();
     // Para las pruebas automáticas (laboratorio 3D): posición y rumbo de cada auto, sólo lectura
     const P0 = P.map((p) => p.clone());
-    el.__probe = { meshes, smooth, scene, P, P0, k, get tr() { return tr; }, loaded, Lm, N };
+    el.__probe = { meshes, smooth, scene, P, P0, k, get tr() { return tr; }, get drive() { return drive; }, loaded, Lm, N };
     const getMesh = (id) => {
       let m = meshes.get(id);
       if (m) return m;
@@ -687,7 +716,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       }
       // Los que están en boxes no se cruzan con los de pista
       const onTrack = wanted.filter((w) => w.kind !== 'pit' && !anims.has(w.id));
-      const tf = traffic(lat, onTrack.map((w) => ({ id: w.id, s: w.s, lim: Math.max(0.5, trackAt(tr, w.s).hw - 1.6) })), Lm, dt);
+      const tf = traffic(lat, onTrack.map((w) => { const q = trackAt(tr, w.s); return { id: w.id, s: w.s, off: q.off, lim: Math.max(0.5, q.hw - 1.4), rate: smooth.get(w.id)?.f?.rate ?? 0 }; }), Lm, dt);
       const out = [...onTrack.map((w) => ({ id: w.id, s: tf.get(w.id).s, lat: tf.get(w.id).lane })), ...wanted.filter((w) => w.kind === 'pit' || anims.has(w.id)).map((w) => ({ id: w.id, s: w.s, lat: lat.get(w.id)?.lane ?? 0 }))];
       const kindOf = Object.fromEntries(wanted.map((w) => [w.id, w.kind]));
       const seen = new Set();
@@ -1024,7 +1053,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   if (err) return <p className="msg err">{err}</p>;
   return (
     <div className={'map3d' + (full ? ' map3d-full' : '')} ref={wrapRef}>
-      <div className="map3d-bar">
+      <div className="map3d-bar" hidden={prefs.showBar === false}>
         <div className="seg" role="group" aria-label="Cámara">
           {CAMS.map(([kk, l]) => <button key={kk} type="button" className={mode === kk ? 'on' : ''} aria-pressed={mode === kk} onClick={() => setMode(kk)}>{l}</button>)}
         </div>
@@ -1053,7 +1082,10 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
                 <label key={k} className="check"><input type="checkbox" checked={!!prefs[k]} onChange={(e) => setPref(k, e.target.checked)} /> {l}</label>
               ))}
               <label className="check"><input type="checkbox" checked={!mini.hidden} onChange={(e) => saveMini({ ...mini, hidden: !e.target.checked })} /> Minimapa</label>
-              <button type="button" className={'btn small ' + (editing ? '' : 'ghost')} onClick={() => setEditing(!editing)}>{editing ? '✓ Listo, guardar diseño' : '✥ Mover, achicar y agrandar los HUD'}</button>
+              <label className="check"><input type="checkbox" checked={prefs.miniBtn !== false} onChange={(e) => setPref('miniBtn', e.target.checked)} /> Botón para volver a abrir el minimapa</label>
+              <label className="check"><input type="checkbox" checked={prefs.showBar !== false} onChange={(e) => setPref('showBar', e.target.checked)} /> Botones de arriba (cámaras, seguir, motor…)</label>
+              {prefs.showBar === false && <p className="faint" style={{ margin: 0, fontSize: '0.78rem' }}>Con los botones escondidos, abrí este panel con el ⚙ de arriba a la derecha del mapa.</p>}
+              <button type="button" className={'btn small ' + (editing ? '' : 'ghost')} onClick={() => { const n = !editing; setEditing(n); if (n) setShowPrefs(false); }}>{editing ? '✓ Listo, guardar diseño' : '✥ Mover, achicar y agrandar los HUD'}</button>
               {editing && <p className="faint" style={{ margin: 0, fontSize: '0.78rem' }}>Arrastrá cada recuadro amarillo a donde quieras y usá − / + para el tamaño. Se guarda solo.</p>}
               <label>Torre: <select value={prefs.towerGap} onChange={(e) => setPref('towerGap', e.target.value)}><option value="int">Intervalo</option><option value="gap">Diferencia con el líder</option><option value="tyre">Vueltas del neumático</option></select></label>
               <label>Nombres en la torre: <select value={prefs.towerNames} onChange={(e) => setPref('towerNames', e.target.value)}><option value="apellido">Apellido</option><option value="completo">Nombre completo</option><option value="codigo">Abreviatura (3 letras)</option><option value="numero">Número</option></select></label>
@@ -1098,8 +1130,10 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
             </svg>
           </div>
         ) : (
-          <button type="button" className="btn small dark map3d-mini-show" onClick={() => saveMini({ ...mini, hidden: false })}>🗺️ Minimapa</button>
+          prefs.miniBtn !== false && <button type="button" className="btn small dark map3d-mini-show" onClick={() => saveMini({ ...mini, hidden: false })}>🗺️ Minimapa</button>
         )}
+        {editing && <div className="map3d-editbar"><span>Arrastrá cada recuadro · − / + para el tamaño</span><button type="button" className="btn small" onClick={() => setEditing(false)}>✓ Listo</button></div>}
+        {prefs.showBar === false && <button type="button" className="map3d-gear" onClick={() => setShowPrefs(!showPrefs)} aria-label="Personalizar" title="Personalizar">⚙</button>}
         <button type="button" className="map3d-fs" onClick={toggleFull} aria-label={full ? 'Salir de pantalla completa' : 'Pantalla completa'} title={full ? 'Salir (Esc)' : 'Pantalla completa (o doble clic)'}>{full ? '✕' : '⛶'}</button>
         {circ?.status === 'cargando' && <div className="map3d-loading" role="status">Cargando el circuito en 3D{circ.mb ? ` (${circ.mb} MB)` : ''}…</div>}
       </div>
