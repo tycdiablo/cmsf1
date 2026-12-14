@@ -223,3 +223,36 @@ export function getTeamLogoSvg(teamId: F1TeamId, size = 17): string {
     <text x="12" y="16" text-anchor="middle" font-family="F1, sans-serif" font-size="${ini.length > 1 ? 10 : 13}" font-weight="700" fill="#ffffff">${escapeAttr(ini)}</text>
   </svg>`;
 }
+
+/**
+ * Crossed racing flags icon used inside the official Yellow Flag Sector banner.
+ */
+export function getCrossedFlagsSvg(width = 24, height = 14, color = '#0a0d12'): string {
+  return `<svg viewBox="0 0 32 18" width="${width}" height="${height}" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Yellow Flags">
+    <path d="M13.5 16.5 L19.8 3.2" stroke="${color}" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M18.5 16.5 L12.2 3.2" stroke="${color}" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M12.4 3.6 C9.6 2.5 6.4 4.8 3.2 3.9 L5.2 10.6 C8.4 11.4 11.2 9.4 14.2 10.4 Z" fill="${color}"/>
+    <path d="M19.6 3.6 C22.4 2.5 25.6 4.8 28.8 3.9 L26.8 10.6 C23.6 11.4 20.8 9.4 17.8 10.4 Z" fill="${color}"/>
+  </svg>`;
+}
+
+/**
+ * Leaderboard side alert badge (!): yellow for under investigation / noted, red for penalty.
+ */
+export function getWarningExclamationSvg(
+  variant: 'investigation' | 'penalty' = 'investigation',
+  size = 18,
+): string {
+  const bg = variant === 'penalty' ? '#e10600' : '#eab308';
+  const fg = variant === 'penalty' ? '#ffffff' : '#090b10';
+  return `<svg viewBox="0 0 18 18" width="${size}" height="${size}" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="${variant === 'penalty' ? 'Penalty' : 'Under Investigation'}">
+    <rect width="18" height="18" rx="1.5" fill="${bg}"/>
+    <rect x="7.8" y="3.2" width="2.4" height="7.6" rx="0.6" fill="${fg}"/>
+    <rect x="7.8" y="12.4" width="2.4" height="2.4" rx="0.6" fill="${fg}"/>
+  </svg>`;
+}
+
+/** Comisarios de la liga (en lugar del escudo de la FIA): el logo de CM'S F1. */
+export function renderFiaLogoHtml(width = 48, height = 34): string {
+  return `<img src="/logo-cmsf1.webp" alt="Comisarios CM'S F1" width="${width + 8}" height="${height + 4}" style="object-fit:contain;display:block" />`;
+}

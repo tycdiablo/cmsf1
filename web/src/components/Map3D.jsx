@@ -15,6 +15,9 @@ import { HaloTelemetryHud } from '../huds/HaloTelemetryHud';
 import { F1CircularDialHud } from '../huds/F1CircularDialHud';
 import { F1FastestLapHud } from '../huds/F1FastestLapHud';
 import { F1TeamRadioHud } from '../huds/F1TeamRadioHud';
+import { F1RaceControlHud } from '../huds/F1RaceControlHud';
+import { F1BattleGapHud } from '../huds/F1BattleGapHud';
+import { F1PitLaneHud } from '../huds/F1PitLaneHud';
 import { registerHudTeams } from '../huds/f1TeamLogos';
 import { hudAudio } from '../huds/hudAudio';
 import '../huds/f1-broadcast-huds.css';
@@ -115,7 +118,7 @@ export const ONB_DEFAULT = { x: 0, y: 1.2, z: -0.26, tilt: 20, fov: 62 };
 
 const PREF_KEY = 'cmsf1-3d-prefs';
 export const DEFAULT_PREFS = {
-  tower: true, towerGap: 'int', sector: true, halo: true, dial: true, fastest: true, radio: true, plate: true,
+  tower: true, towerGap: 'int', sector: true, halo: true, dial: true, fastest: true, radio: true, plate: true, rc: true, battle: true, pit: true,
   quality: 'auto', trees: true, shake: true, director: 'normal', voices: 4, doppler: true, labels: 'apellido', towerNames: 'codigo', towerRows: 22, towerWidth: 202, layout: {}, showBar: true, miniBtn: true, v: 2,
 };
 const pixelRatioFor = (q) => { const d = window.devicePixelRatio || 1; return q === 'baja' ? 0.7 : q === 'media' ? 1 : q === 'alta' ? Math.min(2, d) : Math.min(1.5, d); };
@@ -156,7 +159,7 @@ const surname = (d) => (d?.name ?? '').trim().split(/\s+/).pop() ?? '';
 /** Cómo se muestra un piloto: 'completo', 'apellido', 'codigo' (3 letras) o 'numero'. */
 const nameAs = (d, mode) => (mode === 'completo' ? d?.name ?? '' : mode === 'apellido' ? surname(d) : mode === 'numero' ? `#${d?.num ?? d?.number ?? ''}` : codeOf(d));
 // Lugares de los HUD que se pueden mover y escalar (en % del recuadro del mapa)
-const SLOTS = { tower: 'Torre', sector: 'Sectores', halo: 'Halo (onboard)', dial: 'Velocímetro', fastest: 'Vuelta rápida', radio: 'Radio', plate: 'Placa del piloto' };
+const SLOTS = { tower: 'Torre', sector: 'Sectores', rc: 'Dirección de carrera', battle: 'Pelea (diferencia)', pit: 'Calle de boxes', halo: 'Halo (onboard)', dial: 'Velocímetro', fastest: 'Vuelta rápida', radio: 'Radio', plate: 'Placa del piloto' };
 
 export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps, tweaks }) {
   const box = useRef(null);
@@ -298,8 +301,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const H = {
       board: new F1LeaderboardHud({ onCycleDisplayColumn: (c) => setPref('towerGap', c === 'leader' ? 'gap' : c === 'tyre_age' ? 'tyre' : 'int') }),
       halo: new HaloTelemetryHud(), dial: new F1CircularDialHud(), fastest: new F1FastestLapHud(), radio: new F1TeamRadioHud(),
+      rc: new F1RaceControlHud(), battle: new F1BattleGapHud(), pit: new F1PitLaneHud(),
     };
-    const slotOf = { board: 'tower', halo: 'halo', dial: 'dial', fastest: 'fastest', radio: 'radio' };
+    const slotOf = { board: 'tower', halo: 'halo', dial: 'dial', fastest: 'fastest', radio: 'radio', rc: 'rc', battle: 'battle', pit: 'pit' };
     const made = [];
     for (const [k, h] of Object.entries(H)) {
       const slot = document.createElement('div');
@@ -311,7 +315,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const sslot = document.createElement('div');
     sslot.className = 'hud-slot slot-sector'; sslot.dataset.slot = 'sector'; sslot.dataset.label = SLOTS.sector;
     sslot.appendChild(H.board.getSectorElement()); el.appendChild(sslot); made.push(sslot);
-    H.board.setVisible(false); H.halo.setVisible(false); H.dial.setVisible(false);
+    H.board.setVisible(false); H.halo.setVisible(false); H.dial.setVisible(false); H.battle.setVisible(false, true); H.pit.setVisible(false, true);
     huds.current = H;
     setSlotsReady((x) => x + 1);
     return () => { huds.current = null; for (const h of Object.values(H)) { try { h.dispose(); } catch { /* ya estaba */ } } made.forEach((x) => x.remove()); };
@@ -736,6 +740,21 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           const body = txt.includes(':') ? txt.slice(txt.indexOf(':') + 1).trim() : txt;
           H.radio.showTransmission({ driverName: (d?.name ?? 'Equipo').split(' ').pop(), driverNumber: d?.num ?? d?.number ?? '', teamId: String(d?.team?.id ?? 'liga'), label: 'RADIO', lines: [{ speaker: 'driver', text: body.replace(/^«|»$/g, '') }], durationSec: 6.5 });
         }
+        // Dirección de carrera (sanciones, límites de pista, incidentes investigados)
+        if (H && props.current.prefs?.rc !== false && st - e.t < 6000 && (e.kind === 'penalty' || e.kind === 'limits' || (e.kind === 'collision' && ids.length > 1))) {
+          const d = props.current.info[ids[0]], d2 = props.current.info[ids[1]];
+          const last = (x) => (x?.name ?? '').split(' ').pop().toUpperCase();
+          const secs = Number(((e.text ?? '').match(/(\d+)\s*segundos/) ?? [])[1]);
+          try {
+            if (e.kind === 'penalty' && d) {
+              const parts = (d.name ?? '').split(' ');
+              H.rc.showMessage({ type: 'time_penalty', penaltySeconds: secs || 5, driverFirstName: parts.length > 1 ? parts.slice(0, -1).join(' ') : '', driverLastName: last(d), driverCode: codeOf(d), carNumber: d.num ?? d.number ?? '', teamId: String(d.team?.id ?? 'liga'),
+                reason: /límites/.test(e.text) ? 'LÍMITES DE PISTA' : /colisión/.test(e.text) ? 'PROVOCAR UNA COLISIÓN' : /compuestos/.test(e.text) ? 'NO USAR DOS COMPUESTOS' : undefined });
+            } else if (e.kind === 'penalty') H.rc.showMessage({ type: 'stewards_notice', header: 'COMISARIOS:', detail: (e.text ?? '').replace(/^\W+/, '').toUpperCase().slice(0, 90) });
+            else if (e.kind === 'limits' && d) H.rc.showMessage({ type: 'noted', drivers: [last(d)], reason: 'LÍMITES DE PISTA' });
+            else if (e.kind === 'collision' && d && d2) H.rc.showMessage({ type: 'under_investigation', drivers: [last(d), last(d2)], reason: 'CONTACTO ENTRE AUTOS' });
+          } catch { /* cartel no disponible */ }
+        }
         if (!INC[e.kind]) continue;
         if (ids.length) incidentFocus = { id: ids[0], until: now + 9000 };
         if (e.kind === 'collision' && ids.length) sparkBurst(ids, now);
@@ -1064,7 +1083,44 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         H.halo.setVisible(halo); if (halo) H.halo.setTelemetry(tele, dt);
         const dialOn = ((show && !halo) || editingNow) && pf.dial !== false;
         H.dial.setVisible(dialOn); if (dialOn) H.dial.setTelemetry(tele, dt);
-        H.fastest.update(dt); H.radio.update(dt);
+        H.fastest.update(dt); H.radio.update(dt); H.rc.update(dt);
+        // Bandera de la pista en la torre (Safety Car, VSC, roja y verde por unos segundos)
+        {
+          const evs = props.current.events ?? [], st = props.current.simT;
+          let fl = null;
+          if (st != null) for (const e of evs) if (e.t <= st && ['sc', 'vsc', 'red', 'green'].includes(e.kind)) fl = e;
+          const ft = !fl ? 'none' : fl.kind === 'sc' ? 'safety_car' : fl.kind === 'vsc' ? 'vsc' : fl.kind === 'red' ? 'red_flag' : st - fl.t < 8000 ? 'green_flag' : 'none';
+          if (ft !== loop.flagType) { loop.flagType = ft; try { H.board.setTrackFlag(ft === 'none' ? null : { type: ft }); } catch { /* sin bandera */ } }
+        }
+        // Pelea: el auto seguido a menos de 1 s del de adelante (verde si achica, amarillo si se aleja)
+        {
+          const list = (cr.current ?? []).filter((c) => c.pos != null);
+          const me2 = list.find((c) => c.id === target), ahead = me2 && list.find((c) => c.pos === me2.pos - 1);
+          const on = pf.battle !== false && camMode !== 'overview' && me2 && ahead && me2.intMs != null && me2.intMs < 1000 && me2.kind !== 'pit' && ahead.kind !== 'pit';
+          if (on) {
+            const dd = (id) => props.current.info[id], nm = (x) => (x?.name ?? '').split(' ');
+            const mk = (c) => { const x = dd(c.id), p = nm(x); return { position: c.pos, firstName: p.length > 1 ? p.slice(0, -1).join(' ') : '', lastName: (p.at(-1) ?? '').toUpperCase(), teamId: String(x?.team?.id ?? 'liga'), teamName: (x?.team?.name ?? '').toUpperCase() }; };
+            if (!H.battle.__on) { H.battle.setVisible(true); H.battle.__on = true; }
+            H.battle.setData({ defender: mk(ahead), challenger: mk(me2), gapSec: me2.intMs / 1000, caption: 'DIFERENCIA' }, dt);
+          } else if (H.battle.__on) { H.battle.setVisible(false); H.battle.__on = false; }
+        }
+        // Calle de boxes: quién está en boxes, cuánto lleva y cuánto duró la parada (del aviso de la transmisión)
+        if (now - (loop.pitAt ?? 0) > 100) {
+          loop.pitAt = now;
+          loop.pitIn ??= new Map();
+          const list = (cr.current ?? []).filter((c) => c.kind === 'pit');
+          for (const id of [...loop.pitIn.keys()]) if (!list.some((c) => c.id === id)) loop.pitIn.delete(id);
+          for (const c of list) if (!loop.pitIn.has(c.id)) loop.pitIn.set(c.id, now);
+          const evs = props.current.events ?? [], st = props.current.simT ?? 0;
+          const entries = pf.pit === false || camMode === 'overview' ? [] : list.slice(0, 6).map((c) => {
+            const x = props.current.info[c.id];
+            let stop = 0; for (const e of evs) if (e.kind === 'pit' && e.t <= st && (e.drivers ?? [])[0] === c.id) { const m = (e.text ?? '').match(/\((\d+(?:\.\d+)?) s\)/); if (m) stop = Number(m[1]); }
+            const el = (now - loop.pitIn.get(c.id)) / 1000;
+            return { position: c.pos ?? 0, lastName: (x?.name ?? '').split(' ').pop().toUpperCase(), teamId: String(x?.team?.id ?? 'liga'), status: el > 12 && stop ? 'stopped' : 'in_pit', pitLaneTimeSec: el, stationaryTimeSec: stop || 0 };
+          });
+          if (entries.length) { if (!H.pit.__on) { H.pit.setVisible(true); H.pit.__on = true; } H.pit.setData({ title: 'CALLE DE BOXES', entries }); }
+          else if (H.pit.__on) { H.pit.setVisible(false); H.pit.__on = false; }
+        }
         // Torre de posiciones + tarjeta de sectores del auto seguido (5 veces por segundo)
         if (now - (loop.towerAt ?? 0) > 200) {
           loop.towerAt = now;
@@ -1074,12 +1130,13 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           H.board.setVisible(towerOn);
           // Tarjeta de sectores del auto seguido: independiente de la torre
           const tc = list.find((c) => c.id === target);
+          let secT = null;
           if ((pf.sector !== false && tc && camMode !== 'overview') || (editingNow && tc)) {
             const f = (((tc.prog ?? 0) % 1) + 1) % 1, sct = Math.min(2, Math.floor(f * 3));
-            H.board.setSectorTiming({ driverName: (d?.name ?? '').split(' ').pop().toUpperCase(), driverCode: codeOf(d), teamId: String(d?.team?.id ?? 'liga'), position: tc.pos,
+            secT = ({ driverName: (d?.name ?? '').split(' ').pop().toUpperCase(), driverCode: codeOf(d), teamId: String(d?.team?.id ?? 'liga'), position: tc.pos,
               tyre: TYRES_OK.has(tc.tyre) ? tc.tyre : 'M', currentLapTimeSec: f * (Number(baseLapMs) || 90000) / 1000, activeSector: sct + 1, sectorProgress01: f * 3 - sct,
               sectors: [0, 1, 2].map((q) => (q < sct ? 'green' : 'none')) });
-          } else H.board.setSectorTiming(null);
+          }
           if (towerOn) {
             const lead = list.reduce((a, c) => (c.pos < a.pos ? c : a), list[0]);
             const lap = Math.max(1, Math.floor(Number(lead.prog ?? lead.frac ?? 0) || 0) + 1);
@@ -1092,6 +1149,8 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
                 intervalSec: c.intMs != null ? c.intMs / 1000 : undefined, gapToLeaderSec: c.gapMs != null ? c.gapMs / 1000 : undefined,
                 lapsDown: col === 'leader' ? c.down ?? 0 : c.downInt ?? 0, inPit: c.kind === 'pit', retired: c.kind === 'dnf', isPlayer: c.id === target }; }) });
           }
+          // La torre nueva redibuja la tarjeta de sectores al actualizarse: se carga después
+          H.board.setSectorTiming(secT);
         }
       }
       // ── Placa de TV
@@ -1189,7 +1248,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           <div className="map3d-prefs" role="dialog" aria-label="Personalizar la transmisión 3D">
             <div className="prefs-head"><b>Personalizar</b><button type="button" onClick={() => setShowPrefs(false)} aria-label="Cerrar">✕</button></div>
             <fieldset><legend>En pantalla</legend>
-              {[['tower', 'Torre de posiciones'], ['sector', 'Tarjeta de sectores del auto seguido'], ['halo', 'Halo con velocidad y marchas (onboard)'], ['dial', 'Velocímetro circular (otras cámaras)'], ['plate', 'Placa del piloto'], ['fastest', 'Cartel de vuelta rápida'], ['radio', 'Radio del equipo']].map(([k, l]) => (
+              {[['tower', 'Torre de posiciones'], ['sector', 'Tarjeta de sectores del auto seguido'], ['rc', 'Carteles de dirección de carrera (sanciones)'], ['battle', 'Pelea: diferencia con el de adelante'], ['pit', 'Calle de boxes'], ['halo', 'Halo con velocidad y marchas (onboard)'], ['dial', 'Velocímetro circular (otras cámaras)'], ['plate', 'Placa del piloto'], ['fastest', 'Cartel de vuelta rápida'], ['radio', 'Radio del equipo']].map(([k, l]) => (
                 <label key={k} className="check"><input type="checkbox" checked={!!prefs[k]} onChange={(e) => setPref(k, e.target.checked)} /> {l}</label>
               ))}
               <label className="check"><input type="checkbox" checked={!mini.hidden} onChange={(e) => saveMini({ ...mini, hidden: !e.target.checked })} /> Minimapa</label>
