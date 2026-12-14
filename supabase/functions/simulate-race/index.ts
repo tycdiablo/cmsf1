@@ -120,7 +120,7 @@ Deno.serve(async (req) => {
       admin.from('circuits').select('*').eq('id', race.circuit_id).single(),
       pretest
         ? admin.from('pretest_drivers').select('driver_id, team_id, drivers(id, name, rating, number, attrs)').eq('pretest_id', pretest.id)
-        : admin.from('season_entries').select('driver_id, team_id, drivers(id, name, rating, number, attrs)').eq('season_id', race.season_id),
+        : admin.from('season_entries').select('driver_id, team_id, drivers(id, name, rating, number, attrs, active, role_kind, team_id)').eq('season_id', race.season_id),
       admin.from('teams').select('id, name'),
       admin.from('feature_flags').select('enabled').eq('key', 'live_engine').maybeSingle(),
       admin.from('feature_flags').select('enabled').eq('key', 'tyre_allocation').maybeSingle(),
@@ -133,7 +133,18 @@ Deno.serve(async (req) => {
     const physicsOn = Object.fromEntries(Object.entries(physicsAll).filter(([, v]) => v));
     // Sesión de prueba corta: se puede limitar la cantidad de pilotos (ej. 3)
     const maxDrivers = body.action === 'test' && Number(body.max_drivers) ? Math.max(1, Math.round(Number(body.max_drivers))) : null;
-    const entries = maxDrivers ? (entriesAll ?? []).slice(0, maxDrivers) : entriesAll;
+    // Grilla: la inscripción de la temporada queda para la historia (puntos de un piloto con un equipo anterior o como
+    // titular antes de pasar a reserva), pero a la sesión van sólo los titulares activos con el equipo en el que están
+    // ahora, y una sola vez cada uno (antes corrían reservas y pilotos que habían cambiado de equipo, duplicados).
+    const seen = new Set<number>();
+    const grid0 = pretest ? (entriesAll ?? []) : (entriesAll ?? []).filter((e: any) => {
+      const d = e.drivers;
+      if (!d || seen.has(d.id)) return false;
+      const ok = d.active !== false && (d.role_kind ?? 'titular') !== 'reserva' && (d.team_id == null || d.team_id === e.team_id);
+      if (ok) seen.add(d.id);
+      return ok;
+    });
+    const entries = maxDrivers ? grid0.slice(0, maxDrivers) : grid0;
     // Motor en tiempo real (flag live_engine): carreras, sprints, prácticas, tests y clasificación "en vivo".
     // Las sesiones "de una" (instantáneas) siguen con el sellado previo del motor v8.
     const live = !!liveFlag?.enabled && (isRace || mode === 'progresiva');
