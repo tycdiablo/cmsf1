@@ -1,6 +1,11 @@
 # Modelos 3D de los monoplazas (cámara delantera)
 
-Ya hay un modelo cargado: `f1-car.glb` («F1 2026 concept» de Qvist_designs, CC BY 4.0, simplificado y con zonas de
+Modelo actual (14/12/2026): `am26.glb` («AM26 - F1 25/F1 2026 DLC», subido a Sketchfab por DeX; sale del juego F1 25,
+el usuario decidió usarlo igual). Se arma con `scripts/modelo-auto/build_am26.py`: piezas juntas por material, pintura con
+plantilla nueva de tres vistas + halo (`livery/plantilla-livery.png`), gomas con el color del compuesto (`tyres/tyre-X.jpg`,
+las cambia `setTyres` en `lib/car3d.js`) y llantas sin logos. Las plantillas viejas quedaron como `*-vieja.png`.
+
+Modelo anterior: `f1-car.glb` («F1 2026 concept» de Qvist_designs, CC BY 4.0, simplificado y con zonas de
 pintura para las liveries; ver `scripts/modelo-auto/LEEME.md`). Si no hubiera ningún archivo, la cámara dibuja un
 monoplaza simple con los colores del equipo.
 

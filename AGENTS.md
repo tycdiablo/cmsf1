@@ -134,6 +134,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   margen de la trazada al borde, mover/girar/escalar el modelo y tramos (% de la vuelta) donde se corre el eje o la
   trazada. `Map3D` los lee al cargar (prop `tweaks` para probar sin guardar); `buildDrive(..., { margin, bias })`.
 
+- **Auto 3D nuevo** (14/12): `public/models/am26.glb` (por defecto en `models.json`), sale de `scripts/modelo-auto/build_am26.py`.
+  Plantilla de livery nueva (tres vistas + halo editable); las liveries 3D cargadas antes quedan desarmadas y hay que
+  volver a pintarlas (el usuario lo aceptó). El flanco de las gomas cambia con el compuesto (`setTyres`).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

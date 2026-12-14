@@ -128,7 +128,7 @@ export default function TeamsAdmin() {
             <legend>Cargar livery 3D</legend>
             <p className="faint" style={{ margin: '0 0 8px', fontSize: '0.85rem' }}>
               1) Bajá la <a href="/models/livery/plantilla-livery.png" download>plantilla con contornos</a> (o la <a href="/models/livery/livery-base.png" download>base sin líneas</a>).
-              2) Pintala en cualquier editor (Photoshop, GIMP, Photopea, Canva…) sin cambiar el tamaño (2048 × 2048) ni mover las vistas: arriba el lado izquierdo, en el medio la vista de arriba y abajo el lado derecho.
+              2) Pintala en cualquier editor (Photoshop, GIMP, Photopea, Canva…) sin cambiar el tamaño (2048 × 2048) ni mover las vistas: arriba el lado izquierdo, en el medio la vista de arriba, abajo el lado derecho y al final el halo (también hay dos vistas del halo a los costados de la vista de arriba). Rojo = carrocería, blanco = alerones, gris oscuro = halo.
               3) Subila acá, mirá cómo queda y guardá. Sin imagen, el auto va con los colores del equipo.
             </p>
             <ImageInput id="tl3" label="Imagen de la livery 3D (PNG o JPG, 2048 × 2048)" value={edit.livery_3d_url} onChange={set('livery_3d_url')} folder="liveries-3d" />

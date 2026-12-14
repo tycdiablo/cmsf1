@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CAR_LEN } from './physics';
 
 // Modelo 3D de los autos (cámara delantera y visor 3D de cada equipo). Ver web/public/models/LEEME.md.
@@ -8,6 +9,7 @@ let manifestP = null;
 export const manifest = () => (manifestP ??= fetch('/models/models.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((j) => (j && typeof j === 'object' ? j : {})));
 const modelCache = new Map();
 const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder); // am26.glb viene comprimido (EXT_meshopt_compression)
 
 export function loadModel(file, yaw) {
   const key = `${file}:${yaw}`;
@@ -36,6 +38,30 @@ export function loadModel(file, yaw) {
   });
   modelCache.set(key, p);
   return p;
+}
+
+/**
+ * Gomas: el flanco (material tyre_sidewall) lleva el color del compuesto: S rojo, M amarillo, H blanco, I verde, W azul
+ * (/models/tyres/tyre-X.jpg). Se cambia sólo cuando el compuesto cambia (después de una parada).
+ */
+const tyreMats = new Map();
+export function setTyres(root, compound) {
+  const k = ['S', 'M', 'H', 'I', 'W'].includes(compound) ? compound : 'M';
+  if (!root || root.userData.tyre === k) return;
+  root.userData.tyre = k;
+  root.traverse((o) => {
+    if (!o.isMesh || o.material?.name !== 'tyre_sidewall') return;
+    const base = o.material.userData.base ?? o.material;
+    const key = `${base.uuid}:${k}`;
+    if (!tyreMats.has(key)) {
+      const m = base.clone();
+      const t = new THREE.TextureLoader().load(`/models/tyres/tyre-${k}.jpg`);
+      t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      m.map = t; m.userData.base = base;
+      tyreMats.set(key, m);
+    }
+    o.material = tyreMats.get(key);
+  });
 }
 
 /**
@@ -69,7 +95,8 @@ export function paintLivery(root, team) {
   root.traverse((o) => {
     if (!o.isMesh || !o.material) return;
     const name = o.material.name;
-    if (name !== 'paint_primary' && name !== 'paint_secondary') return;
+    if (name !== 'paint_primary' && name !== 'paint_secondary' && name !== 'halo') return;
+    if (name === 'halo' && !tex) return; // sin livery, el halo queda negro (como viene)
     cache[name] ??= (() => {
       const m = o.material.clone();
       if (tex) { m.map = tex; m.color.set('#ffffff'); } else m.color.set(name === 'paint_primary' ? primary : secondary);

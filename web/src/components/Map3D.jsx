@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { manifest, loadModel, paintLivery } from '../lib/car3d';
+import { manifest, loadModel, paintLivery, setTyres } from '../lib/car3d';
 import { samplePath } from '../lib/telemetry';
 import { HALF_ROAD } from '../lib/physics';
 import { makeFollower, follow, makeTrack, trackAt, traffic } from '../lib/carMotion';
@@ -603,7 +603,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       m.addLevel(far, 0);
       scene.add(m);
       meshes.set(id, m);
-      manifest().then((mf) => { const e = mf[d?.team?.slug ?? d?.slug] ?? mf.default ?? { file: 'f1-car.glb', yaw: 0 }; return loadModel(e.file, e.yaw); }).then((model) => {
+      manifest().then((mf) => { const e = mf[d?.team?.slug ?? d?.slug] ?? mf.default ?? { file: 'am26.glb', yaw: 0 }; return loadModel(e.file, e.yaw); }).then((model) => {
         if (!model) return;
         const clone = model.clone(true);
         paintLivery(clone, d?.team ?? { color_primary: d?.color });
@@ -771,8 +771,10 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       const kindOf = Object.fromEntries(wanted.map((w) => [w.id, w.kind]));
       const seen = new Set();
       const place = {};
+      const tyreById = new Map((cr?.current ?? []).map((c) => [c.id, c.tyre]));
       for (const r of out) {
         const m = getMesh(r.id); seen.add(r.id);
+        setTyres(m.levels[0]?.object, tyreById.get(r.id)); // flanco con el color del compuesto que lleva
         const sm = smooth.get(r.id);
         // Incidente en curso: el auto se retrasa (pierde tiempo) y se puede ir afuera de la pista
         const an = anims.get(r.id);
@@ -1189,7 +1191,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       </div>
       <p className="faint" style={{ fontSize: '0.78rem', margin: '6px 0 0' }}>
         Tocá la etiqueta de un auto para seguirlo. En la vista general arrastrá para girar y usá la rueda para acercar.
-        Modelo 3D: «<a href="https://sketchfab.com/3d-models/f1-2026-concept-polygon-model-ea3bde709b1e4dc9b0ec8557d106ed42" target="_blank" rel="noreferrer">F1 2026 concept</a>» de Qvist_designs (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>), con las liveries de CM'S F1.
+        Modelo 3D del auto: «<a href="https://sketchfab.com/3d-models/am26-f1-25f1-2026-dlc-cbb8d4752e6d42b98b5a3eb23e4831a4" target="_blank" rel="noreferrer">AM26 - F1 25/F1 2026 DLC</a>» (Sketchfab, DeX), con las liveries de CM'S F1.
         {circ?.credit && <> Circuito: «<a href={circ.credit.url} target="_blank" rel="noreferrer">{circ.credit.title}</a>» ({circ.credit.author ? `${circ.credit.author}, ` : ''}{circ.credit.site}{circ.credit.license ? `, ${circ.credit.license}` : ''}).</>}
       </p>
     </div>
