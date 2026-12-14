@@ -67,14 +67,17 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
   const [busy, setBusy] = useState(false);
 
   const q = useQuery(`mgr:${teamId}:${season.id}`, async () => {
-    const [projects, catalog, units, entries, races, settings, repairs] = await Promise.all([
+    const [projects, catalog, units, entries, races, settings, repairs, engine, fin, car] = await Promise.all([
       supabase.from('rd_projects').select('*').eq('season_id', season.id).eq('team_id', teamId).then(must),
       supabase.from('rd_catalog').select('*').order('area').order('part').order('level').then(must),
       supabase.from('part_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('id', { ascending: false }).then(must).catch(() => []),
       supabase.from('season_entries').select('driver_id').eq('season_id', season.id).eq('team_id', teamId).then(must),
       supabase.from('races').select('id, name, round, starts_at, status, laps, circuit_id, used_tyre_life').eq('season_id', season.id).order('round').then(must),
-      supabase.from('settings').select('race_distance_pct, parc_ferme_hours').single().then(must),
+      supabase.from('settings').select('race_distance_pct, parc_ferme_hours, pu_limit, pu_grid_penalty').single().then(must),
       supabase.from('repair_reports').select('*').eq('season_id', season.id).eq('team_id', teamId).order('created_at', { ascending: false }).limit(20).then(must).catch(() => []),
+      supabase.from('team_engines').select('price_paid, assigned_at, engines(name, durability)').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
+      supabase.from('team_finances').select('pu_used').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
+      supabase.from('car_attributes').select('reliability').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
     ]);
     const next = races.find((r) => r.status !== 'terminada');
     const [sessions, setups, plans, strategies, tyres, alloc, raceSims] = next ? await Promise.all([
@@ -88,7 +91,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     ]) : [[], [], [], [], [], null, []];
     // La estrategia se puede cambiar hasta que se arma la sesión de la carrera (también en parc fermé)
     const stratLocked = raceSims.length > 0;
-    return { projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, stratLocked, repairs, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
+    return { projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, stratLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
   }, [teamId, season.id]);
 
   const call = async (fn, ok) => {
@@ -142,6 +145,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
           </Block>
         )}
 
+        <PowerUnitBlock d={d} raceNames={d.raceNames} />
         {f('parts') && <PartsBlock d={d} canMake={canMake} cat={cat} busy={busy} parcActive={parcActive} call={call} drivers={drivers} />}
 
         {(f('setups') || f('session_control') || f('tow') || f('race_strategy')) && !d.next && <Block title="Fin de semana"><p className="muted">No hay una próxima carrera cargada.</p></Block>}
@@ -159,6 +163,31 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
 }
 
 // ───────────── Piezas
+// ───────────── Motor y unidades de potencia (sólo los datos de tu equipo)
+function PowerUnitBlock({ d, raceNames }) {
+  const lim = d.settings?.pu_limit ?? 4;
+  const used = d.fin?.pu_used ?? {};
+  const fails = (d.repairs ?? []).filter((r) => r.pu_part);
+  const rel = Number(d.car?.reliability ?? 50);
+  // Chance de abandono por falla en una carrera (misma cuenta que la simulación) y la parte que es de la unidad de potencia
+  const pRace = 1 - Math.exp(-(0.018 + (100 - rel) * 0.0006));
+  const pPu = pRace * (2 / 6);
+  const pct = (x) => `${(x * 100).toFixed(1).replace('.', ',')} %`;
+  const parts = ['motor de combustión', 'ERS (MGU-K)'];
+  return (
+    <Block title="Motor y unidades de potencia" hint="El motor es un contrato con el proveedor por toda la temporada: se paga una sola vez cuando lo asigna un admin (los equipos de fábrica pagan la mitad). No tiene desgaste por kilómetros: en cada carrera hay una chance de que se rompa, que depende de la fiabilidad de tu auto (proveedor + mejoras de motor y caja). Si se rompe, se reemplaza esa parte de la unidad de potencia con un informe de reparación, que es mucho más barato que el contrato.">
+      <ul className="toggles">
+        <li><span><strong>Proveedor</strong></span><span>{d.engine?.engines?.name ?? 'Sin asignar'}{d.engine?.price_paid != null ? ` · contrato $ ${(Number(d.engine.price_paid) / 1e6).toLocaleString('es-AR')} M` : ''}</span></li>
+        {parts.map((p) => <li key={p}><span><strong>{p === 'ERS (MGU-K)' ? 'ERS (MGU-K)' : 'Motor de combustión'}</strong> <small className="faint">unidades usadas</small></span><span className={(used[p] ?? 0) >= lim ? 'tag red' : 'tag'}>{(used[p] ?? 0) + 1} de {lim}</span></li>)}
+        <li><span><strong>Fiabilidad del auto</strong></span><span>{rel} · riesgo de abandono por falla ≈ {pct(pRace)} por carrera (de motor o ERS ≈ {pct(pPu)})</span></li>
+      </ul>
+      {fails.length > 0 ? (
+        <p className="faint" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>Fallas de la unidad de potencia esta temporada: {fails.map((r) => `${r.pu_part} (${raceNames?.[r.race_id] ?? 'carrera'}, ${r.status})`).join(' · ')}.</p>
+      ) : <p className="faint" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>Sin fallas de la unidad de potencia esta temporada.</p>}
+    </Block>
+  );
+}
+
 function PartsBlock({ d, canMake, cat, busy, parcActive, call, drivers }) {
   const [sel, setSel] = useState('');
   const [carFor, setCarFor] = useState({}); // pieza → auto elegido para montarla
@@ -168,7 +197,7 @@ function PartsBlock({ d, canMake, cat, busy, parcActive, call, drivers }) {
   const live = d.units.filter((u) => u.status !== 'gastada');
   const ready = (u) => u.status === 'fabricando' && new Date(u.done_at) <= Date.now() ? 'stock' : u.status;
   return (
-    <Block title="Piezas y fabricación" hint="Cuando terminás el diseño de una pieza en I+D, podés fabricar unidades de repuesto (15 % del costo cada una). Cada pieza se monta en el auto de un piloto: suma la mitad de su efecto y se gasta en cada carrera. Si ese auto ya tenía una pieza de la misma parte, vuelve al depósito.">
+    <Block title="Piezas y fabricación" hint="Cuando terminás el diseño de una pieza en I+D, podés fabricar unidades de repuesto (15 % del costo cada una). Cada pieza se monta en el auto de un piloto y suma la mitad de su mejora multiplicada por su estado (al 50 % suma la mitad de eso). Se gasta así: −5 por cada práctica o clasificación, −12 por sprint, −35 por carrera y −40 más por cada choque. Al llegar a 0 se descarta. Conviene cambiarla cuando baja de ~35 % (le queda menos de un fin de semana). Un repuesto en el depósito también sirve si un incidente rompe esa pieza: se usa en vez de pagar la reparación.">
       {canMake.length ? (
         <div className="form-row" style={{ alignItems: 'end' }}>
           <div className="field"><label htmlFor="pm-sel">Pieza</label>
@@ -189,7 +218,7 @@ function PartsBlock({ d, canMake, cat, busy, parcActive, call, drivers }) {
             return (
               <li key={u.id}>
                 <span><strong>{cat(u.catalog_id)?.name}</strong> <span className="tag">{st === 'fabricando' ? 'fabricando' : st === 'montada' ? 'montada' : 'en depósito'}</span>
-                  <span className="bar" style={{ width: 120, display: 'inline-block', marginLeft: 8, verticalAlign: 'middle' }} aria-label={`Estado ${u.condition} %`}><i style={{ width: `${u.condition}%` }} /></span> <small className="faint">{u.condition} %</small></span>
+                  <span className="bar" style={{ width: 120, display: 'inline-block', marginLeft: 8, verticalAlign: 'middle' }} aria-label={`Estado ${u.condition} %`}><i style={{ width: `${u.condition}%` }} /></span> <small className="faint">{u.condition} %{st === 'montada' ? ` · ≈ ${Math.max(0, Math.floor(u.condition / 55 * 10) / 10)} fin${u.condition >= 110 ? 'es' : ''} de semana` : ''}</small>{st === 'montada' && u.condition < 35 && <span className="tag red" style={{ marginLeft: 6 }}>Conviene cambiarla</span>}</span>
                 {st === 'montada' && <span className="tag">{u.driver_id ? `🚗 auto de ${who(u.driver_id) ?? 'otro piloto'}` : '🚗🚗 los dos autos'}</span>}
                 {st === 'stock' && (
                   <span className="car-pick">
