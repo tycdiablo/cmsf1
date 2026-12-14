@@ -1528,6 +1528,10 @@ body.no-scroll { overflow: hidden; }
 .slot-fastest { left: 50%; bottom: 24%; transform: translateX(-50%); }
 .slot-radio { right: 10px; top: 58px; }
 .slot-plate { left: 12px; bottom: 12px; }
+/* Tarjeta de sectores: en su propio lugar (abajo a la izquierda), aparte de la torre */
+.slot-sector { left: 12px; bottom: 64px; transform: scale(.85); transform-origin: bottom left; }
+.slot-sector .f1-sector-card { font-family: var(--f1-font-body, 'Formula1', 'Titillium Web', sans-serif); }
+.map3d-view.cam-onboard .slot-sector:not([style*="top"]) { bottom: 12px; }
 .map3d-view.cam-onboard .slot-plate:not([style*="top"]) { bottom: auto; top: 12px; left: 220px; }
 .map3d.map3d-full .slot-tower:not([style*="top"]) { top: 56px; transform: scale(.95); }
 /* Modo edición */
@@ -1541,6 +1545,7 @@ body.no-scroll { overflow: hidden; }
   .slot-tower { transform: scale(.58); }
   .slot-tower .f1-lb-rows { max-height: calc(min(var(--lb-rows, 22), 8) * 21px); }
   .slot-tower .f1-lb-root > :not(:first-child) { display: none; }
+  .slot-sector { transform: scale(.62); bottom: 8px; }
   .slot-dial { right: 8px; bottom: auto; top: 54px; }
   .slot-dial > .f1-circular-dial { width: 100px; height: 100px; }
   .slot-radio { top: 160px; transform: scale(.8); transform-origin: top right; }

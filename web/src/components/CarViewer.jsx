@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { manifest, loadModel, paintLivery } from '../lib/car3d';
+import { manifest, loadModel, paintLivery, addHelmet } from '../lib/car3d';
 
 /**
  * Visor 3D del auto de un equipo: gira solo y se puede rotar arrastrando (mouse o dedo).
@@ -68,6 +68,7 @@ export default function CarViewer({ team, liveryUrl, height = 320 }) {
       if (!model) { setErr('No se pudo cargar el modelo 3D.'); return; }
       const car = model.clone(true);
       paintLivery(car, { ...team, livery_3d_url: liveryUrl ?? team?.livery_3d_url });
+      addHelmet(car, team);
       pivot.add(car);
       setReady(true);
     });

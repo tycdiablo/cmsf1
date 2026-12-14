@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { solveLap, lapTime, decOf, VMAX } from './telemetry';
 
+/** Reparto de la vuelta en sectores del motor (igual que SECTOR_SPLIT en src/sim/live.js). */
+export const SECTOR_SPLIT = [0.33, 0.35, 0.32];
+
 /**
  * Manejo en el mapa 3D.
  *  · Trazada: la línea de menor curvatura dentro del ancho de la pista (abre antes de la curva, toca el vértice y sale abierto).
@@ -67,8 +70,14 @@ export function buildDrive(P, Lm, halfRoad, baseLapMs, opts = {}) {
   }
   // Tiempo acumulado (normalizado) por tercio y por vuelta, para pasar de "fracción de tiempo" a distancia
   const cum = (from, to) => { const c = [0]; for (let i = from; i < to; i++) c.push(c[c.length - 1] + 1 / v[i % N]); const tot = c[c.length - 1]; return c.map((x) => x / tot); };
-  const thirds = [0, 1, 2].map((s) => { const a = Math.round((s * N) / 3), b = Math.round(((s + 1) * N) / 3); return { a, b, c: cum(a, b) }; });
   const whole = { a: 0, b: N, c: cum(0, N) };
+  // Cada sector del motor dura SECTOR_SPLIT de la vuelta. Si el sector k se dibujara sobre el tercio k de la distancia,
+  // donde la física del circuito no reparte igual (Sepang: 35,7 / 33,5 / 30,9 %) el auto cambiaría de golpe de ritmo
+  // al cruzar la línea (hasta 12 %). En cambio, el sector k va de donde la física acumula ese mismo % del tiempo:
+  // la velocidad queda continua en toda la vuelta.
+  const cut = (q) => { const c = whole.c; let i = 0; while (i < N && c[i + 1] < q) i++; return Math.max(1, Math.min(N - 1, i)); };
+  const b1 = cut(SECTOR_SPLIT[0]), b2 = Math.max(b1 + 1, cut(SECTOR_SPLIT[0] + SECTOR_SPLIT[1]));
+  const thirds = [[0, b1], [b1, b2], [b2, N]].map(([a, b]) => ({ a, b, c: cum(a, b) }));
   const inv = (seg, u) => {
     const c = seg.c; u = Math.max(0, Math.min(1, u));
     let lo = 0, hi = c.length - 1;

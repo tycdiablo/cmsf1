@@ -138,6 +138,14 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   Plantilla de livery nueva (tres vistas + halo editable); las liveries 3D cargadas antes quedan desarmadas y hay que
   volver a pintarlas (el usuario lo aceptó). El flanco de las gomas cambia con el compuesto (`setTyres`).
 
+- **Onboard como la de la tele** (14/12): desde la T-cam, atrás y arriba del casco (`ONB_DEFAULT` en `Map3D.jsx`); cada
+  uno la mueve en Personalizar → Cámaras (`prefs.onb`: altura, adelante/atrás, costado, inclinación, ángulo). Casco
+  provisorio con los colores del equipo (`addHelmet` en `lib/car3d.js`) hasta que haya modelo de casco.
+- **Tarjeta de sectores aparte de la torre**: su propio `.hud-slot` (`slot-sector`), se mueve y se prende/apaga sola.
+- **Sectores en el 3D**: el sector k del motor (33/35/32 %) se dibuja desde donde la física acumula ese % del tiempo
+  (`drive3d.js`, también `timeToDist` en `telemetry.js`): antes en Sepang el auto cambiaba ~12 % de velocidad al cruzar
+  la línea. Pole real de Sepang (video del usuario): 1:35.130 (S1 24.609, S2 31.505, S3 39.016); `base_lap_s` = 97.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

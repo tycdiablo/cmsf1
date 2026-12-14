@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { manifest, loadModel, paintLivery, setTyres } from '../lib/car3d';
+import { manifest, loadModel, paintLivery, setTyres, addHelmet } from '../lib/car3d';
 import { samplePath } from '../lib/telemetry';
 import { HALF_ROAD } from '../lib/physics';
 import { makeFollower, follow, makeTrack, trackAt, traffic } from '../lib/carMotion';
@@ -109,7 +109,9 @@ function wall(P, T, off0, h, color, L) {
 
 // Posición de la cámara T-cam respecto del auto (metros; +z es hacia adelante)
 // T-cam del AM26 (am26.glb): justo arriba del soporte de la cámara (que va de 1,05 a 1,2 m de alto, 0,3–0,55 m detrás del centro)
-const TCAM = { x: 0, y: 1.34, z: -0.42, lookY: 0.6, lookZ: 14 };
+// Onboard como la de la tele: desde la T-cam, atrás y arriba del casco (se ven el halo y las dos ruedas delanteras).
+// Cada uno la puede mover en Personalizar → Cámaras (prefs.onb); esto es la de fábrica.
+export const ONB_DEFAULT = { x: 0, y: 1.2, z: -0.26, tilt: 20, fov: 62 };
 
 const PREF_KEY = 'cmsf1-3d-prefs';
 export const DEFAULT_PREFS = {
@@ -154,7 +156,7 @@ const surname = (d) => (d?.name ?? '').trim().split(/\s+/).pop() ?? '';
 /** Cómo se muestra un piloto: 'completo', 'apellido', 'codigo' (3 letras) o 'numero'. */
 const nameAs = (d, mode) => (mode === 'completo' ? d?.name ?? '' : mode === 'apellido' ? surname(d) : mode === 'numero' ? `#${d?.num ?? d?.number ?? ''}` : codeOf(d));
 // Lugares de los HUD que se pueden mover y escalar (en % del recuadro del mapa)
-const SLOTS = { tower: 'Torre', halo: 'Halo (onboard)', dial: 'Velocímetro', fastest: 'Vuelta rápida', radio: 'Radio', plate: 'Placa del piloto' };
+const SLOTS = { tower: 'Torre', sector: 'Sectores', halo: 'Halo (onboard)', dial: 'Velocímetro', fastest: 'Vuelta rápida', radio: 'Radio', plate: 'Placa del piloto' };
 
 export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps, tweaks }) {
   const box = useRef(null);
@@ -305,6 +307,10 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       slot.appendChild(h.getElement());
       el.appendChild(slot); made.push(slot);
     }
+    // La tarjeta de sectores va en su propio lugar (se mueve, se agranda y se prende/apaga aparte de la torre)
+    const sslot = document.createElement('div');
+    sslot.className = 'hud-slot slot-sector'; sslot.dataset.slot = 'sector'; sslot.dataset.label = SLOTS.sector;
+    sslot.appendChild(H.board.getSectorElement()); el.appendChild(sslot); made.push(sslot);
     H.board.setVisible(false); H.halo.setVisible(false); H.dial.setVisible(false);
     huds.current = H;
     setSlotsReady((x) => x + 1);
@@ -608,6 +614,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         if (!model) return;
         const clone = model.clone(true);
         paintLivery(clone, d?.team ?? { color_primary: d?.color });
+        addHelmet(clone, d?.team ?? { color_primary: d?.color });
         m.levels.length = 0; m.clear();
         m.addLevel(clone, 0);
         m.addLevel(far, 140);
@@ -889,12 +896,13 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         const car = meshes.get(target);
         car.updateMatrixWorld();
         const shake = props.current.prefs?.shake === false ? 0 : Math.sin(now * 0.07) * 0.004 + Math.sin(now * 0.031) * 0.003;
-        camPos.copy(car.localToWorld(v.set(TCAM.x, TCAM.y + shake, TCAM.z)));
-        // Mira hacia donde va la pista (en las curvas gira con el auto, no con la cuerda)
+        const oc = { ...ONB_DEFAULT, ...(props.current.prefs?.onb ?? {}) };
+        camPos.copy(car.localToWorld(v.set(oc.x, oc.y + shake, oc.z)));
+        // Mira derecho por el auto, inclinada hacia abajo según la preferencia (con un poco hacia donde va la pista)
         const ahead = at(me.s + 25).p;
-        const fwd = car.localToWorld(v.set(0, TCAM.lookY, TCAM.lookZ)).clone();
-        camLook.copy(fwd.lerp(new THREE.Vector3(ahead.x, ahead.y + 0.6, ahead.z), 0.15));
-        fov = 68;
+        const fwd = car.localToWorld(v.set(oc.x, oc.y - Math.tan(THREE.MathUtils.degToRad(oc.tilt)) * 14, oc.z + 14)).clone();
+        camLook.copy(fwd.lerp(new THREE.Vector3(ahead.x, ahead.y + 0.6, ahead.z), 0.1));
+        fov = oc.fov;
       } else if (camMode === 'heli') {
         const cp = me.p.clone().addScaledVector(me.tan, -45).add(new THREE.Vector3(-me.tan.z * 30, 65, me.tan.x * 30));
         camPos.lerp(cp, cut ? 1 : Math.min(1, dt * 1.5));
@@ -1015,6 +1023,14 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           const hasGaps = list.some((c) => c.gapMs != null || c.intMs != null);
           const towerOn = pf.tower !== false && list.length > 0 && (hasGaps || box.current?.classList.contains('editing'));
           H.board.setVisible(towerOn);
+          // Tarjeta de sectores del auto seguido: independiente de la torre
+          const tc = list.find((c) => c.id === target);
+          if ((pf.sector !== false && tc && camMode !== 'overview') || (editingNow && tc)) {
+            const f = (((tc.prog ?? 0) % 1) + 1) % 1, sct = Math.min(2, Math.floor(f * 3));
+            H.board.setSectorTiming({ driverName: (d?.name ?? '').split(' ').pop().toUpperCase(), driverCode: codeOf(d), teamId: String(d?.team?.id ?? 'liga'), position: tc.pos,
+              tyre: TYRES_OK.has(tc.tyre) ? tc.tyre : 'M', currentLapTimeSec: f * (Number(baseLapMs) || 90000) / 1000, activeSector: sct + 1, sectorProgress01: f * 3 - sct,
+              sectors: [0, 1, 2].map((q) => (q < sct ? 'green' : 'none')) });
+          } else H.board.setSectorTiming(null);
           if (towerOn) {
             const lead = list.reduce((a, c) => (c.pos < a.pos ? c : a), list[0]);
             const lap = Math.max(1, Math.floor(Number(lead.prog ?? lead.frac ?? 0) || 0) + 1);
@@ -1026,13 +1042,6 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
                 tyre: TYRES_OK.has(c.tyre) ? c.tyre : 'M', tyreAgeLaps: c.age ?? 0,
                 intervalSec: c.intMs != null ? c.intMs / 1000 : undefined, gapToLeaderSec: c.gapMs != null ? c.gapMs / 1000 : undefined,
                 lapsDown: col === 'leader' ? c.down ?? 0 : c.downInt ?? 0, inPit: c.kind === 'pit', retired: c.kind === 'dnf', isPlayer: c.id === target }; }) });
-            const tc = list.find((c) => c.id === target);
-            if (pf.sector !== false && tc && camMode !== 'overview') {
-              const f = (((tc.prog ?? 0) % 1) + 1) % 1, sct = Math.min(2, Math.floor(f * 3));
-              H.board.setSectorTiming({ driverName: (d?.name ?? '').split(' ').pop().toUpperCase(), driverCode: codeOf(d), teamId: String(d?.team?.id ?? 'liga'), position: tc.pos,
-                tyre: TYRES_OK.has(tc.tyre) ? tc.tyre : 'M', currentLapTimeSec: f * (Number(baseLapMs) || 90000) / 1000, activeSector: sct + 1, sectorProgress01: f * 3 - sct,
-                sectors: [0, 1, 2].map((q) => (q < sct ? 'green' : 'none')) });
-            } else H.board.setSectorTiming(null);
           }
         }
       }
@@ -1149,6 +1158,15 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
             <fieldset><legend>Cámaras</legend>
               <label>Director: <select value={prefs.director} onChange={(e) => setPref('director', e.target.value)}><option value="rapido">Cambia seguido</option><option value="normal">Normal</option><option value="lento">Tomas largas</option></select></label>
               <label className="check"><input type="checkbox" checked={!!prefs.shake} onChange={(e) => setPref('shake', e.target.checked)} /> Vibración en la onboard</label>
+              <p style={{ margin: '6px 0 0', fontWeight: 600 }}>Cámara onboard <span className="faint" style={{ fontWeight: 400 }}>(se guarda en este navegador)</span></p>
+              {[['y', 'Altura', 0.75, 1.6, 0.01, 'm'], ['z', 'Adelante / atrás', -1.2, 0.6, 0.01, 'm'], ['x', 'Costado', -0.4, 0.4, 0.01, 'm'], ['tilt', 'Inclinación hacia abajo', -5, 30, 0.5, '°'], ['fov', 'Ángulo de visión', 35, 95, 1, '°']].map(([k, l, a, b, st, u]) => {
+                const val = { ...ONB_DEFAULT, ...(prefs.onb ?? {}) }[k];
+                return <label key={k}>{l}: {Number(val).toFixed(st < 1 ? 2 : 0)} {u}<input type="range" min={a} max={b} step={st} value={val} onChange={(e) => setPref('onb', { ...(prefs.onb ?? {}), [k]: Number(e.target.value) })} /></label>;
+              })}
+              <div className="btn-row" style={{ gap: 6 }}>
+                <button type="button" className="btn small ghost" onClick={() => { setMode('onboard'); }}>Ver la onboard</button>
+                <button type="button" className="btn small ghost" onClick={() => setPref('onb', undefined)}>Onboard de fábrica</button>
+              </div>
             </fieldset>
             <fieldset><legend>Imagen</legend>
               <label>Calidad: <select value={prefs.quality} onChange={(e) => setPref('quality', e.target.value)}><option value="auto">Automática</option><option value="baja">Baja (celulares viejos)</option><option value="media">Media</option><option value="alta">Alta</option></select></label>

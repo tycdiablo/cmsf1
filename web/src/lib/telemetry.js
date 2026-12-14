@@ -193,8 +193,13 @@ export function timeToDist(prof, frac) {
   if (!prof?.v?.length) return frac;
   if (!prof._thirds) {
     const n = prof.v.length;
+    // Igual que el mapa 3D (drive3d.js): cada sector del motor (33/35/32 % de la vuelta) va de donde la física
+    // acumula ese mismo % del tiempo, así acelerador/freno no saltan en el cambio de sector.
+    const all = [0]; for (let i = 0; i < n; i++) all.push(all[i] + 1 / prof.v[i]);
+    const cut = (q) => { let i = 0; while (i < n && all[i + 1] / all[n] < q) i++; return Math.max(1, Math.min(n - 1, i)); };
+    const b1 = cut(0.33), b2 = Math.max(b1 + 1, cut(0.68)), bounds = [0, b1, b2, n];
     prof._thirds = [0, 1, 2].map((k) => {
-      const a = Math.round((k * n) / 3), b = Math.round(((k + 1) * n) / 3), c = [0];
+      const a = bounds[k], b = bounds[k + 1], c = [0];
       for (let i = a; i < b; i++) c.push(c[c.length - 1] + 1 / prof.v[i % n]);
       const tot = c[c.length - 1];
       return { a, b, c: c.map((x) => x / tot), n };

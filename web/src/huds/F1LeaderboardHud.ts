@@ -258,6 +258,11 @@ export class F1LeaderboardHud {
   /**
    * Convenience helper to update only the bottom-left Sector Card at 60 FPS.
    */
+  /** Tarjeta de sectores sola (para ponerla en su propio lugar de la pantalla, aparte de la torre). */
+  getSectorElement(): HTMLDivElement {
+    return this.sectorCardEl;
+  }
+
   setSectorTiming(timing: DriverSectorTimingInput | null): void {
     this.renderSectorCard(timing);
   }

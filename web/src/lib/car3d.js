@@ -41,6 +41,30 @@ export function loadModel(file, yaw) {
 }
 
 /**
+ * Casco del piloto (provisorio hasta cargar un modelo de casco): cáscara con los colores del equipo, franja del
+ * color secundario y visera oscura. Va en la cabeza del AM26 (se ve en la onboard, como en la tele).
+ */
+export function addHelmet(root, team) {
+  if (!root || root.userData.helmet) return;
+  const primary = new THREE.Color(team?.color_primary ?? '#888888');
+  let secondary = team?.color_secondary;
+  if (!secondary || secondary.toLowerCase() === String(team?.color_primary ?? '').toLowerCase()) secondary = contrast(team?.color_primary ?? '#888888');
+  const g = new THREE.Group(); g.name = 'helmet';
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.135, 32, 20), new THREE.MeshStandardMaterial({ color: primary, roughness: 0.3, metalness: 0.15 }));
+  shell.scale.set(1, 0.95, 1.12);
+  const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.018, 10, 40), new THREE.MeshStandardMaterial({ color: new THREE.Color(secondary), roughness: 0.35 }));
+  stripe.rotation.y = Math.PI / 2; stripe.position.y = 0.045; stripe.scale.set(1, 1, 1.05);
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.137, 24, 10, -0.9, 1.8, 1.25, 0.5), new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.1, metalness: 0.6 }));
+  visor.scale.set(1, 0.95, 1.12);
+  g.add(shell, stripe, visor);
+  g.position.set(0, 0.84, 0.02);
+  // el auto ya viene escalado: el casco se agrega en el sistema del auto (metros, trompa +z)
+  const holder = root.getObjectByName('helmet-holder') ?? root;
+  holder.add(g);
+  root.userData.helmet = true;
+}
+
+/**
  * Gomas: el flanco (material tyre_sidewall) lleva el color del compuesto: S rojo, M amarillo, H blanco, I verde, W azul
  * (/models/tyres/tyre-X.jpg). Se cambia sólo cuando el compuesto cambia (después de una parada).
  */
