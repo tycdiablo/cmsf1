@@ -236,11 +236,8 @@ export function useLivePositions(sim, active) {
 
 const SPLIT = [0.33, 0.35, 0.32];
 const LAP_MUL = { out: 1.25, in: 1.2, cool: 1.14 };
-/** Bandera roja en carrera: mientras dura, los autos esperan quietos (el motor corre sus tiempos la duración de la pausa). */
-export function freezeT(positions, t) {
-  const f = positions?.freeze;
-  return f && t >= Number(f.from) && t < Number(f.until) ? Number(f.until) : t;
-}
+export { freezeT, timingTower } from './timing';
+import { freezeT } from './timing';
 
 /**
  * Vuelta en curso de un auto en la transmisión (motor en vivo): sectores ya cerrados de ESTA vuelta con su tiempo

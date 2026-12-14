@@ -52,7 +52,7 @@ export function StatusStrip({ events, weather, t, isRace, lap, total, clock }) {
  * posición, piloto, estado, neumático (compuesto, vueltas y stints), vueltas, última y mejor vuelta,
  * diferencia y intervalo, sectores 1-2-3 con colores, paradas.
  */
-export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, pitting, picked, onPick, liveLaps, liveTyres, liveInt }) {
+export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, pitting, picked, onPick, liveLaps, liveTyres, liveInt, timing }) {
   const rows = useMemo(() => {
     if (t < 0) return [];
     // Mejor vuelta y mejores sectores de la sesión hasta t (no "del futuro")
@@ -95,11 +95,12 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
         lastCls: last?.lap_ms && !last.deleted ? (last.lap_ms <= sessBest ? 'purple' : last.lap_ms < prevBest ? 'green' : '') : last?.deleted ? 'deleted' : '',
         bestCls: Number.isFinite(best) && best === sessBest ? 'purple' : '',
         secCls: lastSecs ? lastSecs.map((v, k) => (last.deleted ? '' : sectorClass(v, sessSec[k], pbSec[k]) || 'yellow')) : [],
-        gap: isRace ? (dnf ? null : last?.gap_ms ?? null) : Number.isFinite(best) && top != null ? best - top : null,
-        int: isRace ? (dnf ? null : (liveInt?.[id] ?? last?.int_ms ?? null)) : null,
+        // En vivo: diferencias de cronometraje por líneas (como en la F1); si no, las de la última vuelta
+        gap: isRace ? (dnf ? null : timing?.get(id)?.gapMs ?? last?.gap_ms ?? null) : Number.isFinite(best) && top != null ? best - top : null,
+        int: isRace ? (dnf ? null : (timing?.get(id)?.intMs ?? liveInt?.[id] ?? last?.int_ms ?? null)) : null,
         // Doblados: vueltas de diferencia con el líder y con el auto de adelante (por lo que recorrió cada uno)
-        downLead: isRace && !dnf && car && leadCar ? Math.max(0, Math.floor(leadCar.laps - car.laps)) : 0,
-        downPrev: isRace && !dnf && car && prevCar ? Math.max(0, Math.floor(prevCar.laps - car.laps)) : 0,
+        downLead: isRace && !dnf && timing?.get(id) ? timing.get(id).lapsDown ?? 0 : isRace && !dnf && car && leadCar ? Math.max(0, Math.floor(leadCar.laps - car.laps)) : 0,
+        downPrev: isRace && !dnf && timing?.get(id) ? timing.get(id).lapsDownInt ?? 0 : isRace && !dnf && car && prevCar ? Math.max(0, Math.floor(prevCar.laps - car.laps)) : 0,
         count: valid.length,
       };
     });

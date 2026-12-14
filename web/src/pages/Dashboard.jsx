@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionBestOrder, redFlagNow, pitParkFrac } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionBestOrder, redFlagNow, pitParkFrac, timingTower } from '../lib/sim';
 import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
@@ -235,7 +235,10 @@ function DashboardInner({ sim, flags }) {
 
   // ── Microsectores del piloto elegido (o del líder)
   const sec = useMemo(() => (prof ? sessionSectors(feed.laps, prof) : null), [feed.laps, prof]);
+  // Cronometraje en vivo por líneas (carrera): mismo orden y diferencias que la transmisión
+  const timing = useMemo(() => (isRace && positions && !replay && t >= 0 ? timingTower(positions, byDriver, t) : null), [isRace, positions, replay, byDriver, t]);
   const order = useMemo(() => {
+    if (isRace && timing?.size) return [...timing.entries()].sort((a, c) => a[1].pos - c[1].pos).map(([id]) => id);
     if (isRace) return [...cars].sort((a, c) => {
       // Orden por datos duros del estado (vuelta, sector y hora de inicio de sector): no salta con la
       // interpolación del mapa, que bajo SC (autos pegados) invertía vecinos hasta el cruce de la línea.
@@ -245,7 +248,7 @@ function DashboardInner({ sim, flags }) {
     // Mismo criterio que la tabla de la transmisión: mejor vuelta del segmento actual (Q1/Q2/Q3 o FP)
     const seg = segments(sim).find((s) => t < s.flag)?.name;
     return sessionBestOrder(feed.laps.values(), ids, t, seg);
-  }, [cars, feed.laps, isRace, t < 0 ? -1 : Math.floor(t / 2000)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cars, feed.laps, isRace, timing, t < 0 ? -1 : Math.floor(t / 2000)]); // eslint-disable-line react-hooks/exhaustive-deps
   // Intervalo en vivo con el de adelante: se estima del sector en curso (inicio + fracción recorrida)
   // para que la distancia se mueva en tiempo real y no recién al cruzar la línea.
   const liveInt = useMemo(() => {
@@ -484,7 +487,7 @@ function DashboardInner({ sim, flags }) {
                 <h2 className="h4">Tabla de tiempos</h2>
                 <button type="button" className="btn small ghost" aria-pressed={fullTable} onClick={toggleFull}>{fullTable ? 'Tabla simple' : 'Ver todas las columnas'}</button>
               </div>
-              <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={pick} liveLaps={liveLaps} liveTyres={liveTyres} liveInt={liveInt} />
+              <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={pick} liveLaps={liveLaps} liveTyres={liveTyres} liveInt={liveInt} timing={timing} />
             </section>
           </div>
 

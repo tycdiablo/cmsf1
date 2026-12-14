@@ -4,7 +4,7 @@ import { useBase, useStandings, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS, raceLapAt, redFlagNow, pitParkFrac } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS, raceLapAt, redFlagNow, pitParkFrac, timingTower } from '../lib/sim';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import Stints from '../components/Stints';
 import { isLight } from '../lib/format';
@@ -237,7 +237,9 @@ function RaceLive() {
 
   const highlight = useMemo(() => new Set([...follow, ...(me?.team_id ? [me.team_id] : [])]), [follow, me?.team_id]);
 
-  // Torre: orden por progreso en pista
+  // Motor en vivo: el mapa usa dónde está cada auto ahora (no sólo vueltas ya terminadas)
+  const livePos = useLivePositions(sim, phase === 'live');
+  // Torre: en vivo, orden y diferencias por líneas de cronometraje (como en la F1); después, por vueltas completas
   const towerRows = useMemo(() => {
     if (!sim) return [];
     const states = carStates(byDriver, phase === 'post' ? Infinity : simT, gridIds);
@@ -250,7 +252,7 @@ function RaceLive() {
     // Diferencias en vivo: distancia en pista × vuelta típica (se actualiza todo el tiempo)
     const lapT = typicalLap(byDriver);
     const lead = sorted[0];
-    return sorted.map((s, i) => {
+    const rows = sorted.map((s, i) => {
       const prev = sorted[i - 1];
       const finished = s.status === 'fin' && lead?.status === 'fin';
       const gapMs = finished ? (s.last.total_ms + s.last.pen_ms) - (lead.last.total_ms + lead.last.pen_ms) : (lead.progress - s.progress) * lapT;
@@ -260,9 +262,15 @@ function RaceLive() {
       const lapsDownInt = !prev ? 0 : finished && prev.status === 'fin' ? Math.max(0, (prev.last?.lap ?? 0) - (s.last?.lap ?? 0)) : Math.floor(prev.progress - s.progress);
       return { ...s, pos: i + 1, total, pen: s.row?.pen_ms ?? 0, gapMs, intMs, lapsDown, lapsDownInt };
     });
-  }, [byDriver, simT, phase, gridIds, total]);
-  // Motor en vivo: el mapa usa dónde está cada auto ahora (no sólo vueltas ya terminadas)
-  const livePos = useLivePositions(sim, phase === 'live');
+    const timing = phase === 'live' ? timingTower(livePos, byDriver, simT) : null;
+    if (!timing || !timing.size) return rows;
+    // Orden y diferencias reales de cronometraje; si a alguno le falta un dato, se queda con el cálculo de antes
+    return [...rows].sort((a, c) => (timing.get(a.id)?.pos ?? 99) - (timing.get(c.id)?.pos ?? 99)).map((r, i) => {
+      const x = timing.get(r.id);
+      if (!x || x.out) return { ...r, pos: i + 1 };
+      return { ...r, pos: i + 1, gapMs: x.gapMs ?? r.gapMs, intMs: x.intMs ?? r.intMs, lapsDown: x.lapsDown, lapsDownInt: x.lapsDownInt };
+    });
+  }, [byDriver, simT, phase, gridIds, total, livePos]);
   const mapCars = useMemo(() => {
     if (!livePos || !sim) return towerRows;
     const lastSecs = {};
