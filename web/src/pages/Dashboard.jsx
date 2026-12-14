@@ -316,7 +316,15 @@ function DashboardInner({ sim, flags }) {
 
   // ── Para la cámara delantera (se lee cada cuadro, sin renderizar React)
   const carsRef = useRef([]);
-  carsRef.current = cars.map((c) => { const tm = timing?.get(c.id); return { id: c.id, frac: c.frac, prog: Math.floor(c.laps ?? 0) + (c.frac ?? 0), kind: c.pit ? 'pit' : c.kind, pos: tm?.pos ?? c.pos,
+  // Prácticas y qualy: la torre del 3D va por mejor vuelta (diferencia con el 1° y con el de adelante)
+  const sessTower = useMemo(() => {
+    if (isRace || t < 0) return null;
+    const best = new Map();
+    for (const r of feed.laps.values()) if (r.total_ms <= t && r.lap_ms && !r.deleted && (best.get(r.driver_id) == null || r.lap_ms < best.get(r.driver_id))) best.set(r.driver_id, r.lap_ms);
+    const lead = best.get(order[0]);
+    return new Map(order.map((id, i) => { const bt = best.get(id), prev = i ? best.get(order[i - 1]) : null; return [id, { pos: i + 1, gapMs: bt != null && lead != null ? bt - lead : undefined, intMs: bt != null && prev != null ? bt - prev : i === 0 && bt != null ? 0 : undefined }]; }));
+  }, [isRace, order, feed.laps, t < 0 ? -1 : Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
+  carsRef.current = cars.map((c) => { const tm = timing?.get(c.id) ?? sessTower?.get(c.id); return { id: c.id, frac: c.frac, prog: Math.floor(c.laps ?? 0) + (c.frac ?? 0), kind: c.pit ? 'pit' : c.kind, pos: tm?.pos ?? c.pos,
     gapMs: tm?.gapMs, intMs: tm?.intMs, down: tm?.lapsDown ?? 0, downInt: tm?.lapsDownInt ?? 0, tyre: liveTyres?.[c.id] }; });
 
   if (base.error) return <div className="wrap section"><ErrorBox error={base.error} /></div>;
