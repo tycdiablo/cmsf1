@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261212000099_suzuka_svg_original.sql`, **pendiente de aplicar en Supabase** junto con la 89, la 90, la 91, la 92, la 93, la 94, la 95, la 96, la 97 y la 98).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261214000106_sepang_trazado_modelo.sql`, aplicada; de la 100 a la 106 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -118,6 +118,16 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   `traffic()` trabaja con el lugar lateral absoluto (no se superponen aunque la trazada vaya pegada al borde; 10×
   menos superposiciones), el que viene más rápido se abre antes y el de adelante tapa. Personalizar: botones de arriba
   y botón del minimapa ocultables (⚙ en el mapa), torre por defecto angosta con abreviaturas, edición con el dedo.
+
+- **Sepang 3D** (14/12): modelo nuevo del usuario (`public/tracks/sepang.glb`, 10,5 MB, crédito CC BY 4.0 en `tracks.json`),
+  trazado rehecho sobre el asfalto (mig 106, aplicada). Logos de marcas reales tapados con el de CM'S F1.
+- **Silly season** (mig 105, aplicada): `driver_moves`, lo cargan los admins desde Mercado → "Registrar un movimiento".
+  No mueve plata ni cambia el equipo del piloto.
+- **Mi equipo → Unidad de potencia** (`PowerUnitBlock` en `TeamManager.jsx`): proveedor, unidades usadas vs `pu_limit`,
+  confiabilidad y riesgo de rotura por carrera. `pu_grid_penalty` existe en settings pero NO se aplica en ningún lado.
+- **Muro y telemetría al ritmo de la transmisión**: `web/src/lib/liveWall.js` (`useLiveWall`) interpola batería, frenos
+  y desgaste dentro de cada sector. `timeToDist` (`lib/telemetry.js`) pone acelerador/freno donde van las curvas.
+  El seguidor del 3D (`carMotion.follow`) corrige como mucho ±20 % (antes metía aceleradas que parecían pasar 3 autos).
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
