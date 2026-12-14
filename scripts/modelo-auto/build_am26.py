@@ -6,7 +6,7 @@
 #    espejos, cámara), halo. Sin livery cargada usan los colores del equipo.
 #  · Gomas: flanco con el color del compuesto (tyre_sidewall, una textura por compuesto) y banda de rodadura.
 #  · Saca los logos de marcas de las llantas.
-import sys, os, io, json, struct, math
+import sys, os, io, json, struct, math, re
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'circuito-3d'))
@@ -35,6 +35,9 @@ for ni, n in enumerate(j['nodes']):
         wn = (Rn @ nor.T).T; wn /= np.maximum(np.linalg.norm(wn, axis=1, keepdims=True), 1e-12)
         if np.linalg.det(M[:3, :3]) < 0: idx = idx[:, ::-1]
         fm = final_mat(me['name'], mname)
+        # Ruedas: cada una va aparte (nodo propio en su eje) para que la web la haga girar y doblar
+        cm = re.search(r'_(fl|fr|bl|br)(?:_|$)', me['name']) if me['name'].startswith(('wheel_', 'x0_tyre_', 'disc_')) else None
+        if cm: fm = f'{fm}@{cm.group(1)}'
         g = groups.setdefault(fm, {'P': [], 'N': [], 'U': [], 'I': [], 'n': 0, 'src': mi})
         g['P'].append(wp); g['N'].append(wn); g['U'].append(uv); g['I'].append(idx + g['n']); g['n'] += len(wp)
 for g in groups.values():
@@ -215,33 +218,47 @@ def add_img(data, mt):
 PBR = {'paint_primary': ([1, 1, 1, 1], 0.3, 0.35), 'paint_secondary': ([1, 1, 1, 1], 0.3, 0.35), 'halo': ([0.08, 0.08, 0.09, 1], 0.2, 0.45), 'halo_hoop': ([0.08, 0.08, 0.09, 1], 0.2, 0.45),
        'tyre_sidewall': ([1, 1, 1, 1], 0.0, 0.85), 'tyre_tread': ([1, 1, 1, 1], 0.0, 0.92), 'disc': ([0.25, 0.25, 0.27, 1], 0.6, 0.5)}
 tyre_tex = None
-for name, g in sorted(groups.items()):
-    if name in PBR:
-        col, met, rough = PBR[name]; mat = {'name': 'halo' if name == 'halo_hoop' else name, 'pbrMetallicRoughness': {'baseColorFactor': col, 'metallicFactor': met, 'roughnessFactor': rough}}
-        if name == 'tyre_sidewall':
-            tb = io.BytesIO(); Image.open(os.path.join(OUT, 'tyre-M.jpg')).save(tb, 'JPEG', quality=85)
-            mat['pbrMetallicRoughness']['baseColorTexture'] = {'index': add_img(tb.getvalue(), 'image/jpeg')}
-        if name == 'tyre_tread':
-            mat['pbrMetallicRoughness']['baseColorTexture'] = {'index': add_img(tbuf.getvalue(), 'image/jpeg')}
+mat_index = {}
+wheel_prims = {}
+for gname, g in sorted(groups.items()):
+    name, _, corner = gname.partition('@')
+    if name in mat_index:
+        mi_ = mat_index[name]
     else:
-        src = j['materials'][g['src']]; pb = src.get('pbrMetallicRoughness', {})
-        mat = {'name': name, 'pbrMetallicRoughness': {'metallicFactor': 0.0 if 'carbon' not in name else 0.15, 'roughnessFactor': 0.55 if 'carbon' in name else 0.7}}
-        if pb.get('baseColorFactor'): mat['pbrMetallicRoughness']['baseColorFactor'] = pb['baseColorFactor']
-        tx = texture_for(g['src'])
-        if tx: mat['pbrMetallicRoughness']['baseColorTexture'] = {'index': add_img(*tx)}
-        if name == 'glass': mat['alphaMode'] = 'BLEND'
-    if name in ('paint_primary', 'paint_secondary', 'halo', 'halo_hoop', 'glass'): mat['doubleSided'] = True
-    materials.append(mat)
+      if name in PBR:
+          col, met, rough = PBR[name]; mat = {'name': 'halo' if name == 'halo_hoop' else name, 'pbrMetallicRoughness': {'baseColorFactor': col, 'metallicFactor': met, 'roughnessFactor': rough}}
+          if name == 'tyre_sidewall':
+              tb = io.BytesIO(); Image.open(os.path.join(OUT, 'tyre-M.jpg')).save(tb, 'JPEG', quality=85)
+              mat['pbrMetallicRoughness']['baseColorTexture'] = {'index': add_img(tb.getvalue(), 'image/jpeg')}
+          if name == 'tyre_tread':
+              mat['pbrMetallicRoughness']['baseColorTexture'] = {'index': add_img(tbuf.getvalue(), 'image/jpeg')}
+      else:
+          src = j['materials'][g['src']]; pb = src.get('pbrMetallicRoughness', {})
+          mat = {'name': name, 'pbrMetallicRoughness': {'metallicFactor': 0.0 if 'carbon' not in name else 0.15, 'roughnessFactor': 0.55 if 'carbon' in name else 0.7}}
+          if pb.get('baseColorFactor'): mat['pbrMetallicRoughness']['baseColorFactor'] = pb['baseColorFactor']
+          tx = texture_for(g['src'])
+          if tx: mat['pbrMetallicRoughness']['baseColorTexture'] = {'index': add_img(*tx)}
+          if name == 'glass': mat['alphaMode'] = 'BLEND'
+      if name in ('paint_primary', 'paint_secondary', 'halo', 'halo_hoop', 'glass'): mat['doubleSided'] = True
+      materials.append(mat); mi_ = len(materials) - 1; mat_index[name] = mi_
+    if corner:
+        # centro de la rueda (de la goma) y vértices relativos a ese centro
+        tg = groups.get(f'tyre_tread@{corner}', g)['P']
+        cen = (tg.min(0) + tg.max(0)) / 2          # el eje de la rueda: centro de la banda de rodadura
+        g['P'] = g['P'] - cen; wheel_prims.setdefault(corner, {'c': cen, 'p': []})
     P = g['P'].astype(np.float32); Nn = g['N'].astype(np.float32); U = g['U'].astype(np.float32); I = g['I'].ravel()
     I = I.astype(np.uint32 if len(P) > 65535 else np.uint16)
     a_p = len(accs); accs.append({'bufferView': add(P.tobytes(), 34962), 'componentType': 5126, 'count': len(P), 'type': 'VEC3', 'min': P.min(0).tolist(), 'max': P.max(0).tolist()})
     a_n = len(accs); accs.append({'bufferView': add(Nn.tobytes(), 34962), 'componentType': 5126, 'count': len(P), 'type': 'VEC3'})
     a_u = len(accs); accs.append({'bufferView': add(U.tobytes(), 34962), 'componentType': 5126, 'count': len(P), 'type': 'VEC2'})
     a_i = len(accs); accs.append({'bufferView': add(I.tobytes(), 34963), 'componentType': 5125 if I.dtype == np.uint32 else 5123, 'count': len(I), 'type': 'SCALAR'})
-    prims.append({'attributes': {'POSITION': a_p, 'NORMAL': a_n, 'TEXCOORD_0': a_u}, 'indices': a_i, 'material': len(materials) - 1})
+    prim = {'attributes': {'POSITION': a_p, 'NORMAL': a_n, 'TEXCOORD_0': a_u}, 'indices': a_i, 'material': mi_}
+    (wheel_prims[corner]['p'] if corner else prims).append(prim)
 while len(buf) % 4: buf.append(0)
 gl = {'asset': {'version': '2.0', 'generator': "CM'S F1 (build_am26.py)", 'copyright': 'AM26 - F1 25/F1 2026 DLC, subido a Sketchfab por DeX'},
-      'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'name': 'am26', 'mesh': 0}], 'meshes': [{'name': 'am26', 'primitives': prims}],
+      'scene': 0, 'scenes': [{'nodes': [0]}],
+      'nodes': [{'name': 'am26', 'mesh': 0, 'children': list(range(1, 1 + len(wheel_prims)))}] + [{'name': f'wheel_{k}', 'mesh': 1 + n, 'translation': [float(x) for x in w['c']]} for n, (k, w) in enumerate(sorted(wheel_prims.items()))],
+      'meshes': [{'name': 'am26', 'primitives': prims}] + [{'name': f'wheel_{k}', 'primitives': w['p']} for k, w in sorted(wheel_prims.items())],
       'materials': materials, 'textures': textures, 'images': images, 'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}],
       'accessors': accs, 'bufferViews': views_, 'buffers': [{'byteLength': len(buf)}]}
 js = json.dumps(gl, separators=(',', ':')).encode()
