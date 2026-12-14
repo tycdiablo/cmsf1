@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261214000106_sepang_trazado_modelo.sql`, aplicada; de la 100 a la 106 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261214000107_ajustes_trazada_3d.sql`, aplicada; de la 100 a la 107 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -128,6 +128,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Muro y telemetría al ritmo de la transmisión**: `web/src/lib/liveWall.js` (`useLiveWall`) interpola batería, frenos
   y desgaste dentro de cada sector. `timeToDist` (`lib/telemetry.js`) pone acelerador/freno donde van las curvas.
   El seguidor del 3D (`carMotion.follow`) corrige como mucho ±20 % (antes metía aceleradas que parecían pasar 3 autos).
+
+- **Arreglar la trazada 3D desde la página** (mig 107, aplicada): tabla `track_3d_tweaks` (slug → `data` jsonb; lee
+  cualquiera, guarda sólo admin). En `/laboratorio-3d` → "Arreglar la trazada 3D de este circuito": apagar el modelo,
+  margen de la trazada al borde, mover/girar/escalar el modelo y tramos (% de la vuelta) donde se corre el eje o la
+  trazada. `Map3D` los lee al cargar (prop `tweaks` para probar sin guardar); `buildDrive(..., { margin, bias })`.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

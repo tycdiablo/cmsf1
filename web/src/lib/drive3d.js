@@ -9,14 +9,17 @@ import { solveLap, lapTime, decOf, VMAX } from './telemetry';
  *    en las curvas y más rápido en las rectas según esa velocidad. Los tiempos de vuelta y de sector no cambian.
  * P: puntos del eje de la pista (THREE.Vector3, cerrados, a igual distancia), Lm: largo en metros.
  */
-export function buildDrive(P, Lm, halfRoad, baseLapMs) {
+export function buildDrive(P, Lm, halfRoad, baseLapMs, opts = {}) {
   const N = P.length, ds = Lm / N;
   const T = P.map((_, i) => P[(i + 1) % N].clone().sub(P[(i - 1 + N) % N]).setY(0).normalize());
   const nx = T.map((t) => -t.z), nz = T.map((t) => t.x);
   // Trazada de mínima curvatura: descenso de gradiente proyectado sobre la energía de curvatura (segunda diferencia de
   // la posición), en varias escalas, dentro del asfalto con 1 m de margen (medio auto). Abre antes de la curva, toca el
   // vértice y sale abierto; en Montreal es ~3 s por vuelta más rápida que la versión anterior (que casi seguía el eje).
-  const limAt = (i) => Math.max(0, (Array.isArray(halfRoad) ? halfRoad[i] : halfRoad) - 1.0);
+  // opts.margin: metros entre la trazada y el borde (ajustable desde el Laboratorio 3D); opts.bias: corrimiento a mano
+  // de la trazada por punto (tramos ajustados por un admin), se suma después de calcularla y se re-acota al asfalto.
+  const margin = Number.isFinite(opts.margin) ? Math.max(0, opts.margin) : 1.0;
+  const limAt = (i) => Math.max(0, (Array.isArray(halfRoad) ? halfRoad[i] : halfRoad) - margin);
   const o = new Float64Array(N);
   const ax = new Float64Array(N), az = new Float64Array(N);
   for (const h of [16, 8, 4, 2, 1]) {
@@ -40,6 +43,7 @@ export function buildDrive(P, Lm, halfRoad, baseLapMs) {
     const src = off;
     off = src.map((_, i) => { let x = 0; for (let j = -2; j <= 2; j++) x += src[(i + j + N) % N]; const lim = limAt(i); return Math.max(-lim, Math.min(lim, x / 5)); });
   }
+  if (opts.bias) off = off.map((x, i) => { const lim = limAt(i); return Math.max(-lim, Math.min(lim, x + (opts.bias[i] || 0))); });
   // Curvatura de la trazada
   const Q = P.map((p, i) => new THREE.Vector3(p.x + nx[i] * off[i], p.y, p.z + nz[i] * off[i]));
   const k = Math.max(1, Math.round(12 / ds));

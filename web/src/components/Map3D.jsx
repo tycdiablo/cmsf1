@@ -9,6 +9,7 @@ import { makeFollower, follow, makeTrack, trackAt, traffic } from '../lib/carMot
 import { buildDrive, gearRpm, GEAR_LO } from '../lib/drive3d';
 import { EngineAudio } from '../lib/engineSound';
 import { trackFor, trackPoint } from '../lib/track';
+import { supabase } from '../lib/supabase';
 import { F1LeaderboardHud } from '../huds/F1LeaderboardHud';
 import { HaloTelemetryHud } from '../huds/HaloTelemetryHud';
 import { F1CircularDialHud } from '../huds/F1CircularDialHud';
@@ -119,6 +120,30 @@ const pixelRatioFor = (q) => { const d = window.devicePixelRatio || 1; return q 
 // Circuitos cargados con otro nombre en la base (mismo trazado)
 const TRACK_ALIAS = { montreal: 'gilles-villeneuve' };
 
+/**
+ * Ajustes a mano de un tramo (tabla track_3d_tweaks, Laboratorio 3D): cada tramo va de `from` a `to` (% de la vuelta,
+ * puede cruzar la meta) y corre el eje (`axis`) o la trazada (`line`) tantos metros (+ = a la derecha del sentido de
+ * marcha, − = a la izquierda), con 30 m de transición suave en cada punta.
+ */
+function sectionBias(sections, key, N, Lm) {
+  if (!Array.isArray(sections)) return null;
+  const out = new Float64Array(N); let any = false;
+  for (const sct of sections) {
+    const d = Number(sct?.[key]);
+    const a = Number(sct?.from) / 100, b = Number(sct?.to) / 100;
+    if (!d || !(a >= 0 && a <= 1 && b >= 0 && b <= 1)) continue;
+    let len = b - a; if (len <= 0) len += 1;
+    const ramp = Math.min(len / 2, 30 / Lm);
+    for (let i = 0; i < N; i++) {
+      let u = i / N - a; if (u < 0) u += 1;
+      if (u > len) continue;
+      const w = ramp > 0 ? Math.min(1, u / ramp, (len - u) / ramp) : 1;
+      out[i] += d * (0.5 - 0.5 * Math.cos(Math.PI * w)); any = true;
+    }
+  }
+  return any ? out : null;
+}
+
 const wrapD = (d, L) => ((((d + L / 2) % L) + L) % L) - L / 2;
 
 // Código de 3 letras del piloto para los HUD
@@ -130,7 +155,7 @@ const nameAs = (d, mode) => (mode === 'completo' ? d?.name ?? '' : mode === 'ape
 // Lugares de los HUD que se pueden mover y escalar (en % del recuadro del mapa)
 const SLOTS = { tower: 'Torre', halo: 'Halo (onboard)', dial: 'Velocímetro', fastest: 'Vuelta rápida', radio: 'Radio', plate: 'Placa del piloto' };
 
-export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps }) {
+export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps, tweaks }) {
   const box = useRef(null);
   const hudName = useRef(null);
   const hudSub = useRef(null);
@@ -423,10 +448,19 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     let disposed = false;
     const loaded = [];
     if (circuitSlug) {
-      fetch('/tracks/tracks.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((list) => {
+      // Ajustes hechos por un admin desde la página (Laboratorio 3D); el laboratorio pasa los suyos para probarlos
+      const twP = tweaks !== undefined ? Promise.resolve(tweaks)
+        : Promise.resolve(supabase.from('track_3d_tweaks').select('data').eq('slug', circuitSlug).maybeSingle()).then((r) => r?.data?.data ?? null, () => null);
+      Promise.all([fetch('/tracks/tracks.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})), twP]).then(([list, tw0]) => {
+        const tw = tw0 && typeof tw0 === 'object' ? tw0 : {};
+        const margin = tw.margin !== '' && tw.margin != null && Number.isFinite(Number(tw.margin)) ? Number(tw.margin) : undefined;
+        const dOpts = () => ({ margin, bias: sectionBias(tw.sections, 'line', N, Lm) });
         const e = list?.[circuitSlug] ?? list?.[TRACK_ALIAS[circuitSlug]];
-        // Si el trazado cambió desde que se alineó el modelo, no se usa (quedaría corrido)
-        if (!e || disposed || (e.path_len && Math.abs(len - e.path_len) / e.path_len > 0.01)) return;
+        // Si el trazado cambió desde que se alineó el modelo, no se usa (quedaría corrido); un admin también lo puede apagar
+        if (!e || disposed || tw.model === false || (e.path_len && Math.abs(len - e.path_len) / e.path_len > 0.01)) {
+          if (!disposed && (margin != null || tw.sections?.length)) { drive = buildDrive(P, Lm, HW, baseLapMs, dOpts()); rebuildTrack(); buildLine(); }
+          return;
+        }
         setCirc({ status: 'cargando', credit: e.credit, mb: e.size_mb });
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
@@ -442,7 +476,16 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
             top = new THREE.Group(); top.add(holder);
             top.rotation.y = e.fix.rot ?? 0; top.scale.setScalar(e.fix.s ?? 1); top.position.set(e.fix.tx ?? 0, e.fix.ty ?? 0, e.fix.tz ?? 0);
           }
-          scene.add(top); loaded.push(top);
+          // Ajuste de un admin: girar/escalar alrededor del centro del circuito y mover (en metros)
+          let root = top;
+          const fx = tw.fix ?? {};
+          if (Number(fx.rot) || (Number(fx.s) && Number(fx.s) !== 1) || Number(fx.x) || Number(fx.y) || Number(fx.z)) {
+            const piv = new THREE.Group(); piv.position.set(-center.x, 0, -center.z); piv.add(top);
+            root = new THREE.Group(); root.add(piv);
+            root.position.set(center.x + (Number(fx.x) || 0), Number(fx.y) || 0, center.z + (Number(fx.z) || 0));
+            root.rotation.y = ((Number(fx.rot) || 0) * Math.PI) / 180; root.scale.setScalar(Number(fx.s) || 1);
+          }
+          scene.add(root); loaded.push(root);
           // Alturas del asfalto a lo largo de la vuelta
           const H = e.heights ?? [];
           const Hm = e.heights_m ?? []; // alturas ya en metros (medidas sobre el modelo alineado)
@@ -456,13 +499,20 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
             for (let i = 0; i < N; i++) { const o = res(e.center_off, i); P[i].x += nrm[i][0] * o; P[i].z += nrm[i][1] * o; if (e.pit_lat != null) pitLat[i] = e.pit_lat - o; }
             for (let i = 0; i < N; i++) T[i].copy(P[(i + 1) % N]).sub(P[(i - 1 + N) % N]).setY(0).normalize();
           } else if (e.pit_lat != null) pitLat.fill(e.pit_lat);
+          // Tramos donde un admin corrió el eje (los bordes del asfalto se corren con él)
+          const axb = sectionBias(tw.sections, 'axis', N, Lm);
+          if (axb) {
+            const nrm = T.map((t) => [-t.z, t.x]);
+            for (let i = 0; i < N; i++) { P[i].x += nrm[i][0] * axb[i]; P[i].z += nrm[i][1] * axb[i]; pitLat[i] -= axb[i]; }
+            for (let i = 0; i < N; i++) T[i].copy(P[(i + 1) % N]).sub(P[(i - 1 + N) % N]).setY(0).normalize();
+          }
           if (e.half_width?.length) for (let i = 0; i < N; i++) HW[i] = res(e.half_width, i);
-          drive = buildDrive(P, Lm, HW, baseLapMs);
+          drive = buildDrive(P, Lm, HW, baseLapMs, dOpts());
           // Bordes reales del asfalto: la trazada se acota entre ellos (nunca por afuera)
           if (e.edge_lo?.length && e.edge_hi?.length && e.center_off?.length) {
             edgeRef.current = { lo: e.edge_lo, hi: e.edge_hi, cen: e.center_off };
             for (let i2 = 0; i2 < N; i2++) {
-              const c0 = res(e.center_off, i2), lo = res(e.edge_lo, i2) + 0.9, hi = res(e.edge_hi, i2) - 0.9;
+              const mg = (margin ?? 1) * 0.9, c0 = res(e.center_off, i2), lo = res(e.edge_lo, i2) + mg, hi = res(e.edge_hi, i2) - mg;
               if (hi > lo) drive.off[i2] = Math.max(lo, Math.min(hi, c0 + drive.off[i2])) - c0;
             }
           }
@@ -475,7 +525,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
             const re = new RegExp(e.clear.mat, 'i'), lim2 = (e.clear.m ?? 3.5) ** 2, cell = 12, grid = new Map();
             P.forEach((pp, i) => { const key = `${Math.floor(pp.x / cell)},${Math.floor(pp.z / cell)}`; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(i); });
             const near = (x, z) => { const cx = Math.floor(x / cell), cz = Math.floor(z / cell); for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const i of grid.get(`${cx + dx},${cz + dz}`) ?? []) { const a = P[i], b = P[(i + 1) % N]; const vx = b.x - a.x, vz = b.z - a.z, L2 = vx * vx + vz * vz || 1; const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / L2)); if ((a.x + vx * t - x) ** 2 + (a.z + vz * t - z) ** 2 < lim2) return true; } return false; };
-            top.updateMatrixWorld(true);
+            root.updateMatrixWorld(true);
             const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
             top.traverse((o) => {
               if (!o.isMesh) return;
@@ -493,7 +543,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           }
           if (e.ground) ground.material.color.set(e.ground);
           // El piso del mapa va por debajo del modelo (si no, tapa el asfalto cuando el modelo está más abajo de 0)
-          const mb = new THREE.Box3().setFromObject(top);
+          const mb = new THREE.Box3().setFromObject(root);
           if (Number.isFinite(mb.min.y)) ground.position.y = Math.min(-0.5, mb.min.y - 0.6);
           setCirc({ status: 'listo', credit: e.credit, mb: e.size_mb });
         }, undefined, () => !disposed && setCirc({ status: 'error', credit: e.credit }));
