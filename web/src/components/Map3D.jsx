@@ -1126,7 +1126,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           loop.towerAt = now;
           const list = (cr.current ?? []).filter((c) => c.pos != null);
           const hasGaps = list.some((c) => c.gapMs != null || c.intMs != null);
-          const towerOn = pf.tower !== false && list.length > 0 && (hasGaps || box.current?.classList.contains('editing'));
+          const towerOn = pf.tower !== false && list.length > 0; // sin tiempos todavía (arranque de una práctica) igual se ve el orden
           H.board.setVisible(towerOn);
           // Tarjeta de sectores del auto seguido: independiente de la torre
           const tc = list.find((c) => c.id === target);

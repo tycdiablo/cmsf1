@@ -493,9 +493,11 @@ export function normalizeLeaderboardInput(input: LeaderboardInput): NormalizedLe
           gainedLostDirection = 'flat';
         }
       } else if (lapsDown >= 1) {
-        valueText = lapsDown === 1 ? '+1 Lap' : `+${lapsDown} Laps`;
+        valueText = lapsDown === 1 ? '+1 Vuelta' : `+${lapsDown} Vueltas`;
       } else if (displayColumn === 'tyre_age') {
         valueText = `${tyreAgeLaps}V`;
+      } else if (entry.intervalSec == null && entry.gapToLeaderSec == null && displayColumn !== 'gained_lost') {
+        valueText = 'SIN TIEMPO';
       } else if (pos === 1) {
         valueText = displayColumn === 'leader' ? 'Líder' : 'Intervalo';
       } else if (displayColumn === 'leader') {
