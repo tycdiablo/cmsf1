@@ -5,6 +5,9 @@ import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS, raceLapAt, redFlagNow, pitParkFrac, liveTower } from '../lib/sim';
+import RainOverlay from '../components/RainOverlay';
+import RainAlert from '../components/RainAlert';
+import { rainLevel, trackWetness } from '../lib/weather';
 import { buildText, lapSummary, finalSummary, waLink } from '../lib/whatsapp';
 import Stints from '../components/Stints';
 import { isLight } from '../lib/format';
@@ -70,7 +73,7 @@ function Lights({ t }) {
 }
 
 // ───────────────── Mapa 2D
-function TrackMap({ circuit, cars, info, highlight, events, t }) {
+function TrackMap({ circuit, cars, info, highlight, events, t, rain }) {
   const pathRef = useRef(null);
   const [len, setLen] = useState(0);
   const track = useMemo(() => trackFor(circuit), [circuit]);
@@ -87,6 +90,7 @@ function TrackMap({ circuit, cars, info, highlight, events, t }) {
   const start = len ? pathRef.current.getPointAtLength(0) : null;
   return (
     <div className="track-map">
+      <RainOverlay rain={rain} />
       <svg viewBox={track.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`}>
         <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
         <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
@@ -160,7 +164,7 @@ function Conditions({ wx, lap, total, flag }) {
         <div><dt>Pista</dt><dd>{wx?.track_c ?? '—'}°</dd></div>
         <div><dt>Viento</dt><dd>{wx?.wind_kmh ?? '—'}<small> km/h {dir}</small></dd></div>
         <div><dt>Humedad</dt><dd>{wx?.humidity ?? '—'}%</dd></div>
-        <div><dt>Lluvia</dt><dd>{wx ? (wx.rain > 0 ? 'Llueve' : `${wx.rain_prob}%`) : '—'}</dd></div>
+        <div><dt>Lluvia</dt><dd>{wx ? (wx.rain > 0 ? <>{rainLevel(wx.rain).icon} {rainLevel(wx.rain).label}<small> · pista {trackWetness(wx.wet).toLowerCase()}</small></> : wx.wet > 0.1 ? <>Paró<small> · pista {trackWetness(wx.wet).toLowerCase()}</small></> : `${wx.rain_prob}%`) : '—'}</dd></div>
       </dl>
     </section>
   );
@@ -428,7 +432,8 @@ function RaceLive() {
               <button role="tab" aria-selected={tab === '3d'} className={tab === '3d' ? 'on' : ''} onClick={() => setTab('3d')}>Mapa 3D</button>
             </div>
             {phase === 'live' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
-            {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={simT} /> : (
+            <RainAlert weather={feed.weather} t={simT} />
+            {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={simT} rain={wx?.rain ?? 0} /> : (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
                 {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} totalLaps={total} />}
               </Suspense>

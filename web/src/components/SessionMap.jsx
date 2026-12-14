@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace } from '../lib/sim';
+import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace, sessionBestOrder } from '../lib/sim';
+import RainOverlay from './RainOverlay';
 import { trackFor, trackPoint } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { isLight } from '../lib/format';
@@ -32,7 +33,7 @@ const STATE_LABEL = { out: 'vuelta de salida', fly: 'vuelta lanzada', in: 'vuelt
  * Mapa 2D en vivo de un test: mismo mapa y mismos colores que el de la carrera.
  * Los autos salen y vuelven a boxes en tandas (vuelta de salida → vueltas lanzadas → vuelta de regreso).
  */
-export default function SessionMap({ sim, circuit, info, laps, offset, live, highlight, events }) {
+export default function SessionMap({ sim, circuit, info, laps, offset, live, highlight, events, weather }) {
   const pathRef = useRef(null);
   const [len, setLen] = useState(0);
   const track = useMemo(() => trackFor(circuit), [circuit]);
@@ -93,7 +94,21 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
   // Mapa 3D: lee los autos de esta referencia en cada cuadro
   const [mode, setMode] = useState('2d');
   const cars3d = useRef([]);
-  cars3d.current = [...cars.map((c) => ({ id: c.id, prog: c.progress, kind: c.kind === 'in' ? 'pit' : 'run' })), ...garage.map((id) => ({ id, prog: 0, kind: 'dnf' }))];
+  // Torre y tarjeta de sectores del 3D: orden por mejor vuelta (como la tabla), diferencia con el 1° y con el de adelante
+  const tower = useMemo(() => {
+    const best = new Map(), tyre = new Map(), all = [...laps.values()].filter((r) => r.total_ms <= t);
+    for (const r of all) {
+      if (r.lap_ms && !r.deleted && (best.get(r.driver_id) == null || r.lap_ms < best.get(r.driver_id))) best.set(r.driver_id, r.lap_ms);
+      if (r.tyre) tyre.set(r.driver_id, r.tyre);
+    }
+    const order = sessionBestOrder(all, sim.input.drivers.map((d) => d.id), t);
+    const lead = best.get(order[0]);
+    return new Map(order.map((id, i) => {
+      const b = best.get(id), prev = i ? best.get(order[i - 1]) : null;
+      return [id, { pos: i + 1, gapMs: b != null && lead != null ? b - lead : undefined, intMs: b != null && prev != null ? b - prev : i === 0 && b != null ? 0 : undefined, tyre: tyre.get(id) }];
+    }));
+  }, [laps, sim.id, Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
+  cars3d.current = [...cars.map((c) => ({ id: c.id, prog: c.progress, kind: c.kind === 'in' ? 'pit' : 'run', ...tower.get(c.id) })), ...garage.map((id) => ({ id, prog: 0, kind: 'dnf', ...tower.get(id) }))];
 
   const zoomOn = useFlag('map_zoom');
   const view = useMapView(track.viewBox, dots, zoomOn);
@@ -107,11 +122,12 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       </div>
       {mode === '3d' && (
         <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-          <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions ? 'sector' : 'lap'} events={events} simT={live ? t : null} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} />
+          <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions ? 'sector' : 'lap'} events={events} simT={live ? t : null} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={live && ((weather ?? []).filter((w) => (w.t ?? 0) <= t).at(-1)?.rain ?? 0) > 0} />
           {!live && <p className="faint" style={{ margin: '6px 0 0' }}>Los autos aparecen en pista mientras la sesión está en vivo. Para ver una sesión pasada, abrí su Dashboard (repetición).</p>}
         </Suspense>
       )}
       <div className="track-map" style={mode === '3d' ? { display: 'none' } : undefined}>
+        <RainOverlay rain={live ? (weather ?? []).filter((w) => (w.t ?? 0) <= t).at(-1)?.rain ?? 0 : 0} />
         <svg ref={view.svgRef} {...view.handlers} viewBox={view.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`}>
           <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
           <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />

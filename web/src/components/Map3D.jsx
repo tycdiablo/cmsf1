@@ -343,6 +343,14 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     let drive = buildDrive(P, Lm, HW, baseLapMs);
     // Pista para interpolar con splines (se rehace si se carga el modelo 3D y cambian el eje o la trazada)
     let tr = null;
+    // Altura real del piso del modelo 3D cerca de la pista (grilla de 1 m): el asfalto tiene peralte y los pianos están
+    // más altos que el eje, así que un auto abierto quedaba por debajo (hasta 36 cm en Sepang).
+    let hgrid = null;
+    const floorAt = (x, z, yRef) => {
+      if (!hgrid) return yRef;
+      const h = hgrid.get(`${Math.round(x)},${Math.round(z)}`);
+      return h != null && Math.abs(h - yRef) < 1.5 ? h : yRef;
+    };
     const rebuildTrack = () => { tr = makeTrack(P.map((p) => p.x), P.map((p) => p.y), P.map((p) => p.z), Array.from(drive.off), HW.slice(), Lm); };
     rebuildTrack();
     const resArr = (arr, i) => { const f = (i / N) * arr.length, a = Math.floor(f) % arr.length; return arr[a] + (arr[(a + 1) % arr.length] - arr[a]) * (f - Math.floor(f)); };
@@ -548,6 +556,44 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
               if (keep.length < n) { const ng = g.clone(); ng.setIndex(keep); o.geometry = ng; }
             });
           }
+          // Grilla de alturas: triángulos casi horizontales a menos de (ancho + 4 m) del eje y a ±1,5 m de su altura
+          // (así no se toman puentes ni techos). Para cada celda de 1 m se queda el piso más alto.
+          try {
+            root.updateMatrixWorld(true);
+            const cell = 12, near = new Map();
+            P.forEach((pp, i) => { const key = `${Math.floor(pp.x / cell)},${Math.floor(pp.z / cell)}`; if (!near.has(key)) near.set(key, []); near.get(key).push(i); });
+            const closest = (x, z) => { let bi = -1, bd = 1e18; const cx = Math.floor(x / cell), cz = Math.floor(z / cell); for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (const i of near.get(`${cx + dx},${cz + dz}`) ?? []) { const d = (P[i].x - x) ** 2 + (P[i].z - z) ** 2; if (d < bd) { bd = d; bi = i; } } return [bi, bd]; };
+            const g2 = new Map(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+            root.traverse((o) => {
+              if (!o.isMesh || !o.geometry?.attributes?.position) return;
+              const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count;
+              for (let t = 0; t < n; t += 3) {
+                A.fromBufferAttribute(pos, idx ? idx.getX(t) : t).applyMatrix4(o.matrixWorld);
+                B.fromBufferAttribute(pos, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld);
+                C.fromBufferAttribute(pos, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(o.matrixWorld);
+                const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = C.x - A.x, vy = C.y - A.y, vz = C.z - A.z;
+                const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, nl = Math.hypot(nx, ny, nz);
+                if (!nl || Math.abs(ny) / nl < 0.85) continue;
+                const mx = (A.x + B.x + C.x) / 3, mz = (A.z + B.z + C.z) / 3;
+                const [bi, bd] = closest(mx, mz);
+                if (bi < 0 || bd > (HW[bi] + 4) ** 2 || Math.abs((A.y + B.y + C.y) / 3 - P[bi].y) > 1.5) continue;
+                const x0 = Math.ceil(Math.min(A.x, B.x, C.x) - 0.5), x1 = Math.floor(Math.max(A.x, B.x, C.x) + 0.5);
+                const z0 = Math.ceil(Math.min(A.z, B.z, C.z) - 0.5), z1 = Math.floor(Math.max(A.z, B.z, C.z) + 0.5);
+                if ((x1 - x0) * (z1 - z0) > 4000) continue;
+                const den = vz * ux - vx * uz;
+                for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+                  const px = gx - A.x, pz = gz - A.z;
+                  let u = (px * vz - vx * pz) / den, w = (ux * pz - px * uz) / den;
+                  // celdas del borde del triángulo (a menos de medio metro) también cuentan
+                  if (u < -0.05 || w < -0.05 || u + w > 1.05) continue;
+                  u = Math.max(0, u); w = Math.max(0, w);
+                  const h = A.y + u * uy + w * vy, key = `${gx},${gz}`, old = g2.get(key);
+                  if (old == null || h > old) g2.set(key, h);
+                }
+              }
+            });
+            if (g2.size) hgrid = g2;
+          } catch { /* sin grilla: los autos usan la altura del eje */ }
           if (e.ground) ground.material.color.set(e.ground);
           // El piso del mapa va por debajo del modelo (si no, tapa el asfalto cuando el modelo está más abajo de 0)
           const mb = new THREE.Box3().setFromObject(root);
@@ -833,7 +879,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         if (sm.yaw == null) sm.yaw = yawTo;
         let dy = yawTo - sm.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         sm.yaw += dy * Math.min(1, dt * 14);
-        m.position.set(x, p.y, z);
+        m.position.set(x, floorAt(x, z, p.y) + 0.02, z);
         m.rotation.y = sm.yaw + yawAdd;
         m.visible = true;
         place[r.id] = { p: m.position, tan, s: r.s, i, spd: sm.spd };
@@ -843,7 +889,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         if (seen.has(id)) continue;
         const m = getMesh(id); seen.add(id);
         const { p, tan } = at(pk.s);
-        m.position.set(p.x - tan.z * pk.lat, p.y, p.z + tan.x * pk.lat);
+        { const px2 = p.x - tan.z * pk.lat, pz2 = p.z + tan.x * pk.lat; m.position.set(px2, floorAt(px2, pz2, p.y) + 0.02, pz2); }
         if (pk.yaw == null) pk.yaw = Math.atan2(tan.x, tan.z) + (pk.crash ? 2.4 : 0.3);
         m.rotation.y = pk.yaw; m.visible = true;
         place[id] = { p: m.position, tan, s: pk.s, i: Math.floor((((pk.s / Lm) % 1) + 1) % 1 * N) % N, spd: 0 };

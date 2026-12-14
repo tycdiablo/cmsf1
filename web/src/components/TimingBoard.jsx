@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { rainLevel, trackWetness } from '../lib/weather';
 import { TYRE, fmtMs } from '../lib/sim';
 import { sectorClass } from '../lib/telemetry';
 import { Name } from './ui';
@@ -40,7 +41,7 @@ export function StatusStrip({ events, weather, t, isRace, lap, total, clock }) {
           <div className="lt-card"><small>Asfalto</small><b>{w.track_c}°</b></div>
           <div className="lt-card"><small>Humedad</small><b>{w.humidity}%</b></div>
           <div className="lt-card"><small>Viento</small><b>{w.wind_kmh} km/h <span className="wind" style={{ transform: `rotate(${w.wind_dir}deg)` }} aria-hidden="true">↑</span></b></div>
-          <div className="lt-card"><small>{w.rain > 0 ? 'Lluvia' : 'Prob. lluvia'}</small><b>{w.rain > 0 ? `${w.rain}%` : `${w.rain_prob ?? 0}%`}</b></div>
+          <div className="lt-card"><small>{w.rain > 0 ? 'Lluvia' : w.wet > 0.1 ? 'Pista' : 'Prob. lluvia'}</small><b>{w.rain > 0 ? `${rainLevel(w.rain).icon} ${rainLevel(w.rain).label}` : w.wet > 0.1 ? trackWetness(w.wet) : `${w.rain_prob ?? 0}%`}</b></div>
         </>
       )}
     </div>

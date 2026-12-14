@@ -21,6 +21,7 @@ import { StatusStrip } from '../components/TimingBoard';
 import { circuitForSim } from '../lib/circuit';
 import { useFlag } from '../lib/features';
 import { redPeriods, withReds, segments } from '../lib/sessionClock';
+import RainAlert from '../components/RainAlert';
 
 export const SESSION_LABEL = {
   practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5',
@@ -167,7 +168,7 @@ export default function SessionLive({ sim }) {
         {phase !== 'pre' && phase !== 'anulada' && (
           <div className="grid side">
             <div>
-              {extra.data && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={feed.laps} offset={feed.offset} live={phase === 'live'} highlight={highlight} events={feed.events} />}
+              {extra.data && <SessionMap sim={sim} circuit={extra.data.circuit} info={info} laps={feed.laps} offset={feed.offset} live={phase === 'live'} highlight={highlight} events={feed.events} weather={feed.weather} />}
               {phase === 'live' && (
                 <div className="session-clock">
                   <span>{t >= (cur?.start ?? 0) && t < (cur?.end ?? 0) && clockMode === 'elapsed' ? `${cur.name === 'FP' ? 'Transcurrido' : `${cur.name} · van`}` : clockLabel}</span>
@@ -179,6 +180,7 @@ export default function SessionLive({ sim }) {
                   {segs.length > 1 && <span className="segs">{segs.map((s) => <i key={s.name} className={s.name === cur?.name ? 'on' : t > s.flag ? 'done' : ''}>{s.name}</i>)}</span>}
                 </div>
               )}
+              {phase === 'live' && <RainAlert weather={feed.weather} t={t} />}
               {phase === 'live' && feed.weather?.length > 0 && <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={false} clock={mmss(Math.max(0, t))} />}
               {phase === 'live' && <BossPanel sim={sim} info={info} />}
               {phase === 'live' && <PilotRadio sim={sim} />}
