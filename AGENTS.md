@@ -39,6 +39,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   `select id, session, status from race_sims where status = 'en_vivo';`
 - No hacerse pasar por un admin para aprobar cosas (noticias, cobros): eso lo hace un admin real.
 - El email del usuario es privado.
+- **Confidencialidad entre equipos:** el usuario también es jefe de un equipo. Nunca le muestres datos privados de OTROS
+  equipos (mejoras/I+D, piezas, atributos del auto, estrategias, setups, finanzas, contratos, telemetría privada),
+  aunque lo pida. Cuando haga falta para explicar algo, dar sólo la conclusión general (ej.: "Redonditos tiene más
+  mejoras de rendimiento instaladas"), sin detallar cuáles ni números. Los datos públicos (resultados, tiempos,
+  posiciones, eventos de la transmisión) sí se pueden usar.
 
 ## Estado actual (9/12/2026)
 - Mercado: 24 pilotos libres en subasta (abrió el 8/12 a las 21:00 ARG). Las subastas no tienen cierre automático:
@@ -70,6 +75,9 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Telemetría**: `/telemetria/:simId` (`web/src/pages/Telemetry.jsx` + `components/LineChart.jsx`). Sale del feed en
   vivo (`useFeed`), así que funciona en vivo y después. El desgaste es estimado (vueltas × 70 / vida del compuesto).
 - Sc_v2 (Safety Car sin "teletransporte" ni paradas gratis) ya está en el motor; la carrera 52 quedó anulada.
+  El 13/12 se corrigió: con SC cada auto se acerca al de su misma vuelta (la fila se arma en 1–2 vueltas).
+- **luck_v2** (14/12): la mitad de azar por carrera (forma del día y acierto de setup) en `context()` de `live.js`.
+  Antes equivalía a ~10 puntos de valoración por carrera; ahora ~5. Sólo carreras/sesiones nuevas.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

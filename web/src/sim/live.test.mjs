@@ -372,3 +372,13 @@ for (const session of ['practica1', 'clasificacion']) {
   if (!checked) fail('sc_v2: no encontré ninguna carrera de prueba con Safety Car');
   ok(`sc_v2: con Safety Car la fila se arma detrás del líder (${checked} carreras de prueba)`);
 }
+
+// luck_v2: mismo sorteo, la mitad de azar (forma + setup) — el resto de la carrera no cambia de forma
+{
+  const a = makeInput(16, 8), b = makeInput(16, 8, { input: { features: { luck_v2: true } } });
+  const sa = initState(a, seeds[0]), sb = initState(b, seeds[0]);
+  if (JSON.stringify(Object.keys(sa)) !== JSON.stringify(Object.keys(sb))) fail('luck_v2 cambia el estado');
+  const ra = replay(a, seeds[0], []), rb = replay(b, seeds[0], []);
+  if (!rb.results.length || rb.results.length !== ra.results.length) fail('luck_v2: resultado incompleto');
+  ok('luck_v2: la carrera corre completa con la mitad de azar');
+}
