@@ -108,7 +108,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       return [id, { pos: i + 1, gapMs: b != null && lead != null ? b - lead : undefined, intMs: b != null && prev != null ? b - prev : i === 0 && b != null ? 0 : undefined, tyre: tyre.get(id) }];
     }));
   }, [laps, sim.id, Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
-  cars3d.current = [...cars.map((c) => ({ id: c.id, prog: c.progress, kind: c.kind === 'in' ? 'pit' : 'run', ...tower.get(c.id) })), ...garage.map((id) => ({ id, prog: 0, kind: 'dnf', ...tower.get(id) }))];
+  cars3d.current = [...cars.map((c) => ({ id: c.id, prog: c.progress, kind: c.kind === 'in' ? 'pit' : 'run', ...tower.get(c.id) })), ...garage.map((id) => ({ id, prog: 0, kind: 'garage', ...tower.get(id) }))];
 
   const zoomOn = useFlag('map_zoom');
   const view = useMapView(track.viewBox, dots, zoomOn);
