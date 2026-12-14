@@ -198,7 +198,7 @@ export function outputHash(out) {
 
 // ───────────────────────── Azar por clave ─────────────────────────
 // Mezcla la semilla con claves enteras (piloto, vuelta, sector, motivo) con operaciones de 32 bits exactas.
-const KEY = { prep: 1, wx: 2, lap: 3, ot: 4, pit: 5, inc: 6, flag: 7, txt: 8, quali: 9, plan: 10 };
+const KEY = { prep: 1, wx: 2, lap: 3, ot: 4, pit: 5, inc: 6, flag: 7, txt: 8, quali: 9, plan: 10, react: 11 };
 function mix32(h, k) {
   h = Math.imul(h ^ (k >>> 0), 0x9e3779b1) >>> 0;
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
@@ -370,6 +370,9 @@ function initRace(input, seed) {
     }
   }
   const cars = {};
+  // react_v1 (carreras nuevas): tiempo de reacción en la largada, con su propio azar (no cambia el resto de la carrera).
+  // Mejor piloto, mejor reacción en promedio: ~0,20 s los buenos, ~0,30 s los flojos, entre 0,15 y 0,45 s.
+  const rr = input.features?.react_v1 ? rngFor(seed, KEY.react) : null;
   grid.forEach((id, i) => {
     const c = ctx.cars[id];
     const plan = autoPlan(seed, c, ctx, input);
@@ -381,6 +384,7 @@ function initRace(input, seed) {
       tyre, age: first ? first.age : 0, used: [tyre], ...(bag ? { bag } : {}), pits: 0, plan, stint: 0, pitThisLap: null, out: false, outLap: null, reason: null,
       penMs: 0, warnings: 0, damage: 0, best: null, stuck: 0, rainCall: 0, done: false, finalT: null, pace: 'normal',
       ...(input.features?.tyre_wear && (Array.isArray(input.used_life) || input.features?.race_v2) && first?.age > 0 ? { wear: usedWearIn(input, tyre, first.age, id, ctx.L) } : {}) };
+    if (rr) cars[id].react = Math.round(clamp(0.33 - (c.profile.pace - 50) * 0.0026 + rr.n() * 0.035, 0.15, 0.45) * 1000) / 1000;
   });
   return { v: 9, L: ctx.L, t: 0, seq: 0, grid, cars, flag: { kind: 'verde', untilLap: 0, since: 0 }, red: false,
     fastest: { ms: null, id: null, lap: 0 }, secLast: [null, null, null], cross: {}, leaderLap: 0, finishT: null,
@@ -442,6 +446,14 @@ function advanceRace(state, input, seed, decisions, horizon) {
   const ev = (t, lap, kind, text, extra = {}) => { out.events.push({ seq: S.seq++, t: Math.max(0, Math.round(t)), lap, kind, text, ...extra }); };
   if (S.seq === 0 && horizon >= 0) {
     ev(0, 1, 'start', `¡Luces apagadas y arranca el ${input.race.name}! ${ctx.cars[S.grid[0]].name} larga desde la pole.`);
+    // Análisis de largada: los tres más rápidos en reaccionar y el más lento (react_v1)
+    const re = Object.values(S.cars).filter((c) => c.react != null).sort((a, b) => a.react - b.react);
+    if (re.length) {
+      const nm = (c) => ctx.cars[c.id].name, f = (x) => x.toFixed(3).replace('.', ',');
+      const top = re.slice(0, 3), worst = re.at(-1);
+      ev(1200, 1, 'reaction', `⏱️ Reacción en la largada: ${top.map((c) => `${nm(c)} ${f(c.react)} s`).join(' · ')}. El más lento: ${nm(worst)} ${f(worst.react)} s.`,
+        { drivers: [...top.map((c) => c.id), worst.id], reactions: Object.fromEntries(re.map((c) => [c.id, c.react])) });
+    }
     for (const pen of input.grid_penalties ?? []) ev(0, 1, 'penalty', `🟨 ${ctx.teamName[pen.team_id] ?? 'Un equipo'} larga con ${pen.places} lugares de penalización.`);
   }
   const running = () => Object.values(S.cars).filter((c) => !c.out && !c.done);
@@ -562,7 +574,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
     let lapMs = ctx.base - cc.carDelta - (p.pace - 70) * ctx.k.driver + fuel + TYRES[st.tyre].offset + degMs + cliff
       + wetPenalty(st.tyre, w.wet) + w.wet * 6500 + st.damage + (st.pace === 'push' ? -260 : st.pace === 'conserve' ? 320 : 0);
     let t = lapMs * SECTOR_SPLIT[s] + rng.n() * ctx.k.sigma * (1.5 - p.consistency / 100) * (lap === 1 ? 2.6 : 1) * 0.58;
-    if (lap === 1 && s === 0) t += 2200 + (st.grid - 1) * 55;
+    if (lap === 1 && s === 0) t += 2200 + (st.grid - 1) * 55 + (st.react != null ? (st.react - 0.25) * 1800 : 0); // reacción: 0,1 s tarde ≈ 0,18 s perdidos
     // ── Física (sólo si las entradas de la sesión la traen: input.physics; si no, igual que antes)
     const ph = input.physics;
     st.drs = false;

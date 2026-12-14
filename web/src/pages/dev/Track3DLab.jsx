@@ -46,7 +46,7 @@ export default function Track3DLab() {
       weather: { air_c: 24, track_c: 35, wind_kmh: 5, wind_dir: 90, humidity: 40, rain_prob: 0 },
       teams: teams.map((t) => ({ id: t.id, name: t.name })), drivers,
       cars: teams.map((t, k) => ({ team_id: t.id, power: 40 + k * 3, drag: 50, downforce: 45 + k * 2, grip: 50, efficiency: 50, tyre_wear: 50, reliability: 40, pit_crew: 50 })),
-      features: { race_v2: true, wear_v2: true, tyre_wear: true, sc_v2: true, luck_v2: true },
+      features: { race_v2: true, wear_v2: true, tyre_wear: true, sc_v2: true, luck_v2: true, react_v1: true },
     };
     const out = replay(input, seed, []);
     // Líneas de cronometraje de cada auto (hora en que cruza cada tercio)
