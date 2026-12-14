@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace } from '../lib/sim';
-import { trackFor } from '../lib/track';
+import { trackFor, trackPoint } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { isLight } from '../lib/format';
 import { useFlag } from '../lib/features';
@@ -76,7 +76,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
     if (at) cars.push({ id: d.id, ...at }); else garage.push(d.id);
   }
   const dots = len ? cars.map((c) => {
-    const p = pathRef.current.getPointAtLength((((c.progress % 1) + 1) % 1) * len);
+    const p = trackPoint(pathRef.current, len, c.progress);
     return { ...c, x: p.x, y: p.y };
   }) : [];
   // Los resaltados y los que van lanzados se dibujan arriba

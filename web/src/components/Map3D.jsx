@@ -7,7 +7,7 @@ import { samplePath } from '../lib/telemetry';
 import { resolveCars, HALF_ROAD } from '../lib/physics';
 import { buildDrive, gearRpm } from '../lib/drive3d';
 import { EngineAudio } from '../lib/engineSound';
-import { trackFor } from '../lib/track';
+import { trackFor, trackPoint } from '../lib/track';
 
 /**
  * Mapa 3D de la transmisión: la pista con los monoplazas (cada uno con su livery) y cámaras como en la TV.
@@ -513,7 +513,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
             const el = miniDots.current.get(w.id);
             if (!el) continue;
             seenM.add(w.id);
-            const p = mp.getPointAtLength((((w.s / Lm) % 1) + 1) % 1 * miniLen.current);
+            const p = trackPoint(mp, miniLen.current, w.s / Lm);
             el.setAttribute('cx', p.x.toFixed(1));
             el.setAttribute('cy', p.y.toFixed(1));
             el.style.display = '';
