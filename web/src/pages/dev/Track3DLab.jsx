@@ -58,7 +58,7 @@ export default function Track3DLab() {
       const last = rows.filter((r) => r.status !== 'dnf').at(-1); if (last) L.push([3 * last.lap, last.total_ms]);
       lines.set(d.id, { L, pits: new Set(rows.filter((r, i) => i > 0 && r.tyre_age === 0).map((r) => r.lap)) });
     }
-    const info = Object.fromEntries(drivers.map((d) => { const t = b.team[d.team_id]; const dd = b.driver[d.id]; return [d.id, { ...d, team: t, color: t?.color_primary ?? '#888', code: dd?.code ?? undefined, num: d.number }]; }));
+    const info = Object.fromEntries(drivers.map((d) => { const t = b.team[d.team_id]; const dd = b.driver[d.id]; return [d.id, { ...d, team: t, color: t?.color_primary ?? '#888', code: dd?.code ?? undefined, num: d.number, helmet3d: dd?.helmet_3d_url }]; }));
     return { input, out, lines, info, end: Math.max(...out.laps.map((r) => r.total_ms)) };
   }, [b, circuit, slug, laps, seed]); // eslint-disable-line react-hooks/exhaustive-deps
 

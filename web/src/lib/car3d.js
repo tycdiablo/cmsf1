@@ -41,27 +41,32 @@ export function loadModel(file, yaw) {
 }
 
 /**
- * Casco del piloto (provisorio hasta cargar un modelo de casco): cáscara con los colores del equipo, franja del
- * color secundario y visera oscura. Va en la cabeza del AM26 (se ve en la onboard, como en la tele).
+ * Casco del piloto (/models/helmet.glb, «Helmet Redbull - Max Verstappen» de Maubian, CC BY 4.0, sin su diseño).
+ * La cáscara (helmet_shell) se pinta con la imagen del casco 3D del piloto (drivers.helmet_3d_url, sobre
+ * /models/casco/plantilla-casco.png) o, si no tiene, con el color del equipo. Va en la cabeza del AM26.
  */
-export function addHelmet(root, team) {
+let helmetP = null;
+const loadHelmet = () => (helmetP ??= new Promise((resolve) => loader.load('/models/helmet.glb', (g) => resolve(g.scene), undefined, () => resolve(null))));
+const shellMats = new Map();
+export function addHelmet(root, team, url) {
   if (!root || root.userData.helmet) return;
-  const primary = new THREE.Color(team?.color_primary ?? '#888888');
-  let secondary = team?.color_secondary;
-  if (!secondary || secondary.toLowerCase() === String(team?.color_primary ?? '').toLowerCase()) secondary = contrast(team?.color_primary ?? '#888888');
-  const g = new THREE.Group(); g.name = 'helmet';
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.135, 32, 20), new THREE.MeshStandardMaterial({ color: primary, roughness: 0.3, metalness: 0.15 }));
-  shell.scale.set(1, 0.95, 1.12);
-  const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.018, 10, 40), new THREE.MeshStandardMaterial({ color: new THREE.Color(secondary), roughness: 0.35 }));
-  stripe.rotation.y = Math.PI / 2; stripe.position.y = 0.045; stripe.scale.set(1, 1, 1.05);
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.137, 24, 10, -0.9, 1.8, 1.25, 0.5), new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.1, metalness: 0.6 }));
-  visor.scale.set(1, 0.95, 1.12);
-  g.add(shell, stripe, visor);
-  g.position.set(0, 0.84, 0.02);
-  // el auto ya viene escalado: el casco se agrega en el sistema del auto (metros, trompa +z)
-  const holder = root.getObjectByName('helmet-holder') ?? root;
-  holder.add(g);
   root.userData.helmet = true;
+  loadHelmet().then((model) => {
+    if (!model) return;
+    const h = model.clone(true); h.name = 'helmet';
+    const key = url || `color:${team?.color_primary ?? '#888888'}`;
+    h.traverse((o) => {
+      if (!o.isMesh || o.material?.name !== 'helmet_shell') return;
+      if (!shellMats.has(key)) {
+        const m = o.material.clone();
+        if (url) { m.map = liveryTexture(url); m.color.set('#ffffff'); } else m.color.set(team?.color_primary ?? '#888888');
+        shellMats.set(key, m);
+      }
+      o.material = shellMats.get(key);
+    });
+    h.position.set(0, 0.84, 0.02);
+    root.add(h);
+  });
 }
 
 /**

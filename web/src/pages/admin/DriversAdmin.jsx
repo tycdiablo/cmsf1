@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useBase } from '../../lib/data';
 import { slugify } from '../../lib/format';
@@ -8,7 +8,9 @@ import { ATTRS, computeAttrs } from '../../lib/attrs';
 import { ai } from '../../lib/ai';
 import { useFlag } from '../../lib/features';
 
-const EMPTY = { name: '', number: '', code: '', nationality: '', team_id: '', rating: 70, photo_url: null, helmet_url: null, bio: '', active: true, role_kind: 'titular', confirm_status: 'confirmado', car_slot: '', radio_style: '', principal_team_id: '', attrs: {}, superlicense_points: 0 };
+const CarViewer = lazy(() => import('../../components/CarViewer'));
+
+const EMPTY = { name: '', number: '', code: '', nationality: '', team_id: '', rating: 70, photo_url: null, helmet_url: null, helmet_3d_url: null, bio: '', active: true, role_kind: 'titular', confirm_status: 'confirmado', car_slot: '', radio_style: '', principal_team_id: '', attrs: {}, superlicense_points: 0 };
 
 export default function DriversAdmin() {
   const base = useBase();
@@ -25,7 +27,7 @@ export default function DriversAdmin() {
     const row = clean({
       name: edit.name.trim(), number: edit.number === '' ? null : Number(edit.number), code: edit.code ? edit.code.toUpperCase() : null,
       nationality: edit.nationality, team_id: edit.team_id ? Number(edit.team_id) : null, rating: Number(edit.rating),
-      photo_url: edit.photo_url, helmet_url: edit.helmet_url, bio: edit.bio, active: edit.active,
+      photo_url: edit.photo_url, helmet_url: edit.helmet_url, helmet_3d_url: edit.helmet_3d_url, bio: edit.bio, active: edit.active,
       role_kind: edit.role_kind, confirm_status: edit.confirm_status, car_slot: edit.car_slot ? Number(edit.car_slot) : null, radio_style: edit.radio_style,
       principal_team_id: edit.principal_team_id ? Number(edit.principal_team_id) : null,
       attrs: Object.fromEntries(Object.entries(edit.attrs ?? {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, Number(v)])),
@@ -100,6 +102,20 @@ export default function DriversAdmin() {
           </Field>
           <ImageInput id="dph" label="Foto" value={edit.photo_url} onChange={set('photo_url')} folder="drivers" />
           <ImageInput id="dhel" label="Casco" value={edit.helmet_url} onChange={set('helmet_url')} folder="helmets" />
+          <fieldset className="livery3d">
+            <legend>Casco 3D</legend>
+            <p className="faint" style={{ margin: '0 0 8px', fontSize: '0.85rem' }}>
+              1) Bajá la <a href="/models/casco/plantilla-casco.png" download>plantilla del casco</a> (o la <a href="/models/casco/casco-base.png" download>base sin líneas</a>).
+              2) Pintá lo blanco sin cambiar el tamaño (2048 × 2048) ni mover las piezas: la mitad de arriba de la imagen es el lado derecho del casco y la de abajo el izquierdo; las tiras de la derecha son los bordes.
+              3) Subila acá y mirá cómo queda. Sin imagen, el casco va con el color del equipo.
+            </p>
+            <ImageInput id="dhel3" label="Imagen del casco 3D (PNG o JPG, 2048 × 2048)" value={edit.helmet_3d_url} onChange={set('helmet_3d_url')} folder="helmets-3d" />
+            {edit.helmet_3d_url && (
+              <Suspense fallback={<p className="faint">Cargando el visor…</p>}>
+                <CarViewer team={b.team[edit.team_id] ?? null} helmetUrl={edit.helmet_3d_url} height={240} />
+              </Suspense>
+            )}
+          </fieldset>
           <Field id="dbio" label="Biografía"><textarea id="dbio" value={edit.bio} onChange={set('bio')} /></Field>
           {edit.id && <div className="btn-row"><button type="button" className="btn small dark" onClick={bio} disabled={s.busy}>Generar biografía con IA</button></div>}
           <div className="form-row">

@@ -171,7 +171,7 @@ function DashboardInner({ sim, flags }) {
     const season = b.season[sim.races.season_id];
     return Object.fromEntries(sim.input.drivers.map((d) => {
       const team = teamIn(b.team[d.team_id], season?.number);
-      return [d.id, { ...d, team, color: team?.color_primary ?? '#888', slug: team?.slug, code: code(d.name) }];
+      return [d.id, { ...d, helmet3d: b.driver[d.id]?.helmet_3d_url, team, color: team?.color_primary ?? '#888', slug: team?.slug, code: code(d.name) }];
     }));
   }, [b, sim.id]);
 

@@ -7,7 +7,7 @@ import { manifest, loadModel, paintLivery, addHelmet } from '../lib/car3d';
  * Usa la livery 3D del equipo (teams.livery_3d_url) o, si no tiene, sus colores.
  * `liveryUrl` permite previsualizar una imagen todavía no guardada (admin).
  */
-export default function CarViewer({ team, liveryUrl, height = 320 }) {
+export default function CarViewer({ team, liveryUrl, helmetUrl, height = 320 }) {
   const box = useRef(null);
   const [err, setErr] = useState(null);
   const [ready, setReady] = useState(false);
@@ -68,7 +68,7 @@ export default function CarViewer({ team, liveryUrl, height = 320 }) {
       if (!model) { setErr('No se pudo cargar el modelo 3D.'); return; }
       const car = model.clone(true);
       paintLivery(car, { ...team, livery_3d_url: liveryUrl ?? team?.livery_3d_url });
-      addHelmet(car, team);
+      addHelmet(car, team, helmetUrl);
       pivot.add(car);
       setReady(true);
     });
@@ -118,7 +118,7 @@ export default function CarViewer({ team, liveryUrl, height = 320 }) {
       window.removeEventListener('resize', resize); document.removeEventListener('fullscreenchange', resize);
       renderer.dispose(); renderer.domElement.remove();
     };
-  }, [team?.id, team?.color_primary, team?.color_secondary, team?.livery_3d_url, liveryUrl, height]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [team?.id, team?.color_primary, team?.color_secondary, team?.livery_3d_url, liveryUrl, helmetUrl, height]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleRef = useRef(null);
   toggleRef.current = toggleFull;

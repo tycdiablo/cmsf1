@@ -228,7 +228,7 @@ function RaceLive() {
       const color = t?.color_primary ?? '#888';
       const words = d.name.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g, '').split(/\s+/);
       const code = (words.length > 1 ? words[words.length - 1] : words[0]).slice(0, 3).toUpperCase();
-      return [d.id, { ...d, team: t, color, light: isLight(color), num: d.number ?? code.slice(0, 2), code }];
+      return [d.id, { ...d, helmet3d: b.driver[d.id]?.helmet_3d_url, team: t, color, light: isLight(color), num: d.number ?? code.slice(0, 2), code }];
     }));
   }, [sim?.id, b]);
 

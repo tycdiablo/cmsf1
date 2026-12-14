@@ -146,6 +146,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   (`drive3d.js`, también `timeToDist` en `telemetry.js`): antes en Sepang el auto cambiaba ~12 % de velocidad al cruzar
   la línea. Pole real de Sepang (video del usuario): 1:35.130 (S1 24.609, S2 31.505, S3 39.016); `base_lap_s` = 97.
 
+- **Casco 3D** (mig 108, aplicada): `public/models/helmet.glb` («Helmet Redbull - Max Verstappen», Maubian, CC BY 4.0, sin
+  su diseño; `scripts/modelo-auto/build_helmet.py`). `drivers.helmet_3d_url` (Admin → Pilotos → "Casco 3D", plantilla en
+  `public/models/casco/`). Sin imagen va con el color del equipo. Las páginas pasan `helmet3d` en `info`.
+- **Rumbo de los autos**: tangente centrada (medio paso atrás y adelante); en las horquillas de Sepang iban de costado.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

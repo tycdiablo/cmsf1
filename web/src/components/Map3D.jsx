@@ -614,7 +614,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         if (!model) return;
         const clone = model.clone(true);
         paintLivery(clone, d?.team ?? { color_primary: d?.color });
-        addHelmet(clone, d?.team ?? { color_primary: d?.color });
+        addHelmet(clone, d?.team ?? { color_primary: d?.color }, d?.helmet3d);
         m.levels.length = 0; m.clear();
         m.addLevel(clone, 0);
         m.addLevel(far, 140);
@@ -822,11 +822,14 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         }
         const x = p.x - tan.z * latDraw, z = p.z + tan.x * latDraw;
         // Rumbo: la tangente del recorrido real (trazada + desplazamiento lateral unos metros más adelante)
-        const look = Math.max(2.5, Math.min(8, (sm.spd || 30) * 0.08));
-        const q2 = trackAt(tr, sUse + look);
-        const lat2 = latDraw + sm.latV * (look / Math.max(5, sm.spd || 30)) + (latWant(sUse + look, q2.i, q2.off, q2.hw) - want);
-        const x2 = q2.x - q2.tz * lat2, z2 = q2.z + q2.tx * lat2;
-        const yawTo = Math.atan2(x2 - x, z2 - z);
+        // Tangente centrada en el auto (medio paso atrás y medio adelante): exacta en las curvas cerradas; con el punto
+        // sólo adelante, en las horquillas (radio ~15 m) el auto quedaba apuntando hacia adentro, como de costado.
+        const look = Math.max(1.5, Math.min(5, (sm.spd || 30) * 0.05)), vSp = Math.max(5, sm.spd || 30);
+        const q2 = trackAt(tr, sUse + look), q0 = trackAt(tr, sUse - look);
+        const lat2 = latDraw + sm.latV * (look / vSp) + (latWant(sUse + look, q2.i, q2.off, q2.hw) - want);
+        const lat0 = latDraw - sm.latV * (look / vSp) + (latWant(sUse - look, q0.i, q0.off, q0.hw) - want);
+        const x2 = q2.x - q2.tz * lat2, z2 = q2.z + q2.tx * lat2, x0 = q0.x - q0.tz * lat0, z0 = q0.z + q0.tx * lat0;
+        const yawTo = Math.atan2(x2 - x0, z2 - z0);
         if (sm.yaw == null) sm.yaw = yawTo;
         let dy = yawTo - sm.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         sm.yaw += dy * Math.min(1, dt * 14);
