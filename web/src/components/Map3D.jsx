@@ -476,8 +476,8 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       Promise.all([fetch('/tracks/tracks.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})), twP]).then(([list, tw0]) => {
         const tw = tw0 && typeof tw0 === 'object' ? tw0 : {};
         const margin = tw.margin !== '' && tw.margin != null && Number.isFinite(Number(tw.margin)) ? Number(tw.margin) : undefined;
-        const dOpts = () => ({ margin, bias: sectionBias(tw.sections, 'line', N, Lm), soften: SOFTEN[props.current.prefs?.brakes ?? 'normal'] });
         const e = list?.[circuitSlug] ?? list?.[TRACK_ALIAS[circuitSlug]];
+        const dOpts = () => ({ margin, bias: sectionBias(tw.sections, 'line', N, Lm), soften: SOFTEN[props.current.prefs?.brakes ?? 'normal'], speedProfile: e?.speed_kmh });
         // Si el trazado cambió desde que se alineó el modelo, no se usa (quedaría corrido); un admin también lo puede apagar
         if (!e || disposed || tw.model === false || (e.path_len && Math.abs(len - e.path_len) / e.path_len > 0.01)) {
           if (!disposed && (margin != null || tw.sections?.length)) { drive = buildDrive(P, Lm, HW, baseLapMs, dOpts()); rebuildTrack(); buildLine(); }
