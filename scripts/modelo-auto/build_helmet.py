@@ -15,6 +15,8 @@ parts = {}
 for ni, pi, p, wp, tri in prims(j, b):
     nor = acc(j, b, p['attributes']['NORMAL']).astype(np.float64)
     uv = acc(j, b, p['attributes']['TEXCOORD_0']).astype(np.float64)
+    # La cáscara venía con la textura en espejo (lo que se escribía en la plantilla se leía al revés): se da vuelta en u
+    if p['material'] == 0: uv[:, 0] = 1 - uv[:, 0]
     parts[p['material']] = (wp, nor, uv, tri)
 allP = np.vstack([v[0] for v in parts.values()]); mn, mx = allP.min(0), allP.max(0)
 c = (mn + mx) / 2; S = 0.29 / (mx[2] - mn[2])
@@ -62,9 +64,9 @@ def draw(lines):
         for x0, y0, x1, y1 in uk[cnt == 1]: dr.line([(x0, y0), (x1, y1)], fill=(0, 0, 0), width=3)
         try: font = ImageFont.truetype('DejaVuSans-Bold.ttf', 40); small = ImageFont.truetype('DejaVuSans.ttf', 28)
         except Exception: font = small = ImageFont.load_default()
-        dr.text((1230, 1640), 'Mitad de ARRIBA de la imagen:', fill=(255, 210, 0), font=small); dr.text((1230, 1675), 'lado DERECHO del casco', fill=(255, 210, 0), font=font)
-        dr.text((1230, 1760), 'Mitad de ABAJO de la imagen:', fill=(255, 210, 0), font=small); dr.text((1230, 1795), 'lado IZQUIERDO del casco', fill=(255, 210, 0), font=font)
-        dr.text((1230, 1880), "CM'S F1 · Plantilla del casco · blanco = se pinta", fill=(220, 220, 228), font=small)
+        dr.text((60, 1640), 'Mitad de ARRIBA de la imagen:', fill=(255, 210, 0), font=small); dr.text((60, 1675), 'lado DERECHO del casco', fill=(255, 210, 0), font=font)
+        dr.text((60, 1760), 'Mitad de ABAJO de la imagen:', fill=(255, 210, 0), font=small); dr.text((60, 1795), 'lado IZQUIERDO del casco', fill=(255, 210, 0), font=font)
+        dr.text((60, 1880), "CM'S F1 · Plantilla del casco · blanco = se pinta", fill=(220, 220, 228), font=small)
     return img
 draw(True).save(os.path.join(OUT, 'plantilla-casco.png')); draw(False).save(os.path.join(OUT, 'casco-base.png'))
 print('plantillas listas')
