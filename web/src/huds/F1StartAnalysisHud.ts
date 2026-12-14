@@ -72,7 +72,7 @@ export class F1StartAnalysisHud {
 
     this.subtitleEl = document.createElement('div');
     this.subtitleEl.className = 'f1-start-subheader';
-    this.subtitleEl.textContent = 'REACTION TIME';
+    this.subtitleEl.textContent = 'TIEMPO DE REACCIÓN';
 
     this.listEl = document.createElement('div');
     this.listEl.className = 'f1-start-list';
