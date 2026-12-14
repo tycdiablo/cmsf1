@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { useFlag } from '../lib/features';
+import { useLiveWall } from '../lib/liveWall';
 
 const TYRES = { S: ['Blando', '#e10600'], M: ['Medio', '#ffd400'], H: ['Duro', '#f4f4f7'], I: ['Intermedio', '#39b54a'], W: ['Lluvia', '#2b7bd8'] };
 const ERS = { recharge: 'Recargar', balanced: 'Balanceado', attack: 'Ataque' };
@@ -68,7 +69,6 @@ function RaceStrategy({ c, sim, send, busy }) {
 export default function BossPanel({ sim, info }) {
   const { me } = useAuth();
   const on = useFlag('live_engine');
-  const [cars, setCars] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({});
@@ -76,20 +76,9 @@ export default function BossPanel({ sim, info }) {
   const running = sim.live && ['programada', 'en_vivo'].includes(sim.status) && sim.output_hash === 'pendiente';
   const canSee = me && ['jefe', 'admin'].includes(me.role) && !!me.team_id;
 
-  useEffect(() => {
-    if (!running || !canSee) return undefined;
-    let alive = true;
-    const load = async () => {
-      const { data } = await supabase.rpc('live_my_cars', { p_sim: sim.id });
-      if (alive) setCars(data ?? []);
-    };
-    load();
-    const t = setInterval(load, 2500);
-    // Si hay otro muro abierto en la página (dashboard y transmisión), cuando uno manda una orden se actualizan los dos
-    const h = () => load();
-    window.addEventListener('cmsf1-boss-refresh', h);
-    return () => { alive = false; clearInterval(t); window.removeEventListener('cmsf1-boss-refresh', h); };
-  }, [sim.id, running, canSee]);
+  // Datos al ritmo de la transmisión y continuos (batería, frenos y desgaste se interpolan dentro de cada sector)
+  const wall = useLiveWall(sim, running && canSee);
+  const cars = wall.cars;
 
   if (!on || !running || !canSee || !cars?.length) return null;
 
@@ -133,7 +122,8 @@ export default function BossPanel({ sim, info }) {
       <div className="boss-cars">
         {cars.map((c) => {
           const name = info?.[c.driver_id]?.name ?? `#${c.driver_id}`;
-          const wear = c.wear_pct ?? 0;
+          const now = wall.at(c.driver_id) ?? c;
+          const wear = now.wear_pct ?? c.wear_pct ?? 0;
           const fo = f(c.driver_id);
           // Juegos: n = nuevos que quedan, u = vueltas de cada usado, cap/took = cupo de nuevos de esta sesión
           const bag = c.sets?.n ? c.sets : c.sets ? { n: c.sets } : null;
@@ -162,8 +152,8 @@ export default function BossPanel({ sim, info }) {
               </div>
               {(c.battery != null || c.brakes != null) && (
                 <p className="boss-sets">
-                  {c.battery != null && <span title="Batería del ERS">🔋 {c.battery}%{c.ers ? ` · ${ERS[c.ers] ?? c.ers}` : ''}</span>}
-                  {c.brakes != null && <span title="Temperatura de frenos (más de 70 pierde frenada)" style={{ color: c.brakes > 80 ? 'var(--red)' : undefined }}>🛑 Frenos {c.brakes}%</span>}
+                  {c.battery != null && <span title="Batería del ERS"><span className="bar mini" aria-hidden="true"><i style={{ width: `${now.battery ?? 0}%`, background: '#2b7bd8' }} /></span> 🔋 {now.battery}%{now.ers ? ` · ${ERS[now.ers] ?? now.ers}` : ''}</span>}
+                  {c.brakes != null && <span title="Temperatura de frenos (más de 70 pierde frenada)" style={{ color: now.brakes > 80 ? 'var(--red)' : undefined }}><span className="bar mini" aria-hidden="true"><i style={{ width: `${now.brakes ?? 0}%`, background: now.brakes > 80 ? 'var(--red)' : now.brakes > 70 ? '#ffb000' : '#ff8a00' }} /></span> 🛑 Frenos {now.brakes}%</span>}
                   {c.drs && <span>DRS</span>}
                 </p>
               )}

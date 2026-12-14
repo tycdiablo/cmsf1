@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { useFeed, lapsByDriver, fmtMs, TYRE, useLivePositions, liveTower, liveLap, freezeT, BROADCAST_DELAY_MS } from '../lib/sim';
+import { useLiveWall } from '../lib/liveWall';
 import { circuitForSim } from '../lib/circuit';
 import { trackFor } from '../lib/track';
 import { trackProfile, sessionSectors } from '../lib/telemetry';
@@ -99,29 +100,23 @@ function DriverPicker({ ids, picked, setPicked, info, max = 6 }) {
 
 // ───────────── Muro del jefe (sólo sus autos, en vivo)
 function BossWall({ sim, info }) {
-  const [cars, setCars] = useState(null);
-  const hist = useRef(new Map());
-  const [, force] = useState(0);
   const running = ['programada', 'en_vivo'].includes(sim.status) && sim.live;
-  useEffect(() => {
-    if (!running) return undefined;
-    let alive = true;
-    const load = async () => {
-      const { data } = await supabase.rpc('live_my_cars', { p_sim: sim.id });
-      if (!alive) return;
-      setCars(data ?? []);
-      const now = Date.now();
-      for (const c of data ?? []) {
-        const h = hist.current.get(c.driver_id) ?? [];
-        h.push({ t: now, wear: c.wear_pct, bat: c.battery, brk: c.brakes, age: c.age, tyre: c.tyre });
-        hist.current.set(c.driver_id, h.slice(-400));
-      }
-      force((x) => x + 1);
-    };
-    load();
-    const t = setInterval(load, 3000);
-    return () => { alive = false; clearInterval(t); };
-  }, [sim.id, running]);
+  // Al ritmo de la transmisión y continuo (como en la página en vivo)
+  const wall = useLiveWall(sim, running);
+  const cars = wall.cars;
+  const hist = useRef(new Map());
+  const lastSec = useRef(-1);
+  // Una muestra por segundo de transmisión con los valores interpolados (para el gráfico)
+  const sec = Math.floor(wall.t / 1000);
+  if (cars && sec !== lastSec.current) {
+    lastSec.current = sec;
+    for (const c of cars) {
+      const v = wall.at(c.driver_id) ?? c;
+      const h = hist.current.get(c.driver_id) ?? [];
+      h.push({ t: sec, wear: v.wear_pct, bat: v.battery, brk: v.brakes });
+      hist.current.set(c.driver_id, h.slice(-900));
+    }
+  }
   if (!running) return <p className="muted">El muro en vivo funciona mientras la sesión está en vivo. Después, todo el análisis de tus autos está en las otras pestañas (stints, desgaste, paradas y sectores).</p>;
   if (!cars) return <Loading rows={2} />;
   if (!cars.length) return <p className="muted">No hay autos tuyos en esta sesión (o todavía no largó).</p>;
@@ -129,23 +124,24 @@ function BossWall({ sim, info }) {
     <div className="tele-wall">
       {cars.map((c) => {
         const h = hist.current.get(c.driver_id) ?? [];
-        const t0 = h[0]?.t ?? Date.now();
-        const pts = (k) => h.filter((p) => p[k] != null).map((p) => ({ x: Math.round((p.t - t0) / 1000), y: p[k] }));
+        const t0 = h[0]?.t ?? 0;
+        const pts = (k) => h.filter((p) => p[k] != null).map((p) => ({ x: p.t - t0, y: p[k] }));
+        const v = wall.at(c.driver_id) ?? c;
         return (
           <section key={c.driver_id} className="panel pad tele-car" style={{ '--team': info[c.driver_id]?.color }}>
             <h3 className="h4" style={{ marginTop: 0 }}>{info[c.driver_id]?.name}</h3>
             <dl className="tele-gauges">
               <div><dt>Neumático</dt><dd>{c.tyre ? <><i className="tyre-dot" style={{ background: TYRE[c.tyre]?.color }} /> {TYRE[c.tyre]?.name} · {c.age} v</> : '—'}</dd></div>
-              <div><dt>Desgaste</dt><dd><span className="bar"><i style={{ width: `${Math.min(100, c.wear_pct ?? 0)}%`, background: (c.wear_pct ?? 0) > 85 ? '#e10600' : (c.wear_pct ?? 0) > 60 ? '#f5c400' : '#19c26b' }} /></span> {c.wear_pct ?? '—'} %</dd></div>
+              <div><dt>Desgaste</dt><dd><span className="bar"><i style={{ width: `${Math.min(100, v.wear_pct ?? 0)}%`, background: (v.wear_pct ?? 0) > 85 ? '#e10600' : (v.wear_pct ?? 0) > 60 ? '#f5c400' : '#19c26b' }} /></span> {v.wear_pct ?? '—'} %</dd></div>
               <div><dt>Le quedan</dt><dd>{c.laps_left ?? '—'} v</dd></div>
-              <div><dt>Batería</dt><dd>{c.battery ?? '—'} % {c.ers ? <small className="faint">({c.ers})</small> : null}</dd></div>
-              <div><dt>Frenos</dt><dd>{c.brakes != null ? `${c.brakes} %` : '—'}</dd></div>
-              <div><dt>Ritmo</dt><dd>{{ push: 'Atacar', conserve: 'Cuidar', normal: 'Normal' }[c.pace] ?? c.pace}</dd></div>
+              <div><dt>Batería</dt><dd>{v.battery ?? '—'} % {v.ers ? <small className="faint">({{ attack: 'ataque', balanced: 'balanceado', recharge: 'recarga' }[v.ers] ?? v.ers})</small> : null}</dd></div>
+              <div><dt>Frenos</dt><dd>{v.brakes != null ? `${v.brakes} %` : '—'}</dd></div>
+              <div><dt>Ritmo</dt><dd>{{ push: 'Atacar', conserve: 'Cuidar', normal: 'Normal' }[v.pace ?? c.pace] ?? c.pace}</dd></div>
               <div><dt>Paradas</dt><dd>{c.pits}</dd></div>
               <div><dt>Estado</dt><dd>{c.is_out ? 'Afuera' : c.on_track ? 'En pista' : 'En boxes'}{c.box_pending ? ' · entra a boxes' : ''}</dd></div>
             </dl>
             {h.length > 2 && (
-              <LineChart height={170} title="Esta sesión (desde que abriste la página)" xLabel="segundos" yLabel="%" yMin={0} yMax={100}
+              <LineChart height={170} title="Esta sesión (desde que abriste la página, al ritmo de la transmisión)" xLabel="segundos" yLabel="%" yMin={0} yMax={100}
                 series={[
                   { key: 'w', label: 'Desgaste', color: '#e10600', points: pts('wear') },
                   { key: 'b', label: 'Batería', color: '#2b7bd8', points: pts('bat') },

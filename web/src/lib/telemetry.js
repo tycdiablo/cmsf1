@@ -184,6 +184,29 @@ export function telemetryAt(prof, driverId, progress, ratingBoost = 0) {
   return { speed, gear, rpm, throttle, brake, drs: speed > 285 && throttle === 100 };
 }
 
+/**
+ * De fracción de vuelta EN TIEMPO (lo que da la transmisión: lineal dentro de cada sector) a fracción de DISTANCIA
+ * (donde está el auto en el trazado): dentro de cada tercio, el auto pasa más tiempo en las curvas que en las rectas.
+ * Sin esto la frenada y el acelerador se ven corridos respecto de las curvas.
+ */
+export function timeToDist(prof, frac) {
+  if (!prof?.v?.length) return frac;
+  if (!prof._thirds) {
+    const n = prof.v.length;
+    prof._thirds = [0, 1, 2].map((k) => {
+      const a = Math.round((k * n) / 3), b = Math.round(((k + 1) * n) / 3), c = [0];
+      for (let i = a; i < b; i++) c.push(c[c.length - 1] + 1 / prof.v[i % n]);
+      const tot = c[c.length - 1];
+      return { a, b, c: c.map((x) => x / tot), n };
+    });
+  }
+  const whole = Math.floor(frac), f = frac - whole, k = Math.min(2, Math.floor(f * 3)), seg = prof._thirds[k], u = f * 3 - k;
+  let lo = 0, hi = seg.c.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (seg.c[m] <= u) lo = m; else hi = m; }
+  const g = seg.c[hi] > seg.c[lo] ? (u - seg.c[lo]) / (seg.c[hi] - seg.c[lo]) : 0;
+  return whole + (seg.a + lo + g) / seg.n;
+}
+
 /** Curva de velocidad de una vuelta (para el gráfico). */
 export function speedTrace(prof, driverId, n = 120) {
   return Array.from({ length: n }, (_, i) => telemetryAt(prof, driverId, i / n));

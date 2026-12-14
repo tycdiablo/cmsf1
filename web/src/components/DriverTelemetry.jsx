@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
-import { telemetryAt, speedTrace } from '../lib/telemetry';
+import { telemetryAt, speedTrace, timeToDist } from '../lib/telemetry';
 
 /** Telemetría del piloto elegido: velocidad, marcha, RPM, acelerador y freno + curva de velocidad de la vuelta. */
 export default function DriverTelemetry({ prof, driverId, progress, color, moving }) {
   const trace = useMemo(() => speedTrace(prof, driverId, 140), [prof, driverId]);
-  const now = telemetryAt(prof, driverId, progress ?? 0);
-  const p = ((progress ?? 0) % 1 + 1) % 1;
+  // progress viene en fracción de tiempo (la transmisión): se pasa a distancia para que la frenada caiga en la curva
+  const dist = timeToDist(prof, ((progress ?? 0) % 1 + 1) % 1);
+  const now = telemetryAt(prof, driverId, dist);
+  const p = ((dist % 1) + 1) % 1;
   const W = 560, H = 120;
   const x = (i) => (i / (trace.length - 1)) * W;
   const line = (key, max) => trace.map((t, i) => `${x(i).toFixed(1)},${(H - (t[key] / max) * (H - 8) - 4).toFixed(1)}`).join(' ');

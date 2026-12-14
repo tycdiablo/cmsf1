@@ -45,9 +45,12 @@ export function follow(f, target, now, dt, lapMs) {
     }
   }
   const err = want - f.s;
-  if (Math.abs(err) > 0.25) { f.s = want; f.v = f.rate; return f.s; }
+  if (Math.abs(err) > 0.12) { f.s = want; f.v = f.rate; return f.s; }
   // Velocidad buscada: la estimada más una corrección proporcional al error (nunca negativa ni más del doble)
-  const vCmd = Math.max(0, Math.min(Math.max(f.rate * 2, nominal * 0.2), f.rate + err * 0.7));
+  // La corrección es suave y acotada (±20 % de la velocidad): un error grande se recupera en varios segundos en vez de
+  // "pasar a tres autos de golpe"
+  const corr = Math.max(-0.2 * f.rate, Math.min(0.2 * f.rate, err * 0.3));
+  const vCmd = Math.max(0, f.rate + corr);
   // Inercia: la velocidad "de tiempo" cambia suave (las frenadas y aceleraciones reales las agrega después la física
   // de la pista, al pasar de tiempo a distancia)
   const aMax = nominal * 0.8 * dt;

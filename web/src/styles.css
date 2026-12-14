@@ -1565,3 +1565,4 @@ body.no-scroll { overflow: hidden; }
 .silly-kind { font-weight: 700; }
 .silly-head small { margin-left: auto; }
 .silly-main { margin: 4px 0 0; overflow-wrap: anywhere; }
+.bar.mini { display: inline-block; width: 46px; height: 6px; vertical-align: middle; margin-right: 4px; }
