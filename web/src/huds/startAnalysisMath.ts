@@ -15,7 +15,7 @@ export interface StartAnalysisDriverInput {
 export interface StartAnalysisInput {
   /** Top title (default: 'START ANALYSIS') */
   title?: string;
-  /** Amber subheader label (default: 'REACTION TIME') */
+  /** Amber subheader label (default: 'TIEMPO DE REACCIÓN') */
   subtitle?: string;
   /** 2 to 4 drivers compared head-to-head */
   drivers: StartAnalysisDriverInput[];
@@ -45,11 +45,11 @@ export function formatReactionTimeSec(seconds: number): string {
 export function resolveStartAnalysisState(
   input: StartAnalysisInput,
 ): NormalizedStartAnalysisState {
-  const rawTitle = (input.title || 'START ANALYSIS').trim().toUpperCase();
+  const rawTitle = (input.title || 'ANÁLISIS DE LARGADA').trim().toUpperCase();
   const parts = rawTitle.split(/\s+/);
-  const titleLine1 = parts[0] || 'START';
-  const titleLine2 = parts.slice(1).join(' ') || 'ANALYSIS';
-  const subtitle = (input.subtitle || 'REACTION TIME').trim().toUpperCase();
+  const titleLine1 = parts[0] || 'ANÁLISIS';
+  const titleLine2 = parts.slice(1).join(' ') || 'DE LARGADA';
+  const subtitle = (input.subtitle || 'TIEMPO DE REACCIÓN').trim().toUpperCase();
 
   const rawDrivers = (input.drivers ?? []).slice(0, 4);
   let bestReaction = Infinity;

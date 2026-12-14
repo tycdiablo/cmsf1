@@ -1513,7 +1513,7 @@ body.no-scroll { overflow: hidden; }
    mover y escalar (Personalizar → Mover, achicar y agrandar). Acá está el lugar por defecto de cada uno. */
 .map3d-view .hud-slot { position: absolute; z-index: 3; transform-origin: top left; pointer-events: none; }
 .map3d-view .hud-slot > * { pointer-events: auto; }
-.hud-slot > .f1-rc-root, .hud-slot > .f1-battle-root, .hud-slot > .f1-pit-root, .hud-slot > .f1-lb-root, .hud-slot > .f1-circular-dial, .hud-slot > .f1-radio-hud, .hud-slot > .f1-fl-hud, .hud-slot > .f1-halo-hud, .hud-slot > .map3d-plate {
+.hud-slot > .f1-rc-root, .hud-slot > .f1-battle-root, .hud-slot > .f1-pit-root, .hud-slot > .f1-start-root, .hud-slot > .f1-lb-root, .hud-slot > .f1-circular-dial, .hud-slot > .f1-radio-hud, .hud-slot > .f1-fl-hud, .hud-slot > .f1-halo-hud, .hud-slot > .map3d-plate {
   position: relative !important; left: auto !important; top: auto !important; right: auto !important; bottom: auto !important; }
 .hud-slot > .f1-halo-hud, .hud-slot > .f1-fl-hud { transform: none !important; }
 .hud-slot > .f1-halo-hud { width: 100% !important; min-width: 0 !important; }
@@ -1532,6 +1532,7 @@ body.no-scroll { overflow: hidden; }
 .slot-rc { left: 50%; top: 10px; transform: translateX(-50%) scale(.8); transform-origin: top center; }
 .slot-battle { left: 50%; bottom: 14px; transform: translateX(-50%) scale(.8); transform-origin: bottom center; }
 .slot-pit { right: 12px; top: 40%; transform: scale(.8); transform-origin: top right; }
+.slot-start { right: 12px; top: 12px; transform: scale(.75); transform-origin: top right; }
 .hud-slot > .f1-rc-root, .hud-slot > .f1-battle-root { transform: none !important; max-width: none !important; }
 @media (max-width: 760px) { .slot-rc { transform: translateX(-50%) scale(.55); } .slot-battle { transform: translateX(-50%) scale(.6); } .slot-pit { transform: scale(.6); } }
 /* Tarjeta de sectores: en su propio lugar (abajo a la izquierda), aparte de la torre */
