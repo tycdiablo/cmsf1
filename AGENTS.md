@@ -82,6 +82,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   calculan en cada instante (dónde está cada auto dentro del sector con `t0`/`te` y cuándo pasó el otro por ese mismo
   punto). Lo usan En vivo, Dashboard y la pestaña "En vivo" de Telemetría. Test en `live.test.mjs`. La página En vivo
   se redibuja 10 veces por segundo (antes 30: la trababa); el mapa 3D suaviza solo.
+- **Contratos con varios archivos** (mig 102, aplicada): `driver_contracts.files` (lista de {path, name, type, size},
+  hasta 15; `file_path` queda con el primero). Acepta fotos (también HEIC), PDF, Word, ODT y RTF; 10 MB por archivo.
+- **Mercado**: los pilotos libres figuran con `drivers.active = false` (no tienen equipo); el filtro de "retirados" los
+  escondía a todos. Ahora los libres y los que están en subasta se ven siempre.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

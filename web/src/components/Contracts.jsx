@@ -8,6 +8,15 @@ import { Loading, Stripe } from './ui';
 const STATUS = { pendiente: ['Pendiente', ''], aprobado: ['Aprobado', 'ok'], rechazado: ['Rechazado', 'red'] };
 const fmtDay = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
+const ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.heic,.heif,.doc,.docx,.odt,.rtf,image/*,application/pdf';
+const filesOf = (c) => (Array.isArray(c.files) && c.files.length ? c.files : c.file_path ? [{ path: c.file_path, name: c.file_name ?? 'Archivo' }] : []);
+const kindIcon = (name = '', type = '') => (/pdf/i.test(type) || /\.pdf$/i.test(name) ? '📄' : /^image\//.test(type) || /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(name) ? '🖼️' : '📝');
+// Algunos celulares no dicen el tipo de las fotos HEIC o de los Word: se deduce por la extensión
+const MIME = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic', heif: 'image/heif',
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', odt: 'application/vnd.oasis.opendocument.text', rtf: 'application/rtf' };
+const mimeOf = (name) => MIME[name.split('.').pop()?.toLowerCase()] ?? 'application/octet-stream';
+const fmtSize = (b) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
 async function openFile(path) {
   const { data, error } = await supabase.storage.from('contracts').createSignedUrl(path, 120);
   if (error) { alert(`No se pudo abrir el archivo: ${error.message}`); return; }
@@ -25,7 +34,7 @@ export default function Contracts({ mode = 'team', teamId, season }) {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('pendiente');
-  const [form, setForm] = useState({ driver: '', title: '', starts: '', ends: '', notes: '', file: null });
+  const [form, setForm] = useState({ driver: '', title: '', starts: '', ends: '', notes: '', files: [] });
   const q = useQuery(`contracts:${mode}:${teamId ?? 'all'}`, async () => {
     let r = supabase.from('driver_contracts').select('*').order('created_at', { ascending: false });
     if (!admin) r = r.eq('team_id', teamId);
@@ -39,26 +48,41 @@ export default function Contracts({ mode = 'team', teamId, season }) {
   const rows = (q.data ?? []).filter((c) => !admin || filter === 'todos' || c.status === filter);
   const set = (k, v) => setForm({ ...form, [k]: v });
 
+  const MAX_FILES = 15, MAX_MB = 10;
+  const addFiles = (list) => {
+    const add = [...(list ?? [])];
+    const big = add.filter((f) => f.size > MAX_MB * 1024 * 1024);
+    if (big.length) setMsg({ err: true, t: `Pesan más de ${MAX_MB} MB: ${big.map((f) => f.name).join(', ')}` }); else setMsg(null);
+    const ok = add.filter((f) => f.size <= MAX_MB * 1024 * 1024);
+    setForm((x) => ({ ...x, files: [...x.files, ...ok].slice(0, MAX_FILES) }));
+  };
+
   const upload = async (e) => {
     e.preventDefault();
-    if (!form.file) { setMsg({ err: true, t: 'Elegí el archivo del contrato.' }); return; }
-    if (form.file.size > 10 * 1024 * 1024) { setMsg({ err: true, t: 'El archivo pesa más de 10 MB.' }); return; }
+    if (!form.files.length) { setMsg({ err: true, t: 'Elegí al menos un archivo del contrato.' }); return; }
     setBusy(true); setMsg(null);
-    const clean = form.file.name.replace(/[^a-z0-9._-]+/gi, '-').slice(-80);
-    const path = `${teamId}/${Date.now()}-${clean}`;
-    const up = await supabase.storage.from('contracts').upload(path, form.file, { contentType: form.file.type || undefined });
-    if (up.error) { setBusy(false); setMsg({ err: true, t: `No se pudo subir el archivo: ${up.error.message}` }); return; }
+    const done = [];
+    for (const [i, f] of form.files.entries()) {
+      const clean = f.name.replace(/[^a-z0-9._-]+/gi, '-').slice(-80);
+      const path = `${teamId}/${Date.now()}-${i}-${clean}`;
+      const up = await supabase.storage.from('contracts').upload(path, f, { contentType: f.type || mimeOf(f.name) });
+      if (up.error) {
+        if (done.length) await supabase.storage.from('contracts').remove(done.map((x) => x.path));
+        setBusy(false); setMsg({ err: true, t: `No se pudo subir "${f.name}": ${up.error.message}` }); return;
+      }
+      done.push({ path, name: f.name, type: f.type || null, size: f.size });
+    }
     const { data: u } = await supabase.auth.getUser();
     const { error } = await supabase.from('driver_contracts').insert({
       season_id: season?.id ?? null, team_id: teamId, driver_id: form.driver ? Number(form.driver) : null,
       title: form.title.trim() || `Contrato de ${b.driver[Number(form.driver)]?.name ?? 'piloto'}`,
       notes: form.notes.trim() || null, starts_on: form.starts || null, ends_on: form.ends || null,
-      file_path: path, file_name: form.file.name, uploaded_by: u?.user?.id,
+      file_path: done[0].path, file_name: done[0].name, files: done, uploaded_by: u?.user?.id,
     });
     setBusy(false);
-    if (error) { await supabase.storage.from('contracts').remove([path]); setMsg({ err: true, t: error.message }); return; }
-    setMsg({ t: 'Contrato subido. Los admins lo van a revisar.' });
-    setForm({ driver: '', title: '', starts: '', ends: '', notes: '', file: null });
+    if (error) { await supabase.storage.from('contracts').remove(done.map((x) => x.path)); setMsg({ err: true, t: error.message }); return; }
+    setMsg({ t: `Contrato subido (${done.length} archivo${done.length > 1 ? 's' : ''}). Los admins lo van a revisar.` });
+    setForm({ driver: '', title: '', starts: '', ends: '', notes: '', files: [] });
     e.target.reset();
     q.reload();
   };
@@ -74,10 +98,10 @@ export default function Contracts({ mode = 'team', teamId, season }) {
   };
 
   const remove = async (c) => {
-    if (!confirm(`¿Borrar "${c.title}"? Se borra también el archivo.`)) return;
+    if (!confirm(`¿Borrar "${c.title}"? Se borran también sus archivos.`)) return;
     setBusy(true); setMsg(null);
     const { error } = await supabase.from('driver_contracts').delete().eq('id', c.id);
-    if (!error) await supabase.storage.from('contracts').remove([c.file_path]);
+    if (!error) await supabase.storage.from('contracts').remove(filesOf(c).map((f) => f.path));
     setBusy(false);
     setMsg(error ? { err: true, t: error.message } : { t: 'Contrato borrado.' });
     if (!error) q.reload();
@@ -104,8 +128,19 @@ export default function Contracts({ mode = 'team', teamId, season }) {
             <div className="field"><label htmlFor="ct-e">Hasta</label><input id="ct-e" type="date" value={form.ends} onChange={(e) => set('ends', e.target.value)} /></div>
           </div>
           <div className="field"><label htmlFor="ct-n">Notas para los admins (opcional)</label><textarea id="ct-n" rows={2} maxLength={2000} value={form.notes} onChange={(e) => set('notes', e.target.value)} /></div>
-          <div className="field"><label htmlFor="ct-f">Archivo (PDF, imagen o Word, hasta 10 MB)</label>
-            <input id="ct-f" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" onChange={(e) => set('file', e.target.files?.[0] ?? null)} /></div>
+          <div className="field"><label htmlFor="ct-f">Archivos (fotos, PDF o Word; hasta {MAX_FILES}, de {MAX_MB} MB cada uno)</label>
+            <input id="ct-f" type="file" multiple accept={ACCEPT} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} disabled={form.files.length >= MAX_FILES} />
+            <small className="faint">Podés elegir varios a la vez o ir agregando de a uno (por ejemplo, una foto por hoja).</small></div>
+          {form.files.length > 0 && (
+            <ul className="contract-files">
+              {form.files.map((f, i) => (
+                <li key={i}>
+                  <span aria-hidden="true">{kindIcon(f.name, f.type)}</span> {f.name} <small className="faint">{fmtSize(f.size)}</small>
+                  <button type="button" className="link-btn" onClick={() => setForm((x) => ({ ...x, files: x.files.filter((_, j) => j !== i) }))} aria-label={`Sacar ${f.name}`}>Sacar</button>
+                </li>
+              ))}
+            </ul>
+          )}
           <button className="btn" disabled={busy}>{busy ? 'Subiendo…' : 'Subir contrato'}</button>
           <p className="faint" style={{ fontSize: '0.82rem', margin: '8px 0 0' }}>Sólo lo ven vos y los admins. Mientras esté pendiente lo podés borrar y volver a subir.</p>
         </form>
@@ -146,7 +181,11 @@ export default function Contracts({ mode = 'team', teamId, season }) {
                 </p>
                 {c.review_note && <p className="msg err" style={{ margin: '6px 0 0' }}>Motivo: {c.review_note}</p>}
                 <div className="btn-row" style={{ marginTop: 8 }}>
-                  <button type="button" className="btn small ghost" onClick={() => openFile(c.file_path)}>Ver archivo{c.file_name ? ` (${c.file_name})` : ''}</button>
+                  {filesOf(c).map((f, i) => (
+                    <button key={f.path} type="button" className="btn small ghost" onClick={() => openFile(f.path)} title={f.name}>
+                      {kindIcon(f.name, f.type)} {filesOf(c).length > 1 ? `${i + 1}. ` : ''}{f.name?.length > 28 ? f.name.slice(0, 25) + '…' : f.name ?? 'Ver archivo'}
+                    </button>
+                  ))}
                   {admin && c.status !== 'aprobado' && <button type="button" className="btn small" disabled={busy} onClick={() => review(c, 'aprobado')}>Aprobar</button>}
                   {admin && c.status !== 'rechazado' && <button type="button" className="btn small ghost" disabled={busy} onClick={() => review(c, 'rechazado')}>Rechazar</button>}
                   {admin && c.status !== 'pendiente' && <button type="button" className="btn small ghost" disabled={busy} onClick={() => review(c, 'pendiente')}>Volver a pendiente</button>}

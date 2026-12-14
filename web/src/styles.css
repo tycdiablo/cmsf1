@@ -1238,6 +1238,8 @@ tr.mine td { background: color-mix(in srgb, var(--red) 8%, transparent); }
 /* Contratos de pilotos */
 .contract-form { display: grid; gap: 10px; margin-bottom: 16px; }
 .contract-form h3 { margin: 0; }
+.contract-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.9rem; }
+.contract-files li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
 .contract-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .contract-head { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
 /* Reparaciones (admin) */

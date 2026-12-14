@@ -228,12 +228,14 @@ export default function Market({ adminView = false }) {
     ]);
     return { rows, bids, moods: Object.fromEntries(moods.map((m) => [m.driver_id, m])) };
   });
-  const rows = useMemo(() => {
-    // Pilotos retirados (fuera de la temporada activa): no salen en el mercado público; el admin los sigue viendo
+  // Pilotos retirados: no salen en el mercado público (el admin los sigue viendo). Ojo: los pilotos LIBRES también
+  // figuran como inactivos (no tienen equipo), así que esos se muestran siempre; si no, el mercado quedaba vacío.
+  const visible = useMemo(() => {
     const retired = new Set((base.data?.drivers ?? []).filter((d) => !d.active).map((d) => d.id));
-    return (q.data?.rows ?? []).filter((r) => (adminView || !retired.has(r.driver_id)) && (filter === 'todos' || (filter === 'subastas' ? r.auction_state === 'abierta' : r.status === filter)))
-      .sort((a, c) => (c.auction_state === 'abierta') - (a.auction_state === 'abierta') || ORDER.indexOf(a.status) - ORDER.indexOf(c.status) || a.sort - c.sort);
-  }, [q.data, filter, base.data, adminView]);
+    return (q.data?.rows ?? []).filter((r) => adminView || r.status === 'libre' || r.auction_state || !retired.has(r.driver_id));
+  }, [q.data, base.data, adminView]);
+  const rows = useMemo(() => visible.filter((r) => filter === 'todos' || (filter === 'subastas' ? r.auction_state === 'abierta' : r.status === filter))
+    .sort((a, c) => (c.auction_state === 'abierta') - (a.auction_state === 'abierta') || ORDER.indexOf(a.status) - ORDER.indexOf(c.status) || a.sort - c.sort), [visible, filter]);
 
   // Apertura del mercado: la primera subasta que todavía no abrió
   const openAt = useMemo(() => {
@@ -271,7 +273,7 @@ export default function Market({ adminView = false }) {
     q.reload();
   };
 
-  const counts = (k) => (k === 'todos' ? q.data.rows.length : k === 'subastas' ? q.data.rows.filter((r) => r.auction_state === 'abierta').length : q.data.rows.filter((r) => r.status === k).length);
+  const counts = (k) => (k === 'todos' ? visible.length : k === 'subastas' ? visible.filter((r) => r.auction_state === 'abierta').length : visible.filter((r) => r.status === k).length);
   const body = (
     <>
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
@@ -294,7 +296,7 @@ export default function Market({ adminView = false }) {
           return <button key={k} type="button" className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l} ({n})</button>;
         })}
       </div>}
-      {openAt && !isAdmin ? null : !rows.length ? <p className="muted">{q.data.rows.length ? 'No hay pilotos con ese filtro.' : 'Todavía no hay pilotos en el mercado.'}</p> : (
+      {openAt && !isAdmin ? null : !rows.length ? <p className="muted">{visible.length ? 'No hay pilotos con ese filtro.' : 'Todavía no hay pilotos en el mercado.'}</p> : (
         <ul className="market-list">
           {rows.map((r) => {
             const d = r.driver_id ? b.driver[r.driver_id] : null;
