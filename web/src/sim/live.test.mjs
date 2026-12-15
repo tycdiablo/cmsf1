@@ -520,3 +520,24 @@ for (const session of ['practica1', 'clasificacion']) {
     ok(`auto_tyres_v1 ${session}: sin aprobación ${newUsed(none, 1)} juegos nuevos · aprobados 2 → usó ${newUsed(two, 1)} · vueltas con aprobación ${lapsTwo}`);
   }
 }
+
+// pits_v2: sanciones cumplidas en la parada, doble parada y liberación insegura. Determinista de a pedacitos.
+{
+  const physics = { tyre: true, brakes: true, ers: true, drs: true, dirty: true, evo: true };
+  const feats = { tyre_wear: true, wear_v2: true, race_v2: true, sc_v2: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true, pits_v2: true };
+  let served = 0, waits = 0, unsafe = 0, runs = 0;
+  for (const seed of seeds) {
+    const input = makeInput(20, 24, { input: { physics, features: feats } });
+    input.cars = input.cars.map((c) => ({ ...c, pit_crew: 30 }));
+    const full = replay(input, seed, []);
+    let state = JSON.parse(JSON.stringify(initState(input, seed))); const evs = []; let h = -1, k = 0;
+    while (!state.done && k < 100000) { h += 2000 + ((k * 7919) % 7000); k++; evs.push(...advance(state, input, seed, [], h).events); state = JSON.parse(JSON.stringify(state)); }
+    if (JSON.stringify(evs) !== JSON.stringify(full.events)) fail('pits_v2: de a pedacitos no da lo mismo que de una');
+    if (!full.results?.length) fail('pits_v2: la carrera no terminó');
+    served += full.events.filter((e) => /cumple su sanción/.test(e.text)).length;
+    waits += full.events.filter((e) => e.kind === 'pit_wait').length;
+    unsafe += full.events.filter((e) => e.kind === 'investigation').length;
+    runs++;
+  }
+  ok(`pits_v2: ${runs} carreras deterministas · ${served} sanciones cumplidas en boxes · ${waits} dobles paradas con espera · ${unsafe} liberaciones inseguras`);
+}

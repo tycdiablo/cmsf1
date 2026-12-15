@@ -4,9 +4,9 @@ import { useMemo, useState } from 'react';
 export const FEED_CATS = [
   ['all', 'Todo', null],
   ['ot', 'Adelantamientos', ['overtake']],
-  ['pit', 'Boxes', ['pit']],
+  ['pit', 'Boxes', ['pit', 'pit_wait']],
   ['inc', 'Incidentes', ['crash', 'collision', 'spin', 'error', 'lockup', 'dnf', 'incident']],
-  ['pen', 'Sanciones', ['penalty', 'limits']],
+  ['pen', 'Sanciones', ['penalty', 'limits', 'investigation']],
   ['flag', 'Banderas', ['sc', 'vsc', 'red', 'green', 'drs', 'blue', 'finish', 'start', 'session', 'weather', 'fastest']],
   ['radio', 'Radios', ['radio']],
 ];

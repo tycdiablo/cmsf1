@@ -238,7 +238,7 @@ Deno.serve(async (req) => {
       // Vida de los juegos usados fijada por los admins para esta carrera (ej. [78, 86])
       used_life: live && tyreSets && Array.isArray(race.used_tyre_life) && race.used_tyre_life.length === 2 ? race.used_tyre_life.map(Number) : undefined,
       // "Lo decido yo" no vuelve solo a boxes en prácticas, gomas pasadas de vida pueden pinchar y hay banderas rojas (motor en vivo)
-      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, defend_v2: true, team_radios: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true, ...(autoTyres ? { auto_tyres_v1: true } : {}) } : undefined,
+      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, defend_v2: true, team_radios: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true, pits_v2: true, ...(autoTyres ? { auto_tyres_v1: true } : {}) } : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places, ...(x.driver_id != null ? { driver_id: x.driver_id, reason: x.reason } : {}) })) : undefined,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,

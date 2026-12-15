@@ -728,6 +728,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
         let stop = 2200 + (100 - crew) * 14 + Math.abs(prng.n()) * 300, slow = false;
         if (prng.chance(0.035 * (1.5 - crew / 100))) { stop += 2500 + prng.u() * 6000; slow = true; }
         const loss = (S.flag.kind === 'SC' ? 0.45 : S.flag.kind === 'VSC' ? 0.65 : 1) * ctx.circuit.pit_loss_ms;
+        stop += pitV2(st, cc, lap, t0 + t, stop);
         t += loss * 0.5 + stop;
         const manual = !!dec.box && dec.boxT !== st.usedBoxT;
         st.pitThisLap = { to: want, stop: Math.round(stop), slow, manual, rest: Math.round(loss * 0.5), boxT: manual ? dec.boxT : null, ...((manual && dec.box.set === 'used') || (!manual && st.plan[st.stint + 1]?.tyre === want && st.plan[st.stint + 1]?.set === 'used') ? { used: true } : {}) };
@@ -822,6 +823,34 @@ function advanceRace(state, input, seed, decisions, horizon) {
     if (input.features?.sc_v2) { S.secLastLap ??= {}; S.secLastLap[`${s}:${st.laps}`] = { id: st.id, tEnd: st.tEnd, tStart: t0 }; }
   }
 
+  /**
+   * pits_v2 (carreras nuevas): lo que se suma a la parada.
+   *  · Sanciones de tiempo: se cumplen detenido en esta parada (si no vuelve a parar, se suman al final como antes).
+   *  · Doble parada: si el compañero está en el box, espera a que salga.
+   *  · Liberación insegura: rara, más con mecánicos flojos y en doble parada; 5 s para la próxima parada o al final.
+   */
+  function pitV2(st, cc, lap, tArrive, stop) {
+    if (!input.features?.pits_v2) return 0;
+    let add = 0;
+    const team = cc.team_id;
+    S.box ??= {};
+    const free = S.box[team] ?? 0;
+    const wait = free > tArrive ? Math.min(12000, free - tArrive + 600) : 0;
+    if (wait > 0) { add += wait; st.pend.push(['pit_wait', `⏳ Doble parada en ${cc.team}: ${cc.name} espera ${(wait / 1000).toFixed(1).replace('.', ',')} s a que salga su compañero.`, [st.id]]); }
+    if (st.penMs > 0) {
+      const owe = st.penMs; st.penMs = 0; add += owe;
+      st.pend.push(['penalty', `🟨 ${cc.name} cumple su sanción de ${owe / 1000} segundos detenido en boxes.`, [st.id]]);
+    }
+    S.box[team] = tArrive + add + stop;
+    const pr = rngFor(seed, KEY.pit, st.id, lap, 7);
+    if (pr.chance((0.006 + (100 - cc.car.pit_crew) * 0.00012) * (wait > 0 ? 3 : 1))) {
+      st.penPend = (st.penPend ?? 0) + 5000;
+      st.pend.push(['investigation', `🔍 Investigan a ${cc.name} por una liberación insegura en boxes.`, [st.id]]);
+      st.pend.push(['penalty', `🟨 Penalización de 5 segundos para ${cc.name} por liberación insegura.`, [st.id]]);
+    }
+    return add;
+  }
+
   function nextDry(st) {
     const n = st.plan[st.stint + 1]?.tyre;
     return n && DRY.includes(n) ? n : DRY.find((x) => x !== st.tyre) ?? 'M';
@@ -843,6 +872,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
           let stop = 2200 + (100 - crew) * 14 + Math.abs(prng.n()) * 300, slow = false;
           if (prng.chance(0.035 * (1.5 - crew / 100))) { stop += 2500 + prng.u() * 6000; slow = true; }
           const loss = (S.flag.kind === 'SC' ? 0.45 : S.flag.kind === 'VSC' ? 0.65 : 1) * ctx.circuit.pit_loss_ms;
+          stop += pitV2(st, cc, lap, t1, stop);
           st.pitThisLap = { to: want, stop: Math.round(stop), slow, manual: true, rest: Math.round(loss * 0.5), boxT: decNow.boxT, ...(decNow.box.set === 'used' ? { used: true } : {}) };
           st.tEnd = t1 + Math.round(loss * 0.5 + stop); t1 = st.tEnd;
           if (t1 > horizon) return; // se cierra en el próximo tick, ya con la parada adentro
