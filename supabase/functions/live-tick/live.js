@@ -1258,6 +1258,8 @@ function advanceSession(S, input, seed, decisions, horizon) {
         const got = takeSet(c.bag, tyre, fresh);
         if (input.features?.auto_tyres_v1 && !run.manual && got.age === 0) c.autoNew = (c.autoNew ?? 0) + 1;
         if (got.tyre !== tyre) ev(t, 'radio', `📻 ${ctx.cars[c.id].name} no tiene más juegos de ${TYRES[tyre].name}s: sale con ${TYRES[got.tyre].name}s.`, [c.id]);
+        // tyre_msg_v1: si pidió juego nuevo y no quedaba, se avisa (antes salía con uno usado sin decir nada)
+        else if (input.features?.tyre_msg_v1 && fresh && got.age > 0) ev(t, 'radio', `📻 A ${ctx.cars[c.id].name} no le quedan ${TYRES[tyre].name}s nuevos: sale con uno usado (${got.age} ${got.age === 1 ? 'vuelta' : 'vueltas'}).`, [c.id]);
         tyre = got.tyre; c.age = got.age;
         if (input.features?.tyre_wear) c.wear = usedWearIn(input, tyre, got.age, c.id);
         if (input.features?.wear_v2) delete c.wearRate;
@@ -1270,7 +1272,11 @@ function advanceSession(S, input, seed, decisions, horizon) {
       if (lastBox && lastBox.t > c.lastBoxT) c.lastBoxT = lastBox.t;
     }
     c.tyre = tyre; c.where = 'track'; c.run = run; c.pushLeft = run.push; c.lapKind = 'out'; c.sec = 0; c.tStart = t; c.tEnd = null; c.lapStart = t;
-    if (run.manual) ev(t, 'radio', `📻 ${ctx.cars[c.id].name} sale a pista con ${TYRES[tyre].name}s${run.kind === 'long' ? ' para una tanda larga' : ''}. Orden del jefe de equipo.`, [c.id]);
+    if (run.manual) {
+      // tyre_msg_v1: el aviso dice si el juego es nuevo o usado
+      const setTxt = input.features?.tyre_msg_v1 ? ((c.age ?? 0) > 0 ? ` usados (${c.age} ${c.age === 1 ? 'vuelta' : 'vueltas'})` : ' nuevos') : '';
+      ev(t, 'radio', `📻 ${ctx.cars[c.id].name} sale a pista con ${TYRES[tyre].name}s${setTxt}${run.kind === 'long' ? ' para una tanda larga' : ''}. Orden del jefe de equipo.`, [c.id]);
+    }
   }
 
   function startSec(c, seg) {
