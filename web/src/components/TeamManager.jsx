@@ -154,6 +154,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
 
         {(show('finde') || show('setups')) && (f('setups') || f('session_control') || f('tow') || f('race_strategy')) && !d.next && <Block title="Fin de semana"><p className="muted">No hay una próxima carrera cargada.</p></Block>}
 
+        {show('finde') && f('auto_tyres') && d.next && drivers.length > 0 && <AutoTyresBlock d={d} drivers={drivers} sessions={sessions} teamId={teamId} busy={busy} call={call} />}
         {show('finde') && d.next && drivers.length > 0 && <TyresBlock d={d} drivers={drivers} />}
         {show('setups') && f('setups') && d.next && <SetupBlock d={d} drivers={drivers} circuit={b.circuit?.[d.next.circuit_id]} />}
         {show('finde') && d.next && drivers.length > 0 && <DriverSuggestionsReview teamId={teamId} raceId={d.next.id} drivers={drivers} onChange={q.reload} />}
@@ -264,6 +265,67 @@ function PartsBlock({ d, canMake, cat, busy, parcActive, call, drivers }) {
 // ───────────── Neumáticos del fin de semana
 const TY = [['S', 'Blando', '#e10600'], ['M', 'Medio', '#ffd400'], ['H', 'Duro', '#d9d9e0'], ['I', 'Intermedio', '#39b54a'], ['W', 'Lluvia', '#2b7bd8']];
 const SESS_NAME = { practica1: 'P1', practica2: 'P2', practica3: 'P3', practica4: 'P4', practica5: 'P5', clasificacion: 'Qualy', clasificacion_sprint: 'Qualy sprint', sprint: 'Sprint', carrera: 'Carrera' };
+// ───────────── Automático y gomas nuevas: el jefe aprueba cuántos juegos nuevos puede estrenar la IA en cada sesión
+function AutoTyresBlock({ d, drivers, sessions, teamId, busy, call }) {
+  const q = useQuery(`autotyres:${teamId}:${d.next.id}`, async () => {
+    const [pref, appr] = await Promise.all([
+      supabase.from('team_session_prefs').select('default_mode').eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
+      supabase.from('auto_tyre_approvals').select('session, driver_id, new_sets, approved_by_name, approved_at').eq('race_id', d.next.id).then(must).catch(() => []),
+    ]);
+    return { mode: pref?.default_mode ?? 'auto', appr };
+  }, [teamId, d.next.id]);
+  const [draft, setDraft] = useState({});
+  const sess = sessions.filter((s) => /^(practica|clasificacion)/.test(s.session) && new Date(s.starts_at).getTime() > Date.now() + 20 * 60000);
+  const total = Object.values(d.alloc ?? {}).reduce((a, x) => a + (Number(x) || 0), 0) || 13;
+  const cur = (ses, id) => draft[`${ses}:${id}`] ?? q.data?.appr.find((a) => a.session === ses && a.driver_id === id)?.new_sets ?? 0;
+  const mode = q.data?.mode ?? 'auto';
+  const save = async () => {
+    for (const [k, v] of Object.entries(draft)) {
+      const [ses, id] = k.split(':');
+      const ok = await call(() => supabase.rpc('approve_auto_tyres', { p_race: d.next.id, p_session: ses, p_driver: Number(id), p_new_sets: Number(v) }), 'Aprobación guardada.');
+      if (!ok) return;
+    }
+    setDraft({}); q.reload();
+  };
+  return (
+    <Block title="Automático y gomas nuevas" hint="El automático (la IA de los ingenieros) no estrena juegos de neumáticos nuevos sin tu aprobación: sin aprobar, usa el juego que tiene puesto o uno usado. En las prácticas, si no tiene ninguno usado, se queda en boxes. En la clasificación, antes de quedarse sin tiempo, estrena uno igual. Se aprueba hasta 20 minutos antes de cada sesión.">
+      <p className="kicker" style={{ margin: '0 0 6px' }}>Cómo arrancan tus pilotos cada sesión</p>
+      <div className="seg" role="group" aria-label="Modo por defecto en las sesiones">
+        <button className={mode === 'auto' ? 'on' : ''} aria-pressed={mode === 'auto'} disabled={busy} onClick={() => call(() => supabase.rpc('set_session_default_mode', { p_mode: 'auto' }), 'Tus pilotos arrancan cada sesión en automático.').then(q.reload)}>Automático (por defecto)</button>
+        <button className={mode === 'manual' ? 'on' : ''} aria-pressed={mode === 'manual'} disabled={busy} onClick={() => call(() => supabase.rpc('set_session_default_mode', { p_mode: 'manual' }), 'Tus pilotos arrancan cada sesión en «Lo decido yo»: salen a pista cuando los mandás.').then(q.reload)}>Lo decido yo</button>
+      </div>
+      <p className="faint" style={{ fontSize: '0.82rem', margin: '6px 0 12px' }}>{mode === 'manual' ? 'Cada sesión arranca con tus pilotos en boxes: los mandás vos desde el muro de la transmisión.' : 'La IA saca a tus pilotos a pista. Podés pasar a «Lo decido yo» en cualquier momento desde el muro.'}</p>
+      {!sess.length ? <p className="muted">No quedan prácticas ni clasificaciones por aprobar en este fin de semana.</p> : (
+        <>
+          <div className="table-scroll">
+            <table className="tower">
+              <thead><tr><th>Sesión</th>{drivers.map((x) => <th key={x.id}>Juegos nuevos para {x.name}</th>)}</tr></thead>
+              <tbody>
+                {sess.map((s) => (
+                  <tr key={s.session}><td>{SESSIONS[s.session] ?? s.session}</td>
+                    {drivers.map((x) => (
+                      <td key={x.id}>
+                        <label className="sr-only" htmlFor={`at-${s.session}-${x.id}`}>Juegos nuevos que puede estrenar {x.name} en {SESSIONS[s.session] ?? s.session}</label>
+                        <select id={`at-${s.session}-${x.id}`} value={cur(s.session, x.id)} disabled={busy} onChange={(e) => setDraft({ ...draft, [`${s.session}:${x.id}`]: Number(e.target.value) })}>
+                          {[...Array(Math.min(total, 6) + 1).keys()].map((n) => <option key={n} value={n}>{n === 0 ? 'Ninguno (sólo usados)' : `Hasta ${n}`}</option>)}
+                        </select>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="btn-row" style={{ marginTop: 8 }}>
+            <button className="btn small" disabled={busy || !Object.keys(draft).length} onClick={save}>Aprobar</button>
+            {Object.keys(draft).length > 0 && <button className="btn small ghost" disabled={busy} onClick={() => setDraft({})}>Descartar</button>}
+          </div>
+        </>
+      )}
+    </Block>
+  );
+}
+
 function TyresBlock({ d, drivers }) {
   const alloc = d.alloc ?? { S: 8, M: 3, H: 2, I: 4, W: 3 };
   return (

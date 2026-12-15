@@ -1199,6 +1199,24 @@ function advanceSession(S, input, seed, decisions, horizon) {
     }
     else { run = c.runs.find((r) => !r.done && r.at >= seg.start); run.done = true; }
     let tyre = (run.tyre && TYRES[run.tyre] ? run.tyre : null) ?? need ?? (quali ? 'S' : 'M');
+    // auto_tyres_v1: el automático no estrena juegos nuevos sin aprobación del jefe (input.auto_new: cuántos puede
+    // estrenar cada piloto en esta sesión). Sin aprobación usa el que tiene puesto o uno usado; en prácticas, si no hay
+    // ninguno usado, se queda en boxes. En la clasificación, antes de quedarse sin tiempo, estrena uno (y lo avisa).
+    if (input.features?.auto_tyres_v1 && c.bag && !run.manual) {
+      const allowed = Math.max(0, Number(input.auto_new?.[c.id]) || 0);
+      c.autoNew = c.autoNew ?? 0;
+      const okNew = c.autoNew < allowed && (run.kind === 'push' || !c.tyre);
+      if (okNew) run.set = 'new';
+      else if (c.tyre && (c.age ?? 0) > 0 && (!need || c.tyre === need)) { run.set = 'keep'; tyre = c.tyre; }
+      else {
+        const used = (SET_ORDER[tyre] ?? [tyre]).find((t) => c.bag.u[t]?.length);
+        if (used) { run.set = 'used'; tyre = used; }
+        else if (!quali) {
+          if (!c.saidNoNew) { c.saidNoNew = true; ev(t, 'radio', `📻 ${ctx.cars[c.id].name} se queda en boxes: el automático no estrena juegos nuevos sin la aprobación del jefe.`, [c.id]); }
+          return;
+        } else { run.set = 'new'; ev(t, 'radio', `📻 ${ctx.cars[c.id].name} estrena un juego nuevo para no quedarse sin tiempo en la clasificación (no había usados).`, [c.id]); }
+      }
+    }
     if (c.bag) {
       // Vuelta rápida: juego nuevo si queda. Tanda larga con el mismo compuesto: sigue con el que tiene puesto.
       // El jefe puede pedir juego nuevo, usado o seguir con el que tiene puesto
@@ -1208,6 +1226,7 @@ function advanceSession(S, input, seed, decisions, horizon) {
       if (!keep) {
         returnSet(c.bag, c.tyre, c.age);
         const got = takeSet(c.bag, tyre, fresh);
+        if (input.features?.auto_tyres_v1 && !run.manual && got.age === 0) c.autoNew = (c.autoNew ?? 0) + 1;
         if (got.tyre !== tyre) ev(t, 'radio', `📻 ${ctx.cars[c.id].name} no tiene más juegos de ${TYRES[tyre].name}s: sale con ${TYRES[got.tyre].name}s.`, [c.id]);
         tyre = got.tyre; c.age = got.age;
         if (input.features?.tyre_wear) c.wear = usedWearIn(input, tyre, got.age, c.id);

@@ -493,3 +493,30 @@ for (const session of ['practica1', 'clasificacion']) {
   if (!drs) fail('realism_v1: no hubo aviso de DRS');
   ok(`realism_v1: ${runs} carreras deterministas · ${drs} avisos de DRS · ${lock} bloqueos · adelantamientos ${ot[0]} → ${ot[1]} · errores ${err[0]} → ${err[1]} · sanción sólo al piloto`);
 }
+
+// auto_tyres_v1: sin aprobación el automático no estrena juegos (en prácticas se queda en boxes si no hay usados);
+// con aprobación estrena como mucho los aprobados; en la clasificación sale igual. Determinista de a pedacitos.
+{
+  const alloc = { S: 3, M: 2, H: 2, I: 2, W: 1 };
+  const newUsed = (out, id) => { const t = out.tyres.find((x) => x.driver_id === id); return Object.entries(alloc).reduce((a, [k, n]) => a + n - (t?.new_left?.[k] ?? 0), 0); };
+  for (const session of ['practica1', 'clasificacion']) {
+    const base = makeInput(8, 1);
+    const mk = (auto_new) => ({ ...base, race: { ...base.race, session }, tyre_sets: { default: alloc }, features: { auto_tyres_v1: true, manual_hold: true, run_laps: true },
+      ...(auto_new ? { auto_new } : {}),
+      ...(session === 'practica1' ? { format: { duration_ms: 25 * 60000 } } : { format: { q1_ms: 300000, q2_ms: 240000, q3_ms: 200000, break_ms: 60000 } }) });
+    const seed = seeds[0];
+    const none = replay(mk(null), seed, []), two = replay(mk({ 1: 2, 2: 2 }), seed, []);
+    let state = JSON.parse(JSON.stringify(initState(mk({ 1: 2 }), seed))); const acc = { laps: [], events: [], weather: [] }; let h = -1, k = 0;
+    while (!state.done && k < 100000) { h += 3000 + ((k * 7919) % 5000); k++; const g = advance(state, mk({ 1: 2 }), seed, [], h); acc.laps.push(...g.laps); acc.events.push(...g.events); acc.weather.push(...g.weather); state = JSON.parse(JSON.stringify(state)); }
+    if ((await outputHash(replay(mk({ 1: 2 }), seed, []))) !== (await outputHash(toOutput(state, acc)))) fail(`auto_tyres_v1 ${session}: de a pedacitos ≠ de una`);
+    for (const id of [1, 2, 3]) {
+      if (session === 'practica1' && newUsed(none, id) !== 0) fail(`auto_tyres_v1: en prácticas estrenó ${newUsed(none, id)} juegos sin aprobación`);
+      if (newUsed(two, id) > (id <= 2 ? 2 : session === 'practica1' ? 0 : 3)) fail(`auto_tyres_v1: el piloto ${id} estrenó de más (${newUsed(two, id)})`);
+    }
+    const lapsNone = none.laps.filter((r) => r.lap_ms).length, lapsTwo = two.laps.filter((r) => r.driver_id <= 2 && r.lap_ms).length;
+    if (session === 'practica1' && lapsNone !== 0) fail('auto_tyres_v1: sin usados ni aprobación igual giró en prácticas');
+    if (lapsTwo === 0) fail(`auto_tyres_v1 ${session}: con aprobación no giró`);
+    if (session === 'clasificacion' && !none.laps.some((r) => r.lap_ms)) fail('auto_tyres_v1: en la clasificación no salió nadie');
+    ok(`auto_tyres_v1 ${session}: sin aprobación ${newUsed(none, 1)} juegos nuevos · aprobados 2 → usó ${newUsed(two, 1)} · vueltas con aprobación ${lapsTwo}`);
+  }
+}

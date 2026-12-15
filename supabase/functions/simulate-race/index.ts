@@ -168,6 +168,13 @@ Deno.serve(async (req) => {
     const plans = isRace ? [] : (priv?.plans ?? []).filter((x: any) => x.session === session && entries.some((e: any) => e.driver_id === x.driver_id));
     const penalties = isRace && session === 'carrera' ? (priv?.penalties ?? []).filter((x: any) => teamIds.includes(x.team_id)) : [];
 
+    // Automático y gomas (prácticas y clasificación en vivo): juegos nuevos que el jefe aprobó y equipos en "Lo decido yo"
+    const { data: autoFlag } = await admin.from('feature_flags').select('enabled').eq('key', 'auto_tyres').maybeSingle();
+    const autoTyres = live && !isRace && !!autoFlag?.enabled;
+    const autoIn = autoTyres ? (await admin.rpc('session_auto_inputs', { p_race: race.id, p_session: session })).data : null;
+    const autoNew = autoIn?.auto_new ? Object.fromEntries(Object.entries(autoIn.auto_new).filter(([id]) => entries.some((e: any) => String(e.driver_id) === id)).sort(([a], [b]) => Number(a) - Number(b))) : {};
+    const manualDrivers: number[] = autoIn?.manual_teams?.length ? entries.filter((e: any) => autoIn.manual_teams.includes(e.team_id)).map((e: any) => e.driver_id) : [];
+
     const realLaps = circuit.laps ?? 57;
     const raceLaps = race.laps ?? Math.max(5, Math.round((realLaps * settings.race_distance_pct) / 100));
     // En las carreras de prueba se pueden elegir las vueltas (3 a 30)
@@ -227,10 +234,11 @@ Deno.serve(async (req) => {
       tyre_rules: newMax && Object.keys(newMax).length ? { new_max: newMax } : undefined,
       prep,
       practice,
+      auto_new: autoTyres ? autoNew : undefined,
       // Vida de los juegos usados fijada por los admins para esta carrera (ej. [78, 86])
       used_life: live && tyreSets && Array.isArray(race.used_tyre_life) && race.used_tyre_life.length === 2 ? race.used_tyre_life.map(Number) : undefined,
       // "Lo decido yo" no vuelve solo a boxes en prácticas, gomas pasadas de vida pueden pinchar y hay banderas rojas (motor en vivo)
-      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, defend_v2: true, team_radios: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true } : undefined,
+      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, defend_v2: true, team_radios: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true, ...(autoTyres ? { auto_tyres_v1: true } : {}) } : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places, ...(x.driver_id != null ? { driver_id: x.driver_id, reason: x.reason } : {}) })) : undefined,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,
@@ -265,8 +273,8 @@ Deno.serve(async (req) => {
       // Tiempo real: NO se simula nada ahora. Se publica el hash (semilla + entradas) y la función live-tick
       // la va calculando mientras pasa. La semilla y el registro de órdenes se publican con el resultado oficial.
       const inputHash = await commitHash(seed, input);
-      const { cars: secretCars, strategies: secretStrategies, custom_strategies: secretCustom, ...publicInput } = input as any;
-      const hidden = { cars: secretCars, ...(secretStrategies ? { strategies: secretStrategies } : {}), ...(secretCustom ? { custom_strategies: secretCustom } : {}) };
+      const { cars: secretCars, strategies: secretStrategies, custom_strategies: secretCustom, auto_new: secretAuto, ...publicInput } = input as any;
+      const hidden = { cars: secretCars, ...(secretStrategies ? { strategies: secretStrategies } : {}), ...(secretCustom ? { custom_strategies: secretCustom } : {}), ...(secretAuto ? { auto_new: secretAuto } : {}) };
       const maxEnd = new Date(startsAt.getTime() + Math.round(laps * baseLap * 3) + 30 * 60000); // tope: la hora real de fin la pone el motor
       const { data: simId, error } = await admin.rpc('store_race_sim', {
         p: {
@@ -278,6 +286,8 @@ Deno.serve(async (req) => {
       });
       if (error) return fail(error.message);
       await admin.from('race_sims').update({ live: true, circuit_version_id: circuitVersion }).eq('id', simId);
+      // Equipos que eligieron "Lo decido yo" por defecto: sus pilotos arrancan así (el jefe los manda a pista)
+      if (manualDrivers.length) await admin.rpc('live_seed_manual', { p_sim: simId, p_drivers: manualDrivers });
       if (penalties.length) await admin.rpc('mark_penalties_applied', { p_race: race.id, p_ids: penalties.map((x: any) => x.id) });
       if (cronSecret) await admin.from('race_sessions').update({ last_auto_error: null }).eq('race_id', race.id).eq('session', session);
       return json({ sim_id: simId, race_id: race.id, input_hash: inputHash, starts_at: startsAt, live: true });
