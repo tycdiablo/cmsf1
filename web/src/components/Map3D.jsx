@@ -813,6 +813,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       dir.until = now + (7000 + rnd() * 6000) * pace;
     };
 
+    const pitGhost = new Map(), pitSeen = new Map();
+    const scCar = { mesh: null, s: null, latS: null, leaving: false, until: 0, lights: [] };
+    if (el.__probe) el.__probe.sc = scCar;
     let raf, last = performance.now(), hudAt = 0, tvIdx = 0;
     const v = new THREE.Vector3();
     const camPos = new THREE.Vector3(center.x, span, center.z), camLook = new THREE.Vector3(center.x, 0, center.z);
@@ -841,6 +844,19 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         sm.sw = sw; sm.swAt = now;
         return { id: c.id, s: ((sw % Lm) + Lm) % Lm, kind: c.kind };
       });
+      // Al garaje: el que venía por la calle de boxes no desaparece de golpe; sigue a 80 km/h hasta su box (6 s)
+      {
+        const here = new Set(wanted.map((w) => w.id));
+        for (const [id, g] of pitGhost) {
+          if (here.has(id)) { pitGhost.delete(id); continue; }
+          if (now > g.until) continue; // ya llegó al box: queda en el garaje (no se vuelve a armar) hasta que salga
+          g.s = (g.s + 22 * dt) % Lm;
+          wanted.push({ id, s: g.s, kind: 'pit' });
+        }
+        for (const [id, g] of pitSeen) if (!here.has(id) && !pitGhost.has(id) && now - g.at < 400) pitGhost.set(id, { s: g.s, until: now + 6000 });
+        pitSeen.clear();
+        for (const w of wanted) if (w.kind === 'pit') pitSeen.set(w.id, { s: w.s, at: now });
+      }
       checkEvents(now, Object.fromEntries(wanted.map((w) => [w.id, w.s])));
       // Minimapa 2D: mismo recorrido suavizado, en puntos sobre el trazado
       const mp = miniPath.current;
@@ -979,6 +995,47 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         // Humo
         if (!pk.smoke) pk.smoke = Array.from({ length: 6 }, (_, n) => { const sm2 = new THREE.Mesh(smokeGeo, smokeMat); sm2.userData.o = n; scene.add(sm2); return sm2; });
         pk.smoke.forEach((sm2) => { const ph = ((now / 1000 + sm2.userData.o * 0.5) % 3) / 3; sm2.position.set(m.position.x + ph * 2, m.position.y + 0.6 + ph * 5, m.position.z + ph * 1.5); sm2.scale.setScalar(0.6 + ph * 2.2); });
+      }
+      // ── Safety Car (modelo de kevin, CC BY 4.0): va 80 m delante del líder mientras dura; al terminar se va a boxes
+      {
+        const evs = props.current.events ?? [], st = props.current.simT;
+        let fl = null;
+        if (st != null) for (const e of evs) if (e.t <= st && ['sc', 'vsc', 'red', 'green'].includes(e.kind)) fl = e;
+        const scOn = fl?.kind === 'sc';
+        const leadId = Object.keys(posOf).find((id) => posOf[id] === 1);
+        const lp = leadId != null ? place[leadId] : null;
+        if (scOn && !scCar.mesh) {
+          scCar.mesh = new THREE.Group(); scene.add(scCar.mesh);
+          loadModel('safety-car.glb', 0).then((mdl) => {
+            if (!mdl || !scCar.mesh) return;
+            const c = mdl.clone(true); c.scale.setScalar(4.47 / 5.6);
+            c.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const mt of ms) if (/safety_light|light_red/i.test(mt.name ?? '')) { mt.emissive = mt.emissive ?? new THREE.Color(); scCar.lights.push(mt); } });
+            scCar.mesh.add(c);
+          });
+        }
+        if (scOn && lp) {
+          const want = lp.s + 80;
+          if (scCar.s == null) { scCar.s = want; scCar.latS = null; }
+          scCar.s = ((scCar.s + Math.max(0, wrapD(want - scCar.s, Lm)) * Math.min(1, dt * 1.5)) % Lm + Lm) % Lm;
+          scCar.leaving = false; scCar.until = 0;
+        } else if (!scOn && scCar.s != null) {
+          if (!scCar.until) scCar.until = now + 7000;
+          scCar.s = (scCar.s + 30 * dt) % Lm; scCar.leaving = true;
+          if (now > scCar.until) scCar.s = null;
+        }
+        if (scCar.mesh) {
+          scCar.mesh.visible = scCar.s != null;
+          if (scCar.s != null) {
+            const { p, tan, i, roff } = at(scCar.s);
+            const lt = scCar.leaving ? pitLat[i] : roff;
+            scCar.latS = scCar.latS == null ? lt : scCar.latS + (lt - scCar.latS) * Math.min(1, dt * 1.2);
+            const x = p.x - tan.z * scCar.latS, z = p.z + tan.x * scCar.latS;
+            scCar.mesh.position.set(x, floorAt(x, z, p.y) + 0.02, z);
+            scCar.mesh.rotation.y = Math.atan2(tan.x, tan.z);
+            const on = Math.floor(now / 260) % 2 === 0; // barra de luces que titila
+            for (const mt of scCar.lights) mt.emissiveIntensity = on ? 2.2 : 0.15;
+          }
+        }
       }
       {
         const arr = [];
@@ -1429,6 +1486,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       <p className="faint" style={{ fontSize: '0.78rem', margin: '6px 0 0' }}>
         Tocá la etiqueta de un auto para seguirlo. En la vista general arrastrá para girar y usá la rueda para acercar.
         Modelo 3D del auto: «<a href="https://sketchfab.com/3d-models/am26-f1-25f1-2026-dlc-cbb8d4752e6d42b98b5a3eb23e4831a4" target="_blank" rel="noreferrer">AM26 - F1 25/F1 2026 DLC</a>» (Sketchfab, DeX), con las liveries de CM'S F1. HUD de transmisión: Chromatic Studios - Gael Graff (Chromatic Studios / TyC Real).
+        {' '}Safety Car: «<a href="https://sketchfab.com/3d-models/2021-aston-martin-vantage-f1-safety-car-7536711b006a425ba1125931c3fde75d" target="_blank" rel="noreferrer">2021 Aston Martin Vantage F1 Safety Car</a>» (kevin, Sketchfab, CC BY 4.0), sin logos.
         {circ?.credit && <> Circuito: «<a href={circ.credit.url} target="_blank" rel="noreferrer">{circ.credit.title}</a>» ({circ.credit.author ? `${circ.credit.author}, ` : ''}{circ.credit.site}{circ.credit.license ? `, ${circ.credit.license}` : ''}).</>}
       </p>
     </div>

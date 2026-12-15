@@ -133,7 +133,9 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       return [id, { pos: i + 1, gapMs: b != null && lead != null ? b - lead : undefined, intMs: b != null && prev != null ? b - prev : i === 0 && b != null ? 0 : undefined, tyre: tyre.get(id) }];
     }));
   }, [laps, sim.id, Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
-  cars3d.current = [...cars.map((c) => ({ id: c.id, prog: c.progress, kind: c.kind === 'in' ? 'pit' : 'run', ...tower.get(c.id), ...(qs[c.id] ? { qs: qs[c.id] } : {}) })), ...garage.map((id) => ({ id, prog: 0, kind: 'garage', ...tower.get(id) }))];
+  // En el 3D va por la calle de boxes sólo al final de la vuelta de entrada y al principio de la de salida (antes iba
+  // toda la vuelta de entrada corrido 16 m de la pista, metido entre paredes y edificios: parecía que desaparecía)
+  cars3d.current = [...cars.map((c) => ({ id: c.id, prog: c.progress, kind: (c.kind === 'in' && c.progress > 0.9) || (c.kind === 'out' && c.progress < 0.07) ? 'pit' : 'run', ...tower.get(c.id), ...(qs[c.id] ? { qs: qs[c.id] } : {}) })), ...garage.map((id) => ({ id, prog: 0, kind: 'garage', ...tower.get(id) }))];
 
   const zoomOn = useFlag('map_zoom');
   const view = useMapView(track.viewBox, dots, zoomOn);

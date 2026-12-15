@@ -122,6 +122,7 @@ export default function Track3DLab() {
         c.tyre = lr?.tyre ?? 'M'; c.age = lr?.tyre_age ?? 0;
       });
       carsRef.current = list;
+      if (import.meta.env.DEV) window.__labCars = list; // para las pruebas automáticas
       if (list[0]) setLead({ pct: ((list[0].prog % 1) * 100).toFixed(1), name: sim.info[list[0].id]?.name });
     }, 200);
     return () => clearInterval(id);
@@ -145,7 +146,7 @@ export default function Track3DLab() {
       </div>
       {sim && circuit && (
         <Suspense fallback={<Loading />}>
-          <Map3D key={`${slug}:${over ? 'x' : 'o'}:${mapKey}`} tweaks={tryTw} track={trackFor(circuit)} circuitSlug={slug} baseLapMs={sim.input.circuit.base_lap_ms} timing="sector" events={sim.out.events.map((e, i) => ({ ...e, t: e.t_ms ?? e.t, seq: i }))} simT={t}
+          <Map3D key={`${slug}:${over ? 'x' : 'o'}:${mapKey}`} tweaks={tryTw} track={trackFor(circuit)} circuitSlug={slug} baseLapMs={sim.input.circuit.base_lap_ms} timing="sector" events={params.get('sc') ? [...sim.out.events.map((e, i) => ({ ...e, t: e.t_ms ?? e.t, seq: i })), { kind: 'sc', t: 9000, seq: 9001, text: 'Safety Car (prueba)' }, { kind: 'green', t: 40000, seq: 9002, text: 'Relargada (prueba)' }].sort((a2, b2) => a2.t - b2.t) : sim.out.events.map((e, i) => ({ ...e, t: e.t_ms ?? e.t, seq: i }))} simT={t}
             lengthKm={circuit.length_km} carsRef={carsRef} info={sim.info} totalLaps={sim.input.circuit.laps} lightsOutAt={lightsOut.current} session="carrera" raceName="GP del Laboratorio" initialMode={params.get('cam') ?? 'director'} />
         </Suspense>
       )}

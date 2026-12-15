@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261214000107_ajustes_trazada_3d.sql`, aplicada; de la 100 a la 107 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261215000110_sancion_por_motor.sql`, aplicada; de la 100 a la 110 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -150,6 +150,28 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   su diseño; `scripts/modelo-auto/build_helmet.py`). `drivers.helmet_3d_url` (Admin → Pilotos → "Casco 3D", plantilla en
   `public/models/casco/`). Sin imagen va con el color del equipo. Las páginas pasan `helmet3d` en `info`.
 - **Rumbo de los autos**: tangente centrada (medio paso atrás y adelante); en las horquillas de Sepang iban de costado.
+
+## Cambios del 15/12/2026
+- **Motor `realism_v1`** (sólo carreras nuevas, ya desplegado): DRS desde la vuelta 3 y dos vueltas después de cada
+  relargada (evento `drs`), tren de DRS (si el de adelante también lo tiene, casi no gana), aire sucio según lo pegado
+  que va y el tipo de circuito (`lento` más, `velocidad` menos), bloqueos (`lockup`: plano en la goma) y más errores con
+  presión (lo atacaron y no pudo pasar), goma gastada y vueltas finales.
+- **Sanción por unidad de potencia** (mig 110): al aprobar un informe de reparación con `pu_part`, si ese auto pasa
+  `settings.pu_limit` (la original cuenta como 1) se carga `grid_penalties` con `driver_id` (sólo ese piloto) y
+  `pu_grid_penalty` lugares. Trigger diferido en `repair_reports`; no escribe `team_finances`.
+- **HUD pack v4 alfa** en `web/src/huds/v4/` (Chromatic Studios - Gael Graff, crédito visible bajo el mapa): semáforo
+  (prop `lightsOutAt`, pitidos sintetizados), neumáticos del auto seguido, ganador con foto (`drivers.photo_url`),
+  vuelta rápida al final de la carrera / violeta en la clasificación (nunca en prácticas), sectores de la clasificación
+  con diferencia (SessionMap → `qs` en `carsRef` + prop `quali`; `liveSplits` en `lib/sim.js`). CSS: `huds-v4.css`
+  generado con sólo las reglas nuevas (scoped con `.f1v4`). Sin logo de DHL ni sonidos del pack (box box y radio no).
+- **3D**: `traffic()` mira dónde está dibujado cada auto (`latNow`) para no encimarse (de ~12 % a ~2 % de pares
+  cercanos) y el defensor no tapa al que ya lo pasó. Boxes: en prácticas/qualy va por la calle de boxes sólo al final
+  de la vuelta de entrada (antes toda la vuelta, metido en paredes) y al ir al garaje sigue 6 s hasta su box.
+  **Safety Car** 3D (`public/models/safety-car.glb`, kevin CC BY 4.0, sin interior ni insignias; `scripts/modelo-auto/
+  build_safety_car.mjs`): 80 m delante del líder con bandera `sc`, luces que titilan, al terminar se va a boxes.
+  Laboratorio: `?sc=1` simula un Safety Car.
+- Pedidos para después: momentos destacados con todas las repeticiones al terminar la carrera, fantasma de la pole
+  después de la sesión, sala de prensa con preguntas variadas (no siempre las mismas).
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
