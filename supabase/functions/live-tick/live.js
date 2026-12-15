@@ -800,8 +800,12 @@ function advanceRace(state, input, seed, decisions, horizon) {
         const v2 = input.features?.race_v2;
         // race_v2: el que acaba de perder el lugar no lo recupera enseguida (no más pasarse y repasarse en la misma vuelta)
         if (v2 && st.lost?.by === ahead.id && lap * 3 + s < st.lost.until) pOt *= 0.2;
+        // limp_pass_v1: al auto que vuelve pinchado (va muy despacio) se lo pasa siempre, aunque sea el compañero
+        // al que se acaba de dejar pasar por orden de equipo, y sin toques (antes quedaba atrapado todo el sector)
+        const limpAhead = input.features?.limp_pass_v1 && aSt.limp && !st.limp;
+        if (limpAhead) pOt = 0.97;
         // race_v2: no hay toques con un auto que está entrando o saliendo de boxes
-        const pitNear = v2 && (st.pitThisLap || aSt.pitThisLap || (s === 0 && (st.age === 0 || aSt.age === 0)));
+        const pitNear = limpAhead || (v2 && (st.pitThisLap || aSt.pitThisLap || (s === 0 && (st.age === 0 || aSt.age === 0))));
         if (!lapped && !pitNear && orng.chance(0.004 * (1 + w.wet * 2) + (lap === 1 ? 0.007 : 0))) {
           st.pend.push(['collision', `⚠️ Toque entre ${cc.name} y ${ctx.cars[ahead.id].name} en ${corner(orng, ctx.circuit)}.`, [st.id, ahead.id]]);
           st.damage += 150 + Math.round(orng.u() * 300);
