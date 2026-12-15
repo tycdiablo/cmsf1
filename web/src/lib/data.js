@@ -57,15 +57,19 @@ export function useStandings(seasonId) {
     const wantD = byEntries ? [...new Set(entries.map((e) => e.driver_id))] : null;
     const wantT = byEntries ? [...new Set(entries.map((e) => e.team_id))] : null;
     const [dn, tn] = await Promise.all([
-      (wantD ? supabase.from('drivers').select('id, name').in('id', wantD)
-        : supabase.from('drivers').select('id, name').eq('active', true).eq('role_kind', 'titular')).then(must),
+      (wantD ? supabase.from('drivers').select('id, name, team_id').in('id', wantD)
+        : supabase.from('drivers').select('id, name, team_id').eq('active', true).eq('role_kind', 'titular')).then(must),
       (wantT ? supabase.from('teams').select('id, name').in('id', wantT)
         : supabase.from('teams').select('id, name').eq('active', true).is('merged_into', null)).then(must),
     ]);
     const alpha = (a, b) => a.name.localeCompare(b.name, 'es');
     const fillD = dn.filter((d) => !haveD.has(d.id)).sort(alpha).map((d) => ({ season_id: seasonId, driver_id: d.id, ...zero }));
     const fillT = tn.filter((t) => !haveT.has(t.id)).sort(alpha).map((t) => ({ season_id: seasonId, team_id: t.id, ...zero }));
-    return { drivers: [...drivers.sort(sortD), ...fillD], teams: [...teams.sort(sortT), ...fillT], entries };
+    // Pases a mitad de temporada: en la temporada en juego cada piloto figura con su equipo actual
+    // (la inscripción queda con el equipo con el que arrancó).
+    const nowTeam = new Map(dn.map((d) => [d.id, d.team_id]));
+    const cur = entries.map((e) => ({ ...e, team_id: nowTeam.get(e.driver_id) ?? e.team_id }));
+    return { drivers: [...drivers.sort(sortD), ...fillD], teams: [...teams.sort(sortT), ...fillT], entries: cur };
   }, [seasonId]);
 }
 
