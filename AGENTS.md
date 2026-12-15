@@ -193,6 +193,12 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Mapa 2D de la transmisión** (`Live.jsx` → `TrackMap`, ⚙ arriba a la derecha, `localStorage` 'cmsf1-2d-prefs'):
   DRS (mig 113: `live_positions` trae `drs`), diferencia, ▲▼, cronómetro de boxes, aro azul con bandera azul, Safety
   Car, tramo amarillo, carteles de dirección, última vuelta, color de goma (apagado) y viento (apagado).
+  Segunda tanda: box de cada equipo, sectores del auto elegido, calle de boxes limitada, zoom al auto (🔍) y a la meta,
+  girar (⟳), números de curva aproximados (por curvatura), color por velocidad, dónde sale si para, barra del stint
+  (sólo los autos del equipo de quien mira), modo muro, daltónicos y grilla antes de la largada. Abajo del mapa
+  (`components/Map2DExtras.jsx`): clima por vuelta, mejores sectores, gráfico de diferencias, comparar dos autos,
+  compartir como PNG y GIF de la última vuelta (`gifenc`, sólo carrera terminada). Dashboard: ⏪ 30 s, ◀ Vuelta ▶ y
+  línea de tiempo de eventos que se tocan.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

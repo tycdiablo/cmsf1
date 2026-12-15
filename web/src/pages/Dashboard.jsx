@@ -31,6 +31,8 @@ import PoleGhost from '../components/PoleGhost';
 import Stints from '../components/Stints';
 
 const Map3D = lazy(() => import('../components/Map3D'));
+// Línea de tiempo de la repetición: qué eventos se marcan y con qué color
+const TL_KINDS = { overtake: '#64748b', pit: '#f59e0b', crash: '#ef4444', collision: '#ef4444', spin: '#f97316', sc: '#eab308', vsc: '#eab308', red: '#dc2626', penalty: '#facc15', fastest: '#a855f7', finish: '#fff', start: '#22c55e', lockup: '#fb923c', dnf: '#ef4444' };
 
 const CATS = {
   radios: ['radio'],
@@ -367,6 +369,8 @@ function DashboardInner({ sim, flags }) {
     ['driver', picked != null ? `Piloto · ${code(sel?.name)}` : 'Piloto'],
   ];
   const sideTab = TABS.some(([k]) => k === side) ? side : TABS[0][0];
+  // Comienzo de cada vuelta del líder (para saltar de a vueltas en la repetición)
+  const lapStarts = () => { const m = new Map(); for (const r of feed.laps.values()) if (r.total_ms && r.lap_ms && (!m.has(r.lap) || r.total_ms < m.get(r.lap))) m.set(r.lap, r.total_ms); return [0, ...[...m.values()].sort((x, y) => x - y)]; };
   const pick = (id) => { const next = picked === id ? null : id; setPicked(next); if (next != null) setSide('driver'); };
 
   const layout = opts.layout || 'clasico';
@@ -455,12 +459,24 @@ function DashboardInner({ sim, flags }) {
               <>
                 <button type="button" className="btn small dark" onClick={() => setPlaying(!playing)}>{playing ? 'Pausa' : 'Seguir'}</button>
                 <div className="seg">{[1, 4, 16, 64].map((x) => <button key={x} type="button" className={speed === x ? 'on' : ''} onClick={() => setSpeed(x)}>{x}×</button>)}</div>
+                <button type="button" className="btn small dark" title="Volver 30 segundos" onClick={() => { rt.current = Math.max(0, t - 30000); setT(rt.current); setPlaying(true); }}>⏪ 30 s</button>
+                {isRace && <button type="button" className="btn small dark" title="Vuelta anterior" onClick={() => { const L0 = lapStarts(); const cur = L0.filter((x) => x <= t - 1500).at(-1) ?? 0; const prev = L0.filter((x) => x < cur).at(-1) ?? 0; rt.current = prev; setT(prev); }}>◀ Vuelta</button>}
+                {isRace && <button type="button" className="btn small dark" title="Vuelta siguiente" onClick={() => { const nx = lapStarts().find((x) => x > t + 500); if (nx != null) { rt.current = nx; setT(nx); } }}>Vuelta ▶</button>}
                 <input type="range" aria-label="Tiempo de la sesión" min="0" max={Math.max(1, maxSlider)} value={Math.min(Math.max(0, t), maxSlider)} onChange={(e) => { rt.current = Number(e.target.value); setT(rt.current); }} />
               </>
             )}
           </div>
         </div>
 
+        {replay && maxSlider > 0 && (
+          <div className="ev-timeline" aria-label="Línea de tiempo de los eventos (tocá uno para ir a ese momento)">
+            {(feed.events ?? []).filter((e) => TL_KINDS[e.kind] && e.t <= maxSlider).slice(0, 400).map((e) => (
+              <button key={e.seq} type="button" style={{ left: `${(e.t / maxSlider) * 100}%`, background: TL_KINDS[e.kind] }} title={`${mmss(e.t)} · ${(e.text ?? '').replace(/^\W+\s*/, '')}`}
+                aria-label={`${mmss(e.t)}: ${(e.text ?? '').replace(/^\W+\s*/, '')}`} onClick={() => { rt.current = Math.max(0, e.t - 5000); setT(rt.current); setPlaying(true); const id = (e.drivers ?? [])[0]; if (id != null) setPicked(id); }} />
+            ))}
+            <i style={{ left: `${(Math.min(Math.max(0, t), maxSlider) / maxSlider) * 100}%` }} aria-hidden="true" />
+          </div>
+        )}
         <div className="dash-layout" style={layout === 'apilado' ? { display: 'flex', flexDirection: 'column' } : layout === 'invertido' ? { gridTemplateColumns: '380px minmax(0,1fr)' } : undefined}>
           <div className="dash-main" style={layout === 'apilado' ? { display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 } : undefined}>
             <div className="seg map-tabs" role="tablist" style={{ marginBottom: 8 }}>

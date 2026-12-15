@@ -24,6 +24,7 @@ import { carAlerts } from '../lib/carAlerts';
 import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { usePosChanges, PosArrow } from '../lib/posChanges';
 import { fmtLap } from '../sim/live';
+import { WeatherStrip, BestSectors, GapGraph, CompareCars, shareMapPng, lastLapGif } from '../components/Map2DExtras';
 import BossPanel from '../components/BossPanel';
 import PilotRadio from '../components/PilotRadio';
 const Map3D = lazy(() => import('../components/Map3D'));
@@ -82,6 +83,13 @@ const MAP2D_OPTS = [
   ['blue', 'Aro azul al auto que recibe bandera azul', true], ['sc', 'Safety Car en el mapa', true], ['yellow', 'Tramo en amarillo donde hubo un incidente', true],
   ['rc', 'Carteles de dirección de carrera sobre el mapa', true], ['lastLap', 'Última vuelta al pasar el mouse o tocar el auto', true],
   ['tyreRing', 'Borde del auto con el color del neumático', false], ['wind', 'Flecha del viento', false],
+  ['boxes', 'Calle de boxes con el box de cada equipo', true], ['sectors', 'Sectores del auto elegido pintados en la pista', true],
+  ['pitSpeed', 'Calle de boxes en naranja (velocidad limitada)', true], ['finishZoom', 'Zoom a la meta en la llegada', true],
+  ['turns', 'Números de las curvas (aproximados)', false], ['speed', 'Pista coloreada por velocidad (rojo lento, verde rápido)', false],
+  ['rejoin', 'Dónde volvería a la pista si para ahora (auto elegido)', false], ['stint', 'Barra del stint de tus autos (sólo vos los ves)', true],
+  ['pitwall', 'Modo muro: sólo los autos de tu equipo', false], ['cb', 'Colores para daltónicos', false],
+  ['weatherStrip', 'Clima vuelta a vuelta (abajo del mapa)', true], ['bestSectors', 'Mejores sectores (abajo del mapa)', true],
+  ['gapGraph', 'Gráfico de diferencias (abajo del mapa)', false], ['compare', 'Comparar dos autos (abajo del mapa)', false],
 ];
 function useMap2dPrefs() {
   const [p, setP] = useState(() => { try { return { ...Object.fromEntries(MAP2D_OPTS.map(([k, , d]) => [k, d])), ...JSON.parse(localStorage.getItem('cmsf1-2d-prefs') ?? '{}') }; } catch { return Object.fromEntries(MAP2D_OPTS.map(([k, , d]) => [k, d])); } });
@@ -90,12 +98,12 @@ function useMap2dPrefs() {
 }
 const TYRE_RING = { S: '#ef4444', M: '#facc15', H: '#f8fafc', I: '#22c55e', W: '#38bdf8' };
 
-function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag }) {
+function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, prefs, setPref, gridIds = [], myTeam = null, tyreLife = null, totalLaps = 0, lapMs = 90000, pitLossMs = 21000, svgRef, byDriver }) {
   const pathRef = useRef(null);
   const [len, setLen] = useState(0);
-  const [prefs, setPref] = useMap2dPrefs();
   const [showOpts, setShowOpts] = useState(false);
   const [tapped, setTapped] = useState(null);
+  const [zoomId, setZoomId] = useState(null);
   const track = useMemo(() => trackFor(circuit), [circuit]);
   const alerts = useMemo(() => carAlerts(events, t), [events, Math.floor((t ?? 0) / 500)]); // eslint-disable-line react-hooks/exhaustive-deps
   const moves = usePosChanges(cars.filter((c) => c.status !== 'dnf' && c.pos != null).sort((a, b) => a.pos - b.pos).map((c) => c.id));
@@ -107,9 +115,38 @@ function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag })
   for (const c of cars) { if (c.pit && !pitSince.current.has(c.id)) pitSince.current.set(c.id, t); if (!c.pit) pitSince.current.delete(c.id); }
   const recent = (kinds, ms) => (events ?? []).filter((e) => kinds.includes(e.kind) && e.t <= t && t - e.t < ms);
   const blueIds = new Set(prefs.blue ? recent(['blue'], 6000).map((e) => (e.drivers ?? [])[1]).filter((x) => x != null) : []);
-  const dots = len ? cars.filter((c) => c.status !== 'dnf' || alerts.mech.has(c.id)).map((c) => {
-    const p = trackPoint(pathRef.current, len, c.progress % 1, c.pit ? 22 * scale : 0);
-    return { ...c, x: p.x, y: p.y };
+  // Curvatura del trazado (para numerar curvas y colorear por velocidad): 400 puntos
+  const geo = useMemo(() => {
+    if (!len || !pathRef.current) return null;
+    const N = 400, P = Array.from({ length: N }, (_, i) => trackPoint(pathRef.current, len, i / N));
+    const ang = (i) => { const a = P[(i + N - 3) % N], b = P[i], c2 = P[(i + 3) % N]; const a1 = Math.atan2(b.y - a.y, b.x - a.x), a2 = Math.atan2(c2.y - b.y, c2.x - b.x); let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+    const curv = P.map((_, i) => Math.abs(ang(i)));
+    const sm = curv.map((_, i) => { let s2 = 0; for (let k = -7; k <= 7; k++) s2 += curv[(i + k + N) % N]; return s2 / 15; });
+    // Curvas: picos de curvatura separados (tantos como diga el circuito)
+    const want = Math.max(4, Math.min(24, circuit?.turns ?? 14));
+    const peaks = [];
+    for (let i = 0; i < N; i++) if (sm[i] > 0.05 && sm[i] >= sm[(i + N - 1) % N] && sm[i] >= sm[(i + 1) % N]) peaks.push(i);
+    peaks.sort((a, b) => sm[b] - sm[a]);
+    const chosen = [];
+    for (const i of peaks) { if (chosen.length >= want) break; if (chosen.every((j) => Math.min(Math.abs(i - j), N - Math.abs(i - j)) > 6)) chosen.push(i); }
+    chosen.sort((a, b) => a - b);
+    const mx = Math.max(...sm);
+    return { P, N, sm, mx, turns: chosen };
+  }, [len, track.d, circuit?.turns]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Box de cada equipo en la calle de boxes (en orden de id, antes y después de la meta)
+  const teamIds = useMemo(() => [...new Set(Object.values(info ?? {}).map((d) => d?.team_id).filter((x) => x != null))].sort((a, b) => a - b), [info]);
+  const boxAt = (tid) => { const i = teamIds.indexOf(tid), n = Math.max(1, teamIds.length); return ((0.965 + (i + 0.5) * (0.07 / n)) % 1); };
+  const lengthM = (Number(circuit?.length_km) || 5) * 1000;
+  const preStart = t != null && t <= 0;
+  const gridPos = Object.fromEntries(gridIds.map((id, i) => [id, i]));
+  const dots = len ? cars.filter((c) => c.status !== 'dnf' || alerts.mech.has(c.id)).filter((c) => !prefs.pitwall || !myTeam || info[c.id]?.team_id === myTeam).map((c) => {
+    let prog = c.progress % 1, off = c.pit ? 22 * scale : 0;
+    // Antes de la largada: formados en la grilla (8 m entre cada uno, en zigzag)
+    if (preStart && gridPos[c.id] != null) { prog = 1 - ((gridPos[c.id] + 1) * 8) / lengthM; off = (gridPos[c.id] % 2 ? -5 : 5) * scale; }
+    // En boxes, cerca de su box: queda parado en el box del equipo
+    if (prefs.boxes && c.pit) { const bx = boxAt(info[c.id]?.team_id); const dd = Math.abs(((prog - bx + 1.5) % 1) - 0.5); if (dd < 0.012) prog = bx; }
+    const p = trackPoint(pathRef.current, len, prog, off);
+    return { ...c, x: p.x, y: p.y, prog };
   }) : [];
   // Los resaltados se dibujan arriba
   dots.sort((a, b) => (highlight.has(info[a.id]?.team_id) ? 1 : 0) - (highlight.has(info[b.id]?.team_id) ? 1 : 0) || b.pos - a.pos);
@@ -123,9 +160,31 @@ function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag })
   // Último cartel de dirección de carrera (6 s)
   const rcMsg = prefs.rc ? recent(['penalty', 'limits', 'sc', 'vsc', 'red', 'green', 'drs', 'investigation'], 6000).at(-1) : null;
   const windDir = wx?.wind_dir ?? null;
+  // Zoom: al auto elegido (botón 🔍) o a la meta en la llegada
+  const finishNow = prefs.finishZoom && recent(['finish'], 12000).length > 0;
+  const zc = finishNow && start ? start : zoomId != null ? dots.find((c) => c.id === zoomId) : null;
+  const viewBox = zc ? `${zc.x - vb[2] / 5} ${zc.y - vb[3] / 5} ${vb[2] / 2.5} ${vb[3] / 2.5}` : track.viewBox;
+  const rot = Number(prefs.rot) || 0;
+  // Auto elegido (tocado, o el líder) para los sectores y la proyección de boxes
+  const ref = cars.find((c) => c.id === (tapped ?? zoomId)) ?? leader;
+  const refRows = ref ? byDriver?.get(ref.id) ?? [] : [];
+  const lastFull = refRows.filter((r) => Array.isArray(r.secs) && r.secs.length === 3).at(-1);
+  const bestSec = useMemo(() => { const b = [Infinity, Infinity, Infinity]; for (const rows of (byDriver ?? new Map()).values()) for (const r of rows) if (Array.isArray(r.secs) && r.secs.length === 3 && !r.deleted) r.secs.forEach((v, k) => { if (v > 0 && v < b[k]) b[k] = v; }); return b; }, [byDriver]);
+  const pbSec = [0, 1, 2].map((k) => Math.min(...refRows.filter((r) => Array.isArray(r.secs) && r.secs.length === 3 && r !== lastFull).map((r) => r.secs[k]), Infinity));
+  const secColor = (k) => !lastFull ? null : lastFull.secs[k] <= bestSec[k] ? 'var(--sec-purple)' : lastFull.secs[k] <= pbSec[k] ? 'var(--sec-green)' : 'var(--sec-yellow)';
+  const secPts = (a, b) => { const pts = []; for (let k = 0; k <= 40; k++) { const q = trackPoint(pathRef.current, len, a + ((b - a) * k) / 40); pts.push(`${q.x},${q.y}`); } return pts.join(' '); };
+  // Dónde volvería a la pista si para ahora
+  const rejoin = prefs.rejoin && ref && !ref.pit && len ? (() => {
+    const back = pitLossMs / Math.max(30000, lapMs), p2 = ref.progress - back;
+    const pos = cars.filter((c) => c.id !== ref.id && c.status !== 'dnf' && c.progress > p2).length + 1;
+    const q = trackPoint(pathRef.current, len, ((p2 % 1) + 1) % 1, 22 * scale);
+    return { ...q, pos };
+  })() : null;
+  // Vida del compuesto (para la barra del stint)
+  const lifeOf = (ty) => { const v = Number(tyreLife?.[ty]); const fr = Number.isFinite(v) && v > 0 ? (v > 1 ? v / 100 : v) : { S: 0.3, M: 0.5, H: 0.72, I: 0.6, W: 0.8 }[ty] ?? 0.5; return Math.max(3, fr * (totalLaps || 50)); };
   const fmtS = (ms) => (ms / 1000).toFixed(1).replace('.', ',');
   return (
-    <div className="track-map">
+    <div className={'track-map' + (prefs.cb ? ' cb' : '')}>
       <RainOverlay rain={rain} />
       <button type="button" className="map2d-opt-btn" onClick={() => setShowOpts(!showOpts)} aria-expanded={showOpts} aria-label="Opciones del mapa" title="Opciones del mapa">⚙</button>
       {showOpts && (
@@ -134,17 +193,27 @@ function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag })
           {MAP2D_OPTS.map(([k, label]) => <label key={k} className="switch"><input type="checkbox" checked={!!prefs[k]} onChange={(e) => setPref(k, e.target.checked)} /><span>{label}</span></label>)}
         </div>
       )}
+      <div className="map2d-tools">
+        <button type="button" onClick={() => setPref('rot', (rot + 90) % 360)} aria-label="Girar el mapa" title="Girar el mapa">⟳</button>
+        {zoomId != null && <button type="button" onClick={() => setZoomId(null)} aria-label="Sacar el zoom" title="Sacar el zoom">⤢</button>}
+      </div>
       {rcMsg && <div className="map2d-rc" role="status">{(rcMsg.text ?? '').replace(/^\W+\s*/, '')}</div>}
       {prefs.wind && windDir != null && (
         <div className="map2d-wind" title={`Viento ${wx?.wind_kmh ?? 0} km/h`} aria-label={`Viento de ${wx?.wind_kmh ?? 0} km/h`}>
           <span style={{ transform: `rotate(${windDir + 180}deg)` }}>↑</span><small>{wx?.wind_kmh ?? 0} km/h</small>
         </div>
       )}
-      <svg viewBox={track.viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`} onClick={() => setTapped(null)}>
+      <svg ref={svgRef} viewBox={viewBox} role="img" aria-label={`Mapa del circuito ${circuit?.name ?? ''} con la posición de cada auto`} onClick={() => setTapped(null)}
+        style={rot ? { transform: `rotate(${rot}deg)`, transformOrigin: '50% 50%' } : undefined} className={zc ? 'zoomed' : undefined}>
         <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
         <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
+        {prefs.speed && geo && geo.P.map((q, i) => { const nx = geo.P[(i + 1) % geo.N]; const v = 1 - Math.min(1, geo.sm[i] / Math.max(0.01, geo.mx * 0.55)); return <line key={'sp' + i} x1={q.x} y1={q.y} x2={nx.x} y2={nx.y} stroke={`hsl(${Math.round(v * 120)}, 85%, 50%)`} strokeWidth={9 * scale} strokeLinecap="round" />; })}
+        {prefs.sectors && len > 0 && lastFull && [[0, 0.33], [0.33, 0.68], [0.68, 0.999]].map(([a, b], k) => <polyline key={'sec' + k} points={secPts(a, b)} fill="none" stroke={secColor(k)} strokeWidth={3.5 * scale} strokeLinecap="round" opacity=".9" />)}
+        {prefs.turns && geo && geo.turns.map((i, n) => { const q = geo.P[i]; const o = trackPoint(pathRef.current, len, i / geo.N, 30 * scale); return <text key={'tn' + n} x={o.x} y={o.y} fontSize={10 * scale} className="turn-num">{n + 1}</text>; })}
         {yellow.map((c) => <polyline key={'y' + c.id} points={yellowPts(c)} className="track-yellow" style={{ strokeWidth: 18 * scale }} />)}
-        {len > 0 && <polyline points={pitLanePath(pathRef.current, len, 22 * scale)} className="pit-lane" style={{ strokeWidth: 8 * scale }} />}
+        {len > 0 && <polyline points={pitLanePath(pathRef.current, len, 22 * scale)} className={'pit-lane' + (prefs.pitSpeed ? ' limited' : '')} style={{ strokeWidth: 8 * scale }} />}
+        {prefs.boxes && len > 0 && teamIds.map((tid) => { const q = trackPoint(pathRef.current, len, boxAt(tid), 32 * scale); const d0 = Object.values(info).find((x) => x?.team_id === tid); return <rect key={'bx' + tid} x={q.x - 4 * scale} y={q.y - 4 * scale} width={8 * scale} height={8 * scale} rx={1.5 * scale} fill={d0?.color ?? '#666'} opacity=".85"><title>{`Box de ${d0?.team?.name ?? ''}`}</title></rect>; })}
+        {rejoin && <g style={{ transform: `translate(${rejoin.x}px, ${rejoin.y}px)` }} className="rejoin"><circle r={12 * scale} strokeWidth={2 * scale} /><text y={-16 * scale} fontSize={8 * scale}>{`Sale P${rejoin.pos}`}</text></g>}
         <DrsZones d={track.d} zones={circuit?.drs_zones} scale={scale} />
         {start && <rect x={start.x - 3 * scale} y={start.y - 14 * scale} width={6 * scale} height={28 * scale} className="track-start" />}
         {scPt && (
@@ -175,6 +244,8 @@ function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag })
               {mv && <text x={15 * scale} y={-8 * scale} fontSize={11 * scale} className={'car-move ' + mv}>{mv === 'up' ? '▲' : '▼'}</text>}
               {prefs.gap && c.pos > 1 && c.intMs != null && !c.pit && c.status !== 'fin' && <text x={16 * scale} y={8 * scale} fontSize={8 * scale} className="car-gap">+{fmtS(Math.max(0, c.intMs))}</text>}
               {prefs.lastLap && tapped === c.id && <text y={28 * scale} fontSize={9 * scale} className="car-badge">{lastMs ? fmtLap(lastMs) : (d?.name ?? '')}</text>}
+              {tapped === c.id && zoomId !== c.id && <text x={-24 * scale} y={-4 * scale} fontSize={11 * scale} className="zoom-btn" onClick={(e) => { e.stopPropagation(); setZoomId(c.id); }}>🔍</text>}
+              {prefs.stint && myTeam && d?.team_id === myTeam && tyre && (() => { const f = Math.min(1, (c.row?.tyre_age ?? 0) / lifeOf(tyre)); return <g className="stint-bar"><rect x={-14 * scale} y={16 * scale} width={28 * scale} height={4 * scale} rx={2 * scale} className="bg" /><rect x={-14 * scale} y={16 * scale} width={28 * scale * (1 - f)} height={4 * scale} rx={2 * scale} fill={TYRE_RING[tyre] ?? '#fff'} /></g>; })()}
             </g>
           );
         })}
@@ -306,6 +377,9 @@ function RaceLive() {
   }, [sim?.id, b]);
 
   const byDriver = useMemo(() => lapsByDriver(feed.laps), [feed.laps]);
+  const [map2d, setMap2d] = useMap2dPrefs();
+  const map2dSvg = useRef(null);
+  const [gifBusy, setGifBusy] = useState(false);
   const gridIds = useMemo(() => (extra.data?.quali?.length ? extra.data.quali.map((q) => q.driver_id) : sim?.input.drivers.map((d) => d.id) ?? []), [extra.data, sim?.id]);
   const total = sim?.laps_total ?? 0;
 
@@ -506,13 +580,27 @@ function RaceLive() {
             {phase === 'live' && tab === '2d' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
             <RainAlert weather={feed.weather} t={simT} />
             <RainRadar simId={sim.id} compact />
-            {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={simT} rain={wx?.rain ?? 0} wx={wx} flag={flag} /> : (
+            {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={phase === 'live' && lightsT < BROADCAST_DELAY_MS ? 0 : simT} rain={wx?.rain ?? 0} wx={wx} flag={flag}
+              prefs={map2d} setPref={setMap2d} gridIds={gridIds} myTeam={me?.team_id ?? null} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={total}
+              lapMs={sim.input?.circuit?.base_lap_ms ?? 90000} pitLossMs={sim.input?.circuit?.pit_loss_ms ?? 21000} svgRef={map2dSvg} byDriver={byDriver} /> : (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
                 {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} totalLaps={total}
                   lightsOutAt={startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0)} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} />}
               </Suspense>
             )}
             <Conditions wx={wx} lap={leaderLap} total={total} flag={flag} />
+            {tab === '2d' && (
+              <div className="map2d-extras">
+                {map2d.weatherStrip && <WeatherStrip weather={feed.weather} lap={leaderLap} total={total} />}
+                <div className="btn-row" style={{ margin: '8px 0' }}>
+                  <button type="button" className="btn small ghost" onClick={() => shareMapPng(map2dSvg.current, `${sim.races?.name ?? "CM'S F1"} · vuelta ${Math.min(leaderLap, total)}`)}>📷 Compartir el mapa</button>
+                  {phase === 'post' && <button type="button" className="btn small ghost" disabled={gifBusy} onClick={async () => { setGifBusy(true); try { await lastLapGif({ track: trackFor(circuit), byDriver, info, title: sim.races?.name }); } finally { setGifBusy(false); } }}>{gifBusy ? 'Armando el GIF…' : '🎞️ GIF de la última vuelta'}</button>}
+                </div>
+                {map2d.bestSectors && <BestSectors track={trackFor(circuit)} byDriver={byDriver} info={info} />}
+                {map2d.gapGraph && <GapGraph byDriver={byDriver} info={info} order={towerRows.map((r) => r.id)} highlight={highlight} />}
+                {map2d.compare && <CompareCars rows={towerRows.filter((r) => r.status !== 'dnf')} byDriver={byDriver} info={info} />}
+              </div>
+            )}
           </div>
           <Tower rows={towerRows} info={info} highlight={highlight} mode={mode} setMode={setMode} fastestId={fastestId} collapsed={collapsed} setCollapsed={setCollapsed} />
           <BossPanel sim={sim} info={info} />
