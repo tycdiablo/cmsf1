@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261215000110_sancion_por_motor.sql`, aplicada; de la 100 a la 110 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261215000113_posiciones_con_drs.sql`, aplicada; de la 100 a la 113 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -179,6 +179,20 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Sala de prensa** (`press-room`): cada persona va con sus datos (largó/terminó, ganadas, paradas, toques, compañero)
   y un ángulo que rota; prohibidas las fórmulas gastadas y se le pasan las últimas preguntas para no repetirlas. Sin IA,
   banco de preguntas con los datos de cada uno.
+
+- **Mi equipo en secciones** (`pages/MyTeam.jsx`, `TEAM_TABS`; `TeamManager` acepta `section`): Resumen, Fin de semana,
+  Setups, Desarrollo, Motor, Finanzas, Contratos, Asistente (se recuerda y va en el `#` de la dirección).
+- **Unidades de potencia por auto** (mig 111): cada auto = 1 + reparaciones aprobadas de ese piloto + mejoras de PU
+  montadas en ese auto o en los dos. La sanción (`private.pu_penalty_on_repair`) cuenta por auto.
+- **Automático y gomas** (mig 112, interruptor `auto_tyres` en feature_flags; `auto_tyres_v1` en el motor): sin
+  aprobación del jefe (`auto_tyre_approvals`, Mi equipo → Fin de semana) el automático no estrena juegos nuevos; en
+  prácticas sin usados se queda en boxes, en qualy estrena igual y lo avisa. `team_session_prefs.default_mode`:
+  los equipos en «Lo decido yo» arrancan cada sesión así (simulate-race inserta la orden `manual` a los 0 ms).
+- **Animaciones** (`lib/anim.js`, `components/AnimPrefs.jsx`): por sección (página, tarjetas, listas, chat, botones,
+  en vivo, menú), en el pie y en Mi cuenta. En las páginas en vivo las filas no se animan (cambian de lugar).
+- **Mapa 2D de la transmisión** (`Live.jsx` → `TrackMap`, ⚙ arriba a la derecha, `localStorage` 'cmsf1-2d-prefs'):
+  DRS (mig 113: `live_positions` trae `drs`), diferencia, ▲▼, cronómetro de boxes, aro azul con bandera azul, Safety
+  Car, tramo amarillo, carteles de dirección, última vuelta, color de goma (apagado) y viento (apagado).
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

@@ -1649,3 +1649,22 @@ html[data-anim-live="off"] .f1-lb-root *, html[data-anim-live="off"] [class^="f1
 .foot-anim .toggles { background: transparent; }
 .foot-anim .toggles > li { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.12); color: #e9e9f2; }
 .foot-anim .toggles > li strong { color: #fff; }
+
+/* Mapa 2D de la transmisión: opciones y marcas nuevas */
+.track-map { position: relative; }
+.map2d-opt-btn { position: absolute; top: 8px; right: 8px; z-index: 4; width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: rgba(10,12,18,.7); color: #fff; font-size: 1rem; cursor: pointer; }
+.map2d-opts { position: absolute; top: 48px; right: 8px; z-index: 5; display: grid; max-height: calc(100% - 56px); overflow-y: auto; gap: 6px; padding: 12px; max-width: min(320px, calc(100% - 16px)); background: rgba(10,12,18,.94); color: #fff; border-radius: 10px; font-size: 0.85rem; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.map2d-opts .switch span { color: #fff; }
+.map2d-rc { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 100px); padding: 6px 12px; background: rgba(10,12,18,.88); color: #fff; border-left: 4px solid #facc15; border-radius: 6px; font-size: 0.82rem; font-weight: 600; }
+.map2d-wind { position: absolute; left: 8px; bottom: 8px; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(10,12,18,.75); color: #fff; border-radius: 999px; font-size: 0.8rem; }
+.map2d-wind span { display: inline-block; font-size: 1.1rem; font-weight: 800; }
+.track-yellow { fill: none; stroke: #facc15; stroke-linecap: round; opacity: .7; }
+.car.drs circle:not(.blue-ring) { filter: drop-shadow(0 0 4px #22c55e) drop-shadow(0 0 8px #22c55e); }
+.car .drs-badge { fill: #22c55e; }
+.car .blue-ring { fill: none; stroke: #3b82f6; }
+.car .car-move { font-weight: 800; }
+.car .car-move.up { fill: #22c55e; }
+.car .car-move.down { fill: #ef4444; }
+.car .car-gap { fill: currentColor; font-weight: 700; paint-order: stroke; stroke: rgba(0,0,0,.6); stroke-width: 2px; fill: #fff; }
+.sc-car rect { fill: #f59e0b; stroke: #fff; }
+.sc-car text { fill: #111; font-weight: 800; text-anchor: middle; }
