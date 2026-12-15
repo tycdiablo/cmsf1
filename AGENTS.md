@@ -200,6 +200,13 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   compartir como PNG y GIF de la última vuelta (`gifenc`, sólo carrera terminada). Dashboard: ⏪ 30 s, ◀ Vuelta ▶ y
   línea de tiempo de eventos que se tocan.
 
+- **3D, giro fluido** (15/12): la trazada (`roff`) se sigue exacta y sólo el desvío (carril para pasar, boxes) va con
+  "volante" (`sm.lane`, velocidad lateral según la velocidad y aceleración limitada, en S). El rumbo sale de la trazada
+  ±hasta 8 m y la velocidad de giro cambia suave sin atraso (`sm.yr`). Medido en Sepang: el auto apunta a 1° de hacia
+  donde va (antes 2,2°; el 95 % pasó de 12° a 3,7°). Script de medición: `turn.cjs` (cuadro a cuadro por `__probe`).
+- **Celular**: `.live-grid > *`, `.dash-layout > *`, `.grid.side > *` con `min-width: 0` (la tira del clima de una
+  carrera larga estiraba la transmisión a más de 1000 px).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

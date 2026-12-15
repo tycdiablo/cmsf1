@@ -920,12 +920,23 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           return w;
         };
         const want = latWant(sUse, i, roff, hw);
-        if (sm.lat == null) sm.lat = want;
-        // Masa-resorte amortiguado: el auto se corre de costado como un auto (para entrar a boxes, más despacio)
-        const kL = inPit ? 2.5 : 5, cL = 2 * Math.sqrt(kL);
-        sm.latV += (kL * (want - sm.lat) - cL * sm.latV) * dt;
-        sm.latV = Math.max(-3, Math.min(3, sm.latV)); // un auto se corre de costado despacio (antes hasta 6 m/s: zigzag en la recta)
-        sm.lat += sm.latV * dt;
+        // La trazada (roff) se sigue exacta, como parte del camino; lo único que se corre "con volante" es el desvío de
+        // la trazada (carril para pasar, entrada a boxes). Antes la trazada y el carril iban juntos en un resorte con
+        // tope de velocidad: en las curvas el auto no llegaba a seguir la trazada y doblaba duro y de costado.
+        const laneWant = want - roff;
+        if (sm.lane == null) { sm.lane = laneWant; sm.latV = 0; }
+        {
+          const v = Math.max(5, sm.spd || 30);
+          const vMax = inPit ? 2.2 : Math.max(1.5, Math.min(5.5, v * 0.09));
+          const aMax = inPit ? 2.5 : 6;
+          const dl = laneWant - sm.lane;
+          // Velocidad lateral que permite frenar el costado justo al llegar (v² = 2·a·d), sin pasar vMax: arranca y
+          // termina suave, en "S"
+          const vDes = Math.sign(dl) * Math.min(vMax, Math.sqrt(2 * aMax * 0.8 * Math.abs(dl)), Math.abs(dl) * 3);
+          sm.latV += Math.max(-aMax * dt, Math.min(aMax * dt, vDes - sm.latV));
+          sm.lane += sm.latV * dt;
+        }
+        sm.lat = roff + sm.lane;
         let latDraw = sm.lat, yawAdd = 0;
         if (an) {
           const uu = Math.min(1, u);
@@ -939,15 +950,23 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         // Rumbo: la tangente del recorrido real (trazada + desplazamiento lateral unos metros más adelante)
         // Tangente centrada en el auto (medio paso atrás y medio adelante): exacta en las curvas cerradas; con el punto
         // sólo adelante, en las horquillas (radio ~15 m) el auto quedaba apuntando hacia adentro, como de costado.
-        const look = Math.max(1.5, Math.min(5, (sm.spd || 30) * 0.05)), vSp = Math.max(5, sm.spd || 30);
+        const look = Math.max(2.5, Math.min(8, (sm.spd || 30) * 0.1)), vSp = Math.max(5, sm.spd || 30);
         const q2 = trackAt(tr, sUse + look), q0 = trackAt(tr, sUse - look);
-        const lat2 = latDraw + sm.latV * (look / vSp) + (latWant(sUse + look, q2.i, q2.off, q2.hw) - want);
-        const lat0 = latDraw - sm.latV * (look / vSp) + (latWant(sUse - look, q0.i, q0.off, q0.hw) - want);
+        const lat2 = q2.off + sm.lane + (latDraw - sm.lat) + sm.latV * (look / vSp);
+        const lat0 = q0.off + sm.lane + (latDraw - sm.lat) - sm.latV * (look / vSp);
         const x2 = q2.x - q2.tz * lat2, z2 = q2.z + q2.tx * lat2, x0 = q0.x - q0.tz * lat0, z0 = q0.z + q0.tx * lat0;
         const yawTo = Math.atan2(x2 - x0, z2 - z0);
-        if (sm.yaw == null) sm.yaw = yawTo;
-        let dy = yawTo - sm.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-        sm.yaw += dy * Math.min(1, dt * 7); // el auto sigue la curva con un poco de retraso, sin pivotear de golpe
+        // Rumbo: la velocidad de giro sigue a la de la trazada (sin atraso) y cambia suave, como un volante; una corrección
+        // chica lo mantiene alineado. Antes se filtraba el rumbo con atraso (en las curvas quedaba ~7° de costado).
+        if (sm.yaw == null) { sm.yaw = yawTo; sm.yr = 0; sm.yawTo0 = yawTo; }
+        if (dt > 0) {
+          const ff = Math.max(-2.5, Math.min(2.5, Math.atan2(Math.sin(yawTo - sm.yawTo0), Math.cos(yawTo - sm.yawTo0)) / dt));
+          sm.yawTo0 = yawTo;
+          sm.yr += (ff - sm.yr) * Math.min(1, dt * 6);
+          const err = Math.atan2(Math.sin(yawTo - sm.yaw), Math.cos(yawTo - sm.yaw));
+          if (Math.abs(err) > 0.8) { sm.yaw = yawTo; sm.yr = ff; } // salto (repetición, boxes): sin dar la vuelta en el aire
+          else sm.yaw += (sm.yr + err * 4) * dt;
+        }
         m.position.set(x, floorAt(x, z, p.y) + 0.02, z);
         m.rotation.order = 'YXZ';
         m.rotation.y = sm.yaw + yawAdd;
