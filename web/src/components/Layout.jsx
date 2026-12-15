@@ -5,6 +5,7 @@ import Logo from './Logo';
 import { useAuth } from '../lib/auth';
 import { useLiveRace } from '../lib/live';
 import TopCountdown from './TopCountdown';
+import AnimPrefs from './AnimPrefs';
 
 // Menú de arriba corto; el resto va en el menú del celular y en el pie.
 const LINKS = [
@@ -97,7 +98,8 @@ export default function Layout() {
         {isAdmin && <NavLink to="/admin">Panel admin</NavLink>}
       </nav>
       <main id="main">
-        <Outlet />
+        {/* La página entra con un fundido (se apaga en Animaciones, abajo de todo) */}
+        <div className="page-anim" key={loc.pathname}><Outlet /></div>
       </main>
       <footer className="foot">
         <div className="wrap">
@@ -126,6 +128,12 @@ export default function Layout() {
             <Link to="/herramientas">Herramientas</Link>
             <Link to="/cuenta">Mi cuenta</Link>
           </div>
+        </div>
+        <div className="wrap">
+          <details className="foot-anim">
+            <summary>✨ Animaciones de la página</summary>
+            <AnimPrefs compact />
+          </details>
         </div>
       </footer>
     </>

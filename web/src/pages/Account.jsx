@@ -1,3 +1,4 @@
+import AnimPrefs from '../components/AnimPrefs';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -231,6 +232,11 @@ export default function Account() {
       <PageHead title={session ? 'Mi cuenta' : 'Ingresar'} />
       <div className="wrap section" style={{ paddingTop: 16 }}>
         {loading ? <Loading /> : session ? <Profile /> : <AuthForms />}
+        <section className="panel pad" style={{ marginTop: 24, maxWidth: 640 }} aria-labelledby="anim-h">
+          <h2 id="anim-h" className="h3" style={{ marginTop: 0 }}>Animaciones</h2>
+          <p className="faint" style={{ marginTop: 0, fontSize: '0.85rem' }}>Prendé o apagá las animaciones de la página, cada parte por separado. Se guarda en este navegador.</p>
+          <AnimPrefs />
+        </section>
       </div>
     </>
   );
