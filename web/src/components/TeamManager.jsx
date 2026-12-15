@@ -59,7 +59,9 @@ function RepairsBlock({ repairs, raceNames, driversById }) {
 }
 
 /** Herramientas del jefe de equipo: mejoras on/off, piezas, setup, salidas a pista y estrategia. Cada bloque se prende desde Panel → Funciones. */
-export default function TeamManager({ season, teamId, parcActive, parcUntil, onChange }) {
+export default function TeamManager({ season, teamId, parcActive, parcUntil, onChange, section = null }) {
+  // section: muestra sólo esa parte ('desarrollo', 'motor', 'finde', 'setups'); sin section, todo junto (como antes)
+  const show = (k) => !section || section === k;
   const base = useBase();
   const flags = useFlags();
   const f = (k) => !!flags.data?.[k]?.enabled;
@@ -79,6 +81,8 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
       supabase.from('team_finances').select('pu_used').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
       supabase.from('car_attributes').select('reliability').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
     ]);
+    // Unidades de potencia cambiadas por auto (reparaciones aprobadas de cada piloto)
+    const puRepairs = await supabase.from('repair_reports').select('driver_id, pu_part, race_id, status').eq('season_id', season.id).eq('team_id', teamId).not('pu_part', 'is', null).then(must).catch(() => []);
     const next = races.find((r) => r.status !== 'terminada');
     const [sessions, setups, plans, strategies, tyres, alloc, raceSims] = next ? await Promise.all([
       supabase.from('race_sessions').select('session, starts_at').eq('race_id', next.id).then(must),
@@ -91,7 +95,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     ]) : [[], [], [], [], [], null, []];
     // La estrategia se puede cambiar hasta que se arma la sesión de la carrera (también en parc fermé)
     const stratLocked = raceSims.length > 0;
-    return { projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, stratLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
+    return { puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, stratLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
   }, [teamId, season.id]);
 
   const call = async (fn, ok) => {
@@ -116,13 +120,13 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
   const sessions = d.sessions.filter((s) => SESSIONS[s.session]).sort((a, c) => new Date(a.starts_at) - new Date(c.starts_at));
 
   return (
-    <div className="manager" style={{ marginTop: 32 }}>
-      <h2 className="display h2">Gestión del equipo</h2>
-      <p className="muted" style={{ marginTop: 0 }}>Todo esto es opcional: lo que no toques lo decide la IA de los ingenieros.{d.next ? ` Próxima carrera: ${d.next.name}.` : ''}</p>
+    <div className="manager" style={{ marginTop: section ? 8 : 32 }}>
+      {!section && <h2 className="display h2">Gestión del equipo</h2>}
+      {(!section || section === 'finde') && <p className="muted" style={{ marginTop: 0 }}>Todo esto es opcional: lo que no toques lo decide la IA de los ingenieros.{d.next ? ` Próxima carrera: ${d.next.name}.` : ''}</p>}
       {parcActive && <div className="msg err" role="status"><strong>Parc fermé{parcUntil ? ` hasta que termine ${parcUntil}` : ''}.</strong> No se pueden instalar, prender ni apagar mejoras ni montar o sacar piezas, y el setup queda congelado hasta que termina la carrera. Sí podés diseñar mejoras nuevas, fabricar piezas y cambiar la estrategia de carrera (hasta que se arma la carrera). Las órdenes en vivo (boxes, rebufo, dejar pasar) se dan desde la transmisión.</div>}
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
       <div className="grid" style={{ gap: 16 }}>
-        {(f('upgrade_toggle') || installed.length > 0) && (
+        {show('desarrollo') && (f('upgrade_toggle') || installed.length > 0) && (
           <Block title="Mejoras instaladas" hint={parcActive ? "Parc fermé: las mejoras quedan como están hasta que termine la carrera (no se pueden prender, apagar, agregar ni cambiar de auto)." : "Elegí en qué auto va cada mejora (en los dos o en el de un piloto) y cuáles usa. Una mejora apagada no suma rendimiento (pero la plata ya está gastada). Se puede cambiar fuera del parc fermé."}>
             {!installed.length ? <p className="muted">Todavía no instalaste ninguna mejora.</p> : (
               <ul className="toggles">
@@ -145,18 +149,18 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
           </Block>
         )}
 
-        <PowerUnitBlock d={d} raceNames={d.raceNames} />
-        {f('parts') && <PartsBlock d={d} canMake={canMake} cat={cat} busy={busy} parcActive={parcActive} call={call} drivers={drivers} />}
+        {show('motor') && <PowerUnitBlock d={d} raceNames={d.raceNames} drivers={drivers} />}
+        {show('desarrollo') && f('parts') && <PartsBlock d={d} canMake={canMake} cat={cat} busy={busy} parcActive={parcActive} call={call} drivers={drivers} />}
 
-        {(f('setups') || f('session_control') || f('tow') || f('race_strategy')) && !d.next && <Block title="Fin de semana"><p className="muted">No hay una próxima carrera cargada.</p></Block>}
+        {(show('finde') || show('setups')) && (f('setups') || f('session_control') || f('tow') || f('race_strategy')) && !d.next && <Block title="Fin de semana"><p className="muted">No hay una próxima carrera cargada.</p></Block>}
 
-        {d.next && drivers.length > 0 && <TyresBlock d={d} drivers={drivers} />}
-        {f('setups') && d.next && <SetupBlock d={d} drivers={drivers} circuit={b.circuit?.[d.next.circuit_id]} />}
-        {d.next && drivers.length > 0 && <DriverSuggestionsReview teamId={teamId} raceId={d.next.id} drivers={drivers} onChange={q.reload} />}
-        {(f('session_control') || f('tow')) && d.next && <PlanBlock d={d} drivers={drivers} sessions={sessions} busy={busy} call={call} control={f('session_control')} tow={f('tow')} />}
-        {f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} locked={d.stratLocked} call={call} />}
-        {d.next && <LongRuns raceId={d.next.id} drivers={drivers} />}
-        {d.repairs?.length > 0 && <RepairsBlock repairs={d.repairs} raceNames={d.raceNames} driversById={b.driver} />}
+        {show('finde') && d.next && drivers.length > 0 && <TyresBlock d={d} drivers={drivers} />}
+        {show('setups') && f('setups') && d.next && <SetupBlock d={d} drivers={drivers} circuit={b.circuit?.[d.next.circuit_id]} />}
+        {show('finde') && d.next && drivers.length > 0 && <DriverSuggestionsReview teamId={teamId} raceId={d.next.id} drivers={drivers} onChange={q.reload} />}
+        {show('finde') && (f('session_control') || f('tow')) && d.next && <PlanBlock d={d} drivers={drivers} sessions={sessions} busy={busy} call={call} control={f('session_control')} tow={f('tow')} />}
+        {show('finde') && f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} locked={d.stratLocked} call={call} />}
+        {show('finde') && d.next && <LongRuns raceId={d.next.id} drivers={drivers} />}
+        {show('motor') && d.repairs?.length > 0 && <RepairsBlock repairs={d.repairs} raceNames={d.raceNames} driversById={b.driver} />}
       </div>
     </div>
   );
@@ -164,26 +168,41 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
 
 // ───────────── Piezas
 // ───────────── Motor y unidades de potencia (sólo los datos de tu equipo)
-function PowerUnitBlock({ d, raceNames }) {
+function PowerUnitBlock({ d, raceNames, drivers }) {
   const lim = d.settings?.pu_limit ?? 4;
-  const used = d.fin?.pu_used ?? {};
-  const fails = (d.repairs ?? []).filter((r) => r.pu_part);
   const rel = Number(d.car?.reliability ?? 50);
   // Chance de abandono por falla en una carrera (misma cuenta que la simulación) y la parte que es de la unidad de potencia
   const pRace = 1 - Math.exp(-(0.018 + (100 - rel) * 0.0006));
   const pPu = pRace * (2 / 6);
   const pct = (x) => `${(x * 100).toFixed(1).replace('.', ',')} %`;
-  const parts = ['motor de combustión', 'ERS (MGU-K)'];
+  const PARTS = ['motor de combustión', 'turbo', 'ERS (MGU-K)', 'batería'];
+  const cat = (id) => d.catalog.find((c) => c.id === id);
+  // Cada auto: la unidad original + las cambiadas por reparaciones aprobadas de ese auto + las mejoras de la unidad
+  // de potencia montadas en ese auto (o en los dos)
+  const unitsOf = (driverId, part) => 1
+    + (d.puRepairs ?? []).filter((r) => r.status === 'aprobado' && r.pu_part === part && r.driver_id === driverId).length
+    + d.projects.filter((p) => p.installed_at && cat(p.catalog_id)?.is_pu && cat(p.catalog_id)?.part === part && (p.driver_id == null || p.driver_id === driverId)).length;
+  const fails = (d.puRepairs ?? []).filter((r) => r.status === 'aprobado');
+  const who = (id) => drivers.find((x) => x.id === id)?.name ?? 'otro auto';
   return (
-    <Block title="Motor y unidades de potencia" hint="El motor es un contrato con el proveedor por toda la temporada: se paga una sola vez cuando lo asigna un admin (los equipos de fábrica pagan la mitad). No tiene desgaste por kilómetros: en cada carrera hay una chance de que se rompa, que depende de la fiabilidad de tu auto (proveedor + mejoras de motor y caja). Si se rompe, se reemplaza esa parte de la unidad de potencia con un informe de reparación, que es mucho más barato que el contrato.">
-      <ul className="toggles">
-        <li><span><strong>Proveedor</strong></span><span>{d.engine?.engines?.name ?? 'Sin asignar'}{d.engine?.price_paid != null ? ` · contrato $ ${(Number(d.engine.price_paid) / 1e6).toLocaleString('es-AR')} M` : ''}</span></li>
-        {parts.map((p) => <li key={p}><span><strong>{p === 'ERS (MGU-K)' ? 'ERS (MGU-K)' : 'Motor de combustión'}</strong> <small className="faint">unidades usadas</small></span><span className={(used[p] ?? 0) >= lim ? 'tag red' : 'tag'}>{(used[p] ?? 0) + 1} de {lim}</span></li>)}
-        <li><span><strong>Fiabilidad del auto</strong></span><span>{rel} · riesgo de abandono por falla ≈ {pct(pRace)} por carrera (de motor o ERS ≈ {pct(pPu)})</span></li>
-      </ul>
+    <Block title="Motor y unidades de potencia" hint={`El motor es un contrato con el proveedor por toda la temporada: se paga una sola vez cuando lo asigna un admin (los equipos de fábrica pagan la mitad). Cada auto tiene su propia unidad de potencia y puede usar hasta ${lim} de cada componente en la temporada: si un auto usa uno más, ese piloto larga la carrera siguiente con lugares de penalización. No hay desgaste por kilómetros: en cada carrera hay una chance de rotura que depende de la fiabilidad del auto. Si se rompe, se reemplaza esa parte con un informe de reparación.`}>
+      <p style={{ margin: '0 0 8px' }}><strong>Proveedor:</strong> {d.engine?.engines?.name ?? 'Sin asignar'}{d.engine?.price_paid != null ? ` · contrato $ ${(Number(d.engine.price_paid) / 1e6).toLocaleString('es-AR')} M` : ''}</p>
+      <div className="table-scroll">
+        <table className="tower">
+          <thead><tr><th>Componente</th>{drivers.map((x) => <th key={x.id} className="num">🚗 {x.name}</th>)}</tr></thead>
+          <tbody>
+            {PARTS.map((p) => (
+              <tr key={p}><td>{p === 'motor de combustión' ? 'Motor de combustión' : p === 'turbo' ? 'Turbo' : p === 'batería' ? 'Batería' : p}</td>
+                {drivers.map((x) => { const u = unitsOf(x.id, p); return <td key={x.id} className="num"><span className={u > lim ? 'tag red' : u === lim ? 'tag' : ''} title={u > lim ? 'Pasado del límite: penalización en la grilla' : u === lim ? 'En el límite: el próximo cambio se sanciona' : undefined}>{u} de {lim}</span></td>; })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="faint" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>Fiabilidad del auto: {rel} · riesgo de abandono por falla ≈ {pct(pRace)} por carrera (de la unidad de potencia ≈ {pct(pPu)}).</p>
       {fails.length > 0 ? (
-        <p className="faint" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>Fallas de la unidad de potencia esta temporada: {fails.map((r) => `${r.pu_part} (${raceNames?.[r.race_id] ?? 'carrera'}, ${r.status})`).join(' · ')}.</p>
-      ) : <p className="faint" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>Sin fallas de la unidad de potencia esta temporada.</p>}
+        <p className="faint" style={{ fontSize: '0.85rem', margin: '6px 0 0' }}>Cambios por roturas esta temporada: {fails.map((r) => `${r.pu_part} en el auto de ${who(r.driver_id)} (${raceNames?.[r.race_id] ?? 'carrera'})`).join(' · ')}.</p>
+      ) : <p className="faint" style={{ fontSize: '0.85rem', margin: '6px 0 0' }}>Sin roturas de la unidad de potencia esta temporada.</p>}
     </Block>
   );
 }

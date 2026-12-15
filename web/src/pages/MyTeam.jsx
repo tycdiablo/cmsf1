@@ -25,6 +25,8 @@ export const PLAN_LABEL = {
   auto: 'Automática (la calculan los ingenieros)', MH: '1 parada: medio → duro', SH: '1 parada: blando → duro',
   HM: '1 parada: duro → medio', SMS: '2 paradas: blando → medio → blando', MHS: '2 paradas: medio → duro → blando',
 };
+// Secciones de Mi equipo (botones arriba; en el celular no queda todo apilado)
+const TEAM_TABS = [['resumen', 'Resumen'], ['finde', 'Fin de semana'], ['setups', 'Setups'], ['desarrollo', 'Desarrollo'], ['motor', 'Motor'], ['finanzas', 'Finanzas'], ['contratos', 'Contratos'], ['asistente', 'Asistente']];
 const STATUS = { diseño: 'En diseño', fabricación: 'En fabricación', lista: 'Lista para instalar', instalada: 'Instalada', fallida: 'Falló', cancelada: 'Cancelada' };
 const money = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;
 const effects = (e) => Object.entries(e ?? {}).map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${EFFECT[k] ?? k}`).join(' · ');
@@ -62,6 +64,8 @@ export default function MyTeam() {
   const flagsQ = useFlags();
   const fl = (k) => !!flagsQ.data?.[k]?.enabled;
   const [pace, setPace] = useState('normal');
+  const [tabT, setTabRaw] = useState(() => { const h = window.location.hash.slice(1); if (TEAM_TABS.some(([k]) => k === h)) return h; try { return localStorage.getItem('cmsf1-myteam-tab') ?? 'resumen'; } catch { return 'resumen'; } });
+  const setTabT = (k) => { setTabRaw(k); try { localStorage.setItem('cmsf1-myteam-tab', k); window.history.replaceState(null, '', `#${k}`); } catch { /* sin storage */ } };
   const season = base.data?.current;
   const teamId = me?.team_id;
   const modeQ = useQuery(teamId && season ? `rdmode:${teamId}:${season.id}` : null, async () =>
@@ -148,6 +152,12 @@ export default function MyTeam() {
         )}
         {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
 
+        <nav className="team-tabs" aria-label="Secciones de Mi equipo">
+          {TEAM_TABS.map(([k, l]) => <button key={k} type="button" className={tabT === k ? 'on' : ''} aria-current={tabT === k ? 'page' : undefined} onClick={() => setTabT(k)}>{l}</button>)}
+        </nav>
+
+        {tabT === 'resumen' && (
+          <>
         <div className="grid three money-cards">
           <div className="panel pad"><p className="kicker">Saldo</p><p className="big">{money(fin.balance)}</p></div>
           <div className="panel pad">
@@ -158,9 +168,42 @@ export default function MyTeam() {
             <p className="faint" style={{ margin: 0, fontSize: '0.82rem' }}>Se renuevan después de cada carrera según el puesto en constructores.</p></div>
         </div>
 
-        <TeamManager season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={d.next?.name} onChange={q.reload} />
-
-        <div className="grid side" style={{ marginTop: 24 }}>
+            <div className="grid side" style={{ marginTop: 16 }}>
+              <div>
+                <h2 className="h3">Atajos</h2>
+                <div className="btn-row" style={{ flexWrap: 'wrap' }}>
+                  {TEAM_TABS.slice(1).map(([k, l]) => <button key={k} type="button" className="btn small ghost" onClick={() => setTabT(k)}>{l}</button>)}
+                </div>
+              </div>
+          <aside className="grid" style={{ alignContent: 'start' }}>
+            <section className="panel pad">
+              <h2 className="h3">El auto</h2>
+              <Radar values={d.car} average={d.avg} color={team?.color_primary} />
+              <p className="faint" style={{ fontSize: '0.8rem', margin: 0 }}>Color: tu auto. Gris: promedio de la grilla. Los rivales no ven estos números, sólo rangos (alto, medio, bajo).</p>
+              <dl className="attr-list">
+                {ATTRS.map(([k, l]) => <div key={k}><dt>{l}</dt><dd>{d.car?.[k] ?? 50}<small className="faint"> / prom. {d.avg?.[k] ?? 50}</small></dd></div>)}
+              </dl>
+            </section>
+            {d.penalties.length > 0 && (
+              <section className="panel pad"><h2 className="h3">Penalizaciones pendientes</h2>
+                {d.penalties.map((p) => <p key={p.id} className="msg err">{p.places} lugares en la grilla: {p.reason}</p>)}
+              </section>
+            )}
+            <section className="panel pad">
+              <h2 className="h3">Infraestructura</h2>
+              <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>
+                Túnel {Number(fin.infra?.tunnel ?? 0).toFixed(1)} (−10 % de horas por nivel) · Simulador {Number(fin.infra?.simulator ?? 0).toFixed(1)} (−4 % de riesgo por nivel) · Fábrica {Number(fin.infra?.factory ?? 0).toFixed(1)} (−10 % de fabricación por nivel)
+              </p>
+            </section>
+          </aside>
+            </div>
+          </>
+        )}
+        {tabT === 'finde' && <TeamManager section="finde" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={d.next?.name} onChange={q.reload} />}
+        {tabT === 'setups' && <TeamManager section="setups" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={d.next?.name} onChange={q.reload} />}
+        {tabT === 'desarrollo' && (
+          <>
+            <div className="grid side" style={{ marginTop: 8 }}>
           <section>
             <h2 className="h2">Proyectos en curso</h2>
             {!running.length ? <p className="muted">No hay proyectos en marcha. Elegí una mejora abajo.</p> : (
@@ -229,7 +272,7 @@ export default function MyTeam() {
                     </div>
                     <div>
                       <strong style={{ textTransform: 'capitalize' }}>{part}</strong>
-                      {d.catalog.find((c) => c.part === part)?.is_pu && <span className="tag" style={{ marginLeft: 6 }}>Unidad de potencia · {fin.pu_used?.[part] ?? 0}/{d.settings.pu_limit}</span>}
+                      {d.catalog.find((c) => c.part === part)?.is_pu && <span className="tag" style={{ marginLeft: 6 }} title="Cada mejora de la unidad de potencia cuenta como una unidad más en el auto donde se monta (ver Motor)">Unidad de potencia · cuenta por auto</span>}
                       {next ? (
                         <p className="faint" style={{ margin: '2px 0 0', fontSize: '0.85rem' }}>
                           {next.name}: {effects(next.effects)}. {money(cost(next))} · {+(Number(next.design_days) * kt).toFixed(1)} d de diseño + {+(Number(next.build_days) * kt).toFixed(1)} d de fabricación · riesgo {Math.round(next.risk * 100)} %{hours ? ` · ${hours} h de túnel` : ''}
@@ -243,27 +286,21 @@ export default function MyTeam() {
             </div>
           </section>
 
-          <aside className="grid" style={{ alignContent: 'start' }}>
-            <section className="panel pad">
-              <h2 className="h3">El auto</h2>
-              <Radar values={d.car} average={d.avg} color={team?.color_primary} />
-              <p className="faint" style={{ fontSize: '0.8rem', margin: 0 }}>Color: tu auto. Gris: promedio de la grilla. Los rivales no ven estos números, sólo rangos (alto, medio, bajo).</p>
-              <dl className="attr-list">
-                {ATTRS.map(([k, l]) => <div key={k}><dt>{l}</dt><dd>{d.car?.[k] ?? 50}<small className="faint"> / prom. {d.avg?.[k] ?? 50}</small></dd></div>)}
-              </dl>
-            </section>
-            {d.penalties.length > 0 && (
-              <section className="panel pad"><h2 className="h3">Penalizaciones pendientes</h2>
-                {d.penalties.map((p) => <p key={p.id} className="msg err">{p.places} lugares en la grilla: {p.reason}</p>)}
-              </section>
-            )}
-            <section className="panel pad">
-              <h2 className="h3">Infraestructura</h2>
-              <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>
-                Túnel {Number(fin.infra?.tunnel ?? 0).toFixed(1)} (−10 % de horas por nivel) · Simulador {Number(fin.infra?.simulator ?? 0).toFixed(1)} (−4 % de riesgo por nivel) · Fábrica {Number(fin.infra?.factory ?? 0).toFixed(1)} (−10 % de fabricación por nivel)
-              </p>
-            </section>
-          </aside>
+              <TeamManager section="desarrollo" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={d.next?.name} onChange={q.reload} />
+            </div>
+          </>
+        )}
+        {tabT === 'motor' && <TeamManager section="motor" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={d.next?.name} onChange={q.reload} />}
+        {tabT === 'finanzas' && (
+          <>
+        <div className="grid three money-cards">
+          <div className="panel pad"><p className="kicker">Saldo</p><p className="big">{money(fin.balance)}</p></div>
+          <div className="panel pad">
+            <p className="kicker">Gastado / tope</p><p className="big">{money(fin.spent)} <small className="faint">de {money(cap)}</small></p>
+            <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (fin.spent / cap) * 100)}%` }} /></div>
+          </div>
+          <div className="panel pad"><p className="kicker">Horas de túnel (período)</p><p className="big">{fin.tunnel_hours}</p>
+            <p className="faint" style={{ margin: 0, fontSize: '0.82rem' }}>Se renuevan después de cada carrera según el puesto en constructores.</p></div>
         </div>
 
         <section className="section">
@@ -280,14 +317,16 @@ export default function MyTeam() {
           </div>
           <p className="faint" style={{ fontSize: '0.85rem' }}>Todo queda en el <Link to="/transparencia">registro público</Link>, pero los montos de tu equipo sólo los ves vos hasta que termina la temporada.</p>
         </section>
-
-        <section className="section" aria-labelledby="ct-h">
+          </>
+        )}
+        {tabT === 'contratos' && (
+        <section className="section" style={{ paddingTop: 8 }} aria-labelledby="ct-h">
           <h2 id="ct-h" className="h2">Contratos de pilotos</h2>
           <p className="muted" style={{ marginTop: 0 }}>Subí los contratos de tus pilotos para que los revisen los admins.</p>
           <Contracts mode="team" teamId={teamId} season={season} />
         </section>
-
-        {b.team[me.team_id] && <TeamAssistant team={b.team[me.team_id]} />}
+        )}
+        {tabT === 'asistente' && (b.team[me.team_id] ? <TeamAssistant team={b.team[me.team_id]} /> : <p className="muted">No hay asistente para este equipo.</p>)}
       </div>
     </div>
   );

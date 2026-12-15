@@ -1596,3 +1596,9 @@ body.no-scroll { overflow: hidden; }
 .rain-alert.dry { background: #2d2a14; border-left-color: #f5c400; }
 .rain-alert small { font-weight: 400; opacity: .8; }
 @keyframes rain-in { from { transform: translateY(-6px); opacity: 0; } }
+
+/* Mi equipo: botones de secciones (se desplazan de costado en el celular y quedan pegados arriba) */
+.team-tabs { position: sticky; top: 64px; z-index: 5; display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; margin: 0 0 12px; background: var(--bg, #fff); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.team-tabs::-webkit-scrollbar { display: none; }
+.team-tabs button { flex: 0 0 auto; border: 1px solid var(--line, #ddd); background: var(--panel, #fff); color: inherit; border-radius: 999px; padding: 7px 14px; font: inherit; font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+.team-tabs button.on { background: var(--team, var(--red, #e10600)); border-color: var(--team, var(--red, #e10600)); color: #fff; }
