@@ -1513,7 +1513,8 @@ body.no-scroll { overflow: hidden; }
    mover y escalar (Personalizar → Mover, achicar y agrandar). Acá está el lugar por defecto de cada uno. */
 .map3d-view .hud-slot { position: absolute; z-index: 3; transform-origin: top left; pointer-events: none; }
 .map3d-view .hud-slot > * { pointer-events: auto; }
-.hud-slot > .f1-rc-root, .hud-slot > .f1-battle-root, .hud-slot > .f1-pit-root, .hud-slot > .f1-start-root, .hud-slot > .f1-lb-root, .hud-slot > .f1-circular-dial, .hud-slot > .f1-radio-hud, .hud-slot > .f1-fl-hud, .hud-slot > .f1-halo-hud, .hud-slot > .map3d-plate {
+.hud-slot > .f1-rc-root, .hud-slot > .f1-battle-root, .hud-slot > .f1-pit-root, .hud-slot > .f1-start-root, .hud-slot > .f1-lb-root, .hud-slot > .f1-circular-dial, .hud-slot > .f1-radio-hud, .hud-slot > .f1-fl-hud, .hud-slot > .f1-halo-hud, .hud-slot > .map3d-plate,
+.hud-slot > .f1-lights-root, .hud-slot > .f1-tp-root, .hud-slot > .f1-victory-hud, .hud-slot > .f1-sector-tray {
   position: relative !important; left: auto !important; top: auto !important; right: auto !important; bottom: auto !important; }
 .hud-slot > .f1-halo-hud, .hud-slot > .f1-fl-hud { transform: none !important; }
 .hud-slot > .f1-halo-hud { width: 100% !important; min-width: 0 !important; }
@@ -1535,6 +1536,13 @@ body.no-scroll { overflow: hidden; }
 .slot-start { right: 12px; top: 12px; transform: scale(.75); transform-origin: top right; }
 .hud-slot > .f1-rc-root, .hud-slot > .f1-battle-root { transform: none !important; max-width: none !important; }
 @media (max-width: 760px) { .slot-rc { transform: translateX(-50%) scale(.55); } .slot-battle { transform: translateX(-50%) scale(.6); } .slot-pit { transform: scale(.6); } }
+/* Pack v4: semáforo arriba al centro, neumáticos a la derecha, ganador abajo al centro */
+.slot-lights { left: 50%; top: 14px; transform: translateX(-50%) scale(.8); transform-origin: top center; }
+.slot-lights .f1-lights-root, .slot-lights .f1-lights-gantry { width: max-content !important; }
+.slot-tyres { right: 12px; top: 16%; transform: scale(.7); transform-origin: top right; }
+.slot-victory { left: 50%; bottom: 12px; transform: translateX(-50%) scale(.75); transform-origin: bottom center; }
+.hud-slot > .f1-lights-root, .hud-slot > .f1-tp-root, .hud-slot > .f1-victory-hud, .hud-slot > .f1-sector-tray { transform: none !important; margin: 0 !important; }
+@media (max-width: 760px) { .slot-lights { transform: translateX(-50%) scale(.55); } .slot-tyres { transform: scale(.5); } .slot-victory { transform: translateX(-50%) scale(.5); } }
 /* Tarjeta de sectores: en su propio lugar (abajo a la izquierda), aparte de la torre */
 .slot-sector { left: 12px; bottom: 64px; transform: scale(.85); transform-origin: bottom left; }
 .slot-sector .f1-sector-card { font-family: var(--f1-font-body, 'Formula1', 'Titillium Web', sans-serif); }

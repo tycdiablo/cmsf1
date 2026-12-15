@@ -26,7 +26,8 @@ export type BuiltinHudSynthPreset =
   | 'fastest_lap'
   | 'drs_open'
   | 'hud_open'
-  | 'hud_close';
+  | 'hud_close'
+  | 'start_light';
 
 export class HudAudioController {
   private muted = false;
@@ -165,6 +166,12 @@ export class HudAudioController {
 
       if (preset === 'hud_open') {
         this.scheduleTone(ctx, 640, 880, now, 0.06, 0.09 * gainScale, 'sine');
+        return true;
+      }
+
+      if (preset === 'start_light') {
+        // Pitido corto de cada luz roja del semáforo (sintetizado, sin audios de terceros)
+        this.scheduleTone(ctx, 880, 880, now, 0.2, 0.2 * gainScale, 'square');
         return true;
       }
 

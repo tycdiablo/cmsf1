@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace, sessionBestOrder } from '../lib/sim';
+import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace, sessionBestOrder, liveSplits } from '../lib/sim';
 import RainOverlay from './RainOverlay';
 import { trackFor, trackPoint } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
@@ -66,6 +66,30 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
     for (const r of laps.values()) if (r.secs && (!m[r.driver_id] || r.total_ms > m[r.driver_id].t)) m[r.driver_id] = { t: r.total_ms, secs: r.secs };
     return m;
   }, [laps]);
+  // Clasificación: referencia de la tanda (mejor vuelta, mejores sectores y los de cada piloto) para la tarjeta de sectores
+  const isQ = sim.session === 'clasificacion';
+  const qref = useMemo(() => {
+    if (!isQ) return null;
+    let seg = 'Q1';
+    for (const r of laps.values()) if (r.total_ms <= t && typeof r.segment === 'string' && /^Q[123]$/.test(r.segment) && r.segment > seg) seg = r.segment;
+    const ok = [...laps.values()].filter((r) => r.total_ms <= t && r.lap_ms && !r.deleted && Array.isArray(r.secs) && r.secs.length === 3 && (!r.segment || r.segment === seg));
+    const bench = ok.reduce((a, r) => (!a || r.lap_ms < a.lap_ms ? r : a), null);
+    const bestSec = [0, 1, 2].map((k) => Math.min(...ok.map((r) => r.secs[k])));
+    const pb = new Map();
+    for (const r of ok) { const p = pb.get(r.driver_id) ?? [Infinity, Infinity, Infinity]; pb.set(r.driver_id, p.map((v, k) => Math.min(v, r.secs[k]))); }
+    return { seg, bench, bestSec, pb };
+  }, [laps, isQ, Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const qsOf = (id, sp) => {
+    if (!sp || !qref) return undefined;
+    const pb = qref.pb.get(id) ?? [Infinity, Infinity, Infinity];
+    const colors = [0, 1, 2].map((k) => (k >= sp.done.length ? 'none' : sp.done[k] <= qref.bestSec[k] ? 'purple' : sp.done[k] <= pb[k] ? 'green' : 'yellow'));
+    let deltaMs = null;
+    if (sp.closedAt != null && t - sp.closedAt < 2500 && qref.bench) {
+      deltaMs = sp.done.reduce((a, x) => a + x, 0) - qref.bench.secs.slice(0, sp.done.length).reduce((a, x) => a + x, 0);
+    }
+    return { lapMs: sp.lapMs, active: sp.active + 1, prog: sp.prog, colors, deltaMs, deltaColor: deltaMs == null ? null : colors[sp.done.length - 1] };
+  };
+  const qs = {};
   const cars = [];
   const garage = [];
   for (const d of sim.input.drivers) {
@@ -73,6 +97,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
     if (positions && len && t >= 0) {
       const car = positions.cars.find((x) => x.id === d.id);
       at = car ? livePlace(car, t, lastSecs[d.id]?.secs, baseMs) : null;
+      if (isQ && car) qs[d.id] = qsOf(d.id, liveSplits(car, t, lastSecs[d.id]?.secs, baseMs));
     } else at = len && t >= 0 && !missing ? locate(schedule[d.id], t) : null;
     if (at) cars.push({ id: d.id, ...at }); else garage.push(d.id);
   }
@@ -108,7 +133,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       return [id, { pos: i + 1, gapMs: b != null && lead != null ? b - lead : undefined, intMs: b != null && prev != null ? b - prev : i === 0 && b != null ? 0 : undefined, tyre: tyre.get(id) }];
     }));
   }, [laps, sim.id, Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
-  cars3d.current = [...cars.map((c) => ({ id: c.id, prog: c.progress, kind: c.kind === 'in' ? 'pit' : 'run', ...tower.get(c.id) })), ...garage.map((id) => ({ id, prog: 0, kind: 'garage', ...tower.get(id) }))];
+  cars3d.current = [...cars.map((c) => ({ id: c.id, prog: c.progress, kind: c.kind === 'in' ? 'pit' : 'run', ...tower.get(c.id), ...(qs[c.id] ? { qs: qs[c.id] } : {}) })), ...garage.map((id) => ({ id, prog: 0, kind: 'garage', ...tower.get(id) }))];
 
   const zoomOn = useFlag('map_zoom');
   const view = useMapView(track.viewBox, dots, zoomOn);
@@ -122,7 +147,8 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       </div>
       {mode === '3d' && (
         <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-          <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions ? 'sector' : 'lap'} events={events} simT={live ? t : null} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={live && ((weather ?? []).filter((w) => (w.t ?? 0) <= t).at(-1)?.rain ?? 0) > 0} />
+          <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions ? 'sector' : 'lap'} events={events} simT={live ? t : null} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={live && ((weather ?? []).filter((w) => (w.t ?? 0) <= t).at(-1)?.rain ?? 0) > 0}
+            session={sim.session} raceName={sim.input?.race?.name ?? ''} quali={qref ? { seg: qref.seg, benchMs: qref.bench?.lap_ms ?? null, benchId: qref.bench?.driver_id ?? null } : null} />
           {!live && <p className="faint" style={{ margin: '6px 0 0' }}>Los autos aparecen en pista mientras la sesión está en vivo. Para ver una sesión pasada, abrí su Dashboard (repetición).</p>}
         </Suspense>
       )}

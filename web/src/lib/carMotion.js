@@ -107,6 +107,8 @@ export function traffic(state, cars, L, dt) {
     return { ...c, st, sEff: c.s - st.hold };
   });
   const absOf = (c, lane = c.st.lane) => Math.max(-c.lim, Math.min(c.lim, (c.off ?? 0) + lane));
+  // Dónde está dibujado de verdad (el costado sigue al carril con un resorte): para no atravesarse se mira esto
+  const absNow = (c) => (Number.isFinite(c.latNow) ? c.latNow : absOf(c));
   list.sort((a, b) => b.sEff - a.sEff);
   for (const a of list) {
     const st = a.st;
@@ -137,7 +139,8 @@ export function traffic(state, cars, L, dt) {
       st.want *= Math.max(0, 1 - dt * 0.7); st.side = 0; // sin nadie adelante, vuelve a la trazada
     }
     // Defensa: si el de atrás se me tira por un lado, tapo un poco ese lado
-    if (behind && behind.st.side && dsB < 12 && st.since > 1.2) {
+    // (si el de atrás ya me pasó en la carrera —está adelante en la posición real— no le cierro la puerta: lo dejo ir)
+    if (behind && behind.st.side && dsB < 12 && st.since > 1.2 && wrap(behind.s - a.s, L) < 0) {
       const cover = absOf(behind, behind.st.want);
       const toward = Math.max(-1.2, Math.min(1.2, (cover - absOf(a)) * 0.35));
       st.want = Math.max(-a.lim - (a.off ?? 0), Math.min(a.lim - (a.off ?? 0), st.want + toward * dt * 2));
@@ -150,11 +153,13 @@ export function traffic(state, cars, L, dt) {
     st.lane += st.laneV * dt;
     // No atravesarse: si quedo pegado al de adelante en el mismo lugar, me retraso de a poco; si no, recupero
     let need = 0;
-    const meAbs = absOf(a);
+    const meAbs = absOf(a), meNow = absNow(a);
     for (const b of list) {
       if (b === a) continue;
       const ds = wrap(b.sEff - a.sEff, L);
-      if (ds > 0 && ds < CAR_LEN * 1.15 && Math.abs(absOf(b) - meAbs) < CAR_W * 1.05) need = Math.max(need, CAR_LEN * 1.15 - ds);
+      // Pegado atrás en el mismo lugar (por el carril que quiere o por donde está dibujado ahora): me retraso
+      const sideBy = Math.min(Math.abs(absOf(b) - meAbs), Math.abs(absNow(b) - meNow));
+      if (ds > 0 && ds < CAR_LEN * 1.15 && sideBy < CAR_W * 1.2) need = Math.max(need, CAR_LEN * 1.15 - ds);
     }
     if (need > 0) st.hold += Math.min(need, 22 * dt);
     else st.hold = Math.max(0, st.hold - 6 * dt);

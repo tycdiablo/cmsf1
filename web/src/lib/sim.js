@@ -326,3 +326,24 @@ export function livePlace(car, t, lastSecs, baseMs, pitOutAt = null) {
   const frac = Math.max(0, Math.min(0.99, (t - tt) / est(ss)));
   return { progress: (ss + frac) / 3, kind };
 }
+
+/**
+ * Parciales de la vuelta en curso de un auto en una sesión (para la tarjeta de sectores de la clasificación): cuánto
+ * lleva de vuelta en el instante t de la transmisión, los sectores ya cerrados (con su tiempo real), el sector en curso
+ * y cuándo cerró el último. Sólo vueltas lanzadas; null si no hay plan de la vuelta o todavía no la empezó.
+ */
+export function liveSplits(car, t, lastSecs, baseMs) {
+  if (!car || car.w !== 'track' || car.t0 == null || car.te == null || car.ls == null || !Array.isArray(car.sm)) return null;
+  if (car.k === 'out' || car.k === 'in' || car.k === 'cool') return null;
+  const s = car.s ?? 0, est = (k) => Number(car.sm?.[k]) || (lastSecs?.[k] ?? baseMs * SPLIT[k]);
+  const b = [Number(car.ls)];
+  for (let k = 0; k < s; k++) b.push(k === s - 1 ? Number(car.t0) : b[k] + est(k));
+  b.push(Number(car.te));
+  for (let k = s + 1; k < 3; k++) b.push(b[k] + est(k));
+  if (t < b[0]) return null;
+  const done = [];
+  for (let k = 0; k < 3 && b[k + 1] <= t; k++) done.push(Math.round(b[k + 1] - b[k]));
+  if (done.length === 3) return null; // ya cerró la vuelta: la muestra la tabla
+  const a = done.length;
+  return { lapMs: t - b[0], done, active: a, prog: Math.max(0, Math.min(1, (t - b[a]) / Math.max(1, b[a + 1] - b[a]))), closedAt: a ? b[a] : null };
+}

@@ -89,7 +89,7 @@ export default function SessionLive({ sim }) {
     const season = b.season[sim.races.season_id];
     return Object.fromEntries(sim.input.drivers.map((d) => {
       const team = teamIn(b.team[d.team_id], season?.number);
-      return [d.id, { ...d, helmet3d: b.driver[d.id]?.helmet_3d_url, team, color: team?.color_primary ?? '#888' }];
+      return [d.id, { ...d, helmet3d: b.driver[d.id]?.helmet_3d_url, photo: b.driver[d.id]?.photo_url ?? null, team, color: team?.color_primary ?? '#888' }];
     }));
   }, [b, sim.id]);
 

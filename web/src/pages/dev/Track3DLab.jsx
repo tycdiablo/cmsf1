@@ -46,7 +46,8 @@ export default function Track3DLab() {
       weather: { air_c: 24, track_c: 35, wind_kmh: 5, wind_dir: 90, humidity: 40, rain_prob: 0 },
       teams: teams.map((t) => ({ id: t.id, name: t.name })), drivers,
       cars: teams.map((t, k) => ({ team_id: t.id, power: 40 + k * 3, drag: 50, downforce: 45 + k * 2, grip: 50, efficiency: 50, tyre_wear: 50, reliability: 40, pit_crew: 50 })),
-      features: { race_v2: true, wear_v2: true, tyre_wear: true, sc_v2: true, luck_v2: true, react_v1: true },
+      features: { race_v2: true, wear_v2: true, tyre_wear: true, sc_v2: true, luck_v2: true, react_v1: true, realism_v1: true },
+      physics: { drs: true, dirty: true, evo: true },
     };
     const out = replay(input, seed, []);
     // Líneas de cronometraje de cada auto (hora en que cruza cada tercio)
@@ -93,12 +94,14 @@ export default function Track3DLab() {
   const [t, setT] = useState(0);
   const [lead, setLead] = useState(null);
   const t0 = useRef(performance.now());
-  useEffect(() => { t0.current = performance.now(); }, [sim]);
+  // Arranca 7 s antes de la largada para ver el semáforo
+  const lightsOut = useRef(null);
+  useEffect(() => { t0.current = performance.now(); lightsOut.current = Date.now() + 7000 / speed; }, [sim]); // eslint-disable-line react-hooks/exhaustive-deps
   // Datos a saltos, como en la transmisión (5 por segundo)
   useEffect(() => {
     if (!sim) return undefined;
     const id = setInterval(() => {
-      const now = Math.min(sim.end, (performance.now() - t0.current) * speed + 3000);
+      const now = Math.max(0, Math.min(sim.end, (performance.now() - t0.current) * speed - 7000));
       setT(now);
       const list = [];
       for (const [id2, { L, pits }] of sim.lines) {
@@ -115,7 +118,8 @@ export default function Track3DLab() {
         const lapMs = sim.input.circuit.base_lap_ms;
         c.gapMs = i ? (arr[0].prog - c.prog) * lapMs : 0;
         c.intMs = i ? (arr[i - 1].prog - c.prog) * lapMs : 0;
-        c.tyre = sim.out.laps.filter((r) => r.driver_id === c.id && r.total_ms <= now).at(-1)?.tyre ?? 'M';
+        const lr = sim.out.laps.filter((r) => r.driver_id === c.id && r.total_ms <= now).at(-1);
+        c.tyre = lr?.tyre ?? 'M'; c.age = lr?.tyre_age ?? 0;
       });
       carsRef.current = list;
       if (list[0]) setLead({ pct: ((list[0].prog % 1) * 100).toFixed(1), name: sim.info[list[0].id]?.name });
@@ -142,7 +146,7 @@ export default function Track3DLab() {
       {sim && circuit && (
         <Suspense fallback={<Loading />}>
           <Map3D key={`${slug}:${over ? 'x' : 'o'}:${mapKey}`} tweaks={tryTw} track={trackFor(circuit)} circuitSlug={slug} baseLapMs={sim.input.circuit.base_lap_ms} timing="sector" events={sim.out.events.map((e, i) => ({ ...e, t: e.t_ms ?? e.t, seq: i }))} simT={t}
-            lengthKm={circuit.length_km} carsRef={carsRef} info={sim.info} totalLaps={sim.input.circuit.laps} initialMode={params.get('cam') ?? 'director'} />
+            lengthKm={circuit.length_km} carsRef={carsRef} info={sim.info} totalLaps={sim.input.circuit.laps} lightsOutAt={lightsOut.current} session="carrera" raceName="GP del Laboratorio" initialMode={params.get('cam') ?? 'director'} />
         </Suspense>
       )}
       <details className="panel pad" style={{ marginTop: 16 }}>

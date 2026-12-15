@@ -13,7 +13,11 @@ import { supabase } from '../lib/supabase';
 import { F1LeaderboardHud } from '../huds/F1LeaderboardHud';
 import { HaloTelemetryHud } from '../huds/HaloTelemetryHud';
 import { F1CircularDialHud } from '../huds/F1CircularDialHud';
-import { F1FastestLapHud } from '../huds/F1FastestLapHud';
+import { F1FastestLapHud } from '../huds/v4/F1FastestLapHud';
+import { F1StartLightsHud } from '../huds/v4/F1StartLightsHud';
+import { F1TyrePerformanceHud } from '../huds/v4/F1TyrePerformanceHud';
+import { F1VictoryHud } from '../huds/v4/F1VictoryHud';
+import { F1SectorTimingHud } from '../huds/v4/F1SectorTimingHud';
 import { F1TeamRadioHud } from '../huds/F1TeamRadioHud';
 import { F1RaceControlHud } from '../huds/F1RaceControlHud';
 import { F1BattleGapHud } from '../huds/F1BattleGapHud';
@@ -22,6 +26,7 @@ import { F1StartAnalysisHud } from '../huds/F1StartAnalysisHud';
 import { registerHudTeams } from '../huds/f1TeamLogos';
 import { hudAudio } from '../huds/hudAudio';
 import '../huds/f1-broadcast-huds.css';
+import '../huds/v4/huds-v4.css';
 import '@fontsource/titillium-web/400.css';
 import '@fontsource/titillium-web/600.css';
 import '@fontsource/titillium-web/700.css';
@@ -121,7 +126,7 @@ export const ONB_DEFAULT = { x: 0, y: 1.2, z: -0.26, tilt: 20, fov: 62 };
 
 const PREF_KEY = 'cmsf1-3d-prefs';
 export const DEFAULT_PREFS = {
-  tower: true, towerGap: 'int', sector: true, halo: true, dial: true, fastest: true, radio: true, plate: true, rc: true, battle: true, pit: true, start: true,
+  tower: true, towerGap: 'int', sector: true, halo: true, dial: true, fastest: true, radio: true, plate: true, rc: true, battle: true, pit: true, start: true, lights: true, tyres: true, victory: true,
   quality: 'auto', trees: true, shake: true, director: 'normal', voices: 4, doppler: true, labels: 'apellido', towerNames: 'codigo', towerRows: 22, towerWidth: 202, layout: {}, showBar: true, miniBtn: true, v: 2,
 };
 const pixelRatioFor = (q) => { const d = window.devicePixelRatio || 1; return q === 'baja' ? 0.7 : q === 'media' ? 1 : q === 'alta' ? Math.min(2, d) : Math.min(1.5, d); };
@@ -162,9 +167,9 @@ const surname = (d) => (d?.name ?? '').trim().split(/\s+/).pop() ?? '';
 /** Cómo se muestra un piloto: 'completo', 'apellido', 'codigo' (3 letras) o 'numero'. */
 const nameAs = (d, mode) => (mode === 'completo' ? d?.name ?? '' : mode === 'apellido' ? surname(d) : mode === 'numero' ? `#${d?.num ?? d?.number ?? ''}` : codeOf(d));
 // Lugares de los HUD que se pueden mover y escalar (en % del recuadro del mapa)
-const SLOTS = { tower: 'Torre', sector: 'Sectores', rc: 'Dirección de carrera', battle: 'Pelea (diferencia)', pit: 'Calle de boxes', start: 'Análisis de largada', halo: 'Halo (onboard)', dial: 'Velocímetro', fastest: 'Vuelta rápida', radio: 'Radio', plate: 'Placa del piloto' };
+const SLOTS = { tower: 'Torre', sector: 'Sectores', rc: 'Dirección de carrera', battle: 'Pelea (diferencia)', pit: 'Calle de boxes', start: 'Análisis de largada', lights: 'Semáforo', tyres: 'Neumáticos', victory: 'Ganador', halo: 'Halo (onboard)', dial: 'Velocímetro', fastest: 'Vuelta rápida', radio: 'Radio', plate: 'Placa del piloto' };
 
-export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps, tweaks }) {
+export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps, tweaks, lightsOutAt = null, session = 'carrera', raceName = '', tyreLife = null, quali = null }) {
   const box = useRef(null);
   const hudName = useRef(null);
   const hudSub = useRef(null);
@@ -237,7 +242,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   useEffect(() => { audio.current?.setVolume(vol); }, [vol]);
   useEffect(() => { if (followId != null) setFocus(followId); }, [followId]);
   const props = useRef({});
-  props.current = { carsRef, info, mode, focus, names, telemetry, rain, line, sound, timing, events, simT, prefs, totalLaps };
+  props.current = { carsRef, info, mode, focus, names, telemetry, rain, line, sound, timing, events, simT, prefs, totalLaps, lightsOutAt, session, raceName, tyreLife, quali };
   useEffect(() => { const r = rendererRef.current; if (r) r.setPixelRatio(pixelRatioFor(prefs.quality)); window.dispatchEvent(new Event('resize')); }, [prefs.quality]);
   // Equipos de la liga para los HUD (colores y logos)
   useEffect(() => {
@@ -305,12 +310,15 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       board: new F1LeaderboardHud({ onCycleDisplayColumn: (c) => setPref('towerGap', c === 'leader' ? 'gap' : c === 'tyre_age' ? 'tyre' : 'int') }),
       halo: new HaloTelemetryHud(), dial: new F1CircularDialHud(), fastest: new F1FastestLapHud(), radio: new F1TeamRadioHud(),
       rc: new F1RaceControlHud(), battle: new F1BattleGapHud(), pit: new F1PitLaneHud(), start: new F1StartAnalysisHud(),
+      // Pack v4 (alfa): semáforo, neumáticos, ganador y sectores de la clasificación
+      lights: new F1StartLightsHud({ soundHooks: { start: null, alert: null, end: null } }), tyres: new F1TyrePerformanceHud(),
+      victory: new F1VictoryHud(), qsec: new F1SectorTimingHud({ sessionType: 'q1' }),
     };
-    const slotOf = { board: 'tower', halo: 'halo', dial: 'dial', fastest: 'fastest', radio: 'radio', rc: 'rc', battle: 'battle', pit: 'pit', start: 'start' };
+    const slotOf = { board: 'tower', halo: 'halo', dial: 'dial', fastest: 'fastest', radio: 'radio', rc: 'rc', battle: 'battle', pit: 'pit', start: 'start', lights: 'lights', tyres: 'tyres', victory: 'victory', qsec: 'sector' };
     const made = [];
     for (const [k, h] of Object.entries(H)) {
       const slot = document.createElement('div');
-      slot.className = `hud-slot slot-${slotOf[k]}`; slot.dataset.slot = slotOf[k]; slot.dataset.label = SLOTS[slotOf[k]];
+      slot.className = `hud-slot slot-${slotOf[k]}${k === 'qsec' ? ' slot-qsec' : ''}`; slot.dataset.slot = slotOf[k]; slot.dataset.label = SLOTS[slotOf[k]];
       slot.appendChild(h.getElement());
       el.appendChild(slot); made.push(slot);
     }
@@ -319,6 +327,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     sslot.className = 'hud-slot slot-sector'; sslot.dataset.slot = 'sector'; sslot.dataset.label = SLOTS.sector;
     sslot.appendChild(H.board.getSectorElement()); el.appendChild(sslot); made.push(sslot);
     H.board.setVisible(false); H.halo.setVisible(false); H.dial.setVisible(false); H.battle.setVisible(false, true); H.pit.setVisible(false, true); H.start.setVisible(false, true);
+    H.lights.setVisible(false, true); H.tyres.setVisible(false, true); H.victory.setVisible?.(false, true); H.qsec.setVisible(false);
     huds.current = H;
     setSlotsReady((x) => x + 1);
     return () => { huds.current = null; for (const h of Object.values(H)) { try { h.dispose(); } catch { /* ya estaba */ } } made.forEach((x) => x.remove()); };
@@ -735,13 +744,27 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           const sec = m ? Number(m[1] ?? 0) * 60 + Number(m[2]) + Number(m[3]) / 1000 : 0;
           const d = props.current.info[ids[0]];
           const parts = (d?.name ?? '').split(' ');
-          if (H && props.current.prefs?.fastest && st - e.t < 6000 && sec > 0) H.fastest.showFastestLap({ firstName: parts.length > 1 ? parts.slice(0, -1).join(' ') : '', lastName: (parts.at(-1) ?? '').toUpperCase(), driverCode: codeOf(d), teamId: String(d?.team?.id ?? 'liga'), lapTimeSec: sec, durationSec: 5.5 });
+          if (sec > 0) loop.fastest = { id: ids[0], sec };
+          const qseg = props.current.session === 'clasificacion' ? (props.current.quali?.seg ?? 'Q1').toLowerCase() : null;
+          if (H && qseg && props.current.prefs?.fastest && st - e.t < 6000 && sec > 0) H.fastest.showFastestLap({ firstName: parts.length > 1 ? parts.slice(0, -1).join(' ') : '', lastName: (parts.at(-1) ?? '').toUpperCase(), driverCode: codeOf(d), teamId: String(d?.team?.id ?? 'liga'), lapTimeSec: sec, durationSec: 5.5, sessionType: qseg });
         }
         if (e.kind === 'radio' && H && props.current.prefs?.radio && st - e.t < 6000) {
           const txt = (e.text ?? '').replace(/^📻\s*/, '');
           const d = props.current.info[ids[0]];
           const body = txt.includes(':') ? txt.slice(txt.indexOf(':') + 1).trim() : txt;
           H.radio.showTransmission({ driverName: (d?.name ?? 'Equipo').split(' ').pop(), driverNumber: d?.num ?? d?.number ?? '', teamId: String(d?.team?.id ?? 'liga'), label: 'RADIO', lines: [{ speaker: 'driver', text: body.replace(/^«|»$/g, '') }], durationSec: 6.5 });
+        }
+        // Ganador (pack v4): al cruzar la meta, con la foto del piloto; después, la vuelta rápida de la carrera
+        if (e.kind === 'finish' && H && /gana el/.test(e.text ?? '') && ids[0] != null && st - e.t < 12000 && props.current.prefs?.victory !== false) {
+          const d = props.current.info[ids[0]], parts = (d?.name ?? '').split(' ');
+          const second = (props.current.carsRef?.current ?? []).find((c) => c.pos === 2);
+          const tl = props.current.totalLaps;
+          try {
+            H.victory.showVictory({ firstName: parts.length > 1 ? parts.slice(0, -1).join(' ') : '', lastName: (parts.at(-1) ?? '').toUpperCase(), driverCode: codeOf(d), teamId: String(d?.team?.id ?? 'liga'),
+              driverPhotoUrl: d?.photo ?? null, headline: 'GANADOR', grandPrixName: props.current.raceName || '', lapSummary: tl ? `VUELTA ${tl}/${tl}` : '',
+              winningMargin: second?.gapMs != null ? `+${(second.gapMs / 1000).toFixed(3)} s` : '', durationSec: 10 });
+          } catch { /* sin cartel */ }
+          loop.flEndAt = now + 10500;
         }
         // Análisis de largada: tiempos de reacción (los tres mejores y el más lento), 9 segundos
         if (e.kind === 'reaction' && H && props.current.prefs?.start !== false && st - e.t < 9000) {
@@ -848,7 +871,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       }
       // Los que están en boxes no se cruzan con los de pista
       const onTrack = wanted.filter((w) => w.kind !== 'pit' && !anims.has(w.id));
-      const tf = traffic(lat, onTrack.map((w) => { const q = trackAt(tr, w.s); return { id: w.id, s: w.s, off: q.off, lim: Math.max(0.5, q.hw - 1.4), rate: smooth.get(w.id)?.f?.rate ?? 0 }; }), Lm, dt);
+      const tf = traffic(lat, onTrack.map((w) => { const q = trackAt(tr, w.s); return { id: w.id, s: w.s, off: q.off, lim: Math.max(0.5, q.hw - 1.4), rate: smooth.get(w.id)?.f?.rate ?? 0, latNow: smooth.get(w.id)?.lat ?? undefined }; }), Lm, dt);
       const out = [...onTrack.map((w) => ({ id: w.id, s: tf.get(w.id).s, lat: tf.get(w.id).lane })), ...wanted.filter((w) => w.kind === 'pit' || anims.has(w.id)).map((w) => ({ id: w.id, s: w.s, lat: lat.get(w.id)?.lane ?? 0 }))];
       const kindOf = Object.fromEntries(wanted.map((w) => [w.id, w.kind]));
       const seen = new Set();
@@ -1124,7 +1147,38 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         H.halo.setVisible(halo); if (halo) H.halo.setTelemetry(tele, dt);
         const dialOn = ((show && !halo) || editingNow) && pf.dial !== false;
         H.dial.setVisible(dialOn); if (dialOn) H.dial.setTelemetry(tele, dt);
-        H.fastest.update(dt); H.radio.update(dt); H.rc.update(dt);
+        H.fastest.update(dt); H.radio.update(dt); H.rc.update(dt); H.victory.update(dt);
+        // Vuelta rápida de la carrera: se muestra una vez, después del cartel del ganador
+        if (loop.flEndAt && now > loop.flEndAt) {
+          loop.flEndAt = 0;
+          const f = loop.fastest, d = f && props.current.info[f.id], parts = (d?.name ?? '').split(' ');
+          if (f && pf.fastest !== false) H.fastest.showFastestLap({ firstName: parts.length > 1 ? parts.slice(0, -1).join(' ') : '', lastName: (parts.at(-1) ?? '').toUpperCase(), driverCode: codeOf(d), teamId: String(d?.team?.id ?? 'liga'), lapTimeSec: f.sec, durationSec: 8, sessionType: 'race', driverPhotoUrl: d?.photo ?? null });
+        }
+        // Semáforo (pack v4) al ritmo de la transmisión: una luz por segundo en los últimos 5 y se apagan juntas
+        {
+          const lo = props.current.lightsOutAt, left = lo ? lo - Date.now() : null;
+          if (left != null && left < 6000 && left > -1500 && pf.lights !== false) {
+            const lit = left > 0 ? Math.min(5, Math.floor((6000 - left) / 1000) + 1) : 0;
+            if (!H.lights.__on) { H.lights.setVisible(true, true); H.lights.__on = true; loop.lit = -1; }
+            if (lit !== loop.lit) { H.lights.setLights(lit, left <= 0); if (lit > loop.lit && lit > 0) hudAudio.playBuiltin('start_light'); loop.lit = lit; }
+          } else if (H.lights.__on) { H.lights.setVisible(false, true); H.lights.__on = false; }
+        }
+        // Neumáticos del auto seguido (pack v4): 8 s al cambiar de auto, al salir de boxes y cada 6 vueltas del juego
+        {
+          const tc = (cr.current ?? []).find((c) => c.id === target);
+          if (target !== loop.tpTarget) { loop.tpTarget = target; loop.tpFrom = now + 2500; loop.tpUntil = now + 10500; loop.tpAge = tc?.age; }
+          else if (tc?.age != null && tc.age !== loop.tpAge) { if (loop.tpAge != null && (tc.age === 0 || tc.age % 6 === 0)) { loop.tpFrom = now; loop.tpUntil = now + 8000; } loop.tpAge = tc.age; }
+          const on = pf.tyres !== false && tc && tc.age != null && TYRES_OK.has(tc.tyre) && camMode !== 'overview' && tc.kind !== 'garage' && tc.kind !== 'dnf' && now >= loop.tpFrom && now < loop.tpUntil;
+          if (on) {
+            const isRace = !/^(practica|clasificacion)/.test(props.current.session ?? 'carrera');
+            const tl = props.current.tyreLife, lifeFr = Number(tl?.[tc.tyre]) || { S: 0.3, M: 0.5, H: 0.72, I: 0.6, W: 0.8 }[tc.tyre];
+            const lifeLaps = isRace ? Math.max(4, (lifeFr > 1 ? lifeFr / 100 : lifeFr) * (props.current.totalLaps || 50)) : { S: 8, M: 13, H: 18, I: 12, W: 15 }[tc.tyre];
+            const w = Math.min(100, (tc.age * 70) / lifeLaps), cl = (x) => Math.max(0, Math.min(100, x));
+            const d = props.current.info[tc.id];
+            if (!H.tyres.__on) { H.tyres.setVisible(true, true); H.tyres.__on = true; loop.tpAt = 0; }
+            if (now - (loop.tpAt ?? 0) > 1000) { loop.tpAt = now; try { H.tyres.setData({ driverName: surname(d).toUpperCase(), teamId: String(d?.team?.id ?? 'liga'), compound: tc.tyre, laps: tc.age, wearPct: { fl: cl(w * 1.06), fr: cl(w * 0.98), rl: cl(w * 0.95), rr: cl(w * 1.01) } }); } catch { /* sin datos */ } }
+          } else if (H.tyres.__on) { H.tyres.setVisible(false, true); H.tyres.__on = false; }
+        }
         if (loop.startUntil && now > loop.startUntil) { H.start.setVisible(false); loop.startUntil = 0; }
         // Bandera de la pista en la torre (Safety Car, VSC, roja y verde por unos segundos)
         {
@@ -1191,6 +1245,19 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
                 intervalSec: c.intMs != null ? c.intMs / 1000 : undefined, gapToLeaderSec: c.gapMs != null ? c.gapMs / 1000 : undefined,
                 lapsDown: col === 'leader' ? c.down ?? 0 : c.downInt ?? 0, inPit: c.kind === 'pit' || c.kind === 'garage', retired: c.kind === 'dnf', isPlayer: c.id === target }; }) });
           }
+          // Clasificación: la tarjeta de sectores del pack v4 (diferencia con la mejor vuelta de la tanda al cerrar cada sector)
+          const q = props.current.quali;
+          if (props.current.session === 'clasificacion' && q) {
+            const qsT = tc?.qs && ((pf.sector !== false && camMode !== 'overview') || editingNow) ? (() => {
+              const bd = q.benchId != null ? props.current.info[q.benchId] : null;
+              return { driverName: (d?.name ?? '').split(' ').pop().toUpperCase(), driverCode: codeOf(d), teamId: String(d?.team?.id ?? 'liga'), position: tc.pos ?? 0,
+                tyre: TYRES_OK.has(tc.tyre) ? tc.tyre : 'S', currentLapTimeSec: tc.qs.lapMs / 1000, activeSector: tc.qs.active, sectorProgress01: tc.qs.prog, sectors: tc.qs.colors,
+                benchmarkTimeSec: q.benchMs != null ? q.benchMs / 1000 : null, benchmarkDriverName: bd ? (bd.name ?? '').split(' ').pop().toUpperCase() : null,
+                deltaSec: tc.qs.deltaMs != null ? tc.qs.deltaMs / 1000 : null, ...(tc.qs.deltaColor && tc.qs.deltaMs != null ? { deltaStatus: tc.qs.deltaColor } : {}) };
+            })() : null;
+            H.qsec.setVisible(!!qsT); H.qsec.setSectorTimings(qsT ? [qsT] : [], (q.seg ?? 'Q1').toLowerCase());
+            if (qsT) secT = null; // en la clasificación manda la tarjeta nueva
+          } else H.qsec.setVisible(false);
           // La torre nueva redibuja la tarjeta de sectores al actualizarse: se carga después
           H.board.setSectorTiming(secT);
         }
@@ -1290,7 +1357,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           <div className="map3d-prefs" role="dialog" aria-label="Personalizar la transmisión 3D">
             <div className="prefs-head"><b>Personalizar</b><button type="button" onClick={() => setShowPrefs(false)} aria-label="Cerrar">✕</button></div>
             <fieldset><legend>En pantalla</legend>
-              {[['tower', 'Torre de posiciones'], ['sector', 'Tarjeta de sectores del auto seguido'], ['rc', 'Carteles de dirección de carrera (sanciones)'], ['battle', 'Pelea: diferencia con el de adelante'], ['pit', 'Calle de boxes'], ['start', 'Análisis de largada (tiempos de reacción)'], ['halo', 'Halo con velocidad y marchas (onboard)'], ['dial', 'Velocímetro circular (otras cámaras)'], ['plate', 'Placa del piloto'], ['fastest', 'Cartel de vuelta rápida'], ['radio', 'Radio del equipo']].map(([k, l]) => (
+              {[['tower', 'Torre de posiciones'], ['sector', 'Tarjeta de sectores del auto seguido'], ['rc', 'Carteles de dirección de carrera (sanciones)'], ['battle', 'Pelea: diferencia con el de adelante'], ['pit', 'Calle de boxes'], ['start', 'Análisis de largada (tiempos de reacción)'], ['lights', 'Semáforo de largada'], ['tyres', 'Neumáticos del auto seguido'], ['victory', 'Cartel del ganador'], ['halo', 'Halo con velocidad y marchas (onboard)'], ['dial', 'Velocímetro circular (otras cámaras)'], ['plate', 'Placa del piloto'], ['fastest', 'Cartel de vuelta rápida'], ['radio', 'Radio del equipo']].map(([k, l]) => (
                 <label key={k} className="check"><input type="checkbox" checked={!!prefs[k]} onChange={(e) => setPref(k, e.target.checked)} /> {l}</label>
               ))}
               <label className="check"><input type="checkbox" checked={!mini.hidden} onChange={(e) => saveMini({ ...mini, hidden: !e.target.checked })} /> Minimapa</label>
@@ -1361,7 +1428,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       </div>
       <p className="faint" style={{ fontSize: '0.78rem', margin: '6px 0 0' }}>
         Tocá la etiqueta de un auto para seguirlo. En la vista general arrastrá para girar y usá la rueda para acercar.
-        Modelo 3D del auto: «<a href="https://sketchfab.com/3d-models/am26-f1-25f1-2026-dlc-cbb8d4752e6d42b98b5a3eb23e4831a4" target="_blank" rel="noreferrer">AM26 - F1 25/F1 2026 DLC</a>» (Sketchfab, DeX), con las liveries de CM'S F1.
+        Modelo 3D del auto: «<a href="https://sketchfab.com/3d-models/am26-f1-25f1-2026-dlc-cbb8d4752e6d42b98b5a3eb23e4831a4" target="_blank" rel="noreferrer">AM26 - F1 25/F1 2026 DLC</a>» (Sketchfab, DeX), con las liveries de CM'S F1. HUD de transmisión: Chromatic Studios - Gael Graff (Chromatic Studios / TyC Real).
         {circ?.credit && <> Circuito: «<a href={circ.credit.url} target="_blank" rel="noreferrer">{circ.credit.title}</a>» ({circ.credit.author ? `${circ.credit.author}, ` : ''}{circ.credit.site}{circ.credit.license ? `, ${circ.credit.license}` : ''}).</>}
       </p>
     </div>

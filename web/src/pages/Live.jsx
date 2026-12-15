@@ -233,7 +233,7 @@ function RaceLive() {
       const color = t?.color_primary ?? '#888';
       const words = d.name.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g, '').split(/\s+/);
       const code = (words.length > 1 ? words[words.length - 1] : words[0]).slice(0, 3).toUpperCase();
-      return [d.id, { ...d, helmet3d: b.driver[d.id]?.helmet_3d_url, team: t, color, light: isLight(color), num: d.number ?? code.slice(0, 2), code }];
+      return [d.id, { ...d, helmet3d: b.driver[d.id]?.helmet_3d_url, photo: b.driver[d.id]?.photo_url ?? null, team: t, color, light: isLight(color), num: d.number ?? code.slice(0, 2), code }];
     }));
   }, [sim?.id, b]);
 
@@ -433,12 +433,13 @@ function RaceLive() {
               <button role="tab" aria-selected={tab === '2d'} className={tab === '2d' ? 'on' : ''} onClick={() => setTab('2d')}>Mapa 2D</button>
               <button role="tab" aria-selected={tab === '3d'} className={tab === '3d' ? 'on' : ''} onClick={() => setTab('3d')}>Mapa 3D</button>
             </div>
-            {phase === 'live' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
+            {phase === 'live' && tab === '2d' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
             <RainAlert weather={feed.weather} t={simT} />
             <RainRadar simId={sim.id} compact />
             {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={simT} rain={wx?.rain ?? 0} /> : (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-                {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} totalLaps={total} />}
+                {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} totalLaps={total}
+                  lightsOutAt={startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0)} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} />}
               </Suspense>
             )}
             <Conditions wx={wx} lap={leaderLap} total={total} flag={flag} />
