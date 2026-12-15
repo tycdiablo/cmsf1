@@ -4,7 +4,7 @@
  *  inc  → choque, toque, trompo, error o falla reciente (titila amarillo)
  *  mech → falla mecánica reciente (además, humo)
  */
-const INC = new Set(['crash', 'collision', 'spin', 'error', 'dnf']);
+const INC = new Set(['crash', 'collision', 'spin', 'error', 'lockup', 'dnf']);
 export function carAlerts(events, t) {
   const pit = new Set(), inc = new Set(), mech = new Set();
   if (t == null || t < 0) return { pit, inc, mech };

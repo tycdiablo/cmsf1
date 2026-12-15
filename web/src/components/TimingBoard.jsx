@@ -179,7 +179,7 @@ function liveCells(r, live) {
 /** Dirección de carrera (banderas, sanciones, límites) y radios por separado, como en el live timing. */
 export function RaceControl({ events, t, mmss }) {
   const shown = events.filter((e) => e.t <= t);
-  const rc = shown.filter((e) => ['sc', 'vsc', 'red', 'green', 'penalty', 'limits', 'session', 'finish', 'start', 'weather'].includes(e.kind)).reverse().slice(0, 40);
+  const rc = shown.filter((e) => ['sc', 'vsc', 'red', 'green', 'drs', 'penalty', 'limits', 'session', 'finish', 'start', 'weather'].includes(e.kind)).reverse().slice(0, 40);
   const radios = shown.filter((e) => e.kind === 'radio').reverse().slice(0, 30);
   return (
     <div className="lt-rc">

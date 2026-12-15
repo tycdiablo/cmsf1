@@ -363,7 +363,8 @@ function initRace(input, seed) {
     grid = [...grid, ...rest];
   }
   for (const pen of input.grid_penalties ?? []) {
-    for (const id of ids.filter((x) => ctx.cars[x].team_id === pen.team_id)) {
+    // Con driver_id la sanción es sólo para ese auto (unidad de potencia cambiada); sin él, para los dos del equipo
+    for (const id of ids.filter((x) => ctx.cars[x].team_id === pen.team_id && (pen.driver_id == null || pen.driver_id === x))) {
       const i = grid.indexOf(id); if (i < 0) continue;
       grid = [...grid.slice(0, i), ...grid.slice(i + 1)]; grid.splice(Math.min(grid.length, i + pen.places), 0, id);
     }
@@ -453,7 +454,10 @@ function advanceRace(state, input, seed, decisions, horizon) {
       ev(1200, 1, 'reaction', `⏱️ Reacción en la largada: ${top.map((c) => `${nm(c)} ${f(c.react)} s`).join(' · ')}. El más lento: ${nm(worst)} ${f(worst.react)} s.`,
         { drivers: [...top.map((c) => c.id), worst.id], reactions: Object.fromEntries(re.map((c) => [c.id, c.react])) });
     }
-    for (const pen of input.grid_penalties ?? []) ev(0, 1, 'penalty', `🟨 ${ctx.teamName[pen.team_id] ?? 'Un equipo'} larga con ${pen.places} lugares de penalización.`);
+    for (const pen of input.grid_penalties ?? []) {
+      const who = pen.driver_id != null && ctx.cars[pen.driver_id] ? ctx.cars[pen.driver_id].name : (ctx.teamName[pen.team_id] ?? 'Un equipo');
+      ev(0, 1, 'penalty', `🟨 ${who} larga con ${pen.places} lugares de penalización${pen.reason ? ` (${pen.reason})` : ''}.`, pen.driver_id != null ? { drivers: [pen.driver_id] } : {});
+    }
   }
   const running = () => Object.values(S.cars).filter((c) => !c.out && !c.done);
   const L = ctx.L;
@@ -618,7 +622,26 @@ function advanceRace(state, input, seed, decisions, horizon) {
       // Evolución de pista: más goma en la línea, más rápido (se lava con lluvia)
       if (ph.evo) dMs -= Math.min(S.rubber ?? 0, 30) * 22 * SECTOR_SPLIT[s];
       // DRS (regla del segundo en la detección) y aire sucio / rebufo
-      if (close && w.wet < 0.2) {
+      const rv1 = input.features?.realism_v1;
+      if (rv1 && close && w.wet < 0.2) {
+        // realism_v1: DRS sólo desde la vuelta 3 y dos vueltas después de cada relargada. Si el de adelante también
+        // tiene DRS (tren de DRS), la ventaja casi se anula. El aire sucio depende de cuán pegado va y de la pista:
+        // en los circuitos lentos y de curvas (más carga) se pierde más y se recalientan más las gomas.
+        const z = input.circuit.drs_zones ?? 1, zones = Array.isArray(z) ? z.length : Number(z) || 0;
+        const aSt = S.cars[prevCar.id];
+        if (ph.drs && s === 0 && lap >= Math.max(3, S.drsFrom ?? 3) && zones > 0) {
+          st.drs = true; st.drsTrain = !!aSt.drs && aSt.laps === st.laps;
+          dMs -= (st.drsTrain ? 60 : 180) * zones;
+        }
+        if (ph.dirty) {
+          const near = clamp((1000 - gapAhead) / 1000, 0, 1);
+          const kind = ctx.circuit.kind, load = kind === 'lento' ? 1.35 : kind === 'velocidad' ? 0.8 : 1;
+          if (s === 1 || s === 2) {
+            dMs += Math.round((s === 1 ? 170 : 90) * (0.4 + 0.6 * near) * load);
+            st.wearX = Math.round(((st.wearX ?? 0) + (s === 1 ? 0.18 : 0.08) * load * (0.5 + near)) * 1000) / 1000;
+          } else if (!st.drs) dMs -= Math.round(90 * (0.5 + 0.5 * near));
+        }
+      } else if (close && w.wet < 0.2) {
         const z = input.circuit.drs_zones ?? 1, zones = Array.isArray(z) ? z.length : Number(z) || 0;
         if (ph.drs && s === 0 && lap > 2 && zones > 0) { st.drs = true; dMs -= 180 * zones; }
         if (ph.dirty) {
@@ -630,13 +653,26 @@ function advanceRace(state, input, seed, decisions, horizon) {
     }
     st.note = null; st.pend = [];
     if (flag === 'verde') {
-      const errMul = st.pace === 'push' ? (input.features?.orders_v2 ? 2.0 : 1.4) : 1;
+      let errMul = st.pace === 'push' ? (input.features?.orders_v2 ? 2.0 : 1.4) : 1;
+      // realism_v1: más errores con presión (lo vienen atacando de cerca), con gomas gastadas y en el final
+      if (input.features?.realism_v1) {
+        if (st.press != null && lap * 3 + s <= st.press) errMul *= 1.9;
+        const wr = tw ? (st.wear ?? 0) : (st.age / Math.max(1, life)) * 70;
+        if (wr > 65) errMul *= 1 + (wr - 65) / 35;
+        if (lap > L - 5) errMul *= 1.25;
+      }
       if (rng.chance(p.errorRate * errMul * (1 + 3 * w.wet) * (lap === 1 ? 2.5 : 1) / 3)) {
         const r = rng.u();
         if (r < 0.62) { t += 900 + rng.u() * 2600; st.note = 'error'; }
         else if (r < 0.9) { t += 5500 + rng.u() * 7000; st.note = 'spin'; }
         else st.note = 'crash';
       } else if (rng.chance((0.006 + w.wet * 0.01) / 3)) st.note = 'limits';
+      // realism_v1: bloqueo en la frenada (azar aparte): pierde poco pero le queda un plano en la goma (se gasta más).
+      // Más con presión, empujando, con lluvia y con la goma gastada.
+      if (!st.note && input.features?.realism_v1 && rngFor(seed, KEY.inc, st.id, lap, s + 60).chance(0.0035 * errMul * (1 + 2 * w.wet) * (lap === 1 ? 2 : 1) * (130 - p.consistency) / 60)) {
+        t += 300 + rngFor(seed, KEY.inc, st.id, lap, s + 61).u() * 700; st.note = 'lockup';
+        st.wearX = Math.round(((st.wearX ?? 0) + 1.5) * 1000) / 1000;
+      }
     }
     if (!st.note && rng.chance((0.018 + (100 - cc.car.reliability) * 0.0006) / L / 3)) st.note = 'failure';
     if (!st.note && ph?.brakes && st.brk > 85 && rngFor(seed, KEY.flag, st.id, lap, s + 20).chance((st.brk - 85) * 0.002)) { st.note = 'failure'; st.brakeFail = true; }
@@ -773,7 +809,10 @@ function advanceRace(state, input, seed, decisions, horizon) {
           if (!lapped && !aSt.pitThisLap) st.pend.push(['overtake', `${cc.name} adelanta a ${ctx.cars[ahead.id].name} en ${corner(orng, ctx.circuit)}.`, [st.id, ahead.id]]);
           if (v2 && !lapped) aSt.lost = { by: st.id, until: lap * 3 + s + 4 };
           end = Math.min(end, aEnd - (lapped ? 50 : 150)); st.stuck = 0;
-        } else { end = aEnd + 300 + orng.u() * 700; st.stuck += 1; }
+        } else {
+          end = aEnd + 300 + orng.u() * 700; st.stuck += 1;
+          if (input.features?.realism_v1 && !lapped) aSt.press = lap * 3 + s + 3; // presión al de adelante por un sector y medio
+        }
       }
     }
     st.tEnd = Math.round(Math.max(end, t0 + 1000));
@@ -825,6 +864,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       return;
     }
     if (st.note === 'spin') ev(t1 - st.secMs[s] / 2, lap, 'spin', `🌀 Trompo de ${cc.name} en ${corner(ir, ctx.circuit)}. Sigue en carrera.`, { drivers: [st.id] });
+    else if (st.note === 'lockup') ev(t1 - st.secMs[s] / 2, lap, 'lockup', `🔒 Bloqueo de ${cc.name} en la frenada de ${corner(ir, ctx.circuit)}: plano en la goma.`, { drivers: [st.id] });
     else if (st.note === 'error') ev(t1 - st.secMs[s] / 2, lap, 'error', `${cc.name} se pasa de largo en ${corner(ir, ctx.circuit)} y pierde tiempo.`, { drivers: [st.id] });
     else if (st.note === 'limits') {
       st.warnings += 1;
@@ -898,6 +938,14 @@ function advanceRace(state, input, seed, decisions, horizon) {
     if (S.flag.kind !== 'verde' && pos === 1 && lap >= S.flag.untilLap) {
       ev(t1, lap, 'green', S.flag.kind === 'SC' ? '🟢 El Safety Car entra esta vuelta. ¡Relargada!' : '🟢 Termina el VSC. Bandera verde.');
       S.flag = { kind: 'verde', untilLap: 0, since: t1 };
+      // realism_v1: como en la F1, el DRS se habilita dos vueltas después de la relargada
+      if (input.features?.realism_v1 && input.physics?.drs) S.drsFrom = lap + 2;
+    }
+    // realism_v1: aviso de DRS habilitado (al largar la vuelta 3 y dos vueltas después de cada relargada)
+    if (input.features?.realism_v1 && input.physics?.drs && pos === 1 && S.flag.kind === 'verde' && lap < L
+      && lap + 1 === Math.max(3, S.drsFrom ?? 3) && S.drsSaid !== lap + 1) {
+      S.drsSaid = lap + 1;
+      if (ctx.weather[Math.min(lap + 1, ctx.weather.length) - 1].wet < 0.2) ev(t1, lap + 1, 'drs', '🟩 DRS habilitado.');
     }
   }
 

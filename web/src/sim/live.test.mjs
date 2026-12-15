@@ -458,3 +458,38 @@ for (const session of ['practica1', 'clasificacion']) {
   if (worst > 100) fail(`cronometraje continuo: diferencia con el líder errada en ${Math.round(worst)} ms`);
   ok(`cronometraje continuo: orden y diferencias iguales a las reales en ${n} momentos (error máx. ${Math.round(worst)} ms)`);
 }
+
+// realism_v1: DRS con aviso (desde la vuelta 3 y dos vueltas después de cada relargada), aire sucio según la pista,
+// bloqueos y más errores bajo presión; la sanción de grilla con driver_id va sólo a ese auto. Determinista en pedacitos.
+{
+  const physics = { tyre: true, brakes: true, ers: true, drs: true, dirty: true, evo: true };
+  const feats = { tyre_wear: true, wear_v2: true, race_v2: true, sc_v2: true, orders_v2: true, luck_v2: true, react_v1: true, punctures: true };
+  let lock = 0, drs = 0, ot = [0, 0], err = [0, 0], runs = 0;
+  for (const [i, seed] of seeds.entries()) {
+    for (const rv of [false, true]) {
+      const input = makeInput(20, 20, { input: { physics, features: { ...feats, ...(rv ? { realism_v1: true } : {}) },
+        grid_penalties: rv ? [{ team_id: 2, places: 5, driver_id: 3, reason: 'cambio de unidad de potencia' }] : undefined } });
+      input.circuit = { ...input.circuit, drs_zones: 2, kind: i % 2 ? 'lento' : 'mixto' };
+      const full = replay(input, seed, []);
+      let state = JSON.parse(JSON.stringify(initState(input, seed))); const evs = []; let h = -1, k = 0;
+      while (!state.done && k < 100000) { h += 2000 + ((k * 7919) % 7000); k++; evs.push(...advance(state, input, seed, [], h).events); state = JSON.parse(JSON.stringify(state)); }
+      if (JSON.stringify(evs) !== JSON.stringify(full.events)) fail(`realism_v1=${rv}: de a pedacitos no da lo mismo que de una`);
+      if (!full.results?.length) fail('realism_v1: la carrera no terminó');
+      ot[+rv] += full.events.filter((e) => e.kind === 'overtake').length;
+      err[+rv] += full.events.filter((e) => ['error', 'spin', 'lockup'].includes(e.kind)).length;
+      if (rv) {
+        runs++;
+        lock += full.events.filter((e) => e.kind === 'lockup').length;
+        const d = full.events.filter((e) => e.kind === 'drs');
+        drs += d.length;
+        if (d.length && d[0].lap < 3) fail('realism_v1: DRS habilitado antes de la vuelta 3');
+        const g = initState(input, seed).grid;
+        if (g.indexOf(3) < 5) fail('realism_v1: la sanción del piloto 3 no se aplicó');
+        if (Math.abs(g.indexOf(4) - initState({ ...input, grid_penalties: undefined }, seed).grid.indexOf(4)) > 1) fail('realism_v1: la sanción le tocó también al compañero');
+        if (!full.events.some((e) => e.kind === 'penalty' && /Piloto 3 larga con 5/.test(e.text))) fail('realism_v1: falta el aviso de la sanción');
+      }
+    }
+  }
+  if (!drs) fail('realism_v1: no hubo aviso de DRS');
+  ok(`realism_v1: ${runs} carreras deterministas · ${drs} avisos de DRS · ${lock} bloqueos · adelantamientos ${ot[0]} → ${ot[1]} · errores ${err[0]} → ${err[1]} · sanción sólo al piloto`);
+}
