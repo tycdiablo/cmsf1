@@ -677,6 +677,8 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         const clone = model.clone(true);
         paintLivery(clone, d?.team ?? { color_primary: d?.color });
         addHelmet(clone, d?.team ?? { color_primary: d?.color }, d?.helmet3d);
+        // Fantasma (vuelta de la pole): transparente
+        if (d?.ghost) clone.traverse((o) => { if (!o.material) return; o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((mt) => { const c = mt.clone(); c.transparent = true; c.opacity = 0.35; c.depthWrite = false; return c; }); if (o.material.length === 1) o.material = o.material[0]; });
         m.levels.length = 0; m.clear();
         m.addLevel(clone, 0);
         m.addLevel(far, 140);
@@ -886,9 +888,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         }
       }
       // Los que están en boxes no se cruzan con los de pista
-      const onTrack = wanted.filter((w) => w.kind !== 'pit' && !anims.has(w.id));
+      const onTrack = wanted.filter((w) => w.kind !== 'pit' && w.kind !== 'ghost' && !anims.has(w.id)); // el fantasma (vuelta de la pole) no choca con nadie
       const tf = traffic(lat, onTrack.map((w) => { const q = trackAt(tr, w.s); return { id: w.id, s: w.s, off: q.off, lim: Math.max(0.5, q.hw - 1.4), rate: smooth.get(w.id)?.f?.rate ?? 0, latNow: smooth.get(w.id)?.lat ?? undefined }; }), Lm, dt);
-      const out = [...onTrack.map((w) => ({ id: w.id, s: tf.get(w.id).s, lat: tf.get(w.id).lane })), ...wanted.filter((w) => w.kind === 'pit' || anims.has(w.id)).map((w) => ({ id: w.id, s: w.s, lat: lat.get(w.id)?.lane ?? 0 }))];
+      const out = [...onTrack.map((w) => ({ id: w.id, s: tf.get(w.id).s, lat: tf.get(w.id).lane })), ...wanted.filter((w) => w.kind === 'pit' || w.kind === 'ghost' || anims.has(w.id)).map((w) => ({ id: w.id, s: w.s, lat: w.kind === 'ghost' ? 0 : lat.get(w.id)?.lane ?? 0 }))];
       const kindOf = Object.fromEntries(wanted.map((w) => [w.id, w.kind]));
       const seen = new Set();
       const place = {};

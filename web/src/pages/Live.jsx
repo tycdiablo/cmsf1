@@ -390,6 +390,7 @@ function RaceLive() {
           </div>
           {phase === 'live' && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
           {phase === 'post' && <span className="tag">Terminada</span>}
+          {phase === 'post' && <Link className="btn small" to={`/dashboard/${sim.id}?tab=destacados`}>🎬 Momentos destacados</Link>}
           {phase === 'anulada' && <span className="tag red">Anulada</span>}
           {phase !== 'anulada' && <DashLink simId={sim.id} small />}
         </div>

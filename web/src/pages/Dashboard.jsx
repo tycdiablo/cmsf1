@@ -26,6 +26,8 @@ import SetupEditor from '../components/SetupEditor';
 import { useAuth } from '../lib/auth';
 import TimingBoard, { StatusStrip } from '../components/TimingBoard';
 import DashFeed, { RaceSummary } from '../components/DashFeed';
+import Highlights from '../components/Highlights';
+import PoleGhost from '../components/PoleGhost';
 import Stints from '../components/Stints';
 
 const Map3D = lazy(() => import('../components/Map3D'));
@@ -75,7 +77,7 @@ function DashboardInner({ sim, flags }) {
   const setMapMode = (m) => { setMapModeRaw(m); try { localStorage.setItem('cmsf1-dash-map', m); } catch { /* sin storage */ } };
   const [tab, setTab] = useState('tele');
   // Panel de la derecha: minuto a minuto, resumen, neumáticos, piloto o muro de boxes (se recuerda)
-  const [side, setSideRaw] = useState(() => { try { return localStorage.getItem('cmsf1-dash-side') ?? ''; } catch { return ''; } });
+  const [side, setSideRaw] = useState(() => { if (new URLSearchParams(window.location.search).get('tab') === 'destacados') return 'hl'; try { return localStorage.getItem('cmsf1-dash-side') ?? ''; } catch { return ''; } });
   const setSide = (k) => { setSideRaw(k); try { localStorage.setItem('cmsf1-dash-side', k); } catch { /* sin storage */ } };
   const [fullTable, setFullTable] = useState(() => { try { return localStorage.getItem('cmsf1-dash-full') === '1'; } catch { return false; } });
   const toggleFull = () => setFullTable((v) => { try { localStorage.setItem('cmsf1-dash-full', v ? '0' : '1'); } catch { /* sin storage */ } return !v; });
@@ -141,6 +143,21 @@ function DashboardInner({ sim, flags }) {
   const [speed, setSpeed] = useState(finished ? 16 : 4);
   const [t, setT] = useState(replay ? 0 : -1);
   const rt = useRef(0);
+  // Momentos destacados: cada uno salta 7 s antes y sigue al protagonista; "Ver todos" los pasa uno detrás del otro
+  const [hl, setHl] = useState(null); // { list, i }
+  const playAt = (e) => {
+    rt.current = Math.max(0, e.t - 7000); setT(rt.current);
+    setReplay(true); setPlaying(true); setSpeed(1); setMapModeRaw('3d');
+    const id = (e.drivers ?? [])[0]; if (id != null) setPicked(id);
+  };
+  useEffect(() => {
+    if (!hl || !replay) return;
+    const cur = hl.list[hl.i];
+    if (cur && t > cur.t + 8000) {
+      const nx = hl.i + 1;
+      if (nx < hl.list.length) { setHl({ ...hl, i: nx }); playAt(hl.list[nx]); } else setHl(null);
+    }
+  }, [t]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = useRef({ offset: 0, maxT: 0, speed, playing, replay });
   const maxT = useMemo(() => { let m = 0; for (const r of feed.laps.values()) if (r.total_ms > m) m = r.total_ms; return m; }, [feed.laps]);
   live.current = { offset: feed.offset, maxT, speed, playing, replay };
@@ -345,6 +362,7 @@ function DashboardInner({ sim, flags }) {
     ...(isBoss && opts.showWall !== false ? [['wall', 'Muro de boxes']] : []),
     ...(opts.showFeed !== false ? [['feed', 'Minuto a minuto']] : []),
     ...(opts.showSum !== false ? [['sum', isRace ? 'Resumen' : 'Dirección']] : []),
+    ...(finished ? [['hl', 'Destacados']] : []),
     ...(isRace ? [['tyres', 'Neumáticos']] : []),
     ['driver', picked != null ? `Piloto · ${code(sel?.name)}` : 'Piloto'],
   ];
@@ -449,6 +467,7 @@ function DashboardInner({ sim, flags }) {
               <button role="tab" aria-selected={mapMode === '2d'} className={mapMode === '2d' ? 'on' : ''} onClick={() => setMapMode('2d')}>Mapa 2D</button>
               <button role="tab" aria-selected={mapMode === '3d'} className={mapMode === '3d' ? 'on' : ''} onClick={() => setMapMode('3d')}>Mapa 3D</button>
             </div>
+            {finished && !isRace && <PoleGhost laps={feed.laps} info={info} track={track} circuit={circuit} baseMs={baseMs} />}
             {mapMode === '3d' && (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
                 <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t}
@@ -521,6 +540,8 @@ function DashboardInner({ sim, flags }) {
                 </div>
               )}
               {sideTab === 'feed' && <DashFeed events={feed.events} t={t} lapAt={lapAt} mmss={mmss} highlight={myTeam} info={info} />}
+              {sideTab === 'hl' && <Highlights events={feed.events} totalLaps={sim.input?.circuit?.laps} mmss={mmss} info={info} current={hl ? hl.list[hl.i]?.seq : null}
+                onPlay={(e) => { setHl(null); playAt(e); }} onPlayAll={(list) => { setHl({ list, i: 0 }); playAt(list[0]); }} onStop={() => setHl(null)} />}
               {sideTab === 'sum' && <RaceSummary events={feed.events} t={t} lapAt={lapAt} mmss={mmss} info={info} />}
               {sideTab === 'tyres' && (
                 <>

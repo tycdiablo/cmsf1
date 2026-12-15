@@ -170,8 +170,15 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   **Safety Car** 3D (`public/models/safety-car.glb`, kevin CC BY 4.0, sin interior ni insignias; `scripts/modelo-auto/
   build_safety_car.mjs`): 80 m delante del líder con bandera `sc`, luces que titilan, al terminar se va a boxes.
   Laboratorio: `?sc=1` simula un Safety Car.
-- Pedidos para después: momentos destacados con todas las repeticiones al terminar la carrera, fantasma de la pole
-  después de la sesión, sala de prensa con preguntas variadas (no siempre las mismas).
+- **Destacados** (Dashboard → pestaña "Destacados", sesiones terminadas; `components/Highlights.jsx`): largada, toques,
+  trompos, SC, sanciones, adelantamientos del principio y del final, vuelta rápida y llegada; ▶ salta 7 s antes en la
+  repetición siguiendo al protagonista, "Ver todos" los encadena. Link desde En vivo terminada (`?tab=destacados`).
+- **Fantasma de la pole** (`components/PoleGhost.jsx`, Dashboard de prácticas/qualy terminadas): mejor vuelta de un
+  piloto contra la de la pole a la vez, con sus parciales; el de la pole va transparente (`kind: 'ghost'`, fuera del
+  tráfico) y se ve la diferencia en vivo.
+- **Sala de prensa** (`press-room`): cada persona va con sus datos (largó/terminó, ganadas, paradas, toques, compañero)
+  y un ángulo que rota; prohibidas las fórmulas gastadas y se le pasan las últimas preguntas para no repetirlas. Sin IA,
+  banco de preguntas con los datos de cada uno.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
