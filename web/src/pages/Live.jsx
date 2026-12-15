@@ -24,6 +24,7 @@ import { carAlerts } from '../lib/carAlerts';
 import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { usePosChanges, PosArrow } from '../lib/posChanges';
 import { fmtLap } from '../sim/live';
+import { REPLAYABLE } from '../components/DashFeed';
 import { WeatherStrip, BestSectors, GapGraph, CompareCars, shareMapPng, lastLapGif } from '../components/Map2DExtras';
 import BossPanel from '../components/BossPanel';
 import PilotRadio from '../components/PilotRadio';
@@ -624,6 +625,7 @@ function RaceLive() {
                 <li key={it.key} className={(it.e.radio ? 'radio ' : '') + 'k-' + it.e.kind + (it.e.drivers?.some((id) => highlight.has(info[id]?.team_id)) ? ' hl' : '')}>
                   <span className="lap">V{it.e.lap}</span>
                   {it.e.radio ? <span><b>📻 {it.e.radio}:</b> <q>{it.e.text}</q></span> : <span>{it.e.text}</span>}
+                  {REPLAYABLE.has(it.e.kind) && <Link className="feed-replay" to={`/dashboard/${sim.id}?t=${it.e.t}${it.e.drivers?.[0] != null ? `&d=${it.e.drivers[0]}` : ''}`} aria-label={`Ver la repetición: ${it.e.text}`} title="Ver la repetición">▶</Link>}
                 </li>
               ))}
             </ol>

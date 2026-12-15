@@ -147,6 +147,8 @@ function DashboardInner({ sim, flags }) {
   const rt = useRef(0);
   // Momentos destacados: cada uno salta 7 s antes y sigue al protagonista; "Ver todos" los pasa uno detrás del otro
   const [hl, setHl] = useState(null); // { list, i }
+  // ?t=<ms> (desde el minuto a minuto de En vivo): arranca la repetición en ese momento siguiendo al protagonista
+  const startAt = useRef((() => { const q = new URLSearchParams(window.location.search); const v = Number(q.get('t')); return Number.isFinite(v) && q.has('t') ? { t: v, id: Number(q.get('d')) || null } : null; })());
   const playAt = (e) => {
     rt.current = Math.max(0, e.t - 7000); setT(rt.current);
     setReplay(true); setPlaying(true); setSpeed(1); setMapModeRaw('3d');
@@ -162,6 +164,11 @@ function DashboardInner({ sim, flags }) {
   }, [t]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = useRef({ offset: 0, maxT: 0, speed, playing, replay });
   const maxT = useMemo(() => { let m = 0; for (const r of feed.laps.values()) if (r.total_ms > m) m = r.total_ms; return m; }, [feed.laps]);
+  useEffect(() => {
+    if (!startAt.current || !maxT) return;
+    const x = startAt.current; startAt.current = null;
+    playAt({ t: x.t, drivers: x.id ? [x.id] : [] });
+  }, [maxT]); // eslint-disable-line react-hooks/exhaustive-deps
   live.current = { offset: feed.offset, maxT, speed, playing, replay };
   useEffect(() => {
     let raf, last = performance.now(), lastSet = 0;
@@ -555,7 +562,7 @@ function DashboardInner({ sim, flags }) {
                   )}
                 </div>
               )}
-              {sideTab === 'feed' && <DashFeed events={feed.events} t={t} lapAt={lapAt} mmss={mmss} highlight={myTeam} info={info} />}
+              {sideTab === 'feed' && <DashFeed events={feed.events} t={t} lapAt={lapAt} mmss={mmss} highlight={myTeam} info={info} onReplay={(e) => { setHl(null); playAt(e); }} />}
               {sideTab === 'hl' && <Highlights events={feed.events} totalLaps={sim.input?.circuit?.laps} mmss={mmss} info={info} current={hl ? hl.list[hl.i]?.seq : null}
                 onPlay={(e) => { setHl(null); playAt(e); }} onPlayAll={(list) => { setHl({ list, i: 0 }); playAt(list[0]); }} onStop={() => setHl(null)} />}
               {sideTab === 'sum' && <RaceSummary events={feed.events} t={t} lapAt={lapAt} mmss={mmss} info={info} />}

@@ -449,6 +449,30 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
 
     // ── Trazada y puntos de frenada (se ve sólo si el usuario lo pide)
     const lineGroup = new THREE.Group(); lineGroup.visible = false; scene.add(lineGroup);
+    // Goma en la pista: la línea de la trazada se oscurece a medida que pasan las vueltas, y marcas de frenada donde
+    // empiezan las frenadas fuertes
+    const rubberGroup = new THREE.Group(); scene.add(rubberGroup);
+    const rubberMat = new THREE.MeshBasicMaterial({ color: 0x0b0b0d, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const skidMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0a, transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    const buildRubber = () => {
+      rubberGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      rubberGroup.clear();
+      const ribbon = (half, from, to, mat) => {
+        const pos = [], idx = [];
+        for (let i = from, k = 0; i <= to; i++, k++) {
+          const j = ((i % N) + N) % N, o = drive.off[j];
+          const cx = P[j].x + drive.nx[j] * o, cz = P[j].z + drive.nz[j] * o, y = P[j].y + 0.06;
+          pos.push(cx + drive.nx[j] * half[0], y, cz + drive.nz[j] * half[0], cx + drive.nx[j] * half[1], y, cz + drive.nz[j] * half[1]);
+          if (i < to) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+        rubberGroup.add(new THREE.Mesh(g, mat));
+      };
+      ribbon([0.9, -0.9], 0, N, rubberMat);
+      // Marcas de frenada: dos rayas (las gomas) en los primeros metros de cada frenada fuerte
+      const step = Lm / N, len = Math.max(2, Math.round(14 / step));
+      for (let i = 0; i < N; i++) if (drive.phase[i] === -1 && drive.phase[(i - 1 + N) % N] !== -1) { ribbon([0.95, 0.65], i, i + len, skidMat); ribbon([-0.65, -0.95], i, i + len, skidMat); }
+    };
     const buildLine = () => {
       lineGroup.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
       lineGroup.clear();
@@ -474,6 +498,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       }
     };
     buildLine();
+    buildRubber();
 
     // ── Modelo 3D del circuito (si hay uno en /tracks/tracks.json para este trazado)
     let disposed = false;
@@ -489,7 +514,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         const dOpts = () => ({ margin, bias: sectionBias(tw.sections, 'line', N, Lm), soften: SOFTEN[props.current.prefs?.brakes ?? 'normal'], speedProfile: e?.speed_kmh });
         // Si el trazado cambió desde que se alineó el modelo, no se usa (quedaría corrido); un admin también lo puede apagar
         if (!e || disposed || tw.model === false || (e.path_len && Math.abs(len - e.path_len) / e.path_len > 0.01)) {
-          if (!disposed && (margin != null || tw.sections?.length)) { drive = buildDrive(P, Lm, HW, baseLapMs, dOpts()); rebuildTrack(); buildLine(); }
+          if (!disposed && (margin != null || tw.sections?.length)) { drive = buildDrive(P, Lm, HW, baseLapMs, dOpts()); rebuildTrack(); buildLine(); buildRubber(); }
           return;
         }
         setCirc({ status: 'cargando', credit: e.credit, mb: e.size_mb });
@@ -549,6 +574,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           }
           rebuildTrack();
           buildLine();
+          buildRubber();
           deco.visible = false;
           // Barreras del modelo que quedan sobre la trazada (el modelo venía armado para otra variante del circuito):
           // se borran sólo esos triángulos, para que los autos no "atraviesen" neumáticos
@@ -717,6 +743,13 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const sparkGeo = new THREE.BufferGeometry();
     const sparkPts = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: 0xffb02e, size: 0.25, transparent: true, depthWrite: false }));
     scene.add(sparkPts);
+    // Partículas sueltas (en el mundo): humo de bloqueos, agua que levantan los autos con lluvia y chispas del piso
+    const FX_MAX = 2200;
+    const fx = { smoke: [], spray: [], spark: [] };
+    const fxMk = (color, size, opacity) => { const g = new THREE.BufferGeometry(); const pts = new THREE.Points(g, new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false })); pts.frustumCulled = false; scene.add(pts); return { g, pts }; };
+    const fxObj = { smoke: fxMk(0xcfcfcf, 1.6, 0.5), spray: fxMk(0xdfe8f2, 1.1, 0.35), spark: fxMk(0xffc040, 0.18, 0.95) };
+    const fxEmit = (kind, x, y, z, vx, vy, vz, life) => { const a = fx[kind]; if (a.length < FX_MAX) a.push([x, y, z, vx, vy, vz, 0, life]); };
+    const lockFx = new Map(); // id → hasta cuándo echa humo (bloqueo)
     let incidentFocus = null;    // el director corta al último incidente
     const outSide = (i) => {     // hacia afuera de la curva (en coordenadas laterales)
       const a = P[(i - 6 + N) % N], b = P[(i + 6) % N], m = P[i];
@@ -733,6 +766,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         seenEv.add(e.seq);
         const ids = e.drivers ?? [];
         if (st - e.t > 8000) continue;
+        if (e.kind === 'lockup' && ids[0] != null) lockFx.set(ids[0], now + 700);
         if (INC[e.kind]) ids.forEach((id, n) => {
           const sn = sNow[id];
           if (sn == null) return;
@@ -983,6 +1017,17 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           m.rotation.z = an ? 0 : sm.roll; m.rotation.x = an ? 0 : -sm.pitch;
         }
         m.visible = true;
+        // Efectos de cada auto: agua con lluvia, humo al bloquear, chispas en las rectas rápidas, luz trasera con lluvia
+        if (dt > 0 && props.current.prefs?.quality !== 'baja') {
+          const v = Math.max(0, sm.spd || 0), fxx = Math.sin(sm.yaw), fxz = Math.cos(sm.yaw);
+          const rx = m.position.x - fxx * 2.6, rz = m.position.z - fxz * 2.6, ry = m.position.y;
+          if (wet && v > 25 && Math.random() < Math.min(1, v / 60) * dt * 40) for (let k = 0; k < 2; k++) fxEmit('spray', rx + (Math.random() - 0.5) * 1.6, ry + 0.4, rz + (Math.random() - 0.5) * 1.6, -fxx * v * 0.25 + (Math.random() - 0.5) * 2, 1.5 + Math.random() * 2, -fxz * v * 0.25 + (Math.random() - 0.5) * 2, 0.9);
+          if ((lockFx.get(r.id) ?? 0) > now) for (let k = 0; k < 3; k++) fxEmit('smoke', m.position.x + fxx * 1.6 + (Math.random() - 0.5), ry + 0.3, m.position.z + fxz * 1.6 + (Math.random() - 0.5), (Math.random() - 0.5) * 1.5, 0.8 + Math.random(), (Math.random() - 0.5) * 1.5, 1.6);
+          if (!wet && v > 72 && Math.random() < dt * 1.2) for (let k = 0; k < 8; k++) fxEmit('spark', m.position.x + (Math.random() - 0.5) * 0.8, ry + 0.05, m.position.z + (Math.random() - 0.5) * 0.8, -fxx * v * 0.6 + (Math.random() - 0.5) * 6, Math.random() * 2.5, -fxz * v * 0.6 + (Math.random() - 0.5) * 6, 0.35);
+          // Luz roja trasera: prendida y titilando con lluvia
+          if (!m.userData.rainLight) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2020 })); l.position.set(0, 0.62, -2.45); m.add(l); m.userData.rainLight = l; }
+          m.userData.rainLight.visible = !!wet && Math.floor(now / 160) % 2 === 0;
+        }
         // Ruedas: giran según lo que avanza el auto y las delanteras doblan con la curva (modelo con ruedas sueltas)
         {
           const body = m.levels?.[0]?.object;
@@ -1068,8 +1113,22 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         sparkGeo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
         sparkPts.visible = arr.length > 0;
       }
+      for (const kind of ['smoke', 'spray', 'spark']) {
+        const a = fx[kind], pos = [];
+        for (let n = a.length - 1; n >= 0; n--) {
+          const q = a[n]; q[6] += dt;
+          if (q[6] > q[7]) { a.splice(n, 1); continue; }
+          const drag = kind === 'spark' ? 0.98 : 0.9;
+          q[3] *= drag; q[5] *= drag; q[4] -= (kind === 'spark' ? 9.8 : kind === 'spray' ? 2 : -0.3) * dt;
+          q[0] += q[3] * dt; q[1] += q[4] * dt; q[2] += q[5] * dt;
+          pos.push(q[0], q[1], q[2]);
+        }
+        fxObj[kind].g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        fxObj[kind].pts.visible = pos.length > 0;
+      }
       for (const [id, m] of meshes) if (!seen.has(id)) m.visible = false;
       lineGroup.visible = !!props.current.line;
+      { const lead = (cr.current ?? []).reduce((m, c) => Math.max(m, Number(c.prog) || 0), 0); rubberMat.opacity = wet ? 0.04 : Math.min(0.3, 0.05 + lead * 0.006); }
       treeMesh.visible = props.current.prefs?.trees !== false;
 
       // ── Cámara

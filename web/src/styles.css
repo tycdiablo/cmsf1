@@ -1704,3 +1704,5 @@ html[data-anim-live="off"] .f1-lb-root *, html[data-anim-live="off"] [class^="f1
 .wx-strip { max-width: 100%; }
 .rain-alert { flex-wrap: wrap; min-width: 0; }
 .grid.side > * { min-width: 0; }
+.feed-replay { margin-left: 6px; padding: 0 7px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font-size: 0.72rem; line-height: 1.5; cursor: pointer; opacity: .7; text-decoration: none; flex: 0 0 auto; }
+.feed-replay:hover { opacity: 1; }

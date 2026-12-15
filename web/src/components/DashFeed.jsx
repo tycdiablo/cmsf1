@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react';
 
+// Eventos con repetición (en el minuto a minuto aparece ▶ para verlos)
+export const REPLAYABLE = new Set(['overtake', 'crash', 'collision', 'spin', 'error', 'lockup', 'pit', 'penalty', 'limits', 'sc', 'vsc', 'red', 'green', 'fastest', 'finish', 'start', 'dnf', 'blue', 'pit_wait', 'investigation', 'reaction']);
+
 /** Categorías del minuto a minuto (por tipo de evento del motor). */
 export const FEED_CATS = [
   ['all', 'Todo', null],
@@ -16,7 +19,7 @@ export const FEED_CATS = [
  * viejo, numerados con la vuelta de la carrera (la del líder) y el reloj. Se filtra por tipo y se pueden resaltar
  * los equipos que sigue el usuario.
  */
-export default function DashFeed({ events, t, lapAt, mmss, highlight, info }) {
+export default function DashFeed({ events, t, lapAt, mmss, highlight, info, onReplay }) {
   const [cat, setCat] = useState('all');
   const kinds = FEED_CATS.find(([k]) => k === cat)?.[2];
   const list = useMemo(() => events.filter((e) => t >= 0 && e.t <= t && (!kinds || kinds.includes(e.kind))).slice().reverse(),
@@ -37,6 +40,7 @@ export default function DashFeed({ events, t, lapAt, mmss, highlight, info }) {
           <li key={e.seq} className={'k-' + e.kind + (e.drivers?.some((id) => highlight?.has(info[id]?.team_id)) ? ' hl' : '')}>
             <span className="lap"><b>V{lapAt(e.t)}</b><small>{mmss(e.t)}</small></span>
             <span>{e.radio ? <><b>📻 {e.radio}:</b> <q>{e.text}</q></> : e.text}</span>
+            {onReplay && REPLAYABLE.has(e.kind) && <button type="button" className="feed-replay" onClick={() => onReplay(e)} aria-label={`Ver la repetición: ${e.text}`} title="Ver la repetición">▶</button>}
           </li>
         ))}
         {!list.length && <li><span /><span className="muted">{t < 0 ? 'Arranca con la sesión.' : 'Nada por acá todavía.'}</span></li>}
