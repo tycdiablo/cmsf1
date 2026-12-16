@@ -1,3 +1,4 @@
+import ScrollTabs from '../components/ScrollTabs';
 import TeamAssistant from '../components/TeamAssistant';
 import TeamManager from '../components/TeamManager';
 import Contracts from '../components/Contracts';
@@ -152,9 +153,9 @@ export default function MyTeam() {
         )}
         {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
 
-        <nav className="team-tabs" aria-label="Secciones de Mi equipo">
+        <ScrollTabs className="team-tabs" label="Secciones de Mi equipo" deps={[tabT]}>
           {TEAM_TABS.map(([k, l]) => <button key={k} type="button" className={tabT === k ? 'on' : ''} aria-current={tabT === k ? 'page' : undefined} onClick={() => setTabT(k)}>{l}</button>)}
-        </nav>
+        </ScrollTabs>
 
         {tabT === 'resumen' && (
           <>
