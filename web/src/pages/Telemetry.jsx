@@ -279,9 +279,11 @@ function Room({ simId }) {
 
   const circ = q.data?.circuit;
   const lifeOf = (t) => {
-    if (!isRace) return SESSION_LIFE[t] ?? 12;
+    // Duración de Panel → Circuitos × vueltas de la carrera (también en prácticas y qualy, como el motor con life_v2)
     const v = Number(sim.input?.circuit?.tyre_life?.[t] ?? circ?.tyre_life?.[t]);
-    return (Number.isFinite(v) && v > 0 ? v : DEF_LIFE[t] ?? 0.5) * Math.max(1, sim.laps_total ?? 20);
+    const laps = isRace ? sim.laps_total : sim.input?.circuit?.laps;
+    if (!(Number.isFinite(v) && v > 0) && !isRace) return SESSION_LIFE[t] ?? 12;
+    return (Number.isFinite(v) && v > 0 ? v : DEF_LIFE[t] ?? 0.5) * Math.max(1, laps ?? 20);
   };
   const wearAt = (t, age) => Math.min(130, Math.round((Math.max(0, age) * 70) / Math.max(1, lifeOf(t))));
 
