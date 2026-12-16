@@ -290,7 +290,7 @@ function AutoTyresBlock({ d, drivers, sessions, teamId, busy, call }) {
     setDraft({}); q.reload();
   };
   return (
-    <Block title="Automático y gomas nuevas" hint="El automático (la IA de los ingenieros) no estrena juegos de neumáticos nuevos sin tu aprobación: sin aprobar, usa el juego que tiene puesto o uno usado. En las prácticas, si no tiene ninguno usado, se queda en boxes. En la clasificación, antes de quedarse sin tiempo, estrena uno igual. Se aprueba hasta 20 minutos antes de cada sesión.">
+    <Block title="Automático y gomas nuevas" hint="Si no cargás nada, el automático (la IA de los ingenieros) sale a pista y estrena los juegos nuevos que necesite, como siempre. Si querés cuidar gomas, poné cuántos juegos nuevos puede estrenar en cada sesión: con ese límite usa el que tiene puesto o uno usado y, en las prácticas, si no le queda ninguno usado, se queda en boxes. En la clasificación, antes de quedarse sin tiempo, estrena uno igual. Se carga hasta 20 minutos antes de cada sesión.">
       <p className="kicker" style={{ margin: '0 0 6px' }}>Cómo arrancan tus pilotos cada sesión</p>
       <div className="seg" role="group" aria-label="Modo por defecto en las sesiones">
         <button className={mode === 'auto' ? 'on' : ''} aria-pressed={mode === 'auto'} disabled={busy} onClick={() => call(() => supabase.rpc('set_session_default_mode', { p_mode: 'auto' }), 'Tus pilotos arrancan cada sesión en automático.').then(q.reload)}>Automático (por defecto)</button>

@@ -517,6 +517,13 @@ for (const session of ['practica1', 'clasificacion']) {
     if (session === 'practica1' && lapsNone !== 0) fail('auto_tyres_v1: sin usados ni aprobación igual giró en prácticas');
     if (lapsTwo === 0) fail(`auto_tyres_v1 ${session}: con aprobación no giró`);
     if (session === 'clasificacion' && !none.laps.some((r) => r.lap_ms)) fail('auto_tyres_v1: en la clasificación no salió nadie');
+    // auto_tyres_v2: sin aprobación cargada sale como siempre; con aprobación respeta el límite
+    const v2 = (auto_new) => { const x = mk(auto_new); x.features = { ...x.features, auto_tyres_v2: true }; return x; };
+    const freeV2 = replay(v2({ 1: 2 }), seed, []);
+    const lapsOf = (out, id) => out.laps.filter((r) => r.driver_id === id && r.lap_ms).length;
+    if (!lapsOf(freeV2, 3)) fail(`auto_tyres_v2 ${session}: sin aprobación no salió a pista`);
+    if (newUsed(freeV2, 1) > 2) fail(`auto_tyres_v2 ${session}: con límite 2 estrenó ${newUsed(freeV2, 1)}`);
+    ok(`auto_tyres_v2 ${session}: sin aprobación ${lapsOf(freeV2, 3)} vueltas y ${newUsed(freeV2, 3)} juegos nuevos · con límite 2 usó ${newUsed(freeV2, 1)}`);
     ok(`auto_tyres_v1 ${session}: sin aprobación ${newUsed(none, 1)} juegos nuevos · aprobados 2 → usó ${newUsed(two, 1)} · vueltas con aprobación ${lapsTwo}`);
   }
 }

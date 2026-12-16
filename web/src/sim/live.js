@@ -1235,7 +1235,8 @@ function advanceSession(S, input, seed, decisions, horizon) {
     // auto_tyres_v1: el automático no estrena juegos nuevos sin aprobación del jefe (input.auto_new: cuántos puede
     // estrenar cada piloto en esta sesión). Sin aprobación usa el que tiene puesto o uno usado; en prácticas, si no hay
     // ninguno usado, se queda en boxes. En la clasificación, antes de quedarse sin tiempo, estrena uno (y lo avisa).
-    if (input.features?.auto_tyres_v1 && c.bag && !run.manual) {
+    // auto_tyres_v2: sin aprobación cargada el automático sale como siempre (la aprobación es sólo un límite que pone el jefe)
+    if (input.features?.auto_tyres_v1 && c.bag && !run.manual && (!input.features?.auto_tyres_v2 || input.auto_new?.[c.id] != null)) {
       const allowed = Math.max(0, Number(input.auto_new?.[c.id]) || 0);
       c.autoNew = c.autoNew ?? 0;
       const okNew = c.autoNew < allowed && (run.kind === 'push' || !c.tyre);
