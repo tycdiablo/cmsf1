@@ -159,10 +159,11 @@ Deno.serve(async (req) => {
     const { data: driverCars } = await admin.from('car_attributes_driver').select('*').eq('season_id', pretest?.season_id ?? race.season_id).in('team_id', teamIds);
     // Estrategias elegidas por los jefes y penalizaciones de grilla pendientes (sólo carrera y sprint)
     const { data: priv } = await admin.rpc('race_inputs_private', { p_race: race.id });
-    const strategies = isRace && session === 'carrera'
-      ? (priv?.strategies ?? []).filter((x: any) => entries.some((e: any) => e.driver_id === x.driver_id)) : [];
-    const customStrategies = isRace && session === 'carrera'
-      ? (priv?.custom_strategies ?? []).filter((x: any) => entries.some((e: any) => e.driver_id === x.driver_id)) : [];
+    // La sprint tiene su propia estrategia (mig 117: sprint_strategies / sprint_custom_strategies)
+    const strategies = !isRace ? [] : (session === 'sprint' ? priv?.sprint_strategies ?? [] : priv?.strategies ?? [])
+      .filter((x: any) => entries.some((e: any) => e.driver_id === x.driver_id));
+    const customStrategies = !isRace ? [] : (session === 'sprint' ? priv?.sprint_custom_strategies ?? [] : priv?.custom_strategies ?? [])
+      .filter((x: any) => entries.some((e: any) => e.driver_id === x.driver_id));
     // Setups (suman o restan unos puntos de valoración) y planes de sesión que armaron los jefes de equipo
     const setupBonus = new Map<number, number>((priv?.setups ?? []).map((x: any) => [x.driver_id, Number(x.bonus) || 0]));
     const plans = isRace ? [] : (priv?.plans ?? []).filter((x: any) => x.session === session && entries.some((e: any) => e.driver_id === x.driver_id));
@@ -244,7 +245,7 @@ Deno.serve(async (req) => {
       // Vida de los juegos usados fijada por los admins para esta carrera (ej. [78, 86])
       used_life: live && tyreSets && Array.isArray(race.used_tyre_life) && race.used_tyre_life.length === 2 ? race.used_tyre_life.map(Number) : undefined,
       // "Lo decido yo" no vuelve solo a boxes en prácticas, gomas pasadas de vida pueden pinchar y hay banderas rojas (motor en vivo)
-      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, defend_v2: true, team_radios: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true, pits_v2: true, tyre_msg_v1: true, limp_pass_v1: true, cancel_v2: true, life_v2: true, ...(autoTyres ? { auto_tyres_v1: true, auto_tyres_v2: true } : {}) } : undefined,
+      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, defend_v2: true, team_radios: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true, pits_v2: true, tyre_msg_v1: true, limp_pass_v1: true, cancel_v2: true, life_v2: true, sprint_strat_v1: true, ...(autoTyres ? { auto_tyres_v1: true, auto_tyres_v2: true } : {}) } : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places, ...(x.driver_id != null ? { driver_id: x.driver_id, reason: x.reason } : {}) })) : undefined,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,
@@ -252,7 +253,10 @@ Deno.serve(async (req) => {
         overtaking: circuit.overtaking, pit_loss_ms: Math.round(Number(circuit.pit_loss_s ?? 21) * 1000),
         corners, turns: circuit.turns ?? 14,
         // Duración de cada compuesto en este circuito (Panel → Circuitos); si falta, el motor usa sus valores por defecto
-        ...(circuit.tyre_life ? { tyre_life: circuit.tyre_life } : {}),
+        // En la sprint la duración (fracción de la carrera) se pasa a la distancia de la sprint: el duro dura las mismas vueltas
+        ...(circuit.tyre_life ? { tyre_life: session === 'sprint' && laps < raceLaps
+          ? Object.fromEntries(Object.entries(circuit.tyre_life).map(([k, v]) => [k, Math.round(Number(v) * raceLaps / laps * 1000) / 1000]))
+          : circuit.tyre_life } : {}),
         // Cantidad de zonas de DRS (las cargadas en Panel → Circuitos; si no hay, 2)
         ...(live && physicsOn.drs ? { drs_zones: Array.isArray(circuit.drs_zones) && circuit.drs_zones.length ? Math.min(4, circuit.drs_zones.length) : 2 } : {}),
       },

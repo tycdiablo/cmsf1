@@ -1309,7 +1309,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           if (on) {
             // Duración cargada en Panel → Circuitos (fracción de la carrera) × vueltas de la carrera, también en prácticas y qualy
             const tl = props.current.tyreLife, lifeFr = Number(tl?.[tc.tyre]) || { S: 0.3, M: 0.5, H: 0.72, I: 0.6, W: 0.8 }[tc.tyre];
-            const lifeLaps = Math.max(4, (lifeFr > 1 ? lifeFr / 100 : lifeFr) * (props.current.totalLaps || 50));
+            const lifeLaps = Math.max(4, (lifeFr > 5 ? lifeFr / 100 : lifeFr) * (props.current.totalLaps || 50));
             const w = Math.min(100, (tc.age * 70) / lifeLaps), cl = (x) => Math.max(0, Math.min(100, x));
             const d = props.current.info[tc.id];
             if (!H.tyres.__on) { H.tyres.setVisible(true, true); H.tyres.__on = true; loop.tpAt = 0; }

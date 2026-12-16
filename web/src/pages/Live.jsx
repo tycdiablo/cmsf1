@@ -182,7 +182,7 @@ function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, p
     return { ...q, pos };
   })() : null;
   // Vida del compuesto (para la barra del stint)
-  const lifeOf = (ty) => { const v = Number(tyreLife?.[ty]); const fr = Number.isFinite(v) && v > 0 ? (v > 1 ? v / 100 : v) : { S: 0.3, M: 0.5, H: 0.72, I: 0.6, W: 0.8 }[ty] ?? 0.5; return Math.max(3, fr * (totalLaps || 50)); };
+  const lifeOf = (ty) => { const v = Number(tyreLife?.[ty]); const fr = Number.isFinite(v) && v > 0 ? (v > 5 ? v / 100 : v) : { S: 0.3, M: 0.5, H: 0.72, I: 0.6, W: 0.8 }[ty] ?? 0.5; return Math.max(3, fr * (totalLaps || 50)); };
   const fmtS = (ms) => (ms / 1000).toFixed(1).replace('.', ',');
   return (
     <div className={'track-map' + (prefs.cb ? ' cb' : '')}>

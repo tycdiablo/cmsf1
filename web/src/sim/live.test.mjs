@@ -586,3 +586,18 @@ for (const session of ['practica1', 'clasificacion']) {
   if (sum(out) <= sum(old)) fail('life_v2: con 24 vueltas de vida el duro tendría que caer más que con el desgaste viejo');
   ok(`life_v2: tanda larga de ${longLaps} vueltas · vueltas 16-25 ${((sum(out) - sum(old)) / 10000).toFixed(2)} s más lentas en promedio que con el desgaste viejo`);
 }
+
+// sprint_strat_v1: en la sprint vale la estrategia del jefe (también sin paradas); sin la función, medio de punta a punta
+{
+  const base = makeInput(6, 12);
+  const mk = (v1, custom) => ({ ...base, race: { ...base.race, session: 'sprint', sprint: true }, features: { race_v2: true, ...(v1 ? { sprint_strat_v1: true } : {}) },
+    custom_strategies: custom });
+  const startTyre = (out, id) => out.laps.find((r) => r.driver_id === id && r.lap === 1)?.tyre;
+  const pits = (out, id) => Math.max(...out.laps.filter((r) => r.driver_id === id).map((r) => r.pits ?? 0));
+  const cs = [{ driver_id: 1, start: 'S', stops: [] }, { driver_id: 2, start: 'H', stops: [{ pct: 0.5, tyre: 'S' }] }];
+  const nw = replay(mk(true, cs), seeds[0], []), old = replay(mk(false, cs), seeds[0], []);
+  if (startTyre(nw, 1) !== 'S' || pits(nw, 1) !== 0) fail(`sprint_strat_v1: el 1 tenía que largar con blandos sin parar (${startTyre(nw, 1)}, ${pits(nw, 1)} paradas)`);
+  if (startTyre(nw, 2) !== 'H' || pits(nw, 2) !== 1) fail(`sprint_strat_v1: el 2 tenía que largar con duros y parar una vez (${startTyre(nw, 2)}, ${pits(nw, 2)})`);
+  if (startTyre(nw, 3) !== 'M' || startTyre(old, 1) !== 'M') fail('sprint_strat_v1: sin estrategia (o sin la función) tiene que ir con medios');
+  ok(`sprint_strat_v1: blando sin parar ✓ · duro con una parada ✓ · sin estrategia y motor viejo con medios ✓`);
+}

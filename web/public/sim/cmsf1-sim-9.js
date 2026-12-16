@@ -321,8 +321,12 @@ function context(input, seed) {
 
 function autoPlan(seed, c, ctx, input) {
   const L = ctx.L;
-  if (ctx.sprint) return [{ tyre: 'M', until: L }];
   const custom = (input.custom_strategies ?? []).find((x) => x.driver_id === c.id);
+  // sprint_strat_v1: en la sprint también vale la estrategia del jefe (puede ser sin paradas); si no armó, medio de punta a punta
+  if (ctx.sprint) {
+    if (input.features?.sprint_strat_v1 && custom && DRY.includes(custom.start) && !custom.stops?.length) return [{ tyre: custom.start, until: L, ...(custom.start_set === 'used' ? { set: 'used' } : {}) }];
+    if (!input.features?.sprint_strat_v1 || !(custom?.stops?.length || (input.strategies ?? []).some((x) => x.driver_id === c.id))) return [{ tyre: 'M', until: L }];
+  }
   if (custom?.stops?.length) {
     // set: 'used' = el jefe eligió un juego usado para ese stint (si no, nuevo). Sólo viene en estrategias armadas con esa opción.
     const stints = []; let tyre = custom.start, set = custom.start_set, prev = 0;
@@ -713,7 +717,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
         st.rainCall += 1;
         if (st.rainCall >= 2 || rngFor(seed, KEY.pit, st.id, lap).chance(0.35 + cc.car.pit_crew / 200)) want = need;
       } else if (!need && !DRY.includes(st.tyre)) want = w.wet < 0.08 ? (lap > L * 0.6 ? 'S' : 'M') : null;
-      else if (!need && !ctx.sprint) {
+      else if (!need && (!ctx.sprint || input.features?.sprint_strat_v1)) {
         const nextStint = st.plan[st.stint + 1];
         if (nextStint) {
           const target = st.plan[st.stint].until;
@@ -721,7 +725,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
           const undercut = st.stuck >= 3 && lap >= target - 2 && lap >= 3 && rngFor(seed, KEY.pit, st.id, lap, 1).chance(0.4);
           if (lap >= target || cheap || undercut || (tw ? (st.wear ?? 0) > 72 : st.age > life + 2)) want = nextStint.tyre;
         }
-        if (!want && lap === L - 2 && st.used.length === 1 && DRY.includes(st.tyre) && w.wet < 0.08) want = DRY.find((x) => x !== st.tyre && x !== 'H') ?? 'M';
+        if (!want && !ctx.sprint && lap === L - 2 && st.used.length === 1 && DRY.includes(st.tyre) && w.wet < 0.08) want = DRY.find((x) => x !== st.tyre && x !== 'H') ?? 'M';
       }
       if (want && TYRES[want]) {
         const crew = cc.car.pit_crew, prng = rngFor(seed, KEY.pit, st.id, lap, 2);

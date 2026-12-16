@@ -92,11 +92,13 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
       supabase.from('tyre_usage').select('driver_id, session, new_left, used, saved_at, race_sims!inner(status)').eq('race_id', next.id).neq('race_sims.status', 'anulada').order('saved_at').then(must).catch(() => []),
       supabase.from('settings').select('tyre_allocation').single().then(must).then((x) => x.tyre_allocation).catch(() => null),
       supabase.rpc('my_tyre_choices', { p_race: next.id }).then(must).catch(() => null),
-      supabase.from('race_sims').select('id').eq('race_id', next.id).in('session', ['carrera', 'sprint']).neq('status', 'anulada').then(must).catch(() => []),
+      supabase.from('race_sims').select('id, session').eq('race_id', next.id).in('session', ['carrera', 'sprint']).neq('status', 'anulada').then(must).catch(() => []),
     ]) : [[], [], [], [], [], null, null, []];
     // La estrategia se puede cambiar hasta que se arma la sesión de la carrera (también en parc fermé)
-    const stratLocked = raceSims.length > 0;
-    return { puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, myChoice, races, stratLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
+    // Cada estrategia se bloquea cuando se arma su sesión (la de la sprint no bloquea la de la carrera)
+    const stratLocked = raceSims.some((x) => x.session === 'carrera');
+    const sprintLocked = raceSims.some((x) => x.session === 'sprint');
+    return { puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, myChoice, races, stratLocked, sprintLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
   }, [teamId, season.id]);
 
   const call = async (fn, ok) => {
@@ -161,7 +163,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
         {show('setups') && f('setups') && d.next && <SetupBlock d={d} drivers={drivers} circuit={b.circuit?.[d.next.circuit_id]} />}
         {show('finde') && d.next && drivers.length > 0 && <DriverSuggestionsReview teamId={teamId} raceId={d.next.id} drivers={drivers} onChange={q.reload} />}
         {show('finde') && (f('session_control') || f('tow')) && d.next && <PlanBlock d={d} drivers={drivers} sessions={sessions} busy={busy} call={call} control={f('session_control')} tow={f('tow')} />}
-        {show('finde') && f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} locked={d.stratLocked} call={call} />}
+        {show('finde') && f('race_strategy') && d.next && <StrategyBlock d={d} drivers={drivers} b={b} busy={busy} call={call} />}
         {show('finde') && d.next && <LongRuns raceId={d.next.id} drivers={drivers} />}
         {show('motor') && d.repairs?.length > 0 && <RepairsBlock repairs={d.repairs} raceNames={d.raceNames} driversById={b.driver} />}
       </div>
@@ -534,9 +536,15 @@ const PRESETS_STRAT = {
   dos: { label: '2 paradas', start: 'S', stops: [{ pct: 0.3, tyre: 'M' }, { pct: 0.66, tyre: 'S' }] },
   tres: { label: '3 paradas (agresiva)', start: 'S', stops: [{ pct: 0.24, tyre: 'S' }, { pct: 0.5, tyre: 'M' }, { pct: 0.76, tyre: 'S' }] },
 };
-function StrategyBlock({ d, drivers, b, busy, locked, call }) {
+function StrategyBlock({ d, drivers, b, busy, call }) {
   const [driver, setDriver] = useState(drivers[0]?.id ?? '');
-  const cur = d.strategies.find((s) => s.driver_id === Number(driver));
+  // Fin de semana con sprint: la sprint tiene su propia estrategia
+  const hasSprint = !!d.next.sprint;
+  const [sess, setSess] = useState('carrera');
+  const sprint = hasSprint && sess === 'sprint';
+  const locked = sprint ? d.sprintLocked : d.stratLocked;
+  const row = d.strategies.find((s) => s.driver_id === Number(driver));
+  const cur = row ? (sprint ? { plan: row.sprint_plan, custom: row.sprint_custom } : row) : null;
   const [start, setStart] = useState('M');
   const [stops, setStops] = useState([{ pct: 0.45, tyre: 'H' }]);
   const [startSet, setStartSet] = useState('new');
@@ -544,14 +552,15 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
   const [custom, setCustom] = useState(true);
   useEffect(() => {
     const c = cur?.plan === 'custom' ? cur.custom : null;
-    setCustom(true); setStart(c?.start ?? 'M'); setStartSet(c?.start_set ?? 'new'); setStops(c?.stops?.length ? c.stops.map((x) => ({ ...x, set: x.set ?? 'new' })) : [{ pct: 0.48, tyre: 'H', set: 'new' }]);
-  }, [driver, cur]);
+    setCustom(true); setStart(c?.start ?? (sprint ? 'M' : 'M')); setStartSet(c?.start_set ?? 'new');
+    setStops(c ? (c.stops ?? []).map((x) => ({ ...x, set: x.set ?? 'new' })) : sprint ? [] : [{ pct: 0.48, tyre: 'H', set: 'new' }]);
+  }, [driver, row, sprint]); // eslint-disable-line react-hooks/exhaustive-deps
   const circ = b.circuit[d.next.circuit_id];
   const own = DRY.some((t) => Number(circ?.tyre_life?.[t]) > 0);
-  const lifeLaps = (t) => Math.round(lifeIn(circ, t) * total);
-  const total = useMemo(() => {
-    return d.next.laps ?? Math.max(5, Math.round(((circ?.laps ?? 57) * d.settings.race_distance_pct) / 100));
-  }, [d.next, b, d.settings]);
+  // La duración de cada goma es en vueltas de la carrera larga (en la sprint dura las mismas vueltas)
+  const raceTotal = useMemo(() => d.next.laps ?? Math.max(5, Math.round(((circ?.laps ?? 57) * d.settings.race_distance_pct) / 100)), [d.next, b, d.settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = sprint ? Math.max(3, Math.round(raceTotal / 3)) : raceTotal;
+  const lifeLaps = (t) => Math.round(lifeIn(circ, t) * raceTotal);
   if (!drivers.length) return null;
   const upd = (i, k, v) => setStops(stops.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
   const lapOf = (pct) => Math.max(1, Math.round(total * pct));
@@ -583,9 +592,17 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
   })();
   const oneCompound = new Set(stints.map(([t]) => t)).size < 2;
   const name = drivers.find((x) => x.id === Number(driver))?.name;
-  const mode = cur ? (cur.plan === 'custom' ? 'armada por vos' : cur.plan === 'auto' ? 'automática (IA)' : `plan ${cur.plan}`) : 'automática (IA)';
+  const mode = cur?.plan ? (cur.plan === 'custom' ? 'armada por vos' : cur.plan === 'auto' ? 'automática (IA)' : `plan ${cur.plan}`) : sprint ? 'automática (medios sin parar)' : 'automática (IA)';
   return (
-    <Block title="Estrategia de carrera" hint={`Se puede cambiar hasta que se arma la carrera (también durante el parc fermé). La carrera tiene ${total} vueltas. Si no armás nada, la calculan los ingenieros (IA). En plena carrera igual podés mandar a boxes desde el Muro de boxes de la transmisión.`}>
+    <Block title={hasSprint ? 'Estrategia de la sprint y de la carrera' : 'Estrategia de carrera'} hint={sprint
+      ? `La sprint tiene ${total} vueltas y su propia estrategia: se puede ir sin parar (no hace falta usar dos compuestos). Se puede cambiar hasta que se arma la sprint. Si no armás nada, larga con medios y no para.`
+      : `Se puede cambiar hasta que se arma la carrera (también durante el parc fermé${hasSprint ? ' y después de la sprint' : ''}). La carrera tiene ${total} vueltas. Si no armás nada, la calculan los ingenieros (IA). En plena carrera igual podés mandar a boxes desde el Muro de boxes de la transmisión.`}>
+      {hasSprint && (
+        <div className="seg" role="group" aria-label="Sesión" style={{ marginBottom: 10 }}>
+          <button type="button" className={sess === 'sprint' ? 'on' : ''} aria-pressed={sess === 'sprint'} onClick={() => setSess('sprint')}>Sprint{d.sprintLocked ? ' (fija)' : ''}</button>
+          <button type="button" className={sess === 'carrera' ? 'on' : ''} aria-pressed={sess === 'carrera'} onClick={() => setSess('carrera')}>Carrera{d.stratLocked ? ' (fija)' : ''}</button>
+        </div>
+      )}
       <div className="setup-top">
         <div className="field"><label htmlFor="st-d">Piloto</label>
           <select id="st-d" value={driver} onChange={(e) => setDriver(e.target.value)}>{drivers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
@@ -603,7 +620,7 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
             {Object.entries(PRESETS_STRAT).map(([k, p]) => <button key={k} type="button" className="btn small ghost" onClick={() => { setStart(p.start); setStartSet('new'); setStops(p.stops.map((x) => ({ ...x, set: 'new' }))); }}>{p.label}</button>)}
           </div>
           <p className="strat-life">
-            <strong>Cuánto dura cada neumático en {circ?.name ?? 'este circuito'}</strong> (hasta el bajón, en una carrera de {total} vueltas):{' '}
+            <strong>Cuánto dura cada neumático en {circ?.name ?? 'este circuito'}</strong> (hasta el bajón; {sprint ? `la sprint tiene ${total} vueltas` : `en una carrera de ${total} vueltas`}):{' '}
             {DRY.map((t) => <span key={t} className="strat-life-chip" style={{ '--tyre': TYRE[t].color }}><b>{TYRE[t].short}</b> {TYRE[t].name.toLowerCase()} ~{lifeLaps(t)} v</span>)}
             <small className="faint">{own ? ' Valores cargados por los admins para este Gran Premio.' : ' Este circuito todavía no tiene valores propios: son los de referencia.'}</small>
           </p>
@@ -625,7 +642,7 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
               <label>En la vuelta <b>{lapOf(s.pct)}</b><input type="range" min="5" max="92" value={Math.round(s.pct * 100)} onChange={(e) => upd(i, 'pct', Number(e.target.value) / 100)} aria-label={`Vuelta de la parada ${i + 1}`} /></label>
               <label>Pone<select value={s.tyre} onChange={(e) => upd(i, 'tyre', e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name} (~{lifeLaps(t)} v)</option>)}</select></label>
               <label>Juego<select value={s.set ?? 'new'} onChange={(e) => upd(i, 'set', e.target.value)}><option value="new">Nuevo ({bagNow.n[s.tyre] ?? 0})</option><option value="used">Usado ({bagNow.u[s.tyre]?.length ?? 0})</option></select></label>
-              <button type="button" className="btn small ghost" disabled={stops.length < 2} onClick={() => setStops(stops.filter((_, j) => j !== i))}>Quitar</button>
+              <button type="button" className="btn small ghost" disabled={!sprint && stops.length < 2} onClick={() => setStops(stops.filter((_, j) => j !== i))}>Quitar</button>
             </div>
           ))}
           {stops.length < 3 && <button type="button" className="btn small dark" onClick={() => setStops([...stops, { pct: Math.min(0.9, (stops[stops.length - 1]?.pct ?? 0.3) + 0.2), tyre: 'S', set: 'new' }])}>Agregar parada</button>}
@@ -634,7 +651,7 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
             <li>Juegos que le quedan: {DRY.map((t) => `${TYRE[t].name.toLowerCase()} ${bagNow.n[t] ?? 0} nuevos${bagNow.u[t].length ? ` + ${bagNow.u[t].length} usados (${bagNow.u[t].map((a) => `${a}v`).join(', ')})` : ''}`).join(' · ')}.{usedLife ? ` En esta carrera los usados llegan con ${usedLife[0]}–${usedLife[1]} % de vida.` : ' Un usado arranca con el desgaste que ya tiene: dura menos que uno nuevo.'}</li>
             <li>Cada parada cuesta el tiempo de entrar y salir de boxes (más o menos 20 segundos según el circuito y tu pit crew).</li>
             {tooLong.map(([t, a, z]) => <li key={a} className="warn">⚠️ El stint de {TYRE[t].name.toLowerCase()} de las vueltas {a} a {z} es más largo de lo que aguanta en este circuito (~{lifeLaps(t)} v): al final va a perder mucho ritmo.</li>)}
-            {oneCompound && <li className="warn">⚠️ Usás un solo compuesto en seco: si no llueve, el equipo agrega una parada al final para cumplir la regla de los dos compuestos.</li>}
+            {oneCompound && !sprint && <li className="warn">⚠️ Usás un solo compuesto en seco: si no llueve, el equipo agrega una parada al final para cumplir la regla de los dos compuestos.</li>}
             {!ordered && <li className="warn">⚠️ Las paradas tienen que ir en orden y separadas al menos unas vueltas.</li>}
             <li>Si llueve, el equipo pone intermedios o de lluvia aunque no esté en el plan. Con Safety Car puede adelantar una parada si conviene.</li>
           </ul>
@@ -642,9 +659,9 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
       )}
       <div className="btn-row" style={{ marginTop: 12 }}>
         {custom
-          ? <button className="btn" disabled={busy || locked || !ordered} onClick={() => call(() => supabase.rpc('set_custom_strategy', { p_race: d.next.id, p_driver: Number(driver), p_start: start, p_stops: stops.map((x) => ({ pct: x.pct, tyre: x.tyre, set: x.set ?? 'new' })), p_start_set: startSet }), `Estrategia de ${name} guardada.`)}>Guardar estrategia de {name}</button>
-          : <button className="btn" disabled={busy || locked} onClick={() => call(() => supabase.rpc('set_strategy', { p_race: d.next.id, p_driver: Number(driver), p_plan: 'auto' }), `${name}: estrategia automática.`)}>Dejar a {name} en automático</button>}
-        {locked && <span className="faint">La carrera ya está armada: la estrategia quedó fija. En carrera mandás a boxes desde el muro de boxes.</span>}
+          ? <button className="btn" disabled={busy || locked || !ordered} onClick={() => call(() => supabase.rpc('set_custom_strategy', { p_race: d.next.id, p_driver: Number(driver), p_start: start, p_stops: stops.map((x) => ({ pct: x.pct, tyre: x.tyre, set: x.set ?? 'new' })), p_start_set: startSet, p_session: sprint ? 'sprint' : 'carrera' }), `Estrategia ${sprint ? 'de la sprint ' : ''}de ${name} guardada.`)}>Guardar estrategia de {name}</button>
+          : <button className="btn" disabled={busy || locked} onClick={() => call(() => supabase.rpc('set_strategy', { p_race: d.next.id, p_driver: Number(driver), p_plan: 'auto', p_session: sprint ? 'sprint' : 'carrera' }), `${name}: estrategia automática${sprint ? ' en la sprint' : ''}.`)}>Dejar a {name} en automático</button>}
+        {locked && <span className="faint">La {sprint ? 'sprint' : 'carrera'} ya está armada: la estrategia quedó fija. En pista mandás a boxes desde el muro de boxes.</span>}
       </div>
     </Block>
   );
