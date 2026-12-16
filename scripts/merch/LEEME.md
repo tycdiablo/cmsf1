@@ -1,0 +1,17 @@
+# Modelos de merchandising
+
+`web/public/models/merch/{remera,gorra,buzo}.glb` y sus plantillas `plantilla-*.png` salen de estos scripts.
+
+```
+npm i @gltf-transform/core@4 @gltf-transform/functions@4 @gltf-transform/extensions@4 meshoptimizer@0.22 sharp@0.33 gl-matrix@3
+# build.mjs <origen.glb> <salida.glb> <alto en m> <proporción de triángulos> <usar normal map 0/1> <título> <autor> <url> <giro Y en grados>
+REPACK=1 node build.mjs tshirt.glb remera.glb 0.74 0.5 0 "Tshirt" "ajith98adithya" "https://sketchfab.com/3d-models/tshirt-8c838d3ea1e8494396438b5f5dc78ad8" -90
+node build.mjs pokemon_masters_cap.glb gorra.glb 0.12 1 1 "Pokemon master's cap (sólo la forma)" "Nick Pekarsky" "https://sketchfab.com/3d-models/pokemon-masters-cap-892e724659c44d6c8771252523075b54" 180
+node build.mjs classic_black_flame_hoodie.glb buzo.glb 0.72 0.45 0 "Classic Black Flame Hoodie (sin las llamas)" "kril" "https://sketchfab.com/3d-models/classic-black-flame-hoodie-0fd0effa321e456cb2a7467e2899b658" 0
+node template.mjs remera.glb plantilla-remera.png remera
+```
+
+- Todos quedan mirando hacia +Z, apoyados en y = 0 y en metros. Un solo material "tela" sin el diseño original
+  (la gorra era la de Ash: sólo se usa la forma y las costuras en relieve; al buzo se le sacaron las llamas y las costuras, 1,2 M de triángulos).
+- `REPACK=1`: piezas que usaban texturas distintas van cada una a su cuadrante de la plantilla.
+- Licencia de los tres: CC BY 4.0 (créditos en la Tienda y en `asset.extras` de cada GLB). Falta la campera.

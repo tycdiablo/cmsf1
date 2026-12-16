@@ -1,3 +1,4 @@
+import MerchEditor from '../components/MerchEditor';
 import ScrollTabs from '../components/ScrollTabs';
 import TeamAssistant from '../components/TeamAssistant';
 import TeamManager from '../components/TeamManager';
@@ -27,7 +28,7 @@ export const PLAN_LABEL = {
   HM: '1 parada: duro → medio', SMS: '2 paradas: blando → medio → blando', MHS: '2 paradas: medio → duro → blando',
 };
 // Secciones de Mi equipo (botones arriba; en el celular no queda todo apilado)
-const TEAM_TABS = [['resumen', 'Resumen'], ['finde', 'Fin de semana'], ['setups', 'Setups'], ['desarrollo', 'Desarrollo'], ['motor', 'Motor'], ['finanzas', 'Finanzas'], ['contratos', 'Contratos'], ['asistente', 'Asistente']];
+const TEAM_TABS = [['resumen', 'Resumen'], ['finde', 'Fin de semana'], ['setups', 'Setups'], ['desarrollo', 'Desarrollo'], ['motor', 'Motor'], ['finanzas', 'Finanzas'], ['contratos', 'Contratos'], ['merch', 'Merchandising'], ['asistente', 'Asistente']];
 const STATUS = { diseño: 'En diseño', fabricación: 'En fabricación', lista: 'Lista para instalar', instalada: 'Instalada', fallida: 'Falló', cancelada: 'Cancelada' };
 const money = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;
 const effects = (e) => Object.entries(e ?? {}).map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${EFFECT[k] ?? k}`).join(' · ');
@@ -327,6 +328,7 @@ export default function MyTeam() {
           <Contracts mode="team" teamId={teamId} season={season} />
         </section>
         )}
+        {tabT === 'merch' && <section className="panel pad"><h2 className="h3" style={{ marginTop: 0 }}>Merchandising</h2><MerchEditor teamId={me.team_id} /></section>}
         {tabT === 'asistente' && (b.team[me.team_id] ? <TeamAssistant team={b.team[me.team_id]} /> : <p className="muted">No hay asistente para este equipo.</p>)}
       </div>
     </div>

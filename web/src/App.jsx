@@ -34,6 +34,7 @@ import RecoverPassword from './pages/RecoverPassword';
 import DriverRoom from './pages/DriverRoom';
 import Expedientes from './pages/Expedientes';
 import Community from './pages/Community';
+import Merch from './pages/Merch';
 import { Loading } from './components/ui';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -65,6 +66,7 @@ export default function App() {
         <Route path="mi-equipo" element={<MyTeam />} />
         <Route path="mi-piloto" element={<DriverRoom />} />
         <Route path="comunidad" element={<Community />} />
+        <Route path="tienda" element={<Merch />} />
         <Route path="comunidad/equipos/:slug" element={<Community />} />
         <Route path="expedientes" element={<Expedientes />} />
         <Route path="historia" element={<History />} />

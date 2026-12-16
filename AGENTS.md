@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261215000113_posiciones_con_drs.sql`, aplicada; de la 100 a la 113 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261216000115_merchandising.sql`, aplicada; de la 100 a la 115 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -206,6 +206,25 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   donde va (antes 2,2°; el 95 % pasó de 12° a 3,7°). Script de medición: `turn.cjs` (cuadro a cuadro por `__probe`).
 - **Celular**: `.live-grid > *`, `.dash-layout > *`, `.grid.side > *` con `min-width: 0` (la tira del clima de una
   carrera larga estiraba la transmisión a más de 1000 px).
+
+## Cambios del 16/12/2026
+- **Motor** (sólo sesiones nuevas): `limp_pass_v1` (al auto pinchado se lo pasa siempre; en Malasia Diablo quedó atrapado detrás de
+  Real), `auto_tyres_v2` (sin aprobación el automático sale y usa gomas nuevas como siempre; la aprobación es sólo un límite),
+  `cancel_v2` (cancelar parada también en prácticas/qualy, botón en el muro), `life_v2` (en prácticas/qualy el desgaste sale de
+  Panel → Circuitos; antes 18 vueltas fijas para el duro). El interruptor `auto_tyres` quedó APAGADO el 16/12 (con v1 nadie
+  salía en la FP1); con v2 desplegado se puede volver a prender.
+- **Elección de gomas del finde** (mig 114, aplicada): `tyre_choices`, `set_tyre_choice`, `my_tyre_choices`; total = secos de
+  `settings.tyre_allocation`, mínimos en `settings.tyre_choice` (Panel → Reglas). Mi equipo → Fin de semana. Se cierra 20 min antes
+  de la primera sesión. simulate-race usa lo elegido si el piloto todavía no corrió en ese finde.
+- **Merchandising** (mig 115, aplicada): `merch_items` (team_id null = liga), `merch_wants` («Lo quiero»), bucket público `merch`.
+  `/tienda` (`pages/Merch.jsx`), editor en Mi equipo → Merchandising y para la liga en la Tienda (admins) (`components/MerchEditor.jsx`),
+  visor `components/MerchViewer.jsx` (logo adelante, nombre y número atrás, o diseño completo sobre la plantilla). Modelos y
+  plantillas en `web/public/models/merch/` (scripts en `scripts/merch/`). No mueve plata.
+- Tabla del campeonato: en la temporada en juego cada piloto figura con su equipo actual (`useStandings`).
+- Panel y Mi equipo: flechas para correr las pestañas (`components/ScrollTabs.jsx`).
+- Pendiente de la lista general: simulador LibreCorsa (sumar reconocimiento de pista hasta 0,5 %), personal, informes post carrera,
+  ánimo del piloto, cláusulas, desobedecer órdenes desde la cuenta del piloto, premios + TV, tope con auditoría, reclamos en la página,
+  superlicencia, entrevistas previas, resumen de carrera, power ranking, autos de temporadas anteriores y liveries especiales por GP.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
