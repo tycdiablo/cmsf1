@@ -19,7 +19,8 @@ export default function RulesAdmin() {
       setF({ ...st.data, season_name: season.name, points_race: season.points_race.join(', '), points_sprint: season.points_sprint.join(', '), fastest_lap_point: season.fastest_lap_point, rules: season.rules ?? '',
         prize_race: (st.data.prize_race ?? []).map((n) => n / 1e6).join(', '), prize_sprint: (st.data.prize_sprint ?? []).map((n) => n / 1e6).join(', '),
         prize_season: (st.data.prize_season ?? []).map((n) => n / 1e6).join(', '), start_funds: (st.data.start_funds ?? 0) / 1e6,
-        repair_cost: (st.data.repair_cost ?? 0) / 1e6, tyre_allocation: { S: 8, M: 3, H: 2, I: 4, W: 3, ...(st.data.tyre_allocation ?? {}) } });
+        repair_cost: (st.data.repair_cost ?? 0) / 1e6, tyre_allocation: { S: 8, M: 3, H: 2, I: 4, W: 3, ...(st.data.tyre_allocation ?? {}) },
+        tyre_choice: { enabled: st.data.tyre_choice?.enabled ?? true, min: { S: 2, M: 2, H: 2, ...(st.data.tyre_choice?.min ?? {}) } } });
     }
   }, [st.data, season, f]);
   if (!f) return <Loading />;
@@ -39,6 +40,7 @@ export default function RulesAdmin() {
         prize_race: millions(f.prize_race), prize_sprint: millions(f.prize_sprint), prize_season: millions(f.prize_season),
         tunnel_hours_base: Number(f.tunnel_hours_base), pu_limit: Number(f.pu_limit), pu_grid_penalty: Number(f.pu_grid_penalty),
         tyre_allocation: Object.fromEntries(Object.entries(f.tyre_allocation).map(([k, v]) => [k, Math.max(0, Math.min(20, Math.round(Number(v) || 0)))])),
+        tyre_choice: { enabled: !!f.tyre_choice.enabled, min: Object.fromEntries(Object.entries(f.tyre_choice.min).map(([k, v]) => [k, Math.max(0, Math.min(20, Math.round(Number(v) || 0)))])) },
       }).eq('id', true);
       if (a.error) throw a.error;
       const b = await supabase.from('seasons').update({ name: f.season_name.trim(), points_race: pr, points_sprint: ps, fastest_lap_point: f.fastest_lap_point, rules: f.rules.trim() || null }).eq('id', season.id);
@@ -98,6 +100,14 @@ export default function RulesAdmin() {
         <div className="form-row">
           {[['S', 'Blandos'], ['M', 'Medios'], ['H', 'Duros'], ['I', 'Intermedios'], ['W', 'Lluvia']].map(([k, l]) => (
             <Field key={k} id={'ty' + k} label={l}><input id={'ty' + k} type="number" min="0" max="20" value={f.tyre_allocation[k]} onChange={(e) => setF({ ...f, tyre_allocation: { ...f.tyre_allocation, [k]: e.target.value } })} /></Field>
+          ))}
+        </div>
+        <h3 className="h3" style={{ marginTop: 16 }}>Elección de gomas de cada equipo</h3>
+        <p className="faint" style={{ marginTop: 0 }}>Con esto prendido, cada jefe reparte los juegos secos de cada piloto (blandos + medios + duros de arriba = {['S', 'M', 'H'].reduce((a, k) => a + (Number(f.tyre_allocation[k]) || 0), 0)} en total) en Mi equipo → Fin de semana, hasta 20 minutos antes de la primera sesión. Tiene que llevar al menos estos juegos de cada uno. Si no elige, va el reparto de arriba.</p>
+        <label className="switch"><input type="checkbox" checked={!!f.tyre_choice.enabled} onChange={(e) => setF({ ...f, tyre_choice: { ...f.tyre_choice, enabled: e.target.checked } })} /><span>Los equipos eligen sus gomas</span></label>
+        <div className="form-row">
+          {[['S', 'Mínimo de blandos'], ['M', 'Mínimo de medios'], ['H', 'Mínimo de duros']].map(([k, l]) => (
+            <Field key={k} id={'tymin' + k} label={l}><input id={'tymin' + k} type="number" min="0" max="20" value={f.tyre_choice.min[k]} onChange={(e) => setF({ ...f, tyre_choice: { ...f.tyre_choice, min: { ...f.tyre_choice.min, [k]: e.target.value } } })} /></Field>
           ))}
         </div>
       </section>

@@ -84,18 +84,19 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     // Unidades de potencia cambiadas por auto (reparaciones aprobadas de cada piloto)
     const puRepairs = await supabase.from('repair_reports').select('driver_id, pu_part, race_id, status').eq('season_id', season.id).eq('team_id', teamId).not('pu_part', 'is', null).then(must).catch(() => []);
     const next = races.find((r) => r.status !== 'terminada');
-    const [sessions, setups, plans, strategies, tyres, alloc, raceSims] = next ? await Promise.all([
+    const [sessions, setups, plans, strategies, tyres, alloc, myChoice, raceSims] = next ? await Promise.all([
       supabase.from('race_sessions').select('session, starts_at').eq('race_id', next.id).then(must),
       supabase.from('car_setups').select('*').eq('race_id', next.id).then(must).catch(() => []),
       supabase.from('session_plans').select('*').eq('race_id', next.id).then(must).catch(() => []),
       supabase.from('race_strategies').select('*').eq('race_id', next.id).then(must).catch(() => []),
       supabase.from('tyre_usage').select('driver_id, session, new_left, used, saved_at, race_sims!inner(status)').eq('race_id', next.id).neq('race_sims.status', 'anulada').order('saved_at').then(must).catch(() => []),
       supabase.from('settings').select('tyre_allocation').single().then(must).then((x) => x.tyre_allocation).catch(() => null),
+      supabase.rpc('my_tyre_choices', { p_race: next.id }).then(must).catch(() => null),
       supabase.from('race_sims').select('id').eq('race_id', next.id).in('session', ['carrera', 'sprint']).neq('status', 'anulada').then(must).catch(() => []),
-    ]) : [[], [], [], [], [], null, []];
+    ]) : [[], [], [], [], [], null, null, []];
     // La estrategia se puede cambiar hasta que se arma la sesión de la carrera (también en parc fermé)
     const stratLocked = raceSims.length > 0;
-    return { puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, stratLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
+    return { puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, myChoice, races, stratLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
   }, [teamId, season.id]);
 
   const call = async (fn, ok) => {
@@ -155,6 +156,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
         {(show('finde') || show('setups')) && (f('setups') || f('session_control') || f('tow') || f('race_strategy')) && !d.next && <Block title="Fin de semana"><p className="muted">No hay una próxima carrera cargada.</p></Block>}
 
         {show('finde') && f('auto_tyres') && d.next && drivers.length > 0 && <AutoTyresBlock d={d} drivers={drivers} sessions={sessions} teamId={teamId} busy={busy} call={call} />}
+        {show('finde') && drivers.length > 0 && d.races?.some((r) => r.status !== 'terminada') && <TyreChoiceBlock d={d} drivers={drivers} onSaved={q.reload} />}
         {show('finde') && d.next && drivers.length > 0 && <TyresBlock d={d} drivers={drivers} />}
         {show('setups') && f('setups') && d.next && <SetupBlock d={d} drivers={drivers} circuit={b.circuit?.[d.next.circuit_id]} />}
         {show('finde') && d.next && drivers.length > 0 && <DriverSuggestionsReview teamId={teamId} raceId={d.next.id} drivers={drivers} onChange={q.reload} />}
@@ -326,14 +328,20 @@ function AutoTyresBlock({ d, drivers, sessions, teamId, busy, call }) {
   );
 }
 
+/** Juegos con los que arranca el finde cada piloto: lo que eligió el jefe (mig 114) o el reparto de las reglas. */
+function startBag(d, driverId) {
+  return { ...(d.alloc ?? { S: 8, M: 3, H: 2, I: 4, W: 3 }), ...(d.myChoice?.choices?.[driverId]?.alloc ?? {}) };
+}
+
 function TyresBlock({ d, drivers }) {
   const alloc = d.alloc ?? { S: 8, M: 3, H: 2, I: 4, W: 3 };
+  const chosen = drivers.some((dr) => d.myChoice?.choices?.[dr.id]);
   return (
-    <Block title="Neumáticos del fin de semana" hint={`Juegos que le quedan a cada piloto para ${d.next.name}. Cada uno arranca el fin de semana con ${TY.map(([k, n]) => `${alloc[k] ?? 0} ${n.toLowerCase()}${(alloc[k] ?? 0) === 1 ? '' : 's'}`).join(', ')}. Los usados se pueden volver a poner (con el desgaste que tengan).`}>
+    <Block title="Neumáticos del fin de semana" hint={`Juegos que le quedan a cada piloto para ${d.next.name}. ${chosen ? 'Cada uno arranca con los juegos que elegiste.' : `Cada uno arranca el fin de semana con ${TY.map(([k, n]) => `${alloc[k] ?? 0} ${n.toLowerCase()}${(alloc[k] ?? 0) === 1 ? '' : 's'}`).join(', ')}.`} Los usados se pueden volver a poner (con el desgaste que tengan).`}>
       <div className="tyre-left">
         {drivers.map((dr) => {
           const last = [...(d.tyres ?? [])].filter((u) => u.driver_id === dr.id).pop();
-          const n = last?.new_left ?? alloc;
+          const n = last?.new_left ?? startBag(d, dr.id);
           const used = last?.used ?? {};
           return (
             <div key={dr.id} className="tyre-left-row">
@@ -353,6 +361,96 @@ function TyresBlock({ d, drivers }) {
           );
         })}
       </div>
+    </Block>
+  );
+}
+
+// ───────────── Elección de gomas del fin de semana (mig 114)
+function TyreChoiceBlock({ d, drivers, onSaved }) {
+  const upcoming = (d.races ?? []).filter((r) => r.status !== 'terminada');
+  const [raceId, setRaceId] = useState(null);
+  const q = useQuery(raceId ? `tyrechoice:${raceId}` : 'tyrechoice:rules', async () => {
+    const st = await supabase.from('settings').select('tyre_allocation, tyre_choice').single().then(must);
+    if (!raceId) {
+      // Arranca en la primera carrera que todavía se puede elegir
+      for (const r of upcoming) {
+        const x = await supabase.rpc('my_tyre_choices', { p_race: r.id }).then(must).catch(() => null);
+        if (x && !x.closed) { setRaceId(r.id); return { st, mine: x }; }
+      }
+      return { st, mine: null };
+    }
+    return { st, mine: await supabase.rpc('my_tyre_choices', { p_race: raceId }).then(must) };
+  }, [raceId]);
+  const [draft, setDraft] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { setDraft({}); setMsg(null); }, [raceId]);
+  if (q.loading && !q.data) return null;
+  const st = q.data?.st;
+  if (!st?.tyre_choice?.enabled) return null;
+  const base = st.tyre_allocation ?? { S: 8, M: 3, H: 2 };
+  const mins = st.tyre_choice.min ?? {};
+  const total = DRY.reduce((a, k) => a + (Number(base[k]) || 0), 0);
+  const mine = q.data?.mine;
+  const closed = !raceId || mine?.closed;
+  const cur = (id) => draft[id] ?? mine?.choices?.[id]?.alloc ?? Object.fromEntries(DRY.map((k) => [k, Number(base[k]) || 0]));
+  const sum = (a) => DRY.reduce((x, k) => x + (Number(a[k]) || 0), 0);
+  const setK = (id, k, v) => setDraft({ ...draft, [id]: { ...cur(id), [k]: Math.max(mins[k] ?? 0, Math.min(total, v)) } });
+  const save = async (ids) => {
+    setBusy(true); setMsg(null);
+    for (const id of ids) {
+      const { error } = await supabase.rpc('set_tyre_choice', { p_race: raceId, p_driver: id, p_alloc: cur(ids[0]) });
+      if (error) { setBusy(false); setMsg({ err: true, t: error.message }); return; }
+    }
+    setBusy(false); setDraft({}); setMsg({ t: ids.length > 1 ? 'Guardado para los dos pilotos.' : 'Guardado.' }); q.reload(); onSaved?.();
+  };
+  const raceName = upcoming.find((r) => r.id === raceId)?.name;
+  return (
+    <Block title="Elección de gomas del fin de semana" hint={`Como en la F1: cada piloto lleva ${total} juegos para seco y vos elegís cómo se reparten, con un mínimo de ${DRY.map((k) => `${mins[k] ?? 0} ${TY.find((t) => t[0] === k)[1].toLowerCase()}s`).join(', ')}. Las de lluvia no se eligen. Se cierra 20 minutos antes de la primera sesión del fin de semana. Si no elegís, va el reparto de siempre (${DRY.map((k) => `${base[k] ?? 0} ${TY.find((t) => t[0] === k)[1].toLowerCase()}s`).join(', ')}). Sólo lo ve tu equipo.`}>
+      <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+        <label htmlFor="tcRace">Carrera</label>
+        <select id="tcRace" value={raceId ?? ''} onChange={(e) => setRaceId(Number(e.target.value) || null)}>
+          {!raceId && <option value="">Elegí una carrera</option>}
+          {upcoming.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
+        {raceId && closed && <span className="tag">Cerrada: el fin de semana ya arrancó</span>}
+      </div>
+      {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
+      {raceId && (
+        <div className="tyre-left">
+          {drivers.map((dr) => {
+            const a = cur(dr.id), n = sum(a), saved = mine?.choices?.[dr.id];
+            return (
+              <div key={dr.id} className="tyre-left-row">
+                <strong>{dr.name}</strong>
+                <small className="faint">{saved ? `Elegido por ${saved.by ?? 'el equipo'}` : 'Sin elegir: va el reparto de siempre'}</small>
+                <ul>
+                  {DRY.map((k) => {
+                    const [, name, col] = TY.find((t) => t[0] === k);
+                    return (
+                      <li key={k}>
+                        <i style={{ background: col }} aria-hidden="true" />
+                        <span>{name}</span>
+                        <button type="button" className="btn small ghost" aria-label={`Un ${name.toLowerCase()} menos para ${dr.name}`} disabled={closed || busy || (a[k] ?? 0) <= (mins[k] ?? 0)} onClick={() => setK(dr.id, k, (a[k] ?? 0) - 1)}>−</button>
+                        <b>{a[k] ?? 0}</b>
+                        <button type="button" className="btn small ghost" aria-label={`Un ${name.toLowerCase()} más para ${dr.name}`} disabled={closed || busy || n >= total} onClick={() => setK(dr.id, k, (a[k] ?? 0) + 1)}>+</button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {!closed && (
+                  <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <small className={n === total ? 'faint' : ''} style={n === total ? undefined : { color: 'var(--danger, #e10600)' }}>{n} de {total} juegos{n < total ? ` · te faltan ${total - n}` : ''}</small>
+                    <button type="button" className="btn small" disabled={busy || n !== total} onClick={() => save([dr.id])}>Guardar</button>
+                    {drivers.length > 1 && <button type="button" className="btn small ghost" disabled={busy || n !== total} onClick={() => save(drivers.map((x) => x.id))}>Usar lo mismo para los dos</button>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {raceId && closed && !Object.keys(mine?.choices ?? {}).length && <p className="muted">Para {raceName} no se eligió nada: corre con el reparto de siempre.</p>}
     </Block>
   );
 }
@@ -463,7 +561,7 @@ function StrategyBlock({ d, drivers, b, busy, locked, call }) {
   // Juegos que le quedan al piloto (después de la última sesión): ¿alcanza para esta estrategia?
   const bagNow = (() => {
     const last = [...(d.tyres ?? [])].filter((u) => u.driver_id === Number(driver)).pop();
-    const n = { ...(last?.new_left ?? d.alloc ?? { S: 8, M: 3, H: 2 }) };
+    const n = { ...(last?.new_left ?? startBag(d, Number(driver))) };
     const u = Object.fromEntries(DRY.map((k) => [k, [...(last?.used?.[k] ?? [])].sort((a, c) => a - c)]));
     return { n, u };
   })();
