@@ -150,7 +150,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       {mode === '3d' && (
         <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
           <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions ? 'sector' : 'lap'} events={events} simT={live ? t : null} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={live && ((weather ?? []).filter((w) => (w.t ?? 0) <= t).at(-1)?.rain ?? 0) > 0}
-            session={sim.session} raceName={sim.input?.race?.name ?? ''} quali={qref ? { seg: qref.seg, benchMs: qref.bench?.lap_ms ?? null, benchId: qref.bench?.driver_id ?? null } : null} />
+            session={sim.session} tyreLife={circuit?.tyre_life ?? sim.input?.circuit?.tyre_life ?? null} totalLaps={sim.input?.circuit?.laps ?? null} raceName={sim.input?.race?.name ?? ''} quali={qref ? { seg: qref.seg, benchMs: qref.bench?.lap_ms ?? null, benchId: qref.bench?.driver_id ?? null } : null} />
           {!live && <p className="faint" style={{ margin: '6px 0 0' }}>Los autos aparecen en pista mientras la sesión está en vivo. Para ver una sesión pasada, abrí su Dashboard (repetición).</p>}
         </Suspense>
       )}

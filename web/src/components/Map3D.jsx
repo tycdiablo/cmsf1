@@ -1307,9 +1307,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           else if (tc?.age != null && tc.age !== loop.tpAge) { if (loop.tpAge != null && (tc.age === 0 || tc.age % 6 === 0)) { loop.tpFrom = now; loop.tpUntil = now + 8000; } loop.tpAge = tc.age; }
           const on = pf.tyres !== false && tc && tc.age != null && TYRES_OK.has(tc.tyre) && camMode !== 'overview' && tc.kind !== 'garage' && tc.kind !== 'dnf' && now >= loop.tpFrom && now < loop.tpUntil;
           if (on) {
-            const isRace = !/^(practica|clasificacion)/.test(props.current.session ?? 'carrera');
+            // Duración cargada en Panel → Circuitos (fracción de la carrera) × vueltas de la carrera, también en prácticas y qualy
             const tl = props.current.tyreLife, lifeFr = Number(tl?.[tc.tyre]) || { S: 0.3, M: 0.5, H: 0.72, I: 0.6, W: 0.8 }[tc.tyre];
-            const lifeLaps = isRace ? Math.max(4, (lifeFr > 1 ? lifeFr / 100 : lifeFr) * (props.current.totalLaps || 50)) : { S: 8, M: 13, H: 18, I: 12, W: 15 }[tc.tyre];
+            const lifeLaps = Math.max(4, (lifeFr > 1 ? lifeFr / 100 : lifeFr) * (props.current.totalLaps || 50));
             const w = Math.min(100, (tc.age * 70) / lifeLaps), cl = (x) => Math.max(0, Math.min(100, x));
             const d = props.current.info[tc.id];
             if (!H.tyres.__on) { H.tyres.setVisible(true, true); H.tyres.__on = true; loop.tpAt = 0; }

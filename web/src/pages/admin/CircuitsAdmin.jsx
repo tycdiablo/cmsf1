@@ -157,7 +157,7 @@ export default function CircuitsAdmin() {
                 })}
               </tbody>
             </table>
-            <p className="faint" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>Se guarda como % de la carrera simulada, así sirve igual si cambia el % de distancia del Reglamento. Los jefes ven estas vueltas al armar la estrategia.</p>
+            <p className="faint" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>Se guarda como % de la carrera simulada, así sirve igual si cambia el % de distancia del Reglamento. Los jefes ven estas vueltas al armar la estrategia. Es la duración a ritmo normal (en carrera) o en tanda larga (en prácticas), con la pista en su temperatura y un auto promedio: atacando dura ~20–25 % menos (el duro de 24 llega a ~19), con la pista muy caliente o muy fría también menos, y un auto que cuida bien las gomas un poco más. Un cambio vale para las sesiones que se armen después.</p>
           </fieldset>
           <Field id="ck" label="Tipo">
             <select id="ck" value={edit.kind} onChange={set('kind')}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
