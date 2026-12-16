@@ -203,6 +203,12 @@ Deno.serve(async (req) => {
       const { data: usage } = await admin.from('tyre_usage').select('driver_id, new_left, used, saved_at, race_sims!inner(status)')
         .eq('race_id', race.id).neq('race_sims.status', 'anulada').order('saved_at', { ascending: true });
       tyreSets = { default: alloc }; tyreUsed = {};
+      // Elección de gomas del fin de semana (mig 114): lo que eligió cada jefe para cada piloto; las de lluvia quedan fijas.
+      // Si el piloto ya corrió una sesión de este finde, manda lo que le quedó (tyre_usage, abajo).
+      if (settings.tyre_choice?.enabled) {
+        const { data: ch } = await admin.from('tyre_choices').select('driver_id, alloc').eq('race_id', race.id);
+        for (const c of ch ?? []) tyreSets[c.driver_id] = { ...alloc, ...c.alloc };
+      }
       for (const u of usage ?? []) { tyreSets[u.driver_id] = u.new_left; tyreUsed[u.driver_id] = u.used; }
     }
     // Cupo de juegos nuevos que se pueden estrenar en esta sesión (como en la F1)
