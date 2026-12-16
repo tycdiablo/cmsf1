@@ -32,6 +32,8 @@ export default function Admin() {
   const location = useLocation();
   const pending = useQuery(isAdmin ? 'adj:pending' : null, async () =>
     supabase.from('points_adjustments').select('id, proposed_by').eq('status', 'pendiente').then(must));
+  const repairsPending = useQuery(isAdmin ? 'repairs:pending' : null, async () =>
+    supabase.from('repair_reports').select('id', { count: 'exact', head: true }).eq('status', 'pendiente').then((r) => r.count ?? 0));
   if (loading) return <div className="wrap section"><Loading /></div>;
   if (!session) return <Navigate to="/cuenta" replace />;
   if (!isAdmin) return <div className="wrap section"><h1 className="display h2">Sólo para admins</h1><p className="muted">Tu cuenta no tiene permisos de administración.</p></div>;
@@ -46,7 +48,7 @@ export default function Admin() {
     ['tests', 'Tests'],
     ['motores', 'Motores'],
     ['sanciones', 'Sanciones y cobros'],
-    ['reparaciones', 'Reparaciones'],
+    ['reparaciones', 'Reparaciones', repairsPending.data ?? 0],
     ['contratos', 'Contratos'],
     ['expedientes', 'Expedientes'],
     ['cuentas', 'Cuentas de la organización'],

@@ -82,23 +82,25 @@ export default function MyTeam() {
       supabase.from('rd_catalog').select('*').order('area').order('part').order('level').then(must),
       supabase.from('car_attributes').select('*').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must),
       supabase.rpc('grid_average', { p_season: season.id }).then(must),
-      supabase.from('races').select('id, name, round, starts_at, status').eq('season_id', season.id).order('round').then(must),
+      supabase.from('races').select('id, name, round, starts_at, status, sprint').eq('season_id', season.id).order('round').then(must),
       supabase.from('settings').select('budget_cap, parc_ferme_hours, pu_limit').single().then(must),
       supabase.from('grid_penalties').select('*').eq('season_id', season.id).eq('team_id', teamId).is('applied_race_id', null).then(must),
       supabase.from('season_entries').select('driver_id').eq('season_id', season.id).eq('team_id', teamId).then(must),
     ]);
     const next = races.find((r) => r.status !== 'terminada' && r.starts_at && new Date(r.starts_at) > Date.now() - 3 * 3600000);
     const strategies = next ? await supabase.from('race_strategies').select('*').eq('race_id', next.id).then(must) : [];
-    const quali = next ? await supabase.from('race_sessions').select('starts_at').eq('race_id', next.id).in('session', ['clasificacion', 'clasificacion_sprint']).order('starts_at').limit(1).then(must) : [];
-    return { fin, ledger, projects, catalog, car, avg, next, settings, penalties, entries, strategies, qualiAt: quali[0]?.starts_at ?? null };
+    // Parc fermé: lo calcula la base (en fines de semana con sprint se abre entre la sprint y la clasificación del GP)
+    const pfRace = races.find((r) => r.status !== 'terminada');
+    const pf = pfRace ? await supabase.rpc('parc_ferme_info', { p_race: pfRace.id }).then(must).catch(() => null) : null;
+    const repairsPending = await supabase.from('repair_reports').select('id', { count: 'exact', head: true }).eq('team_id', teamId).eq('status', 'pendiente').then((r) => r.count ?? 0).catch(() => 0);
+    return { fin, ledger, projects, catalog, car, avg, next, settings, penalties, entries, strategies, pf, pfRace, repairsPending };
   }, [teamId, season?.id]);
 
   const parc = useMemo(() => {
-    if (!q.data?.next) return null;
-    const start = new Date(q.data.next.starts_at).getTime();
-    // Parc fermé: 5 minutos antes de la clasificación (o de la carrera si no hay clasificación)
-    const from = new Date(q.data.qualiAt ?? q.data.next.starts_at).getTime() - 5 * 60000;
-    return { from, start, active: Date.now() >= from };
+    const pf = q.data?.pf;
+    if (!pf || !q.data?.pfRace) return null;
+    const from = pf.from ? new Date(pf.from).getTime() : null;
+    return { from, active: !!pf.active, sprintOpen: !!pf.sprint_open, race: q.data.pfRace };
   }, [q.data]);
 
   if (loading) return <div className="wrap section"><Loading /></div>;
@@ -147,10 +149,16 @@ export default function MyTeam() {
 
       <div className="wrap section" style={{ paddingTop: 16 }}>
         {parc?.active && (
-          <div className="msg err" role="status"><strong>Parc fermé.</strong> Hasta que termine {d.next.name} no se pueden instalar, prender ni apagar mejoras ni montar piezas. Sí podés diseñar mejoras nuevas, fabricar piezas y cambiar la estrategia de carrera.</div>
+          <div className="msg err" role="status"><strong>Parc fermé.</strong> Hasta que termine {parc.race.name}{parc.race.sprint ? ' (o la sprint, si todavía no se corrió)' : ''} no se pueden instalar, prender ni apagar mejoras ni montar piezas. Sí podés diseñar mejoras nuevas, fabricar piezas y cambiar la estrategia de carrera.</div>
         )}
-        {parc && !parc.active && (
-          <p className="muted">Parc fermé para {d.next.name}: {fmtDateTime(new Date(parc.from).toISOString())}. Faltan <Countdown to={new Date(parc.from).toISOString()} compact /></p>
+        {parc && !parc.active && parc.sprintOpen && (
+          <p className="muted">Ya se corrió la sprint de {parc.race.name}: el parc fermé está abierto, podés tocar el auto hasta la clasificación del GP{parc.from ? ` (${fmtDateTime(new Date(parc.from).toISOString())})` : ''}.</p>
+        )}
+        {parc && !parc.active && !parc.sprintOpen && parc.from && (
+          <p className="muted">Parc fermé para {parc.race.name}: {fmtDateTime(new Date(parc.from).toISOString())}. Faltan <Countdown to={new Date(parc.from).toISOString()} compact /></p>
+        )}
+        {q.data?.repairsPending > 0 && (
+          <p className="msg" role="status">Tenés {q.data.repairsPending} {q.data.repairsPending === 1 ? 'reparación pendiente' : 'reparaciones pendientes'} de que las apruebe un admin (después se cobran). Las ves en <a href="#motor" onClick={(e) => { e.preventDefault(); setTabT('motor'); }}>Motor → Reparaciones</a>.</p>
         )}
         {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
 
@@ -201,8 +209,8 @@ export default function MyTeam() {
             </div>
           </>
         )}
-        {tabT === 'finde' && <TeamManager section="finde" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={d.next?.name} onChange={q.reload} />}
-        {tabT === 'setups' && <TeamManager section="setups" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={d.next?.name} onChange={q.reload} />}
+        {tabT === 'finde' && <TeamManager section="finde" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
+        {tabT === 'setups' && <TeamManager section="setups" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
         {tabT === 'desarrollo' && (
           <>
             <div className="grid side" style={{ marginTop: 8 }}>
@@ -288,11 +296,11 @@ export default function MyTeam() {
             </div>
           </section>
 
-              <TeamManager section="desarrollo" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={d.next?.name} onChange={q.reload} />
+              <TeamManager section="desarrollo" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />
             </div>
           </>
         )}
-        {tabT === 'motor' && <TeamManager section="motor" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={d.next?.name} onChange={q.reload} />}
+        {tabT === 'motor' && <TeamManager section="motor" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
         {tabT === 'finanzas' && (
           <>
         <div className="grid three money-cards">
