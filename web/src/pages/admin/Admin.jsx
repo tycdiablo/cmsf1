@@ -1,8 +1,9 @@
-import { NavLink, Routes, Route, Navigate } from 'react-router-dom';
+import { NavLink, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
 import { useQuery, must } from '../../lib/useQuery';
 import { supabase } from '../../lib/supabase';
 import { PageHead, Loading } from '../../components/ui';
+import ScrollTabs from '../../components/ScrollTabs';
 import Adjustments from './Adjustments';
 import NewsAdmin from './NewsAdmin';
 import DriversAdmin from './DriversAdmin';
@@ -28,6 +29,7 @@ import RatingProposals from './RatingProposals';
 
 export default function Admin() {
   const { loading, session, isAdmin, me } = useAuth();
+  const location = useLocation();
   const pending = useQuery(isAdmin ? 'adj:pending' : null, async () =>
     supabase.from('points_adjustments').select('id, proposed_by').eq('status', 'pendiente').then(must));
   if (loading) return <div className="wrap section"><Loading /></div>;
@@ -63,10 +65,10 @@ export default function Admin() {
     <>
       <PageHead title="Panel" ><p className="lede">Hola, {me.display_name}. Todo lo que hagas acá queda en el registro público.</p></PageHead>
       <div className="wrap admin">
-        <nav className="admin-nav" aria-label="Secciones del panel">
+        <ScrollTabs className="admin-nav" label="Secciones del panel" deps={[location.pathname]}>
           {tabs.map(([to, label, n]) => <NavLink key={to} to={`/admin/${to}`}>{label}{n ? <span className="badge" aria-label={`${n} pendientes`}>{n}</span> : null}</NavLink>)}
           <NavLink to="/laboratorio-3d">Laboratorio 3D</NavLink>
-        </nav>
+        </ScrollTabs>
         <Routes>
           <Route index element={<Navigate to="ajustes" replace />} />
           <Route path="ajustes" element={<Adjustments onChange={pending.reload} />} />

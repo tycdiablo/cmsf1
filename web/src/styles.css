@@ -1706,3 +1706,11 @@ html[data-anim-live="off"] .f1-lb-root *, html[data-anim-live="off"] [class^="f1
 .grid.side > * { min-width: 0; }
 .feed-replay { margin-left: 6px; padding: 0 7px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font-size: 0.72rem; line-height: 1.5; cursor: pointer; opacity: .7; text-decoration: none; flex: 0 0 auto; }
 .feed-replay:hover { opacity: 1; }
+
+/* Barra de pestañas con flechas (Panel y otras) */
+.scroll-tabs { position: relative; display: flex; align-items: stretch; gap: 4px; min-width: 0; }
+.scroll-tabs > nav { flex: 1; min-width: 0; }
+.scroll-tabs .st-arrow { flex: none; width: 34px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.scroll-tabs .st-arrow:hover:not(:disabled) { background: var(--panel-2); }
+.scroll-tabs .st-arrow:disabled { opacity: 0.3; cursor: default; }
+.scroll-tabs .st-arrow:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
