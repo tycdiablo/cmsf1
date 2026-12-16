@@ -548,3 +548,23 @@ for (const session of ['practica1', 'clasificacion']) {
   }
   ok(`pits_v2: ${runs} carreras deterministas · ${served} sanciones cumplidas en boxes · ${waits} dobles paradas con espera · ${unsafe} liberaciones inseguras`);
 }
+
+// cancel_v2: en prácticas, "Cancelar parada" antes de terminar la vuelta → sigue en pista
+{
+  const base = makeInput(6, 10);
+  const mk = (cancel) => ({ ...base, race: { ...base.race, session: 'practica1' }, format: { duration_ms: 20 * 60000 },
+    features: { manual_hold: true, run_laps: true, orders_v2: true, ...(cancel ? { cancel_v2: true } : {}) } });
+  const dec = (withCancel) => [
+    { id: 1, t: 1000, driver_id: 1, kind: 'manual' },
+    { id: 2, t: 2000, driver_id: 1, kind: 'go', value: { kind: 'push', tyre: 'M' } },
+    { id: 3, t: 300000, driver_id: 1, kind: 'box' },
+    ...(withCancel ? [{ id: 4, t: 303000, driver_id: 1, kind: 'cancel_box' }] : []),
+  ];
+  const laps = (out) => out.laps.filter((r) => r.driver_id === 1 && r.lap_ms).length;
+  const seed = seeds[1];
+  const noCancel = replay(mk(true), seed, dec(false)), cancelled = replay(mk(true), seed, dec(true)), oldEngine = replay(mk(false), seed, dec(true));
+  if (laps(cancelled) <= laps(noCancel)) fail(`cancel_v2: cancelada dio ${laps(cancelled)} vueltas y sin cancelar ${laps(noCancel)}`);
+  if (laps(oldEngine) !== laps(noCancel)) fail('cancel_v2: sin la función, cancelar cambió algo (carreras viejas)');
+  if (!cancelled.events.some((e) => /parada cancelada/.test(e.text))) fail('cancel_v2: no avisó por radio');
+  ok(`cancel_v2: sin cancelar ${laps(noCancel)} vueltas · cancelando ${laps(cancelled)} vueltas · motor viejo igual que antes`);
+}

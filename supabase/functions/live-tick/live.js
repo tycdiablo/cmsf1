@@ -1323,6 +1323,15 @@ function advanceSession(S, input, seed, decisions, horizon) {
       c.boxAfterLap = true; c.lastBoxT = dec.boxT;
       if (input.features?.manual_hold) c.boxedByBoss = true;
     }
+    // cancel_v2: "Cancelar parada" antes de terminar la vuelta → sigue en pista (no hace la entrada a boxes)
+    if (input.features?.cancel_v2 && c.boxAfterLap) {
+      const cx = (decisions ?? []).filter((d) => d.driver_id === c.id && d.kind === 'cancel_box' && d.t <= t0 && d.t >= c.lastBoxT).pop();
+      if (cx && cx.t > (c.lastCancelT ?? -1)) {
+        c.lastCancelT = cx.t; c.boxAfterLap = false; c.boxedByBoss = false;
+        if (c.lapKind === 'in') c.lapKind = c.run?.kind === 'long' ? 'long' : 'push';
+        ev(t0, 'radio', `📻 ${cc.name}: parada cancelada, sigue en pista.`, [c.id]);
+      }
+    }
     // Bandera roja: la vuelta se aborta y vuelve despacio a boxes
     if (S.redUntil != null && t0 >= S.redFrom && t0 < S.redUntil && c.lapKind !== 'in') c.lapKind = 'in';
     const rng = rngFor(seed, KEY.lap, c.id, 1000 + (c.n ?? 0), s);
