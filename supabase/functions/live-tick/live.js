@@ -1432,7 +1432,11 @@ function advanceSession(S, input, seed, decisions, horizon) {
     const lapMs = t1 - c.lapStart, kind = c.lapKind;
     c.age += 1; c.n = (c.n ?? 0) + 1;
     if (input.features?.tyre_wear) {
-      const wr = wearPerLap(c.tyre, kind, wxAt(t1).track_c, cc.wearF, 1, lapScaleOf(input));
+      // life_v2: en prácticas y qualy el desgaste también sale de la duración cargada en Panel → Circuitos
+      // (a ritmo de tanda larga llega al bajón en las vueltas cargadas; atacando, ~20 % antes)
+      const wr = input.features?.life_v2 && input.circuit?.tyre_life && DRY.includes(c.tyre)
+        ? raceWearPerLap(c.tyre, kind, wxAt(t1).track_c, cc.wearF, 1, Math.max(1, Number(input.circuit.laps) || 50), input.circuit)
+        : wearPerLap(c.tyre, kind, wxAt(t1).track_c, cc.wearF, 1, lapScaleOf(input));
       c.wear = Math.round(((c.wear ?? 0) + wr) * 10) / 10;
       if (input.features?.wear_v2 && (kind === 'push' || kind === 'long')) c.wearRate = Math.round(wr * 100) / 100;
     }

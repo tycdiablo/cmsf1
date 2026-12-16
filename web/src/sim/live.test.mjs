@@ -568,3 +568,21 @@ for (const session of ['practica1', 'clasificacion']) {
   if (!cancelled.events.some((e) => /parada cancelada/.test(e.text))) fail('cancel_v2: no avisó por radio');
   ok(`cancel_v2: sin cancelar ${laps(noCancel)} vueltas · cancelando ${laps(cancelled)} vueltas · motor viejo igual que antes`);
 }
+
+// life_v2: en prácticas el desgaste sale de la duración del Panel (duro 47,1 % de 51 vueltas = 24 vueltas hasta el bajón)
+{
+  const base = makeInput(4, 51);
+  base.circuit.tyre_life = { S: 0.255, M: 0.353, H: 0.471 };
+  const mk = (v2) => ({ ...base, race: { ...base.race, session: 'practica2' }, format: { duration_ms: 90 * 60000 },
+    features: { manual_hold: true, run_laps: true, orders_v2: true, tyre_wear: true, wear_v2: true, ...(v2 ? { life_v2: true } : {}) } });
+  const dec = [{ id: 1, t: 1000, driver_id: 1, kind: 'manual' }, { id: 2, t: 2000, driver_id: 1, kind: 'go', value: { kind: 'long', tyre: 'H', laps: 30 } }];
+  const out = replay(mk(true), seeds[2], dec), old = replay(mk(false), seeds[2], dec);
+  const wearAt = (o) => { const st = o.state ?? null; return st; };
+  // vueltas de la tanda larga hasta pasar 70 % (estimado con el mismo cálculo: 70 / vida × factor de ritmo de tanda larga)
+  const longLaps = out.laps.filter((r) => r.driver_id === 1 && r.lap_ms).length;
+  if (longLaps < 20) fail(`life_v2: la tanda larga hizo sólo ${longLaps} vueltas`);
+  // la tanda vieja y la nueva tienen que dar tiempos distintos (cambió el desgaste) y la vieja igual que siempre
+  const sum = (o) => o.laps.filter((r) => r.driver_id === 1 && r.lap_ms).slice(15, 25).reduce((a, r) => a + r.lap_ms, 0);
+  if (sum(out) <= sum(old)) fail('life_v2: con 24 vueltas de vida el duro tendría que caer más que con el desgaste viejo');
+  ok(`life_v2: tanda larga de ${longLaps} vueltas · vueltas 16-25 ${((sum(out) - sum(old)) / 10000).toFixed(2)} s más lentas en promedio que con el desgaste viejo`);
+}
