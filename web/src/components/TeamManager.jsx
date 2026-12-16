@@ -74,7 +74,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
       supabase.from('rd_catalog').select('*').order('area').order('part').order('level').then(must),
       supabase.from('part_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('id', { ascending: false }).then(must).catch(() => []),
       supabase.from('season_entries').select('driver_id').eq('season_id', season.id).eq('team_id', teamId).then(must),
-      supabase.from('races').select('id, name, round, starts_at, status, laps, circuit_id, used_tyre_life').eq('season_id', season.id).order('round').then(must),
+      supabase.from('races').select('id, name, round, starts_at, status, laps, circuit_id, used_tyre_life, sprint').eq('season_id', season.id).order('round').then(must),
       supabase.from('settings').select('race_distance_pct, parc_ferme_hours, pu_limit, pu_grid_penalty').single().then(must),
       supabase.from('repair_reports').select('*').eq('season_id', season.id).eq('team_id', teamId).order('created_at', { ascending: false }).limit(20).then(must).catch(() => []),
       supabase.from('team_engines').select('price_paid, assigned_at, engines(name, durability)').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
