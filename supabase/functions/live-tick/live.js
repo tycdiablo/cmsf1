@@ -884,7 +884,9 @@ function advanceRace(state, input, seed, decisions, horizon) {
           stop += pitV2(st, cc, lap, t1, stop);
           st.pitThisLap = { to: want, stop: Math.round(stop), slow, manual: true, rest: Math.round(loss * 0.5), boxT: decNow.boxT, ...(decNow.box.set === 'used' ? { used: true } : {}) };
           st.tEnd = t1 + Math.round(loss * 0.5 + stop); t1 = st.tEnd;
-          if (t1 > horizon) return; // se cierra en el próximo tick, ya con la parada adentro
+          // pit_defer_v1: la vuelta con parada se cierra en su momento (cuando le toca en el orden de sucesos), calculada
+          // de una o de a pedazos; antes, si entraba en el mismo tramo, se cerraba en el acto y el resultado cambiaba
+          if (t1 > horizon || input.features?.pit_defer_v1) return; // se cierra después, ya con la parada adentro
         }
       }
     }

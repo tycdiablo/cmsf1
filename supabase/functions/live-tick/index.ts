@@ -44,6 +44,7 @@ Deno.serve(async (req) => {
       if (horizon <= Number(L.horizon_ms)) { report.push({ sim_id, skip: true }); continue; }
       const state = L.state ?? initState(L.input, L.seed);
       const got = advance(state, L.input, L.seed, L.decisions, horizon);
+      let mismatch: string | null = null;
       const payload: any = {
         sim_id, prev_horizon: Number(L.horizon_ms), horizon, state,
         laps: got.laps, events: got.events, weather: got.weather, done: !!state.done,
@@ -58,10 +59,19 @@ Deno.serve(async (req) => {
         payload.output_hash = await outputHash(full);
         payload.laps_total = full.laps_total;
         payload.end_ms = state.finishT ?? horizon;
-        if (JSON.stringify(full.results) !== JSON.stringify(state.results)) throw new Error('El resultado recalculado no coincide con el de la transmisión.');
+        // El resultado oficial es SIEMPRE el recalculado (es el que se puede verificar con la semilla). Si no coincide con
+        // la transmisión no se traba la sesión (antes quedaba colgada sin terminar): se publica igual y queda el aviso.
+        if (JSON.stringify(full.results) !== JSON.stringify(state.results)) {
+          const order = (r: any[]) => (r ?? []).map((x) => `${x.driver_id}:${x.status}:${x.laps}`).join(',');
+          mismatch = order(full.results) === order(state.results)
+            ? 'Aviso: el recálculo difiere en milisegundos de la transmisión (mismo orden). Se publicó el recalculado.'
+            : 'Aviso: el recálculo cambia posiciones respecto de la transmisión. Se publicó el recalculado (el verificable).';
+          state.results = full.results;
+        }
       }
       const { data: r, error: e2 } = await admin.rpc('live_commit', { p: payload });
       if (e2) throw new Error(e2.message);
+      if (mismatch) await admin.rpc('live_error', { p_sim: sim_id, p_msg: mismatch });
       // Juegos de neumáticos que le quedan a cada piloto para el resto del fin de semana
       if (state.done && r === 'ok' && payload.tyres_left?.length) await admin.rpc('live_save_tyres', { p_sim: sim_id, p_tyres: payload.tyres_left });
       report.push({ sim_id, horizon, laps: got.laps.length, events: got.events.length, done: !!state.done, commit: r });
