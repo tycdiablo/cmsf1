@@ -21,3 +21,13 @@ node template.mjs remera.glb plantilla-remera.png remera   # con el nombre de ca
 - Licencia de los tres: CC BY 4.0 (créditos en la Tienda y en `asset.extras` de cada GLB). Falta la campera.
 
 - Comprobado en 3D: texto derecho en frente, espalda y mangas de remera y buzo. La capucha del buzo no se pudo verificar de cerca.
+
+## Actualización 17/12
+- **Buzo "para estampar"**: `node boxproj2.mjs buzo-original-procesado.glb buzo.glb 0.175` (necesita `three@0.170.0` y
+  `three-mesh-bvh@0.8.3`). Cada triángulo va al panel desde donde se ve (rayos; las capas a menos de 1,5 cm no tapan):
+  frente y espalda del torso en una sola pieza cada uno, y cada manga (|x| > 0,175 m) entera en su panel. Plantilla 2×2:
+  FRENTE, ESPALDA, MANGA IZQUIERDA, MANGA DERECHA (`template.mjs` dibuja la silueta de cada vista). Las llamas en relieve
+  son de la forma del modelo original y quedan.
+- **Normales suaves**: `node normals.mjs in.glb out.glb 20` (remera) / `12` (buzo): promedia la luz con los vecinos, así los
+  pliegues se notan menos sin mover la forma ni la tela (los diseños ya cargados siguen calzando). Suavizar la forma
+  (Taubin) deformaba el estampado: no se usa.

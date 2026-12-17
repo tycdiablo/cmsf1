@@ -34,7 +34,37 @@ const NAME = {
 };
 const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 let labels = '';
-for (const [i, s] of (await islands(src)).entries()) {
+// Prendas "para estampar" (buzo): cuatro paneles fijos, cada uno es la prenda vista desde ese lado
+const PANELS = { buzo: [['FRENTE', 0.25, 0.25], ['ESPALDA', 0.75, 0.25], ['MANGA IZQUIERDA', 0.25, 0.75], ['MANGA DERECHA', 0.75, 0.75]] };
+const SLEEVE_X = { buzo: 0.175 }; // las mangas van enteras a los paneles de abajo (como boxproj2.mjs)
+// silueta llena de cada vista (todas las caras proyectadas), igual que boxproj.mjs
+let sil = '';
+if (PANELS[label]) {
+  const { getBounds } = await import('@gltf-transform/core');
+  const bb = getBounds(doc.getRoot().listScenes()[0]);
+  const [x0, y0, z0] = bb.min, [x1, y1, z1] = bb.max, W = x1 - x0, H = y1 - y0, D = z1 - z0, sc = 0.47 / Math.max(W, H, D);
+  const cell = (k) => [0.015 + (k % 2) * 0.5 + (0.47 - (k < 2 ? W : D) * sc) / 2, 0.015 + Math.floor(k / 2) * 0.5 + (0.47 - H * sc) / 2];
+  const proj = (k, P) => { const [ox, oy] = cell(k); const u = k === 0 ? P[0] - x0 : k === 1 ? x1 - P[0] : k === 2 ? z1 - P[2] : P[2] - z0; return `${((ox + u * sc) * N).toFixed(1)},${((oy + (y1 - P[1]) * sc) * N).toFixed(1)}`; };
+  for (let k = 0; k < 4; k++) {
+    let d = '';
+    for (const mesh of doc.getRoot().listMeshes()) for (const p of mesh.listPrimitives()) {
+      const pos = p.getAttribute('POSITION'), idx = p.getIndices(); const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
+      for (let i = 0; i < idx.getCount(); i += 3) {
+        pos.getElement(idx.getScalar(i), A); pos.getElement(idx.getScalar(i + 1), B); pos.getElement(idx.getScalar(i + 2), C);
+        const gx = (A[0] + B[0] + C[0]) / 3, sl = SLEEVE_X[label] && Math.abs(gx) > SLEEVE_X[label];
+        // frente/espalda: sin las mangas · paneles de manga: sólo la manga de ese lado
+        if (k < 2 ? sl : !(sl && (k === 2 ? gx > 0 : gx < 0))) continue;
+        d += `M${proj(k, A)}L${proj(k, B)}L${proj(k, C)}Z`;
+      }
+    }
+    sil += `<path d="${d}" fill="#ffffff" stroke="#ffffff" stroke-width="2" shape-rendering="crispEdges"/>`;
+  }
+}
+for (const [t, px, py] of PANELS[label] ?? []) {
+  labels += `<text x="${px * N}" y="${py * N - 0.205 * N}" font-family="sans-serif" font-weight="800" font-size="56" fill="#6b7280" text-anchor="middle">${t}</text>`;
+  labels += `<g transform="translate(${px * N + 0.2 * N} ${py * N - 0.17 * N})" fill="#8a909c"><path d="M0 -40 L24 -8 L9 -8 L9 40 L-9 40 L-9 -8 L-24 -8 Z"/><text y="76" font-family="sans-serif" font-size="28" font-weight="700" text-anchor="middle">arriba</text></g>`;
+}
+for (const [i, s] of (PANELS[label] ? [] : await islands(src)).entries()) {
   const t = NAME[label]?.(s, i); if (!t) continue;
   const w = (s.u1 - s.u0) * N, h = (s.v1 - s.v0) * N;
   const fs = Math.max(16, Math.min(72, (w * 1.7) / Math.max(4, t.length), h * 0.3));
@@ -49,7 +79,7 @@ for (const [i, s] of (await islands(src)).entries()) {
   }
 }
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${N}" height="${N}"><rect width="100%" height="100%" fill="#c9ccd2"/>
-<path d="${paths}" fill="#ffffff" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>
-${labels}<text x="24" y="${N - 24}" font-family="sans-serif" font-size="34" fill="#6b7280">CM'S F1 · plantilla ${label} · pintá sobre las piezas blancas (borrá los nombres) · izquierda/derecha = de quien la lleva puesta</text></svg>`;
-await sharp(Buffer.from(svg)).png({ compressionLevel: 9, palette: true, colors: 4, dither: 0 }).toFile(out);
+${sil}<path d="${PANELS[label] ? '' : paths}" fill="#ffffff" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>
+${labels}<text x="24" y="${N - 24}" font-family="sans-serif" font-size="34" fill="#6b7280">CM'S F1 · plantilla ${label} · pintá sobre las piezas blancas (borrá los nombres) · izquierda/derecha = de quien la lleva puesta${PANELS[label] ? ' · cada panel es la prenda vista de ese lado' : ''}</text></svg>`;
+await sharp(Buffer.from(svg), { unlimited: true }).png({ compressionLevel: 9, palette: true, colors: 4, dither: 0 }).toFile(out);
 console.log(out.split('/').pop(), 'uv', minU.toFixed(2), maxU.toFixed(2), minV.toFixed(2), maxV.toFixed(2));

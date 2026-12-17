@@ -33,5 +33,5 @@ export async function islands(src) {
   }
   return out.sort((a, b) => b.area - a.area);
 }
-if (process.argv[2]) for (const s of await islands(process.argv[2])) console.log(
+if (process.argv[1]?.endsWith('islands.mjs') && process.argv[2]) for (const s of await islands(process.argv[2])) console.log(
   `uv[${s.u0.toFixed(2)}-${s.u1.toFixed(2)} , ${s.v0.toFixed(2)}-${s.v1.toFixed(2)}] área ${s.area.toFixed(3)} · 3D x ${s.x.toFixed(2)} y ${s.y.toFixed(2)} z ${s.z.toFixed(2)} · n ${s.n}`);

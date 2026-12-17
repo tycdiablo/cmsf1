@@ -83,14 +83,14 @@ export default function MerchViewer({ item, height = 340, autoRotate = true }) {
   useEffect(() => { if (ctx.current) ctx.current.controls.autoRotate = autoRotate; }, [autoRotate]);
 
   // prenda y diseño
-  const key = JSON.stringify([item?.kind, item?.color1, item?.color2, item?.logoUrl, item?.backText, item?.backNumber, item?.designUrl]);
+  const key = JSON.stringify([item?.model, item?.kind, item?.color1, item?.color2, item?.logoUrl, item?.backText, item?.backNumber, item?.designUrl]);
   useEffect(() => {
     let alive = true;
     const k = MERCH_KINDS[item?.kind];
     if (!k || !ctx.current) return;
     (async () => {
       try {
-        const src = await loadModel(k.model);
+        const src = await loadModel(item.model ?? k.model);
         const [logo, design] = await Promise.all([item.logoUrl ? loadTex(item.logoUrl) : null, item.designUrl ? loadTex(item.designUrl) : null]);
         if (!alive || !ctx.current) return;
         const { root, cam, controls } = ctx.current;
