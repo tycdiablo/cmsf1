@@ -6,7 +6,8 @@ import { rainLevel } from '../lib/weather';
  * Radar de lluvia (weather_outlook): antes de la sesión, cómo larga y si se espera lluvia en los primeros 15 minutos;
  * en vivo, aviso si empieza (o para) de llover en los próximos ~12 minutos. El plan completo nunca llega a la página.
  */
-export default function RainRadar({ simId, compact = false }) {
+/** Lo que ve el radar ahora (se actualiza cada 20 s). Lo usan el aviso y la tarjeta de clima del Dashboard. */
+export function useRainOutlook(simId) {
   const [o, setO] = useState(null);
   useEffect(() => {
     if (!simId) return undefined;
@@ -16,6 +17,11 @@ export default function RainRadar({ simId, compact = false }) {
     const id = setInterval(load, 20000);
     return () => { alive = false; clearInterval(id); };
   }, [simId]);
+  return o;
+}
+
+export default function RainRadar({ simId, compact = false }) {
+  const o = useRainOutlook(simId);
   if (!o?.ready || o.over) return null;
   if (o.pre) {
     const lv = rainLevel(o.start?.rain);

@@ -22,7 +22,7 @@ import { circuitForSim } from '../lib/circuit';
 import { useFlag } from '../lib/features';
 import { redPeriods, withReds, segments } from '../lib/sessionClock';
 import RainAlert from '../components/RainAlert';
-import RainRadar from '../components/RainRadar';
+import RainRadar, { useRainOutlook } from '../components/RainRadar';
 
 export const SESSION_LABEL = {
   practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5',
@@ -41,6 +41,7 @@ const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Ma
 export default function SessionLive({ sim }) {
   const base = useBase();
   const feed = useFeed(sim);
+  const outlook = useRainOutlook(sim.status === 'en_vivo' ? sim.id : null);
   const now = useClock(feed.offset);
   const extra = useQuery(`sessextra:${sim.id}`, async () => ({
     results: await supabase.from('qualifying_results').select('*').eq('sim_id', sim.id).order('pos').then(must),
@@ -184,7 +185,7 @@ export default function SessionLive({ sim }) {
               )}
               {phase === 'live' && <RainAlert weather={feed.weather} t={t} />}
               {phase === 'live' && <RainRadar simId={sim.id} compact />}
-              {phase === 'live' && feed.weather?.length > 0 && <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={false} clock={mmss(Math.max(0, t))} />}
+              {phase === 'live' && feed.weather?.length > 0 && <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={false} clock={mmss(Math.max(0, t))} outlook={outlook} />}
               {phase === 'live' && <BossPanel sim={sim} info={info} />}
               {phase === 'live' && <PilotRadio sim={sim} />}
               {setupsOn && myDrivers.length > 0 && sim.session.startsWith('practica') && phase !== 'post' && phase !== 'anulada' && (

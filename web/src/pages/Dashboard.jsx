@@ -25,6 +25,7 @@ import BossPanel from '../components/BossPanel';
 import SetupEditor from '../components/SetupEditor';
 import { useAuth } from '../lib/auth';
 import TimingBoard, { StatusStrip } from '../components/TimingBoard';
+import { useRainOutlook } from '../components/RainRadar';
 import DashFeed, { RaceSummary } from '../components/DashFeed';
 import Highlights from '../components/Highlights';
 import PoleGhost from '../components/PoleGhost';
@@ -63,6 +64,8 @@ function DashboardInner({ sim, flags }) {
   const { me } = useAuth();
   const base = useBase();
   const feed = useFeed(sim);
+  // Radar de lluvia (sólo en vivo): la tarjeta de clima lo usa si ya ve lluvia en camino
+  const outlook = useRainOutlook(sim.status === 'en_vivo' ? sim.id : null);
   const extra = useQuery(`dashextra:${sim.id}`, async () => ({
     circuit: await circuitForSim(sim),
   }), [sim.id]);
@@ -450,7 +453,7 @@ function DashboardInner({ sim, flags }) {
         {/* Arriba, siempre a la vista: estado de pista, vuelta, clima y el reloj */}
         <div className="dash-top">
           <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={isRace} total={sim.input.circuit.laps}
-            lap={cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} />
+            lap={cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} outlook={replay ? null : outlook} />
           <div className="dash-clock">
             <Link className="btn small dark" to={`/telemetria/${sim.id}`}>📈 Telemetría</Link>
             {(() => {
