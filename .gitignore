@@ -3,3 +3,6 @@ dist
 .env
 .env.local
 .netlify
+
+# Paquetes para pasar a otros (no van al repo)
+entregas/
