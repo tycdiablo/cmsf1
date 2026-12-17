@@ -116,3 +116,13 @@ export function driverIn(driver, seasonNumber) {
   const a = (driver.aliases ?? []).find((x) => x.seasons?.includes(seasonNumber));
   return a ? { ...driver, name: a.name } : driver;
 }
+
+/**
+ * Orden de las noticias: destacadas primero y después la más nueva arriba. Las automáticas de una sesión (sim_id)
+ * van por cuándo pasó la sesión (se escriben al terminar), no por cuándo las aprobó un admin: si se aprueban
+ * varias juntas, igual quedan en el orden en que pasaron. Las manuales, por la fecha de publicación.
+ */
+export function sortNews(rows) {
+  const at = (n) => new Date((n.sim_id ? n.created_at : null) ?? n.published_at ?? n.created_at ?? 0).getTime();
+  return [...(rows ?? [])].sort((a, b) => Number(!!b.featured) - Number(!!a.featured) || at(b) - at(a));
+}

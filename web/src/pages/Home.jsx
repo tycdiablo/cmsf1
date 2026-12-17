@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useBase, useRaces, useStandings, championsOf, teamIn } from '../lib/data';
+import { useBase, useRaces, useStandings, championsOf, teamIn, sortNews } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { fmtDateTime, fmtDate } from '../lib/format';
@@ -79,7 +79,7 @@ function Champions({ base }) {
 
 function LatestNews({ base }) {
   const { data } = useQuery('news:home', async () =>
-    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at, featured').eq('status', 'publicada').order('featured', { ascending: false }).order('published_at', { ascending: false }).limit(5).then(must));
+    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at, created_at, sim_id, featured').eq('status', 'publicada').order('featured', { ascending: false }).order('published_at', { ascending: false }).limit(15).then(must).then((r) => sortNews(r).slice(0, 5)));
   if (!data) return <div className="wrap section"><Loading rows={4} /></div>;
   if (!data.length) return null;
   const [lead, ...rest] = data;

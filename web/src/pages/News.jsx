@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useBase } from '../lib/data';
+import { useBase, sortNews } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { fmtDate, teamVars } from '../lib/format';
@@ -9,7 +9,7 @@ import NewsImage from '../components/NewsImage';
 export default function News() {
   const base = useBase();
   const q = useQuery('news:list', async () =>
-    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at, ai_generated').eq('status', 'publicada').order('featured', { ascending: false }).order('published_at', { ascending: false }).limit(60).then(must));
+    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at, created_at, sim_id, featured, ai_generated').eq('status', 'publicada').order('featured', { ascending: false }).order('published_at', { ascending: false }).limit(80).then(must).then((r) => sortNews(r).slice(0, 60)));
   const b = base.data;
   return (
     <>
