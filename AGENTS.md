@@ -231,6 +231,14 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   ánimo del piloto, cláusulas, desobedecer órdenes desde la cuenta del piloto, premios + TV, tope con auditoría, reclamos en la página,
   superlicencia, entrevistas previas, resumen de carrera, power ranking, autos de temporadas anteriores y liveries especiales por GP.
 
+## Cambios del 17/12/2026
+- Mig 118 (parc fermé por sesión, `parc_ferme_info`), 119 (radar con la vuelta real del líder, `in_laps`) aplicadas.
+- Motor `pit_defer_v1`: la parada en el fin de sector ya no depende de cómo se corta el avance en vivo (la carrera 91
+  quedó trabada porque el resultado recalculado no coincidía con la transmisión). `live-tick` ya no se traba si no
+  coinciden: guarda el resultado completo y avisa con `live_error`. Se usó el orden de la transmisión como oficial.
+- Mig 120: valoraciones + atributos de Little Saint James por fórmula (la IA no generó propuestas para Japón, Malasia ni
+  LSJ; Japón y Malasia siguen sin aplicar). Atributos: todos se mueven con la general + ±1 por eventos de la transmisión.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
