@@ -43,7 +43,7 @@ export function StatusStrip({ events, weather, t, isRace, lap, total, clock, out
           <div className="lt-card"><small>Viento</small><b>{w.wind_kmh} km/h <span className="wind" style={{ transform: `rotate(${w.wind_dir}deg)` }} aria-hidden="true">↑</span></b></div>
           <div className="lt-card">{/* si el radar ya ve lluvia en camino, eso manda (la probabilidad es una estimación con lo que se ve ahora) */}
             <small>{w.rain > 0 ? 'Lluvia' : outlook?.soon ? 'Radar' : w.wet > 0.1 ? 'Pista' : 'Prob. lluvia'}</small>
-            <b>{w.rain > 0 ? `${rainLevel(w.rain).icon} ${rainLevel(w.rain).label}` : outlook?.soon ? `🌧 en ~${outlook.soon.in_min} min` : w.wet > 0.1 ? trackWetness(w.wet) : `${w.rain_prob ?? 0}%`}</b></div>
+            <b>{w.rain > 0 ? `${rainLevel(w.rain).icon} ${rainLevel(w.rain).label}` : outlook?.soon ? `🌧 en ~${outlook.soon.in_min} min${outlook.soon.in_laps ? ` (${outlook.soon.in_laps} v)` : ''}` : w.wet > 0.1 ? trackWetness(w.wet) : `${w.rain_prob ?? 0}%`}</b></div>
         </>
       )}
     </div>

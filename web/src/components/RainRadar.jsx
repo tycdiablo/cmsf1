@@ -34,7 +34,9 @@ export default function RainRadar({ simId, compact = false }) {
       </div>
     );
   }
-  if (o.soon) { const lv = rainLevel(o.soon.rain); return <div className="rain-alert" role="status">📡 Radar: se viene la lluvia en ~{o.soon.in_min} min <span>({lv?.label.toLowerCase()})</span><small>· atentos a los neumáticos</small></div>; }
-  if (o.stops) return <div className="rain-alert dry" role="status">📡 Radar: para de llover en ~{o.stops.in_min} min</div>;
+  // en carrera el clima cambia por vuelta: se dice también en cuántas vueltas
+  const laps = (x) => (x?.in_laps ? ` (${x.in_laps === 1 ? 'la vuelta que viene' : `en ${x.in_laps} vueltas`})` : '');
+  if (o.soon) { const lv = rainLevel(o.soon.rain); return <div className="rain-alert" role="status">📡 Radar: se viene la lluvia en ~{o.soon.in_min} min{laps(o.soon)} <span>({lv?.label.toLowerCase()})</span><small>· atentos a los neumáticos</small></div>; }
+  if (o.stops) return <div className="rain-alert dry" role="status">📡 Radar: para de llover en ~{o.stops.in_min} min{laps(o.stops)}<small>· la pista sigue mojada un rato</small></div>;
   return null;
 }
