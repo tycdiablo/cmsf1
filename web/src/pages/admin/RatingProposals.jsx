@@ -9,7 +9,7 @@ import { useSaver } from './shared';
 
 const STATUS = { pendiente: ['Pendiente', ''], aprobada: ['Aprobada', 'ok'], rechazada: ['Rechazada', 'red'] };
 const ATTR_NAME = Object.fromEntries(ATTRS.map(([k, label]) => [k, label]));
-const KIND = { ia: 'Propuesta de la IA', bloque: 'Bloque de 3 carreras', recalculo: 'Recálculo de la temporada' };
+const KIND = { ia: 'Propuesta de la IA', bloque: 'Bloque de 3 carreras', recalculo: 'Recálculo de la temporada', ajuste: 'Ajuste de los admins' };
 
 const fmt = (n) => (n == null || Number.isNaN(Number(n)) ? '—' : Number(n).toFixed(2).replace('.', ','));
 const signed = (n) => { const v = Number(n) || 0; return (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(2).replace('.', ','); };
@@ -94,7 +94,7 @@ export default function RatingProposals() {
   if (!base.data || !q.data) return <Loading rows={4} />;
   const b = base.data;
   const review = async (p, status) => {
-    const ok = status === 'rechazada' || window.confirm(p.kind === 'recalculo'
+    const ok = status === 'rechazada' || window.confirm(p.kind === 'recalculo' || p.kind === 'ajuste'
       ? 'Se van a reemplazar las valoraciones y los atributos de todos los pilotos de la lista por los del recálculo. ¿Seguro?'
       : '¿Aplicar estas valoraciones?');
     if (!ok) return;
@@ -176,6 +176,27 @@ export default function RatingProposals() {
                               <td>{x.b1 && <span className={'tag ' + tagOf(Number(x.b1.delta))}>{signed(x.b1.delta)}</span>} <Moves block={x.b1} /></td>
                               <td>{x.b2 && <span className={'tag ' + tagOf(Number(x.b2.delta))}>{signed(x.b2.delta)}</span>} <Moves block={x.b2} /></td>
                               <td className="num"><strong>{Math.round(Number(x.final))}</strong><div className="faint">{fmt(x.final)}</div><span className={'tag ' + tagOf(diff)}>{diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : '='} vs hoy</span></td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {kind === 'ajuste' && (
+                  <div className="table-scroll">
+                    <table className="tower">
+                      <thead><tr><th scope="col">Piloto</th><th scope="col" className="num">Antes</th><th scope="col" className="num">Queda</th><th scope="col">Por qué</th></tr></thead>
+                      <tbody>
+                        {[...(p.proposals ?? [])].sort((x, y) => Number(y.final) - Number(x.final)).map((x) => {
+                          const diff = Math.round(Number(x.final)) - Number(x.now);
+                          return (
+                            <tr key={x.driver_id}>
+                              <td><strong>{nameOf(x.driver_id)}</strong><AttrDiff from={x.a_now} to={x.a_final} /></td>
+                              <td className="num">{x.now}</td>
+                              <td className="num"><strong>{Math.round(Number(x.final))}</strong> <span className={'tag ' + tagOf(diff)}>{diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : '='}</span></td>
+                              <td style={{ fontSize: '0.85rem' }}>{x.summary}</td>
                             </tr>
                           );
                         })}
