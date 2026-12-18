@@ -238,6 +238,14 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   coinciden: guarda el resultado completo y avisa con `live_error`. Se usó el orden de la transmisión como oficial.
 - Mig 120: valoraciones + atributos de Little Saint James por fórmula (la IA no generó propuestas para Japón, Malasia ni
   LSJ; Japón y Malasia siguen sin aplicar). Atributos: todos se mueven con la general + ±1 por eventos de la transmisión.
+- **Valoraciones por bloques de 3 carreras** (mig 122, interruptor `block_ratings` PRENDIDO; reemplaza la fórmula por
+  carrera y la propuesta de la IA): `private.rating_block_eval(carreras, base)` mueve cada atributo ±1 por evidencia en
+  pista (compañero, clasificación aparte, pasadas, vuelta 1, lluvia, errores, bloqueos; fallas y pinchazos no cuentan),
+  máx. 4 atributos, general = media ponderada con decimales (`drivers.rating_exact`, `rating` = redondeo) y topes por
+  nivel. Al cerrar la fecha 3, 6, 9… `after_race_hooks` crea la propuesta (`rating_proposals.kind = 'bloque'`);
+  Panel → Valoraciones la muestra con el motivo de cada cambio y un admin la aprueba (`review_rating_proposal`).
+  Botón "Calcular el último bloque" = `request_block_proposal()`. Quedó pendiente una propuesta `recalculo` de la
+  temporada 3 (bloques 1 y 2 desde la valoración de antes de la fecha 1): si se aprueba, reemplaza todo lo de la temporada.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
