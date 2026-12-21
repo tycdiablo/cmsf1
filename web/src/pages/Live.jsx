@@ -28,6 +28,7 @@ import { REPLAYABLE } from '../components/DashFeed';
 import { WeatherStrip, BestSectors, GapGraph, CompareCars, shareMapPng, lastLapGif } from '../components/Map2DExtras';
 import BossPanel from '../components/BossPanel';
 import PilotRadio from '../components/PilotRadio';
+const Previa = lazy(() => import('../components/Previa'));
 const Map3D = lazy(() => import('../components/Map3D'));
 
 // ───────────────── Reloj de transmisión. 10 por segundo alcanza: el mapa 3D suaviza solo el movimiento y el 2D tiene
@@ -382,6 +383,7 @@ function RaceLive() {
   const map2dSvg = useRef(null);
   const [gifBusy, setGifBusy] = useState(false);
   const gridIds = useMemo(() => (extra.data?.quali?.length ? extra.data.quali.map((q) => q.driver_id) : sim?.input.drivers.map((d) => d.id) ?? []), [extra.data, sim?.id]);
+  const [previaOpen, setPreviaOpen] = useState(false);
   const total = sim?.laps_total ?? 0;
 
   const highlight = useMemo(() => new Set([...follow, ...(me?.team_id ? [me.team_id] : [])]), [follow, me?.team_id]);
@@ -536,9 +538,17 @@ function RaceLive() {
           {phase === 'post' && <span className="tag">Terminada</span>}
           {phase === 'post' && <Link className="btn small" to={`/dashboard/${sim.id}?tab=destacados`}>🎬 Momentos destacados</Link>}
           {phase === 'anulada' && <span className="tag red">Anulada</span>}
+          {phase !== 'anulada' && <button type="button" className="btn small" onClick={() => setPreviaOpen(true)}>🎬 Ver previa</button>}
           {phase !== 'anulada' && <DashLink simId={sim.id} small />}
         </div>
       </header>
+
+      {previaOpen && (
+        <Suspense fallback={null}>
+          <Previa onClose={() => setPreviaOpen(false)} raceName={sim.races?.name ?? sim.input?.race?.name ?? ''} round={sim.races?.round} session={sim.session}
+            circuit={extra.data?.circuit ?? sim.input?.circuit} grid={Array.isArray(sim.input?.grid) && sim.input.grid.length ? sim.input.grid : gridIds} info={info} />
+        </Suspense>
+      )}
 
       {phase === 'anulada' && (
         <div className="wrap section"><div className="msg err">Esta simulación se anuló antes de largar. Motivo: {sim.cancel_reason}. La semilla quedó publicada en <Link to={`/verificar?sim=${sim.id}`}>Verificar</Link>.</div></div>

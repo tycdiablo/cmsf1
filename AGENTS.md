@@ -247,6 +247,15 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   Botón "Calcular el último bloque" = `request_block_proposal()`. Quedó pendiente una propuesta `recalculo` de la
   temporada 3 (bloques 1 y 2 desde la valoración de antes de la fecha 1): si se aprueba, reemplaza todo lo de la temporada.
 
+## Cambios del 21/12/2026
+- **Previa de la carrera** (`components/Previa.jsx`, botón "🎬 Ver previa" en En vivo): intro en video (`public/previa/intro.mp4`,
+  de la liga, con los sponsors de los equipos tal cual), cartel del GP con el mapa que se dibuja, el circuito con sus datos y la
+  grilla de largada (`sim.input.grid`, con sanciones) presentada piloto por piloto. Relato con voces generadas con IA en
+  `public/previa/<voz>/` (`voces.json` + `manifest.json` de cada voz; guion y nombres de archivo en `entregas/previa/guion.md`,
+  que está en .gitignore). Archivos: `apertura/bienvenida.mp3`, `gp/<slug del circuito>-titulo|intro.mp3`,
+  `grilla/presentacion(-sprint).mp3`, `grilla/posicion-NN.mp3` / `posicion-ultimo.mp3`, `pilotos/<id>(-titulo).mp3`,
+  `equipos/<id>.mp3`. Si falta un audio, la pantalla espera un rato y sigue. Primera voz: Tornello (59 audios).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
