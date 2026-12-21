@@ -1,3 +1,4 @@
+import { poll } from '../lib/poll';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -21,9 +22,7 @@ export default function SealedStrategy({ simId, driver, name = null, sprint = fa
     if (data) setPlan(data.find((x) => x.driver_id === Number(driver)) ?? null);
   }, [simId, driver]);
   useEffect(() => {
-    load();
-    const t = setInterval(load, 10000);
-    return () => clearInterval(t);
+    return poll(load, 15000);
   }, [load]);
 
   if (!plan || plan.over) return null;

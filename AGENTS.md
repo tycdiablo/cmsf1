@@ -297,6 +297,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   vigente de sus autos y `update_race_plan(p_sim, p_driver, p_stops, p_auto)` lo cambia con la orden `plan` del motor (que ahora respeta
   `set: 'used'`). `live-tick` guarda el plan sellado en `private.sim_plans` (`live_plans_pending` / `live_save_plans`).
 
+- **Consultas repetidas** (`web/src/lib/poll.js`): el 21/12 la base se saturó en plena carrera (Indianápolis) y la transmisión avanzó a
+  tirones. Lo que consulta cada tanto usa `poll()` / `pollWait()`: no encima pedidos, se frena si la base está lenta y pide menos con la
+  pestaña tapada. No usar `setInterval` para consultar la base en las páginas en vivo.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

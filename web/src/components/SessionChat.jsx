@@ -1,3 +1,4 @@
+import { poll } from '../lib/poll';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { img } from '../lib/img';
 import { Link } from 'react-router-dom';
@@ -107,9 +108,7 @@ export default function SessionChat({ raceId, session }) {
 
   useEffect(() => {
     lastId.current = 0; setMsgs([]); setSeen(0);
-    load();
-    const t = setInterval(load, 3000);
-    return () => clearInterval(t);
+    return poll(load, 5000);
   }, [load]);
 
   useEffect(() => { const el = list.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length, open]);

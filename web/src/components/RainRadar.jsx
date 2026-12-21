@@ -1,3 +1,4 @@
+import { poll } from '../lib/poll';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { rainLevel } from '../lib/weather';
@@ -13,9 +14,8 @@ export function useRainOutlook(simId) {
     if (!simId) return undefined;
     let alive = true;
     const load = () => supabase.rpc('weather_outlook', { p_sim: simId }).then(({ data }) => { if (alive) setO(data ?? null); }, () => {});
-    load();
-    const id = setInterval(load, 20000);
-    return () => { alive = false; clearInterval(id); };
+    const stop = poll(load, 20000);
+    return () => { alive = false; stop(); };
   }, [simId]);
   return o;
 }

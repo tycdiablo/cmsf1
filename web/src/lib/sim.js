@@ -1,4 +1,5 @@
 // Lectura de una transmisión: datos fijos de la simulación + lo que el servidor ya reveló.
+import { pollWait } from './poll';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { must } from './useQuery';
@@ -113,10 +114,11 @@ export function useFeed(sim) {
         for (const w of data.weather) st.weather.set(w.lap, w);
         setFeed({ laps: new Map(st.laps), events: [...st.events], weather: [...st.weather.values()].sort((a, b) => a.lap - b.lap), offset: st.offset, loaded: true });
       }
+      const took = Date.now() - t0;
       const now = Date.now() + st.offset;
       const start = new Date(sim.starts_at).getTime(), end = new Date(sim.ends_at).getTime();
       // Antes de largar se consulta poco; en vivo, cada 4 s; terminada, nunca más.
-      const wait = now > end + 60000 ? null : now < start - 60000 ? 30000 : 4000;
+      const wait = now > end + 60000 ? null : now < start - 60000 ? 30000 : pollWait(4000, took);
       if (wait) timer = setTimeout(tick, wait);
     };
     tick();
@@ -238,9 +240,10 @@ export function useLivePositions(sim, active) {
     if (!sim?.live || !active) { setPos(null); return undefined; }
     let alive = true, timer;
     const tick = async () => {
+      const t0 = Date.now();
       const { data } = await supabase.rpc('live_positions', { p_sim: sim.id });
       if (alive && data) setPos(data);
-      if (alive) timer = setTimeout(tick, 3000);
+      if (alive) timer = setTimeout(tick, pollWait(3000, Date.now() - t0));
     };
     tick();
     return () => { alive = false; clearTimeout(timer); };

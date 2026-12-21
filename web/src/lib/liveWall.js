@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { poll } from './poll';
 import { BROADCAST_DELAY_MS } from './sim';
 
 /**
@@ -9,7 +10,7 @@ import { BROADCAST_DELAY_MS } from './sim';
  * el que empezó el sector y el valor con el que termina. Así se mueve todo el tiempo y coincide con lo que se ve.
  * Devuelve { cars, at(driverId) → { battery, brakes, wear_pct, ers, pace }, t }.
  */
-export function useLiveWall(sim, enabled, { offset = 0, everyMs = 2500 } = {}) {
+export function useLiveWall(sim, enabled, { offset = 0, everyMs = 4000 } = {}) {
   const [cars, setCars] = useState(null);
   const hist = useRef(new Map());
   const [now, setNow] = useState(() => Date.now());
@@ -30,11 +31,10 @@ export function useLiveWall(sim, enabled, { offset = 0, everyMs = 2500 } = {}) {
       }
       setCars(data ?? []);
     };
-    load();
-    const t = setInterval(load, everyMs);
-    const h = () => load();
+    const stop = poll(load, everyMs);
+    const h = () => stop.now();
     window.addEventListener('cmsf1-boss-refresh', h);
-    return () => { alive = false; clearInterval(t); window.removeEventListener('cmsf1-boss-refresh', h); };
+    return () => { alive = false; stop(); window.removeEventListener('cmsf1-boss-refresh', h); };
   }, [sim?.id, enabled, everyMs]);
   // Reloj propio (4 veces por segundo) para que los números se muevan solos
   useEffect(() => {
