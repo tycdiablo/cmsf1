@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { img } from '../lib/img';
 import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
@@ -132,7 +133,7 @@ export default function TeamDetail() {
         {q.data?.sponsors.length > 0 && (
           <div className="sponsor-row stagger" style={{ marginTop: 40 }} aria-label="Sponsors">
             {q.data.sponsors.map((s, i) => {
-              const inner = s.logo_url ? <img src={s.logo_url} alt={s.name} /> : <span className="name">{s.name}</span>;
+              const inner = s.logo_url ? <img src={img(s.logo_url, 400)} alt={s.name} /> : <span className="name">{s.name}</span>;
               return (
                 <span key={s.id} className="reveal" style={{ '--i': i }}>
                   {s.url ? <a href={s.url} target="_blank" rel="noreferrer noopener">{inner}</a> : inner}
@@ -146,12 +147,12 @@ export default function TeamDetail() {
           <h2 id="look" className="display h2" style={{ marginBottom: 12 }}>Auto, cascos y traje</h2>
           <div className="grid three">
             <figure className="reveal" style={{ margin: 0 }}>
-              {team.livery_url ? <img src={team.livery_url} alt={`Livery de ${team.name}`} /> : <div className="slot">Livery del auto<br />(pendiente)</div>}
+              {team.livery_url ? <img src={img(team.livery_url, 1600)} alt={`Livery de ${team.name}`} /> : <div className="slot">Livery del auto<br />(pendiente)</div>}
               <figcaption className="faint" style={{ marginTop: 6 }}>Livery</figcaption>
             </figure>
             {team.suit_url && (
               <figure className="reveal" style={{ margin: 0 }}>
-                <img src={team.suit_url} alt={`Traje de ${team.name}`} />
+                <img src={img(team.suit_url, 1000)} alt={`Traje de ${team.name}`} />
                 <figcaption className="faint" style={{ marginTop: 6 }}>Traje</figcaption>
               </figure>
             )}
@@ -162,7 +163,7 @@ export default function TeamDetail() {
           {drivers.some((d) => d.helmet_url) && (
             <div className="grid three" style={{ marginTop: 16 }}>
               {drivers.filter((d) => d.helmet_url).map((d) => (
-                <figure key={d.id} className="reveal" style={{ margin: 0 }}><img src={d.helmet_url} alt={`Casco de ${d.name}`} /><figcaption className="faint">Casco de {d.name}</figcaption></figure>
+                <figure key={d.id} className="reveal" style={{ margin: 0 }}><img src={img(d.helmet_url, 800)} alt={`Casco de ${d.name}`} /><figcaption className="faint">Casco de {d.name}</figcaption></figure>
               ))}
             </div>
           )}
@@ -174,7 +175,7 @@ export default function TeamDetail() {
             <div className="gallery">
               {q.data.photos.map((p) => (
                 <button key={p.id} onClick={() => setZoom(p)} aria-label={`Ampliar foto${p.caption ? `: ${p.caption}` : ''}`}>
-                  <img src={p.url} alt={p.caption ?? ''} loading="lazy" />
+                  <img src={img(p.url, 900)} alt={p.caption ?? ''} loading="lazy" />
                 </button>
               ))}
             </div>
@@ -214,7 +215,7 @@ export default function TeamDetail() {
         <div className="lightbox" role="dialog" aria-modal="true" aria-label="Foto ampliada" onClick={() => setZoom(null)} onKeyDown={(e) => e.key === 'Escape' && setZoom(null)}>
           <button className="icon-btn close" autoFocus onClick={() => setZoom(null)}>Cerrar</button>
           <figure style={{ margin: 0 }}>
-            <img src={zoom.url} alt={zoom.caption ?? ''} />
+            <img src={img(zoom.url, 2000)} alt={zoom.caption ?? ''} />
             {zoom.caption && <figcaption style={{ color: '#ddd', marginTop: 8 }}>{zoom.caption}</figcaption>}
           </figure>
         </div>

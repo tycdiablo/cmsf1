@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { img } from '../lib/img';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -247,7 +248,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
   // Equipos de la liga para los HUD (colores y logos)
   useEffect(() => {
     const teams = new Map();
-    for (const d of Object.values(info ?? {})) if (d?.team?.id != null) teams.set(String(d.team.id), { id: String(d.team.id), name: d.team.name ?? '', color: d.team.color_primary ?? d.color, logo: d.team.logo_url ?? null });
+    for (const d of Object.values(info ?? {})) if (d?.team?.id != null) teams.set(String(d.team.id), { id: String(d.team.id), name: d.team.name ?? '', color: d.team.color_primary ?? d.color, logo: img(d.team.logo_url, 160) ?? null });
     registerHudTeams([...teams.values()]);
   }, [info]);
   useEffect(() => { hudAudio.setMuted(!sound); }, [sound]);

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { img } from '../lib/img';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useQuery, must } from '../lib/useQuery';
@@ -119,7 +120,7 @@ export default function SocialPost({ post, team, session, me, liked, saved, onCh
         if (file.size > 50 * 1024 * 1024) throw new Error('Cada archivo puede pesar hasta 50 MB.');
         const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '');
         const path = `${post.team_id}/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`;
-        const { error } = await supabase.storage.from('social-media').upload(path, file, { contentType: file.type, upsert: false });
+        const { error } = await supabase.storage.from('social-media').upload(path, file, { cacheControl: '31536000', contentType: file.type, upsert: false });
         if (error) throw error;
         uploaded.push(path);
       }
@@ -165,7 +166,7 @@ export default function SocialPost({ post, team, session, me, liked, saved, onCh
             <div className="social-edit-thumbs" aria-label="Archivos actuales">
               {keep.map((p) => (
                 <figure key={p}>
-                  {kindOfPath(p) === 'video' ? <video src={pubUrl(p)} muted preload="metadata" /> : <img src={pubUrl(p)} alt="" loading="lazy" />}
+                  {kindOfPath(p) === 'video' ? <video src={pubUrl(p)} muted preload="metadata" /> : <img src={img(pubUrl(p), 480)} alt="" loading="lazy" />}
                   <button type="button" className="social-edit-x" onClick={() => setKeep(keep.filter((x) => x !== p))} aria-label="Quitar archivo">×</button>
                 </figure>
               ))}
@@ -188,7 +189,7 @@ export default function SocialPost({ post, team, session, me, liked, saved, onCh
             <div className="social-post-media social-carousel">
               {kindOfPath(paths[cur]) === 'video'
                 ? <video key={paths[cur]} src={pubUrl(paths[cur])} controls playsInline preload="metadata" aria-label={`Video de ${team?.name ?? 'equipo'}`} />
-                : <img key={paths[cur]} src={pubUrl(paths[cur])} alt={post.body ? `Imagen del posteo: ${post.body.slice(0, 140)}` : `Imagen publicada por ${team?.name ?? 'equipo'}`} loading="lazy" />}
+                : <img key={paths[cur]} src={img(pubUrl(paths[cur]), 1400)} alt={post.body ? `Imagen del posteo: ${post.body.slice(0, 140)}` : `Imagen publicada por ${team?.name ?? 'equipo'}`} loading="lazy" />}
               {paths.length > 1 && (
                 <>
                   <button type="button" className="social-car-btn prev" onClick={() => setIdx((cur - 1 + paths.length) % paths.length)} aria-label="Foto anterior">‹</button>

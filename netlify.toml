@@ -9,6 +9,11 @@
   VITE_SUPABASE_URL = "https://ksbhhczhjxorextqynjc.supabase.co"
   VITE_SUPABASE_KEY = "sb_publishable_RgHF1O1bF8y4jCyQ1-Yvng_pUOAS5P_"
 
+# Imágenes de Supabase Storage por el CDN de imágenes de Netlify (web/src/lib/img.js): las achica y las guarda,
+# así no se gasta la transferencia del plan gratis de Supabase.
+[images]
+  remote_images = ["https://ksbhhczhjxorextqynjc\\.supabase\\.co/storage/v1/object/public/.*"]
+
 [[headers]]
   for = "/assets/*"
   [headers.values]

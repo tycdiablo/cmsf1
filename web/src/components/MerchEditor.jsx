@@ -42,7 +42,7 @@ export default function MerchEditor({ teamId }) {
   const upload = async (file, kind) => {
     const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
     const path = `${folder}/${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const { error } = await supabase.storage.from('merch').upload(path, file, { contentType: file.type, upsert: false });
+    const { error } = await supabase.storage.from('merch').upload(path, file, { cacheControl: '31536000', contentType: file.type, upsert: false });
     if (error) throw error;
     return path;
   };

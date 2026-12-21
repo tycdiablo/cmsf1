@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { img } from '../lib/img';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -24,7 +25,7 @@ async function shrink(file, max, { square = false, type = 'image/jpeg', quality 
 
 async function uploadChat(uid, blob, ext, contentType) {
   const path = `${uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from('chat').upload(path, blob, { contentType, upsert: false });
+  const { error } = await supabase.storage.from('chat').upload(path, blob, { cacheControl: '31536000', contentType, upsert: false });
   if (error) throw error;
   return supabase.storage.from('chat').getPublicUrl(path).data.publicUrl;
 }
@@ -35,8 +36,8 @@ function Bubble({ m, mine, canDelete, onDelete }) {
       <div className="chat-meta"><strong>{m.user_name}</strong><span className="faint"> · {hhmm(m.created_at)}</span>
         {canDelete && <button className="chat-del" onClick={() => onDelete(m)} aria-label="Borrar mensaje">×</button>}</div>
       {m.kind === 'texto' && <p>{m.body}</p>}
-      {m.kind === 'imagen' && <a href={m.media_url} target="_blank" rel="noreferrer"><img className="chat-img" src={m.media_url} alt="Foto del chat" loading="lazy" /></a>}
-      {m.kind === 'sticker' && <img className="chat-sticker" src={m.media_url} alt="Sticker" loading="lazy" />}
+      {m.kind === 'imagen' && <a href={m.media_url} target="_blank" rel="noreferrer"><img className="chat-img" src={img(m.media_url, 800)} alt="Foto del chat" loading="lazy" /></a>}
+      {m.kind === 'sticker' && <img className="chat-sticker" src={img(m.media_url, 320)} alt="Sticker" loading="lazy" />}
       {m.kind === 'audio' && <audio controls preload="none" src={m.media_url} />}
       {m.kind !== 'texto' && m.body && <p>{m.body}</p>}
     </li>

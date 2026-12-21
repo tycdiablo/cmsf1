@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { img } from '../lib/img';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -81,7 +82,7 @@ export default function Merch() {
                   <li key={it.id}>
                     <button type="button" className={'merch-card' + (cur?.id === it.id ? ' on' : '')} aria-pressed={cur?.id === it.id} onClick={() => setSel(it.id)}>
                       <span className="merch-swatch big" style={{ background: `linear-gradient(135deg, ${it.color1} 62%, ${it.color2} 62%)` }} aria-hidden="true">
-                        {t?.logo_url && <img src={t.logo_url} alt="" loading="lazy" />}
+                        {t?.logo_url && <img src={img(t.logo_url, 160)} alt="" loading="lazy" />}
                       </span>
                       <span className="merch-card-txt"><strong>{it.name}</strong><small className="faint">{MERCH_KINDS[it.kind]?.label} · {t?.name ?? "CM'S F1"}</small><small>♥ {it.want_count}{it.price != null ? ` · ${money(it.price)}` : ''}</small></span>
                     </button>

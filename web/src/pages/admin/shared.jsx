@@ -25,7 +25,7 @@ export function useSaver() {
 export async function upload(file, folder) {
   const ext = file.name.split('.').pop().toLowerCase();
   const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from('media').upload(path, file, { upsert: false, contentType: file.type });
+  const { error } = await supabase.storage.from('media').upload(path, file, { cacheControl: '31536000', upsert: false, contentType: file.type });
   if (error) throw error;
   return supabase.storage.from('media').getPublicUrl(path).data.publicUrl;
 }

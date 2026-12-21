@@ -1,4 +1,5 @@
 import NewsImage from '../components/NewsImage';
+import { img } from '../lib/img';
 import { Link, useParams } from 'react-router-dom';
 import { useBase } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
@@ -29,7 +30,7 @@ export default function NewsDetail() {
       <div className="body prose">{paragraphs(n.body).map((p, i) => <p key={i}>{p}</p>)}</div>
       {(n.images ?? []).filter((u) => u !== n.image_url).length > 0 && (
         <div className="news-gallery" aria-label="Más imágenes de la nota">
-          {n.images.filter((u) => u !== n.image_url).map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="" loading="lazy" /></a>)}
+          {n.images.filter((u) => u !== n.image_url).map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={img(u, 1200)} alt="" loading="lazy" /></a>)}
         </div>
       )}
       {n.ai_generated && <p className="ai-note">Redactada con IA y revisada por los admins antes de publicarse.</p>}

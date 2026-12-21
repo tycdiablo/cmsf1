@@ -48,7 +48,7 @@ function Composer({ me, teams, fixedTeam, onPosted }) {
       for (const file of files) {
         const ext = file.name.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '');
         const path = `${teamId}/${Date.now()}-${Math.random().toString(36).slice(2, 9)}.${ext}`;
-        const { error } = await supabase.storage.from('social-media').upload(path, file, { contentType: file.type, upsert: false });
+        const { error } = await supabase.storage.from('social-media').upload(path, file, { cacheControl: '31536000', contentType: file.type, upsert: false });
         if (error) throw error;
         uploaded.push(path);
       }

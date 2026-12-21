@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { img } from '../lib/img';
 import { teamVars } from '../lib/format';
 
 export function Loading({ rows = 4 }) {
@@ -44,7 +45,7 @@ export function LogoPlate({ team, small }) {
   const ini = team.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase();
   return (
     <span className={'logo-plate' + (small ? ' sm' : '')}>
-      {team.logo_url ? <img src={team.logo_url} alt={`Logo de ${team.name}`} /> : <span className="ini" aria-hidden="true">{ini}</span>}
+      {team.logo_url ? <img src={img(team.logo_url, 160)} alt={`Logo de ${team.name}`} /> : <span className="ini" aria-hidden="true">{ini}</span>}
     </span>
   );
 }

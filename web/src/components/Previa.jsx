@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { img } from '../lib/img';
 import { trackFor } from '../lib/track';
 import { previaCtx, unlockPreviaAudio } from '../lib/previaAudio';
 
@@ -241,11 +242,11 @@ export default function Previa({ onClose: close, raceName, round, session, circu
             {cur ? (
               <>
                 <div className="previa-pos">{shown === 0 ? 'POLE' : `P${shown + 1}`}</div>
-                {cur.photo ? <img src={cur.photo} alt="" className="previa-photo" /> : <div className="previa-photo empty">{cur.num}</div>}
+                {cur.photo ? <img src={img(cur.photo, 900)} alt="" className="previa-photo" /> : <div className="previa-photo empty">{cur.num}</div>}
                 <div className="previa-who">
                   <div className="previa-num">{cur.num}</div>
                   <div className="previa-name">{cur.name}</div>
-                  <div className="previa-team">{cur.team?.logo_url ? <img src={cur.team.logo_url} alt="" /> : null}{cur.team?.name}</div>
+                  <div className="previa-team">{cur.team?.logo_url ? <img src={img(cur.team.logo_url, 160)} alt="" /> : null}{cur.team?.name}</div>
                 </div>
               </>
             ) : <div className="previa-wait">{sprint ? 'Grilla de la sprint' : 'Grilla de largada'}</div>}

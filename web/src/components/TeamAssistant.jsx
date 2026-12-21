@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { img } from '../lib/img';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { useQuery, must, invalidate } from '../lib/useQuery';
@@ -7,7 +8,7 @@ import { ai } from '../lib/ai';
 async function uploadTeamPhoto(slug, file) {
   const ext = file.name.split('.').pop().toLowerCase();
   const path = `teams/${slug}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from('media').upload(path, file, { contentType: file.type });
+  const { error } = await supabase.storage.from('media').upload(path, file, { cacheControl: '31536000', contentType: file.type });
   if (error) throw error;
   return supabase.storage.from('media').getPublicUrl(path).data.publicUrl;
 }
@@ -46,7 +47,7 @@ export default function TeamAssistant({ team }) {
         <div className="gallery">
           {(photos.data ?? []).map((p) => (
             <div key={p.id} style={{ position: 'relative' }}>
-              <img src={p.url} alt={p.caption ?? ''} style={{ aspectRatio: '4/3', objectFit: 'cover' }} loading="lazy" />
+              <img src={img(p.url, 800)} alt={p.caption ?? ''} style={{ aspectRatio: '4/3', objectFit: 'cover' }} loading="lazy" />
               <button className="btn small dark" style={{ position: 'absolute', top: 6, right: 6 }} onClick={() => del(p)}>Borrar</button>
             </div>
           ))}

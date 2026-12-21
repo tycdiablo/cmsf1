@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { img } from './img';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { CAR_LEN } from './physics';
@@ -106,7 +107,7 @@ const texCache = new Map();
 export function liveryTexture(url) {
   if (!url) return null;
   if (!texCache.has(url)) {
-    const t = new THREE.TextureLoader().load(url);
+    const t = new THREE.TextureLoader().load(img(url));
     t.flipY = false; // misma convención que las coordenadas del modelo (glTF)
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
