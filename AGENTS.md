@@ -255,6 +255,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   que está en .gitignore). Archivos: `apertura/bienvenida.mp3`, `gp/<slug del circuito>-titulo|intro.mp3`,
   `grilla/presentacion(-sprint).mp3`, `grilla/posicion-NN.mp3` / `posicion-ultimo.mp3`, `pilotos/<id>(-titulo).mp3`,
   `equipos/<id>.mp3`. Si falta un audio, la pantalla espera un rato y sigue. Primera voz: Tornello (59 audios).
+  Música de fondo desde el cartel del GP (`public/previa/musica.mp3`, tema oficial de la F1 a pedido del usuario; tiene
+  derechos: si hay reclamo, reemplazar ese archivo). Baja cuando habla el relator y se apaga al cerrar.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

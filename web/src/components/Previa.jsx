@@ -35,7 +35,7 @@ function useManifest() {
   return voices;
 }
 
-export default function Previa({ onClose, raceName, round, session, circuit, grid, info }) {
+export default function Previa({ onClose: close, raceName, round, session, circuit, grid, info }) {
   const voices = useManifest();
   const [voiceId, setVoiceId] = useState(() => { try { return localStorage.getItem('cmsf1-previa-voz') || ''; } catch { return ''; } });
   const voice = voices?.find((v) => v.id === voiceId) ?? voices?.[0] ?? null;
@@ -43,12 +43,29 @@ export default function Previa({ onClose, raceName, round, session, circuit, gri
   const [shown, setShown] = useState(-1); // índice de la grilla que se está presentando
   const [skipKey, setSkipKey] = useState(0);
   const audioRef = useRef(null);
+  const musicRef = useRef(null);
+  const fadeRef = useRef(null);
   const ctrl = useRef(null);
   const sprint = session === 'sprint';
   const track = useMemo(() => trackFor(circuit), [circuit]);
   const slug = circuit?.slug ?? '';
 
   const has = (p) => !!voice?.files.has(p);
+
+  // Música de fondo: arranca con el cartel del GP, baja cuando habla el relator y se apaga suave al cerrar.
+  const MUSIC_VOL = 0.42, MUSIC_UNDER = 0.14;
+  const fadeMusic = (to, ms = 500, then) => {
+    const m = musicRef.current;
+    if (!m) return;
+    clearInterval(fadeRef.current);
+    const from = m.volume, steps = Math.max(1, Math.round(ms / 40));
+    let i = 0;
+    fadeRef.current = setInterval(() => {
+      i += 1;
+      m.volume = Math.max(0, Math.min(1, from + ((to - from) * i) / steps));
+      if (i >= steps) { clearInterval(fadeRef.current); then?.(); }
+    }, 40);
+  };
   const url = (p) => `${BASE}/${voice.id}/${p}`;
 
   // Reproduce una lista de audios uno detrás del otro; los que no existen esperan `gap` ms.
@@ -56,6 +73,7 @@ export default function Previa({ onClose, raceName, round, session, circuit, gri
     for (const p of paths) {
       if (sig.aborted) return;
       if (!p || !voice || !has(p)) { await sleep(gap, sig); continue; }
+      fadeMusic(MUSIC_UNDER, 250);
       await new Promise((res) => {
         const a = audioRef.current;
         const done = () => { a.onended = null; a.onerror = null; res(); };
@@ -64,6 +82,7 @@ export default function Previa({ onClose, raceName, round, session, circuit, gri
         a.play().catch(done);
         sig.addEventListener('abort', () => { a.pause(); done(); });
       });
+      fadeMusic(MUSIC_VOL, 600);
     }
   };
 
@@ -107,18 +126,29 @@ export default function Previa({ onClose, raceName, round, session, circuit, gri
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, voices, voice?.id, skipKey]);
 
-  useEffect(() => () => { ctrl.current?.abort(); audioRef.current?.pause(); }, []);
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    const m = musicRef.current;
+    if (!m || stage === 'intro' || !m.paused) return;
+    m.volume = 0;
+    m.play().then(() => fadeMusic(MUSIC_VOL, 1500)).catch(() => { /* el navegador no dejó reproducir */ });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage]);
+
+  useEffect(() => () => { ctrl.current?.abort(); audioRef.current?.pause(); clearInterval(fadeRef.current); musicRef.current?.pause(); }, []);
 
   const next = () => {
     ctrl.current?.abort(); audioRef.current?.pause();
     setStage((s) => (s === 'intro' ? 'titulo' : s === 'titulo' ? 'circuito' : s === 'circuito' ? 'grilla' : 'fin'));
     setSkipKey((k) => k + 1);
   };
+  const onClose = () => { ctrl.current?.abort(); audioRef.current?.pause(); if (musicRef.current && !musicRef.current.paused) fadeMusic(0, 350, close); else close(); };
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') closeRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const pickVoice = (id) => { setVoiceId(id); try { localStorage.setItem('cmsf1-previa-voz', id); } catch { /* sin almacenamiento */ } };
 
   const cur = shown >= 0 ? info[grid[shown]] : null;
@@ -127,6 +157,7 @@ export default function Previa({ onClose, raceName, round, session, circuit, gri
   return (
     <div className="previa" role="dialog" aria-label="Previa de la carrera">
       <audio ref={audioRef} preload="auto" />
+      <audio ref={musicRef} src={`${BASE}/musica.mp3`} preload="auto" loop />
       <div className="previa-bar">
         <span className="previa-step">{{ intro: 'Intro', titulo: 'Gran Premio', circuito: 'El circuito', grilla: 'Grilla de largada', fin: 'Previa' }[stage]}</span>
         {voices?.length > 1 && (
