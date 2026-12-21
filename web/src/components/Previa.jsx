@@ -210,7 +210,7 @@ export default function Previa({ onClose: close, raceName, round, session, circu
       </div>
 
       {stage === 'intro' && (
-        <video className="previa-video" src={`${BASE}/intro.mp4`} autoPlay playsInline onEnded={next} onError={next} />
+        <video className="previa-video" src={`${BASE}/intro.mp4?v=2`} autoPlay playsInline onEnded={next} onError={next} />
       )}
 
       {(stage === 'titulo' || stage === 'circuito') && (
