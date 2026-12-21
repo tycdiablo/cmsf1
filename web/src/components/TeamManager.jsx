@@ -75,7 +75,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
       supabase.from('part_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('id', { ascending: false }).then(must).catch(() => []),
       supabase.from('season_entries').select('driver_id').eq('season_id', season.id).eq('team_id', teamId).then(must),
       supabase.from('races').select('id, name, round, starts_at, status, laps, circuit_id, used_tyre_life, sprint').eq('season_id', season.id).order('round').then(must),
-      supabase.from('settings').select('race_distance_pct, parc_ferme_hours, pu_limit, pu_grid_penalty, pu_unit_price').single().then(must),
+      supabase.from('settings').select('race_distance_pct, parc_ferme_hours, pu_limit, pu_grid_penalty, pu_unit_price, chassis_part_price').single().then(must),
       supabase.from('repair_reports').select('*').eq('season_id', season.id).eq('team_id', teamId).order('created_at', { ascending: false }).limit(20).then(must).catch(() => []),
       supabase.from('team_engines').select('price_paid, assigned_at, engines(name, durability)').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
       supabase.from('team_finances').select('pu_used').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
@@ -85,6 +85,8 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     const puRepairs = await supabase.from('repair_reports').select('driver_id, pu_part, race_id, status').eq('season_id', season.id).eq('team_id', teamId).not('pu_part', 'is', null).then(must).catch(() => []);
     // Componentes de la unidad de potencia de cada auto (desgaste e historial de cambios)
     const pu = await supabase.from('pu_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('fitted_at').then(must).catch(() => []);
+    // Piezas del chasis y la aerodinámica de cada auto (desgaste e historial)
+    const ch = await supabase.from('chassis_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('fitted_at').then(must).catch(() => []);
     const next = races.find((r) => r.status !== 'terminada');
     const [sessions, setups, plans, strategies, tyres, alloc, myChoice, raceSims] = next ? await Promise.all([
       supabase.from('race_sessions').select('session, starts_at').eq('race_id', next.id).then(must),
@@ -100,7 +102,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     // Cada estrategia se bloquea cuando se arma su sesión (la de la sprint no bloquea la de la carrera)
     const stratLocked = raceSims.some((x) => x.session === 'carrera');
     const sprintLocked = raceSims.some((x) => x.session === 'sprint');
-    return { pu, puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, myChoice, races, stratLocked, sprintLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
+    return { pu, ch, puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, myChoice, races, stratLocked, sprintLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
   }, [teamId, season.id]);
 
   const call = async (fn, ok) => {
@@ -155,7 +157,9 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
         )}
 
         {section === 'motor' && <PuWear mode="resumen" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} wearOn={f('pu_wear')} />}
+        {section === 'motor' && <ChassisWear mode="resumen" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} wearOn={f('chassis_wear')} />}
         {section === 'desgaste' && <PuWear mode="detalle" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} wearOn={f('pu_wear')} />}
+        {section === 'desgaste' && <ChassisWear mode="detalle" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} wearOn={f('chassis_wear')} />}
         {show('motor') && <PowerUnitBlock d={d} raceNames={d.raceNames} drivers={drivers} />}
         {show('desarrollo') && f('parts') && <PartsBlock d={d} canMake={canMake} cat={cat} busy={busy} parcActive={parcActive} call={call} drivers={drivers} />}
 
@@ -237,7 +241,7 @@ function PuWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
     for (const x of drivers) for (const [part] of PU_PARTS) { const u = cur(x.id, part); if (u && Number(u.wear) >= 60) todo.push({ x, part, w: Number(u.wear) }); }
     todo.sort((a, b) => b.w - a.w);
     return (
-      <Block title="Qué hay que cambiar en el motor" hint={`Cada componente de la unidad de potencia se gasta en cada sesión que el auto sale a pista. Desde el 60 % ${wearOn ? 'rompe más seguido en carrera (al 100 %, el doble)' : 'conviene cambiarlo (cuando se active el desgaste en la simulación, va a romper más seguido)'}. Al cambiarlo comprás uno nuevo ($ ${(price / 1e6).toLocaleString('es-AR')} M) y cuenta para el límite de ${lim} por auto. El detalle de cada pieza y el historial están en la pestaña «Desgaste del motor».`}>
+      <Block title="Qué hay que cambiar en el motor" hint={`Cada componente de la unidad de potencia se gasta en cada sesión que el auto sale a pista. Desde el 60 % ${wearOn ? 'rompe más seguido en carrera (al 100 %, el doble)' : 'conviene cambiarlo (cuando se active el desgaste en la simulación, va a romper más seguido)'}. Al cambiarlo comprás uno nuevo ($ ${(price / 1e6).toLocaleString('es-AR')} M) y cuenta para el límite de ${lim} por auto. El detalle de cada pieza y el historial están en la pestaña «Desgaste».`}>
         {todo.length ? (
           <ul className="toggles">
             {todo.map(({ x, part, w }) => {
@@ -330,6 +334,161 @@ function PuWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
   );
 }
 
+// ───────────── Desgaste del chasis y la aerodinámica (chassis_units)
+// Misma cuenta que private.chassis_loss: desde el 40 % se pierde rendimiento, al 100 % lo de la tabla (tope 1,5×)
+const CH_PARTS = [
+  ['alerón delantero', 'Alerón delantero', 'Da carga adelante y ordena el aire para el resto del auto. Además de gastarse, cada toque en carrera le suma 15 %.', { downforce: 3, grip: 1 }],
+  ['alerón trasero', 'Alerón trasero', 'Da carga atrás: estabilidad en curvas rápidas y en las frenadas.', { downforce: 3 }],
+  ['piso', 'Piso', 'Genera la mayor parte de la carga del auto. Es la pieza que más se gasta (roza con los pianos).', { downforce: 4, grip: 1 }],
+  ['difusor', 'Difusor', 'Saca el aire de abajo del auto y ayuda al piso a pegarse al suelo.', { downforce: 2, grip: 1 }],
+  ['suspensión delantera', 'Suspensión delantera', 'Mantiene las gomas apoyadas: gastada, el auto agarra menos y gasta más gomas.', { grip: 2, tyre_wear: 2 }],
+  ['suspensión trasera', 'Suspensión trasera', 'Lo mismo atrás: tracción a la salida de las curvas y cuidado de las gomas.', { grip: 2, tyre_wear: 2 }]];
+const CH_F = { piso: 1.1, difusor: 0.9, 'suspensión delantera': 0.8, 'suspensión trasera': 0.8 };
+const CH_ORIGIN = { original: 'Nueva para todos (arranque del sistema)', reparacion: 'Arreglada en un informe de reparación', mejora: 'Mejora de I+D instalada', cambio: 'Cambio pedido por el equipo' };
+const ATTR_ES = { downforce: 'carga', grip: 'agarre', tyre_wear: 'cuidado de gomas' };
+function chState(w) {
+  if (w >= 100) return ['Destruida', 'red', 'Está perdiendo todo lo que puede perder y un poco más.'];
+  if (w >= 70) return ['Cambiar ya', 'red', 'Ya le saca bastante rendimiento al auto.'];
+  if (w >= 40) return ['Perdiendo rendimiento', '', 'Desde el 40 % el auto empieza a andar menos.'];
+  return ['Bien', 'ok', 'No le saca nada al auto.'];
+}
+function chLoss(units) {
+  const out = {};
+  for (const u of units) {
+    const k = Math.min(1.5, Math.max(0, (Number(u.wear) - 40) / 60));
+    if (!k) continue;
+    const eff = CH_PARTS.find((x) => x[0] === u.part)?.[3] ?? {};
+    for (const [a, v] of Object.entries(eff)) out[a] = (out[a] ?? 0) + v * k;
+  }
+  return out;
+}
+const lossText = (l) => Object.entries(l).filter(([, v]) => v >= 0.05).map(([a, v]) => `−${v.toLocaleString('es-AR', { maximumFractionDigits: 1 })} de ${ATTR_ES[a] ?? a}`).join(', ');
+
+function ChassisWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
+  const price = Number(d.settings?.chassis_part_price ?? 600000);
+  const ch = d.ch ?? [];
+  const cur = (drv, part) => ch.find((u) => u.driver_id === drv && u.part === part && u.status === 'en_uso');
+  const who = (id) => drivers.find((x) => x.id === id)?.name ?? 'otro piloto';
+  const label = (part) => CH_PARTS.find((x) => x[0] === part)?.[1] ?? part;
+  const raceName = (id) => d.races?.find((r) => r.id === id)?.name;
+  const perWeekend = (part) => 14.5 * (CH_F[part] ?? 1); // carrera 10 + clasificación 1,5 + 3 prácticas
+  const priceTxt = `$ ${(price / 1e6).toLocaleString('es-AR')} M`;
+  const replace = (drv, part) => {
+    if (!window.confirm(`¿Poner un ${label(part).toLowerCase()} nuevo en el auto de ${who(drv)}?\n\nCuesta ${priceTxt}, arranca con 0 % de desgaste y no tiene límite ni sanción.`)) return;
+    call(() => supabase.rpc('chassis_replace', { p_driver: drv, p_part: part }), `${label(part)} nuevo en el auto de ${who(drv)}.`);
+  };
+  const btn = (drv, part) => (
+    <button type="button" className="btn small" disabled={busy || parcActive} onClick={() => replace(drv, part)}
+      title={parcActive ? 'En parc fermé no se puede cambiar nada' : undefined}>Cambiar · {priceTxt}</button>
+  );
+  const bar = (w) => (
+    <span className="bar" style={{ width: 110, display: 'inline-block', verticalAlign: 'middle' }} aria-label={`Desgaste ${Math.round(w)} %`}>
+      <i style={{ width: `${Math.min(100, w)}%`, background: w >= 70 ? 'var(--red)' : w >= 40 ? '#f2b84b' : 'var(--ok, #3ad37c)' }} />
+    </span>
+  );
+  if (!ch.length) {
+    return mode === 'resumen' ? null : <Block title="Desgaste del chasis y la aerodinámica" hint=""><p className="muted" style={{ margin: 0 }}>Todavía no hay datos de desgaste del chasis para esta temporada.</p></Block>;
+  }
+
+  if (mode === 'resumen') {
+    const todo = [];
+    for (const x of drivers) for (const [part] of CH_PARTS) { const u = cur(x.id, part); if (u && Number(u.wear) >= 40) todo.push({ x, part, u, w: Number(u.wear) }); }
+    todo.sort((a, b) => b.w - a.w);
+    return (
+      <Block title="Qué hay que cambiar en el chasis y la aerodinámica" hint={`Alerones, piso, difusor y suspensiones se gastan en cada sesión y con cada toque. No se rompen: desde el 40 % el auto de ese piloto ${wearOn ? 'pierde carga, agarre o cuidado de gomas' : 'perdería rendimiento (ahora está apagado)'}. Cambiar una pieza cuesta ${priceTxt}, sin límite ni sanción. El detalle está en la pestaña «Desgaste».`}>
+        {todo.length ? (
+          <ul className="toggles">
+            {todo.map(({ x, part, u, w }) => {
+              const [st, cls] = chState(w);
+              const l = lossText(chLoss([u]));
+              return (
+                <li key={`${x.id}-${part}`}>
+                  <span><strong>{label(part)}</strong> · auto de {x.name} {bar(w)} <small className="faint">{Math.round(w)} %</small> <span className={'tag ' + cls}>{st}</span>
+                    {l && <small className="faint" style={{ display: 'block' }}>Le está sacando {l} al auto.</small>}</span>
+                  {btn(x.id, part)}
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="muted" style={{ margin: 0 }}>Nada para cambiar por ahora: todas las piezas están por debajo del 40 % de desgaste.</p>}
+      </Block>
+    );
+  }
+
+  const history = [...ch].filter((u) => u.origin !== 'original' || u.status !== 'en_uso' || Number(u.wear) > 0)
+    .sort((a, b) => new Date(b.fitted_at) - new Date(a.fitted_at));
+  return (
+    <>
+      <Block title="Cómo funciona el desgaste del chasis y la aerodinámica" hint="">
+        <ul style={{ margin: 0, paddingLeft: '1.2em', lineHeight: 1.6 }}>
+          <li><strong>Cada auto tiene 6 piezas que se gastan:</strong> alerón delantero, alerón trasero, piso, difusor, suspensión delantera y suspensión trasera.</li>
+          <li><strong>Se gastan cada vez que el auto sale a pista:</strong> una carrera gasta 10 %, una sprint 3,5 %, una clasificación 1,5 % y una práctica 1 %. El piso se gasta un 10 % más; el difusor un 10 % menos y las suspensiones un 20 % menos. Cada toque en carrera le suma 15 % al alerón delantero.</li>
+          <li><strong>No se rompen, pero el auto anda menos:</strong> hasta el 40 % no pasa nada. Desde ahí el auto de ese piloto va perdiendo carga, agarre o cuidado de gomas (según la pieza), y al 100 % pierde lo máximo. {wearOn ? '' : 'Por ahora está apagado: no le saca rendimiento a nadie.'}</li>
+          <li><strong>Para cambiar una</strong> tocá «Cambiar»: comprás una nueva ({priceTxt}) que arranca en 0 %. No hay límite por temporada ni sanción. No se puede en parc fermé.</li>
+          <li><strong>También quedan nuevas</strong> cuando un admin aprueba un informe de reparación que incluye esa pieza, o cuando instalás una mejora de I+D de esa pieza.</li>
+        </ul>
+      </Block>
+
+      {drivers.map((x) => {
+        const units = CH_PARTS.map(([p]) => cur(x.id, p)).filter(Boolean);
+        const l = lossText(chLoss(units));
+        return (
+          <Block key={x.id} title={`🏎️ Chasis del auto de ${x.name}`} hint="">
+            <div className="table-scroll">
+              <table className="tower">
+                <thead><tr><th scope="col">Pieza</th><th scope="col">Desgaste</th><th scope="col">Hasta el 40 %</th><th scope="col">Qué pierde al 100 %</th><th scope="col">Desde</th><th scope="col" /></tr></thead>
+                <tbody>
+                  {CH_PARTS.map(([part, name, desc, eff]) => {
+                    const u = cur(x.id, part);
+                    const w = Number(u?.wear ?? 0);
+                    const [st, cls, why] = chState(w);
+                    const left = Math.max(0, (40 - w) / perWeekend(part));
+                    return (
+                      <tr key={part}>
+                        <td><strong>{name}</strong><small className="faint" style={{ display: 'block', maxWidth: 260 }}>{desc}</small></td>
+                        <td>{bar(w)} <b>{Math.round(w)} %</b><br /><span className={'tag ' + cls} title={why}>{st}</span></td>
+                        <td>{w >= 40 ? 'Ya está perdiendo' : `≈ ${left.toLocaleString('es-AR', { maximumFractionDigits: 1 })} fin${left >= 1.95 ? 'es' : ''} de semana`}</td>
+                        <td><small>{Object.entries(eff).map(([a, v]) => `−${v} de ${ATTR_ES[a]}`).join(', ')}</small></td>
+                        <td>{u ? `${fmtDay(u.fitted_at)}${raceName(u.fitted_race_id) ? ` · desde ${raceName(u.fitted_race_id)}` : ''}` : '—'}<small className="faint" style={{ display: 'block' }}>{u ? CH_ORIGIN[u.origin] : ''}</small></td>
+                        <td>{btn(x.id, part)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="faint" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>
+              {l ? `Ahora mismo el desgaste le saca al auto: ${l}${wearOn ? '' : ' (apagado: todavía no cuenta)'}.` : 'Ahora mismo el desgaste no le saca nada al auto.'}
+            </p>
+          </Block>
+        );
+      })}
+
+      {history.length > 0 && (
+        <Block title="Historial de cambios del chasis" hint="Cada vez que se puso una pieza nueva en un auto: cuándo, desde qué carrera y por qué.">
+          <div className="table-scroll">
+            <table className="tower">
+              <thead><tr><th scope="col">Fecha</th><th scope="col">Desde la carrera</th><th scope="col">Auto</th><th scope="col">Pieza</th><th scope="col">Motivo</th><th scope="col" className="num">Desgaste</th></tr></thead>
+              <tbody>
+                {history.map((u) => (
+                  <tr key={u.id}>
+                    <td>{fmtDay(u.fitted_at)}</td>
+                    <td>{raceName(u.fitted_race_id) ?? '—'}</td>
+                    <td>{who(u.driver_id)}</td>
+                    <td>{label(u.part)}</td>
+                    <td>{CH_ORIGIN[u.origin]}{u.note ? <small className="faint" style={{ display: 'block' }}>{u.note}</small> : null}{u.created_by_name ? <small className="faint" style={{ display: 'block' }}>por {u.created_by_name}</small> : null}</td>
+                    <td className="num">{Math.round(Number(u.wear))} %<small className="faint" style={{ display: 'block' }}>{u.status === 'en_uso' ? 'en uso' : `retirada el ${fmtDay(u.retired_at)}`}</small></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Block>
+      )}
+    </>
+  );
+}
+
 // ───────────── Piezas
 // ───────────── Motor y unidades de potencia (sólo los datos de tu equipo)
 function PowerUnitBlock({ d, raceNames, drivers }) {
@@ -350,7 +509,7 @@ function PowerUnitBlock({ d, raceNames, drivers }) {
   const fails = (d.puRepairs ?? []).filter((r) => r.status === 'aprobado');
   const who = (id) => drivers.find((x) => x.id === id)?.name ?? 'otro auto';
   return (
-    <Block title="Motor y unidades de potencia" hint={`El motor es un contrato con el proveedor por toda la temporada: se paga una sola vez cuando lo asigna un admin (los equipos de fábrica pagan la mitad). Cada auto tiene su propia unidad de potencia y puede usar hasta ${lim} de cada componente en la temporada: si un auto usa uno más, ese piloto larga la carrera siguiente con lugares de penalización. Cada componente se gasta con el uso (el detalle está en «Desgaste del motor») y además en cada carrera hay una chance de rotura que depende de la fiabilidad del auto. Si se rompe, se reemplaza esa parte con un informe de reparación que aprueba un admin. Cuentan para el límite: el original, los cambios por rotura, las mejoras de I+D del motor y los cambios que pidas vos.`}>
+    <Block title="Motor y unidades de potencia" hint={`El motor es un contrato con el proveedor por toda la temporada: se paga una sola vez cuando lo asigna un admin (los equipos de fábrica pagan la mitad). Cada auto tiene su propia unidad de potencia y puede usar hasta ${lim} de cada componente en la temporada: si un auto usa uno más, ese piloto larga la carrera siguiente con lugares de penalización. Cada componente se gasta con el uso (el detalle está en la pestaña «Desgaste») y además en cada carrera hay una chance de rotura que depende de la fiabilidad del auto. Si se rompe, se reemplaza esa parte con un informe de reparación que aprueba un admin. Cuentan para el límite: el original, los cambios por rotura, las mejoras de I+D del motor y los cambios que pidas vos.`}>
       <p style={{ margin: '0 0 8px' }}><strong>Proveedor:</strong> {d.engine?.engines?.name ?? 'Sin asignar'}{d.engine?.price_paid != null ? ` · contrato $ ${(Number(d.engine.price_paid) / 1e6).toLocaleString('es-AR')} M` : ''}</p>
       <div className="table-scroll">
         <table className="tower">

@@ -274,6 +274,15 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   (`pu_wear_v1` en live.js) multiplica el riesgo de rotura (desde 60 %; al 100 % el doble). Mi equipo → Motor («Qué hay
   que cambiar») y pestaña nueva «Desgaste del motor» (detalle por auto, explicación e historial con fecha y carrera).
 
+- **Desgaste del chasis y la aerodinámica** (mig 127, aplicada): `chassis_units` (alerón delantero, alerón trasero, piso, difusor,
+  suspensión delantera/trasera por auto; arrancaron todas en 0 % el 21/12). Se gastan en cada sesión (`private.chassis_add_wear`
+  desde `after_race_hooks`: carrera 10 · sprint 3,5 · clasif 1,5 · práctica 1, × pieza) y +15 al alerón delantero por cada
+  `collision`. No se rompen: desde el 40 % `recompute_car` le resta al auto de ese piloto (`car_attributes_driver`) lo de
+  `private.chassis_loss` (al 100 %: alerones/piso/difusor carga y agarre, suspensiones agarre y cuidado de gomas). Interruptor
+  `chassis_wear` (PRENDIDO). `chassis_replace(p_driver, p_part)` cobra `settings.chassis_part_price` (0,6 M, ledger
+  'fabricación', sin límite); las reparaciones aprobadas y las mejoras de I+D de esa pieza la dejan nueva. No se tocó el motor.
+  Mi equipo → Motor («Qué hay que cambiar en el chasis») y pestaña «Desgaste» (antes «Desgaste del motor»).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
