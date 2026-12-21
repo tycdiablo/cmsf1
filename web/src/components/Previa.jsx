@@ -42,7 +42,7 @@ export default function Previa({ onClose: close, raceName, round, session, circu
   const [stage, setStage] = useState('intro');
   const [shown, setShown] = useState(-1); // índice de la grilla que se está presentando
   const [skipKey, setSkipKey] = useState(0);
-  const audioRef = useRef(null);
+  const audioRef = useRef(null); // el audio del relator que está sonando
   const musicRef = useRef(null);
   const fadeRef = useRef(null);
   const ctrl = useRef(null);
@@ -67,6 +67,24 @@ export default function Previa({ onClose: close, raceName, round, session, circu
     }, 40);
   };
   const url = (p) => `${BASE}/${voice.id}/${p}`;
+  // Audios ya bajados: así se encadenan "Tercero," + nombre + equipo sin el hueco de pedir cada archivo al momento.
+  const cache = useRef(new Map());
+  const clip = (p) => {
+    const key = `${voice.id}/${p}`;
+    let a = cache.current.get(key);
+    if (!a) { a = new Audio(url(p)); a.preload = 'auto'; cache.current.set(key, a); }
+    return a;
+  };
+  useEffect(() => {
+    if (!voice) return;
+    const list = ['apertura/bienvenida.mp3', `gp/${slug}-titulo.mp3`, `gp/${slug}-intro.mp3`, 'grilla/presentacion.mp3', 'grilla/presentacion-sprint.mp3', 'grilla/posicion-ultimo.mp3'];
+    grid.forEach((id, i) => {
+      list.push(`grilla/posicion-${String(i + 1).padStart(2, '0')}.mp3`, `pilotos/${id}-titulo.mp3`, `pilotos/${id}.mp3`);
+      const t = info[id]?.team?.id; if (t) list.push(`equipos/${t}.mp3`);
+    });
+    list.filter((p) => voice.files.has(p)).forEach((p) => clip(p).load());
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice?.id]);
 
   // Reproduce una lista de audios uno detrás del otro; los que no existen esperan `gap` ms.
   const play = async (paths, sig, gap = 900) => {
@@ -75,10 +93,11 @@ export default function Previa({ onClose: close, raceName, round, session, circu
       if (!p || !voice || !has(p)) { await sleep(gap, sig); continue; }
       fadeMusic(MUSIC_UNDER, 250);
       await new Promise((res) => {
-        const a = audioRef.current;
+        const a = clip(p);
+        audioRef.current = a;
         const done = () => { a.onended = null; a.onerror = null; res(); };
         a.onended = done; a.onerror = done;
-        a.src = url(p);
+        a.currentTime = 0;
         a.play().catch(done);
         sig.addEventListener('abort', () => { a.pause(); done(); });
       });
@@ -156,7 +175,6 @@ export default function Previa({ onClose: close, raceName, round, session, circu
 
   return (
     <div className="previa" role="dialog" aria-label="Previa de la carrera">
-      <audio ref={audioRef} preload="auto" />
       <audio ref={musicRef} src={`${BASE}/musica.mp3`} preload="auto" loop />
       <div className="previa-bar">
         <span className="previa-step">{{ intro: 'Intro', titulo: 'Gran Premio', circuito: 'El circuito', grilla: 'Grilla de largada', fin: 'Previa' }[stage]}</span>
