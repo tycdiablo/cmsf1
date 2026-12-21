@@ -29,6 +29,7 @@ import { WeatherStrip, BestSectors, GapGraph, CompareCars, shareMapPng, lastLapG
 import BossPanel from '../components/BossPanel';
 import PilotRadio from '../components/PilotRadio';
 const Previa = lazy(() => import('../components/Previa'));
+import { unlockPreviaAudio } from '../lib/previaAudio';
 const Map3D = lazy(() => import('../components/Map3D'));
 
 // ───────────────── Reloj de transmisión. 10 por segundo alcanza: el mapa 3D suaviza solo el movimiento y el 2D tiene
@@ -538,7 +539,7 @@ function RaceLive() {
           {phase === 'post' && <span className="tag">Terminada</span>}
           {phase === 'post' && <Link className="btn small" to={`/dashboard/${sim.id}?tab=destacados`}>🎬 Momentos destacados</Link>}
           {phase === 'anulada' && <span className="tag red">Anulada</span>}
-          {phase !== 'anulada' && <button type="button" className="btn small" onClick={() => setPreviaOpen(true)}>🎬 Ver previa</button>}
+          {phase !== 'anulada' && <button type="button" className="btn small" onClick={() => { unlockPreviaAudio(); setPreviaOpen(true); }}>🎬 Ver previa</button>}
           {phase !== 'anulada' && <DashLink simId={sim.id} small />}
         </div>
       </header>

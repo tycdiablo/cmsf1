@@ -257,6 +257,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   `equipos/<id>.mp3`. Si falta un audio, la pantalla espera un rato y sigue. Primera voz: Tornello (59 audios).
   Música de fondo desde el cartel del GP (`public/previa/musica.mp3`, tema oficial de la F1 a pedido del usuario; tiene
   derechos: si hay reclamo, reemplazar ese archivo). Baja cuando habla el relator y se apaga al cerrar.
+  El sonido va por Web Audio (`lib/previaAudio.js`, se desbloquea con el toque en "Ver previa"): en iPhone el volumen de
+  `<audio>` no se respeta. Archivos normalizados: voz −16 LUFS, música −24 LUFS. La grilla no nombra los equipos.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

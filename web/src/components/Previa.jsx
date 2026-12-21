@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { trackFor } from '../lib/track';
+import { previaCtx, unlockPreviaAudio } from '../lib/previaAudio';
 
 /*
   Previa de la carrera, como en la tele: intro → cartel del GP con el relator → el circuito → la grilla de largada.
@@ -42,9 +43,6 @@ export default function Previa({ onClose: close, raceName, round, session, circu
   const [stage, setStage] = useState('intro');
   const [shown, setShown] = useState(-1); // índice de la grilla que se está presentando
   const [skipKey, setSkipKey] = useState(0);
-  const audioRef = useRef(null); // el audio del relator que está sonando
-  const musicRef = useRef(null);
-  const fadeRef = useRef(null);
   const ctrl = useRef(null);
   const sprint = session === 'sprint';
   const track = useMemo(() => trackFor(circuit), [circuit]);
@@ -52,37 +50,43 @@ export default function Previa({ onClose: close, raceName, round, session, circu
 
   const has = (p) => !!voice?.files.has(p);
 
-  // Música de fondo: arranca con el cartel del GP, baja cuando habla el relator y se apaga suave al cerrar.
-  const MUSIC_VOL = 0.42, MUSIC_UNDER = 0.14;
-  const fadeMusic = (to, ms = 500, then) => {
-    const m = musicRef.current;
-    if (!m) return;
-    clearInterval(fadeRef.current);
-    const from = m.volume, steps = Math.max(1, Math.round(ms / 40));
-    let i = 0;
-    fadeRef.current = setInterval(() => {
-      i += 1;
-      m.volume = Math.max(0, Math.min(1, from + ((to - from) * i) / steps));
-      if (i >= steps) { clearInterval(fadeRef.current); then?.(); }
-    }, 40);
+  // Sonido con Web Audio: un volumen para la voz y otro para la música (en celulares el volumen de <audio> no se respeta).
+  const MUSIC_VOL = 0.6, MUSIC_UNDER = 0.22;
+  const audio = useRef(null); // { ctx, voice: GainNode, music: GainNode }
+  const voiceSrc = useRef(null); // lo que está diciendo el relator
+  const musicSrc = useRef(null);
+  if (!audio.current) {
+    const c = previaCtx();
+    if (c) {
+      const v = c.createGain(); v.gain.value = 1; v.connect(c.destination);
+      const m = c.createGain(); m.gain.value = 0; m.connect(c.destination);
+      audio.current = { ctx: c, voice: v, music: m };
+    }
+  }
+  const fadeMusic = (to, ms = 500) => {
+    const a = audio.current; if (!a) return;
+    const g = a.music.gain, now = a.ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(to, now + ms / 1000);
+  };
+  // Cada audio se baja y decodifica una sola vez (así se encadenan "Tercero," + nombre sin huecos).
+  const buffers = useRef(new Map());
+  const load = (path) => {
+    const a = audio.current; if (!a) return Promise.resolve(null);
+    if (!buffers.current.has(path)) {
+      buffers.current.set(path, fetch(path).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('sin audio'))))
+        .then((b) => new Promise((res, rej) => a.ctx.decodeAudioData(b, res, rej))).catch(() => null));
+    }
+    return buffers.current.get(path);
   };
   const url = (p) => `${BASE}/${voice.id}/${p}`;
-  // Audios ya bajados: así se encadenan "Tercero," + nombre + equipo sin el hueco de pedir cada archivo al momento.
-  const cache = useRef(new Map());
-  const clip = (p) => {
-    const key = `${voice.id}/${p}`;
-    let a = cache.current.get(key);
-    if (!a) { a = new Audio(url(p)); a.preload = 'auto'; cache.current.set(key, a); }
-    return a;
-  };
   useEffect(() => {
     if (!voice) return;
     const list = ['apertura/bienvenida.mp3', `gp/${slug}-titulo.mp3`, `gp/${slug}-intro.mp3`, 'grilla/presentacion.mp3', 'grilla/presentacion-sprint.mp3', 'grilla/posicion-ultimo.mp3'];
-    grid.forEach((id, i) => {
-      list.push(`grilla/posicion-${String(i + 1).padStart(2, '0')}.mp3`, `pilotos/${id}-titulo.mp3`, `pilotos/${id}.mp3`);
-      const t = info[id]?.team?.id; if (t) list.push(`equipos/${t}.mp3`);
-    });
-    list.filter((p) => voice.files.has(p)).forEach((p) => clip(p).load());
+    grid.forEach((id, i) => list.push(`grilla/posicion-${String(i + 1).padStart(2, '0')}.mp3`, `pilotos/${id}-titulo.mp3`, `pilotos/${id}.mp3`));
+    list.filter((p) => voice.files.has(p)).forEach((p) => load(url(p)));
+    load(`${BASE}/musica.mp3`);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice?.id]);
 
@@ -90,20 +94,25 @@ export default function Previa({ onClose: close, raceName, round, session, circu
   const play = async (paths, sig, gap = 900) => {
     for (const p of paths) {
       if (sig.aborted) return;
-      if (!p || !voice || !has(p)) { await sleep(gap, sig); continue; }
+      const buf = p && voice && has(p) ? await load(url(p)) : null;
+      if (sig.aborted) return;
+      if (!buf || !audio.current) { await sleep(gap, sig); continue; }
+      const a = audio.current;
+      if (a.ctx.state !== 'running') a.ctx.resume().catch(() => {});
       fadeMusic(MUSIC_UNDER, 250);
       await new Promise((res) => {
-        const a = clip(p);
-        audioRef.current = a;
-        const done = () => { a.onended = null; a.onerror = null; res(); };
-        a.onended = done; a.onerror = done;
-        a.currentTime = 0;
-        a.play().catch(done);
-        sig.addEventListener('abort', () => { a.pause(); done(); });
+        const src = a.ctx.createBufferSource();
+        src.buffer = buf; src.connect(a.voice);
+        voiceSrc.current = src;
+        const done = () => { src.onended = null; res(); };
+        src.onended = done;
+        sig.addEventListener('abort', () => { try { src.stop(); } catch { /* ya terminó */ } done(); });
+        src.start();
       });
       fadeMusic(MUSIC_VOL, 600);
     }
   };
+  const stopVoice = () => { try { voiceSrc.current?.stop(); } catch { /* ya terminó */ } };
 
   // Secuencia completa (arranca después del video)
   useEffect(() => {
@@ -129,13 +138,11 @@ export default function Previa({ onClose: close, raceName, round, session, circu
           if (sig.aborted) return;
           setShown(i);
           const id = grid[i];
-          const d = info[id];
           const last = i === grid.length - 1 && grid.length > 3;
           const pos = last && has('grilla/posicion-ultimo.mp3') ? 'grilla/posicion-ultimo.mp3' : `grilla/posicion-${String(i + 1).padStart(2, '0')}.mp3`;
           const name = has(`pilotos/${id}-titulo.mp3`) ? `pilotos/${id}-titulo.mp3` : `pilotos/${id}.mp3`;
-          const team = d?.team?.id ? `equipos/${d.team.id}.mp3` : null;
-          await play([pos, name, team && has(team) ? team : null].filter(Boolean), sig, 1100);
-          await sleep(250, sig);
+          await play([pos, name], sig, 1100);
+          await sleep(300, sig);
         }
         await sleep(1200, sig);
         if (!sig.aborted) setStage('fin');
@@ -145,22 +152,38 @@ export default function Previa({ onClose: close, raceName, round, session, circu
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, voices, voice?.id, skipKey]);
 
+  // Música de fondo desde el cartel del GP, en loop
   useEffect(() => {
-    const m = musicRef.current;
-    if (!m || stage === 'intro' || !m.paused) return;
-    m.volume = 0;
-    m.play().then(() => fadeMusic(MUSIC_VOL, 1500)).catch(() => { /* el navegador no dejó reproducir */ });
+    const a = audio.current;
+    if (!a || stage === 'intro' || musicSrc.current) return;
+    let off = false;
+    load(`${BASE}/musica.mp3`).then((buf) => {
+      if (off || !buf || musicSrc.current) return;
+      if (a.ctx.state !== 'running') a.ctx.resume().catch(() => {});
+      const src = a.ctx.createBufferSource();
+      src.buffer = buf; src.loop = true; src.connect(a.music);
+      src.start();
+      musicSrc.current = src;
+      fadeMusic(voiceSrc.current ? MUSIC_UNDER : MUSIC_VOL, 1500);
+    });
+    return () => { off = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage]);
 
-  useEffect(() => () => { ctrl.current?.abort(); audioRef.current?.pause(); clearInterval(fadeRef.current); musicRef.current?.pause(); }, []);
+  const stopAll = () => {
+    ctrl.current?.abort(); stopVoice();
+    const m = musicSrc.current; musicSrc.current = null;
+    if (m) { try { m.stop(audio.current.ctx.currentTime + 0.4); } catch { /* ya paró */ } }
+  };
+  useEffect(() => () => stopAll(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const next = () => {
-    ctrl.current?.abort(); audioRef.current?.pause();
+    unlockPreviaAudio();
+    ctrl.current?.abort(); stopVoice();
     setStage((s) => (s === 'intro' ? 'titulo' : s === 'titulo' ? 'circuito' : s === 'circuito' ? 'grilla' : 'fin'));
     setSkipKey((k) => k + 1);
   };
-  const onClose = () => { ctrl.current?.abort(); audioRef.current?.pause(); if (musicRef.current && !musicRef.current.paused) fadeMusic(0, 350, close); else close(); };
+  const onClose = () => { fadeMusic(0, 350); stopAll(); close(); };
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -174,8 +197,7 @@ export default function Previa({ onClose: close, raceName, round, session, circu
   const title = `${sprint ? 'Sprint · ' : ''}Gran Premio de ${raceName}`;
 
   return (
-    <div className="previa" role="dialog" aria-label="Previa de la carrera">
-      <audio ref={musicRef} src={`${BASE}/musica.mp3`} preload="auto" loop />
+    <div className="previa" role="dialog" aria-label="Previa de la carrera" onPointerDown={unlockPreviaAudio}>
       <div className="previa-bar">
         <span className="previa-step">{{ intro: 'Intro', titulo: 'Gran Premio', circuito: 'El circuito', grilla: 'Grilla de largada', fin: 'Previa' }[stage]}</span>
         {voices?.length > 1 && (
