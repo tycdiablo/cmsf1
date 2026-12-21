@@ -103,6 +103,25 @@ const KIND_WEIGHTS = {
   lento: { power: 0.1, drag: 0.04, downforce: 0.42, grip: 0.36, efficiency: 0.08 },
 };
 
+// Unidad de potencia gastada (pu_wear_v1): input.pu_wear = { [driverId]: { 'motor de combustión': %, turbo: %, … } }.
+// Hasta 60 % no cambia nada; de 60 a 100 % suma hasta +1 vez el riesgo de rotura por componente; pasado de 100 %, mucho más.
+const PU_REASON = { 'motor de combustión': 'motor', turbo: 'turbo', 'ERS (MGU-K)': 'MGU-K', batería: 'batería' };
+export function puRiskMul(w) {
+  if (!w) return 1;
+  let x = 0;
+  for (const v of Object.values(w)) {
+    const n = Number(v) || 0;
+    if (n > 60) x += (Math.min(n, 100) - 60) / 40;
+    if (n > 100) x += (n - 100) / 20;
+  }
+  return Math.min(6, 1 + x);
+}
+function worstPu(w) {
+  let best = null, bv = -1;
+  for (const [k, v] of Object.entries(w ?? {})) if ((Number(v) || 0) > bv) { bv = Number(v) || 0; best = k; }
+  return best;
+}
+
 export function carScore(car, kind) {
   const w = KIND_WEIGHTS[kind] ?? KIND_WEIGHTS.mixto;
   return car.power * w.power + (100 - car.drag) * w.drag + car.downforce * w.downforce + car.grip * w.grip + car.efficiency * w.efficiency;
@@ -679,7 +698,12 @@ function advanceRace(state, input, seed, decisions, horizon) {
         st.wearX = Math.round(((st.wearX ?? 0) + 1.5) * 1000) / 1000;
       }
     }
-    if (!st.note && rng.chance((0.018 + (100 - cc.car.reliability) * 0.0006) / L / 3)) st.note = 'failure';
+    // pu_wear_v1: un componente de la unidad de potencia gastado (más de 60 %) rompe más seguido
+    const puMul = input.features?.pu_wear_v1 ? puRiskMul(input.pu_wear?.[st.id]) : 1;
+    if (!st.note && rng.chance((0.018 + (100 - cc.car.reliability) * 0.0006) / L / 3 * puMul)) {
+      st.note = 'failure';
+      if (puMul > 1 && rngFor(seed, KEY.inc, st.id, lap, s + 90).chance((puMul - 1) / puMul)) st.puPart = worstPu(input.pu_wear?.[st.id]);
+    }
     if (!st.note && ph?.brakes && st.brk > 85 && rngFor(seed, KEY.flag, st.id, lap, s + 20).chance((st.brk - 85) * 0.002)) { st.note = 'failure'; st.brakeFail = true; }
     // Pinchazos (input.features.punctures): con la goma pasada de su vida útil, cada sector puede pinchar.
     // Si llega a boxes despacio cambia y sigue; si no llega, abandona.
@@ -898,7 +922,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       st.out = true; st.outLap = lap;
       if (st.note === 'crash') { st.reason = 'accidente'; ev(t1, lap, 'crash', `💥 ¡Accidente de ${cc.name} en ${corner(ir, ctx.circuit)}! Abandona.`, { drivers: [st.id] }); }
       else if (st.punctOut) { st.reason = 'pinchazo'; ev(t1, lap, 'dnf', `💥 ${cc.name} pincha y no llega a boxes: abandona.`, { drivers: [st.id] }); }
-      else { st.reason = st.brakeFail ? 'frenos' : pick(ir, ['motor', 'caja de cambios', 'hidráulica', 'frenos', 'suspensión', 'MGU-K']); ev(t1, lap, 'dnf', `🔧 ${cc.name} abandona por falla de ${st.reason}.`, { drivers: [st.id] }); }
+      else { st.reason = st.brakeFail ? 'frenos' : st.puPart ? PU_REASON[st.puPart] ?? 'motor' : pick(ir, ['motor', 'caja de cambios', 'hidráulica', 'frenos', 'suspensión', 'MGU-K']); ev(t1, lap, 'dnf', `🔧 ${cc.name} abandona por falla de ${st.reason}.`, { drivers: [st.id] }); }
       out.laps.push({ lap, driver_id: st.id, lap_ms: null, total_ms: Math.round(t1), tyre: st.tyre, tyre_age: st.age, pits: st.pits, status: 'dnf', pen_ms: st.penMs, pos: null, gap_ms: null, int_ms: null });
       neutralize(st, cc, t1, lap, st.note === 'crash' ? 'crash' : 'stopped');
       st.tEnd = null;

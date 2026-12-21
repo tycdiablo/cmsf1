@@ -75,7 +75,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
       supabase.from('part_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('id', { ascending: false }).then(must).catch(() => []),
       supabase.from('season_entries').select('driver_id').eq('season_id', season.id).eq('team_id', teamId).then(must),
       supabase.from('races').select('id, name, round, starts_at, status, laps, circuit_id, used_tyre_life, sprint').eq('season_id', season.id).order('round').then(must),
-      supabase.from('settings').select('race_distance_pct, parc_ferme_hours, pu_limit, pu_grid_penalty').single().then(must),
+      supabase.from('settings').select('race_distance_pct, parc_ferme_hours, pu_limit, pu_grid_penalty, pu_unit_price').single().then(must),
       supabase.from('repair_reports').select('*').eq('season_id', season.id).eq('team_id', teamId).order('created_at', { ascending: false }).limit(20).then(must).catch(() => []),
       supabase.from('team_engines').select('price_paid, assigned_at, engines(name, durability)').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
       supabase.from('team_finances').select('pu_used').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
@@ -83,6 +83,8 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     ]);
     // Unidades de potencia cambiadas por auto (reparaciones aprobadas de cada piloto)
     const puRepairs = await supabase.from('repair_reports').select('driver_id, pu_part, race_id, status').eq('season_id', season.id).eq('team_id', teamId).not('pu_part', 'is', null).then(must).catch(() => []);
+    // Componentes de la unidad de potencia de cada auto (desgaste e historial de cambios)
+    const pu = await supabase.from('pu_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('fitted_at').then(must).catch(() => []);
     const next = races.find((r) => r.status !== 'terminada');
     const [sessions, setups, plans, strategies, tyres, alloc, myChoice, raceSims] = next ? await Promise.all([
       supabase.from('race_sessions').select('session, starts_at').eq('race_id', next.id).then(must),
@@ -98,7 +100,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     // Cada estrategia se bloquea cuando se arma su sesión (la de la sprint no bloquea la de la carrera)
     const stratLocked = raceSims.some((x) => x.session === 'carrera');
     const sprintLocked = raceSims.some((x) => x.session === 'sprint');
-    return { puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, myChoice, races, stratLocked, sprintLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
+    return { pu, puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, myChoice, races, stratLocked, sprintLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
   }, [teamId, season.id]);
 
   const call = async (fn, ok) => {
@@ -114,7 +116,7 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
   if (!q.data) return null;
   const d = q.data, b = base.data;
   const any = ['upgrade_toggle', 'parts', 'setups', 'session_control', 'tow', 'race_strategy'].some(f) || !!d.next || (d.repairs?.length > 0);
-  if (!any) return null;
+  if (!any && section !== 'motor' && section !== 'desgaste') return null;
   const drivers = d.entries.map((e) => b.driver[e.driver_id]).filter(Boolean);
   const cat = (id) => d.catalog.find((c) => c.id === id);
   const installed = d.projects.filter((p) => p.status === 'instalada');
@@ -152,6 +154,8 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
           </Block>
         )}
 
+        {section === 'motor' && <PuWear mode="resumen" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} wearOn={f('pu_wear')} />}
+        {section === 'desgaste' && <PuWear mode="detalle" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} wearOn={f('pu_wear')} />}
         {show('motor') && <PowerUnitBlock d={d} raceNames={d.raceNames} drivers={drivers} />}
         {show('desarrollo') && f('parts') && <PartsBlock d={d} canMake={canMake} cat={cat} busy={busy} parcActive={parcActive} call={call} drivers={drivers} />}
 
@@ -171,6 +175,161 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
   );
 }
 
+// ───────────── Desgaste de la unidad de potencia (pu_units)
+const PU_PARTS = [['motor de combustión', 'Motor de combustión', 'El motor en sí: genera casi toda la potencia. Es el que más se gasta.'],
+  ['turbo', 'Turbo', 'Comprime el aire que entra al motor. Se gasta igual que el motor.'],
+  ['ERS (MGU-K)', 'ERS (MGU-K)', 'El motor eléctrico que recupera energía en las frenadas y la devuelve en las rectas.'],
+  ['batería', 'Batería', 'Guarda la energía del ERS. Es la que más dura.']];
+const PU_PART_F = { 'ERS (MGU-K)': 0.9, batería: 0.75 };
+const ORIGIN = { original: 'Original de la temporada', rotura: 'Cambio por rotura', mejora: 'Mejora de I+D instalada', cambio: 'Cambio pedido por el equipo' };
+const fmtDay = (iso) => new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+function puState(w) {
+  if (w >= 100) return ['Pasado de vida', 'red', 'Hay que cambiarlo ya: está gastado del todo.'];
+  if (w >= 85) return ['Cambiar ya', 'red', 'Le queda menos de un fin de semana.'];
+  if (w >= 60) return ['Conviene cambiar pronto', '', 'Ya está gastado: si sigue, rompe más seguido.'];
+  return ['Bien', 'ok', 'Todavía le queda vida.'];
+}
+// Mismo cálculo que la simulación (live.js → puRiskMul): hasta 60 % no cambia; al 100 %, el doble.
+function puRisk(ws) {
+  let x = 0;
+  for (const n of ws) { if (n > 60) x += (Math.min(n, 100) - 60) / 40; if (n > 100) x += (n - 100) / 20; }
+  return Math.min(6, 1 + x);
+}
+
+function PuWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
+  const lim = d.settings?.pu_limit ?? 4;
+  const pen = d.settings?.pu_grid_penalty ?? 0;
+  const price = Number(d.settings?.pu_unit_price ?? 1500000);
+  const dur = Number(d.engine?.engines?.durability ?? 50);
+  const ef = 1.25 - dur / 200;
+  const perWeekend = (part) => 16.5 * (PU_PART_F[part] ?? 1) * ef; // carrera 12 + 3 prácticas + clasificación
+  const pu = d.pu ?? [];
+  const cur = (drv, part) => pu.find((u) => u.driver_id === drv && u.part === part && u.status === 'en_uso');
+  const count = (drv, part) => pu.filter((u) => u.driver_id === drv && u.part === part).length;
+  const who = (id) => drivers.find((x) => x.id === id)?.name ?? 'otro piloto';
+  const label = (part) => PU_PARTS.find((x) => x[0] === part)?.[1] ?? part;
+  const raceName = (id) => d.races?.find((r) => r.id === id)?.name;
+
+  const replace = (drv, part) => {
+    const n = count(drv, part) + 1;
+    const extra = n > lim && pen > 0 ? `\n\n⚠️ Sería el n.º ${n} de este componente en el auto (el límite es ${lim}): ${who(drv)} larga ${pen} lugares más atrás en la próxima carrera.` : `\n\nSería el n.º ${n} de ${lim} permitidos en la temporada.`;
+    if (!window.confirm(`¿Poner un ${label(part).toLowerCase()} nuevo en el auto de ${who(drv)}?\n\nCuesta $ ${(price / 1e6).toLocaleString('es-AR')} M y arranca con 0 % de desgaste.${extra}`)) return;
+    call(() => supabase.rpc('pu_replace', { p_driver: drv, p_part: part }), `${label(part)} nuevo en el auto de ${who(drv)}.`);
+  };
+  const btn = (drv, part) => (
+    <button type="button" className="btn small" disabled={busy || parcActive} onClick={() => replace(drv, part)}
+      title={parcActive ? 'En parc fermé no se puede cambiar nada' : undefined}>Cambiar · $ {(price / 1e6).toLocaleString('es-AR')} M</button>
+  );
+  const bar = (w) => (
+    <span className="bar" style={{ width: 110, display: 'inline-block', verticalAlign: 'middle' }} aria-label={`Desgaste ${Math.round(w)} %`}>
+      <i style={{ width: `${Math.min(100, w)}%`, background: w >= 85 ? 'var(--red)' : w >= 60 ? '#f2b84b' : 'var(--ok, #3ad37c)' }} />
+    </span>
+  );
+
+  if (!pu.length) {
+    return <Block title="Desgaste del motor" hint="">
+      <p className="muted" style={{ margin: 0 }}>Todavía no hay datos de desgaste para esta temporada.</p>
+    </Block>;
+  }
+
+  if (mode === 'resumen') {
+    const todo = [];
+    for (const x of drivers) for (const [part] of PU_PARTS) { const u = cur(x.id, part); if (u && Number(u.wear) >= 60) todo.push({ x, part, w: Number(u.wear) }); }
+    todo.sort((a, b) => b.w - a.w);
+    return (
+      <Block title="Qué hay que cambiar en el motor" hint={`Cada componente de la unidad de potencia se gasta en cada sesión que el auto sale a pista. Desde el 60 % ${wearOn ? 'rompe más seguido en carrera (al 100 %, el doble)' : 'conviene cambiarlo (cuando se active el desgaste en la simulación, va a romper más seguido)'}. Al cambiarlo comprás uno nuevo ($ ${(price / 1e6).toLocaleString('es-AR')} M) y cuenta para el límite de ${lim} por auto. El detalle de cada pieza y el historial están en la pestaña «Desgaste del motor».`}>
+        {todo.length ? (
+          <ul className="toggles">
+            {todo.map(({ x, part, w }) => {
+              const [st, cls] = puState(w);
+              return (
+                <li key={`${x.id}-${part}`}>
+                  <span><strong>{label(part)}</strong> · auto de {x.name} {bar(w)} <small className="faint">{Math.round(w)} %</small> <span className={'tag ' + cls}>{st}</span>
+                    <small className="faint" style={{ display: 'block' }}>Lleva {count(x.id, part)} de {lim} en la temporada{count(x.id, part) + 1 > lim ? ` · el próximo cambio se sanciona con ${pen} lugares` : ''}.</small></span>
+                  {btn(x.id, part)}
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="muted" style={{ margin: 0 }}>Nada para cambiar por ahora: todos los componentes están por debajo del 60 % de desgaste.</p>}
+        {parcActive && <p className="faint" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>En parc fermé no se puede cambiar nada: esperá a que termine la carrera.</p>}
+      </Block>
+    );
+  }
+
+  const history = [...pu].sort((a, b) => new Date(b.fitted_at) - new Date(a.fitted_at));
+  return (
+    <>
+      <Block title="Cómo funciona el desgaste del motor" hint="">
+        <ul style={{ margin: 0, paddingLeft: '1.2em', lineHeight: 1.6 }}>
+          <li><strong>La unidad de potencia tiene 4 componentes</strong> y cada auto tiene los suyos: motor de combustión, turbo, ERS (MGU-K) y batería.</li>
+          <li><strong>Se gastan cada vez que el auto sale a pista:</strong> una carrera gasta 12 %, una sprint 4 %, una clasificación 1,5 % y una práctica 1 %. Un fin de semana normal, unos {Math.round(perWeekend('motor de combustión'))} % del motor. El ERS se gasta un 10 % menos y la batería un 25 % menos.</li>
+          <li><strong>Tu proveedor ({d.engine?.engines?.name ?? 'sin asignar'}) influye:</strong> con durabilidad {dur}, tus componentes se gastan {ef < 1 ? `un ${Math.round((1 - ef) * 100)} % menos` : ef > 1 ? `un ${Math.round((ef - 1) * 100)} % más` : 'lo normal'} que con un motor promedio.</li>
+          <li><strong>Hasta el 60 % no pasa nada.</strong> Desde ahí {wearOn ? 'rompe más seguido en carrera: al 80 % una vez y media más, al 100 % el doble y pasado de 100 % mucho más' : 'conviene cambiarlo: cuando los admins activen el desgaste en la simulación, un componente gastado va a romper más seguido en carrera (al 100 %, el doble)'}.</li>
+          <li><strong>Para cambiar uno</strong> tocá «Cambiar»: comprás uno nuevo (${(price / 1e6).toLocaleString('es-AR')} M) que arranca en 0 %. No se puede en parc fermé.</li>
+          <li><strong>Límite: {lim} de cada componente por auto en la temporada</strong> (el original cuenta como 1). Si un auto usa uno más, ese piloto larga {pen} lugares más atrás en la carrera siguiente. Cuentan también los cambios por rotura y las mejoras de I+D del motor, que traen un componente nuevo.</li>
+        </ul>
+      </Block>
+
+      {drivers.map((x) => {
+        const ws = PU_PARTS.map(([p]) => Number(cur(x.id, p)?.wear ?? 0));
+        const risk = puRisk(ws);
+        return (
+          <Block key={x.id} title={`🚗 Auto de ${x.name}`} hint="">
+            <div className="table-scroll">
+              <table className="tower">
+                <thead><tr><th scope="col">Componente</th><th scope="col">Desgaste</th><th scope="col">Le queda</th><th scope="col" className="num">Usados</th><th scope="col">Desde</th><th scope="col" /></tr></thead>
+                <tbody>
+                  {PU_PARTS.map(([part, name, desc]) => {
+                    const u = cur(x.id, part);
+                    const w = Number(u?.wear ?? 0);
+                    const [st, cls, why] = puState(w);
+                    const left = Math.max(0, (100 - w) / perWeekend(part));
+                    const n = count(x.id, part);
+                    return (
+                      <tr key={part}>
+                        <td><strong>{name}</strong><small className="faint" style={{ display: 'block', maxWidth: 260 }}>{desc}</small></td>
+                        <td>{bar(w)} <b>{Math.round(w)} %</b><br /><span className={'tag ' + cls} title={why}>{st}</span></td>
+                        <td>{w >= 100 ? 'Nada' : `≈ ${left.toLocaleString('es-AR', { maximumFractionDigits: 1 })} fin${left >= 1.95 ? 'es' : ''} de semana`}</td>
+                        <td className="num"><span className={n > lim ? 'tag red' : n === lim ? 'tag' : ''}>{n} de {lim}</span></td>
+                        <td>{u ? `${fmtDay(u.fitted_at)}${raceName(u.fitted_race_id) ? ` · desde ${raceName(u.fitted_race_id)}` : ''}` : '—'}<small className="faint" style={{ display: 'block' }}>{u ? ORIGIN[u.origin] : ''}</small></td>
+                        <td>{btn(x.id, part)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="faint" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>
+              {risk > 1 ? `Con este desgaste, el riesgo de rotura de la unidad de potencia es ${risk.toLocaleString('es-AR', { maximumFractionDigits: 1 })} veces el normal${wearOn ? '' : ' (todavía no cuenta en la simulación)'}.` : 'Con este desgaste el riesgo de rotura es el normal.'}
+            </p>
+          </Block>
+        );
+      })}
+
+      <Block title="Historial de cambios" hint="Cada vez que se puso un componente nuevo en un auto: cuándo, desde qué carrera y por qué.">
+        <div className="table-scroll">
+          <table className="tower">
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Desde la carrera</th><th scope="col">Auto</th><th scope="col">Componente</th><th scope="col">Motivo</th><th scope="col" className="num">Desgaste</th></tr></thead>
+            <tbody>
+              {history.map((u) => (
+                <tr key={u.id}>
+                  <td>{fmtDay(u.fitted_at)}</td>
+                  <td>{raceName(u.fitted_race_id) ?? '—'}</td>
+                  <td>{who(u.driver_id)}</td>
+                  <td>{label(u.part)}</td>
+                  <td>{ORIGIN[u.origin]}{u.note ? <small className="faint" style={{ display: 'block' }}>{u.note}</small> : null}{u.created_by_name ? <small className="faint" style={{ display: 'block' }}>por {u.created_by_name}</small> : null}</td>
+                  <td className="num">{Math.round(Number(u.wear))} %<small className="faint" style={{ display: 'block' }}>{u.status === 'en_uso' ? 'en uso' : `retirado el ${fmtDay(u.retired_at)}`}</small></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Block>
+    </>
+  );
+}
+
 // ───────────── Piezas
 // ───────────── Motor y unidades de potencia (sólo los datos de tu equipo)
 function PowerUnitBlock({ d, raceNames, drivers }) {
@@ -184,13 +343,14 @@ function PowerUnitBlock({ d, raceNames, drivers }) {
   const cat = (id) => d.catalog.find((c) => c.id === id);
   // Cada auto: la unidad original + las cambiadas por reparaciones aprobadas de ese auto + las mejoras de la unidad
   // de potencia montadas en ese auto (o en los dos)
-  const unitsOf = (driverId, part) => 1
-    + (d.puRepairs ?? []).filter((r) => r.status === 'aprobado' && r.pu_part === part && r.driver_id === driverId).length
-    + d.projects.filter((p) => p.installed_at && cat(p.catalog_id)?.is_pu && cat(p.catalog_id)?.part === part && (p.driver_id == null || p.driver_id === driverId)).length;
+  const unitsOf = (driverId, part) => (d.pu?.length
+    ? d.pu.filter((u) => u.driver_id === driverId && u.part === part).length
+    : 1 + (d.puRepairs ?? []).filter((r) => r.status === 'aprobado' && r.pu_part === part && r.driver_id === driverId).length
+      + d.projects.filter((p) => p.installed_at && cat(p.catalog_id)?.is_pu && cat(p.catalog_id)?.part === part && (p.driver_id == null || p.driver_id === driverId)).length);
   const fails = (d.puRepairs ?? []).filter((r) => r.status === 'aprobado');
   const who = (id) => drivers.find((x) => x.id === id)?.name ?? 'otro auto';
   return (
-    <Block title="Motor y unidades de potencia" hint={`El motor es un contrato con el proveedor por toda la temporada: se paga una sola vez cuando lo asigna un admin (los equipos de fábrica pagan la mitad). Cada auto tiene su propia unidad de potencia y puede usar hasta ${lim} de cada componente en la temporada: si un auto usa uno más, ese piloto larga la carrera siguiente con lugares de penalización. No hay desgaste por kilómetros: en cada carrera hay una chance de rotura que depende de la fiabilidad del auto. Si se rompe, se reemplaza esa parte con un informe de reparación.`}>
+    <Block title="Motor y unidades de potencia" hint={`El motor es un contrato con el proveedor por toda la temporada: se paga una sola vez cuando lo asigna un admin (los equipos de fábrica pagan la mitad). Cada auto tiene su propia unidad de potencia y puede usar hasta ${lim} de cada componente en la temporada: si un auto usa uno más, ese piloto larga la carrera siguiente con lugares de penalización. Cada componente se gasta con el uso (el detalle está en «Desgaste del motor») y además en cada carrera hay una chance de rotura que depende de la fiabilidad del auto. Si se rompe, se reemplaza esa parte con un informe de reparación que aprueba un admin. Cuentan para el límite: el original, los cambios por rotura, las mejoras de I+D del motor y los cambios que pidas vos.`}>
       <p style={{ margin: '0 0 8px' }}><strong>Proveedor:</strong> {d.engine?.engines?.name ?? 'Sin asignar'}{d.engine?.price_paid != null ? ` · contrato $ ${(Number(d.engine.price_paid) / 1e6).toLocaleString('es-AR')} M` : ''}</p>
       <div className="table-scroll">
         <table className="tower">

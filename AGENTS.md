@@ -264,6 +264,16 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   tiene rendimientos decrecientes por nivel y el reemplazo dejaba peor al que llegaba al IV). Se devolvieron los 30 niveles
   anulados de la temporada 3 (7 equipos) y se recalcularon los autos. Las piezas de repuesto (`part_use`) siguen reemplazando.
 
+- **Desgaste de la unidad de potencia** (mig 126, aplicada): `pu_units` (un registro por componente montado en cada auto:
+  motor de combustión, turbo, ERS (MGU-K), batería; `wear` en %, `origin` original/rotura/mejora/cambio, `fitted_at`,
+  `fitted_race_id`, `retired_at`). Se gasta en cada sesión (`private.pu_add_wear`, desde `after_race_hooks`, una vez por sim
+  en `private.pu_wear_log`): carrera 12 · sprint 4 · clasificación 1,5 · práctica 1, × componente (ERS 0,9, batería 0,75) ×
+  proveedor (1,25 − durabilidad/200). El jefe cambia un componente con `pu_replace(p_driver, p_part)` (cobra
+  `settings.pu_unit_price` = 1,5 M y sanciona si pasa `pu_limit`); las roturas aprobadas y las mejoras de I+D de motor
+  montan uno nuevo por disparador. Interruptor `pu_wear` (APAGADO): con él, simulate-race manda `input.pu_wear` y el motor
+  (`pu_wear_v1` en live.js) multiplica el riesgo de rotura (desde 60 %; al 100 % el doble). Mi equipo → Motor («Qué hay
+  que cambiar») y pestaña nueva «Desgaste del motor» (detalle por auto, explicación e historial con fecha y carrera).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

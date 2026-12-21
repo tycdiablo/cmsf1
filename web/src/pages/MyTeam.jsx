@@ -28,7 +28,7 @@ export const PLAN_LABEL = {
   HM: '1 parada: duro → medio', SMS: '2 paradas: blando → medio → blando', MHS: '2 paradas: medio → duro → blando',
 };
 // Secciones de Mi equipo (botones arriba; en el celular no queda todo apilado)
-const TEAM_TABS = [['resumen', 'Resumen'], ['finde', 'Fin de semana'], ['setups', 'Setups'], ['desarrollo', 'Desarrollo'], ['motor', 'Motor'], ['finanzas', 'Finanzas'], ['contratos', 'Contratos'], ['merch', 'Merchandising'], ['asistente', 'Asistente']];
+const TEAM_TABS = [['resumen', 'Resumen'], ['finde', 'Fin de semana'], ['setups', 'Setups'], ['desarrollo', 'Desarrollo'], ['motor', 'Motor'], ['desgaste', 'Desgaste del motor'], ['finanzas', 'Finanzas'], ['contratos', 'Contratos'], ['merch', 'Merchandising'], ['asistente', 'Asistente']];
 const STATUS = { diseño: 'En diseño', fabricación: 'En fabricación', lista: 'Lista para instalar', instalada: 'Instalada', fallida: 'Falló', cancelada: 'Cancelada' };
 const money = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;
 const effects = (e) => Object.entries(e ?? {}).map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${EFFECT[k] ?? k}`).join(' · ');
@@ -301,6 +301,7 @@ export default function MyTeam() {
           </>
         )}
         {tabT === 'motor' && <TeamManager section="motor" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
+        {tabT === 'desgaste' && <TeamManager section="desgaste" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
         {tabT === 'finanzas' && (
           <>
         <div className="grid three money-cards">

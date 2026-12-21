@@ -173,6 +173,15 @@ Deno.serve(async (req) => {
     const { data: autoFlag } = await admin.from('feature_flags').select('enabled').eq('key', 'auto_tyres').maybeSingle();
     const autoTyres = live && !isRace && !!autoFlag?.enabled;
     const autoIn = autoTyres ? (await admin.rpc('session_auto_inputs', { p_race: race.id, p_session: session })).data : null;
+    // Desgaste de la unidad de potencia (pu_units): con el interruptor pu_wear, los componentes gastados rompen más seguido
+    const { data: puFlag } = await admin.from('feature_flags').select('enabled').eq('key', 'pu_wear').maybeSingle();
+    const puWearOn = live && !!puFlag?.enabled;
+    let puWear: Record<string, Record<string, number>> | undefined;
+    if (puWearOn) {
+      const { data: pu } = await admin.from('pu_units').select('driver_id, part, wear').eq('season_id', race.season_id).eq('status', 'en_uso');
+      puWear = {};
+      for (const u of pu ?? []) (puWear[u.driver_id] ??= {})[u.part] = Math.round(Number(u.wear) * 10) / 10;
+    }
     const autoNew = autoIn?.auto_new ? Object.fromEntries(Object.entries(autoIn.auto_new).filter(([id]) => entries.some((e: any) => String(e.driver_id) === id)).sort(([a], [b]) => Number(a) - Number(b))) : {};
     const manualDrivers: number[] = autoIn?.manual_teams?.length ? entries.filter((e: any) => autoIn.manual_teams.includes(e.team_id)).map((e: any) => e.driver_id) : [];
 
@@ -242,10 +251,11 @@ Deno.serve(async (req) => {
       prep,
       practice,
       auto_new: autoTyres ? autoNew : undefined,
+      pu_wear: puWear && Object.keys(puWear).length ? puWear : undefined,
       // Vida de los juegos usados fijada por los admins para esta carrera (ej. [78, 86])
       used_life: live && tyreSets && Array.isArray(race.used_tyre_life) && race.used_tyre_life.length === 2 ? race.used_tyre_life.map(Number) : undefined,
       // "Lo decido yo" no vuelve solo a boxes en prácticas, gomas pasadas de vida pueden pinchar y hay banderas rojas (motor en vivo)
-      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, defend_v2: true, team_radios: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true, pits_v2: true, tyre_msg_v1: true, limp_pass_v1: true, cancel_v2: true, life_v2: true, sprint_strat_v1: true, pit_defer_v1: true, ...(autoTyres ? { auto_tyres_v1: true, auto_tyres_v2: true } : {}) } : undefined,
+      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, defend_v2: true, team_radios: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true, pits_v2: true, tyre_msg_v1: true, limp_pass_v1: true, cancel_v2: true, life_v2: true, sprint_strat_v1: true, pit_defer_v1: true, ...(puWearOn ? { pu_wear_v1: true } : {}), ...(autoTyres ? { auto_tyres_v1: true, auto_tyres_v2: true } : {}) } : undefined,
       grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places, ...(x.driver_id != null ? { driver_id: x.driver_id, reason: x.reason } : {}) })) : undefined,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,
