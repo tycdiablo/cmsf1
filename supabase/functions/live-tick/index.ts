@@ -32,6 +32,17 @@ Deno.serve(async (req) => {
     }
   } catch { /* el radar no frena la transmisión */ }
 
+  // Plan con el que quedó armado cada auto, para que su jefe lo vea y cambie las paradas antes de largar
+  try {
+    const { data: pend } = await admin.rpc('live_plans_pending');
+    for (const { sim_id } of pend ?? []) {
+      const { data: L } = await admin.rpc('live_load', { p_sim: sim_id });
+      if (!L?.input || !L.seed || L.input?.engine !== ENGINE_VERSION) continue;
+      const cars = Object.values(initState(L.input, L.seed).cars ?? {}) as any[];
+      await admin.rpc('live_save_plans', { p_sim: sim_id, p_plans: cars.map((c) => ({ driver_id: c.id, tyre: c.tyre, stints: c.plan })) });
+    }
+  } catch { /* no frena la transmisión */ }
+
   const { data: list, error } = await admin.rpc('live_running');
   if (error) return json({ error: error.message }, 500);
   const report: any[] = [];

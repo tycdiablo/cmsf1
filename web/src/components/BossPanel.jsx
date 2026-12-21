@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { useFlag } from '../lib/features';
 import { useLiveWall } from '../lib/liveWall';
+import SealedStrategy from './SealedStrategy';
 
 const TYRES = { S: ['Blando', '#e10600'], M: ['Medio', '#ffd400'], H: ['Duro', '#f4f4f7'], I: ['Intermedio', '#39b54a'], W: ['Lluvia', '#2b7bd8'] };
 const ERS = { recharge: 'Recargar', balanced: 'Balanceado', attack: 'Ataque' };
@@ -11,51 +12,6 @@ const PACE = [['push', 'Atacar'], ['normal', 'Normal'], ['conserve', 'Cuidar gom
 function Tyre({ t }) {
   if (!t) return <span className="faint">—</span>;
   return <span className="boss-tyre" style={{ borderColor: TYRES[t]?.[1] }} title={TYRES[t]?.[0]}>{t}</span>;
-}
-
-/** Estrategia en vivo: se ve el plan de neumáticos/paradas del piloto y se puede editar durante la carrera. */
-function RaceStrategy({ c, sim, send, busy }) {
-  const total = sim.input?.circuit?.laps ?? 50;
-  const custom = (sim.input?.custom_strategies ?? []).find((s) => s.driver_id === c.driver_id);
-  const fromCustom = custom && custom.stops?.length
-    ? [{ tyre: custom.start, until: Math.max(1, Math.round(custom.stops[0].pct * total)) },
-       ...custom.stops.map((s, i) => ({ tyre: s.tyre, until: i === custom.stops.length - 1 ? total : Math.max(1, Math.round(custom.stops[i + 1].pct * total)) }))]
-    : null;
-  const init = c.plan?.stints?.length
-    ? c.plan.stints.map((s) => ({ tyre: s.tyre, until: s.until }))
-    : fromCustom ?? [{ tyre: 'M', until: Math.max(1, total - 15) }, { tyre: 'H', until: total }];
-  const [stints, setStints] = useState(init);
-  const [open, setOpen] = useState(false);
-  const sorted = [...stints].sort((a, b) => a.until - b.until);
-  const valid = sorted.length > 0 && sorted.every((s, i) => s.until >= 1 && s.until <= total && TYRES[s.tyre] && (i === 0 || s.until > sorted[i - 1].until));
-  const curIdx = sorted.findIndex((s) => s.until > (c.laps_done ?? 0));
-  const setStint = (i, k, v) => setStints(stints.map((s, j) => (j === i ? { ...s, [k]: v } : s)));
-  return (
-    <div className="boss-strategy" style={{ marginTop: 8 }}>
-      <div className="btn-row" style={{ alignItems: 'center' }}>
-        <strong>Estrategia:</strong>
-        <span className="faint">{sorted.map((s, i) => `${i === curIdx ? '▶ ' : ''}${TYRES[s.tyre]?.[0] ?? s.tyre} hasta V${s.until}`).join(' → ')}</span>
-        <button type="button" className="btn small ghost" disabled={busy} onClick={() => setOpen(!open)}>{open ? 'Cerrar' : 'Editar'}</button>
-      </div>
-      {open && (
-        <div className="grid" style={{ gap: 6, marginTop: 6 }}>
-          {stints.map((s, i) => (
-            <div key={i} className="btn-row" style={{ alignItems: 'center' }}>
-              <span className="faint">Tramo {i + 1}:</span>
-              <select aria-label={`Neumático del tramo ${i + 1}`} value={s.tyre} onChange={(e) => setStint(i, 'tyre', e.target.value)}>
-                {Object.keys(TYRES).map((t) => <option key={t} value={t}>{TYRES[t][0]}</option>)}
-              </select>
-              <label className="faint">hasta <input type="number" min="1" max={total} value={s.until} onChange={(e) => setStint(i, 'until', Number(e.target.value))} style={{ width: 64 }} aria-label={`Hasta qué vuelta el tramo ${i + 1}`} /></label>
-              {stints.length > 1 && <button type="button" className="btn small ghost" disabled={busy} onClick={() => setStints(stints.filter((_, j) => j !== i))}>Quitar</button>}
-            </div>
-          ))}
-          {stints.length < 4 && <div><button type="button" className="btn small ghost" disabled={busy} onClick={() => setStints([...stints, { tyre: 'H', until: total }])}>Agregar parada</button></div>}
-          {!valid && <p className="msg err" style={{ margin: 0 }}>Las vueltas de corte tienen que ir en orden, entre 1 y {total}.</p>}
-          <div><button type="button" className="btn small" disabled={busy || !valid} onClick={async () => { await send(c.driver_id, 'plan', { stints: sorted }, 'Estrategia actualizada: vale desde la próxima vuelta.'); setOpen(false); }}>Aplicar estrategia</button></div>
-        </div>
-      )}
-    </div>
-  );
 }
 
 /**
@@ -231,7 +187,7 @@ export default function BossPanel({ sim, info }) {
                   <small className="faint" style={{ flexBasis: '100%' }}>Vueltas: cuántas vueltas con tiempo hace y vuelve solo a boxes. Si lo dejás vacío, sigue en pista hasta que lo llames con "Entrar a boxes".</small>
                 </div>
               ))}
-              {race && !c.is_out && <RaceStrategy c={c} sim={sim} send={send} busy={busy} />}
+              {race && !c.is_out && <SealedStrategy simId={sim.id} driver={c.driver_id} sets={bag} />}
             </article>
           );
         })}

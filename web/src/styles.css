@@ -1794,3 +1794,9 @@ html[data-anim-live="off"] .f1-lb-root *, html[data-anim-live="off"] [class^="f1
 .wear-table td:nth-child(2) { min-width: 165px; }
 .wear-table td:first-child { min-width: 190px; }
 .wear-table .btn { white-space: nowrap; }
+
+/* Estrategia con la carrera ya armada */
+.sealed-box { border-left: 3px solid var(--red); padding: 10px 14px; margin: 10px 0; }
+.sealed-strat + .sealed-strat { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line, rgba(128,128,128,.3)); }
+.sealed-strat .run-row { flex-wrap: wrap; }
+.sealed-strat input[type=number] { width: 72px; }

@@ -292,6 +292,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Componentes usados** (mig 128): `pu_reuse(p_unit, p_break)` y `chassis_reuse` vuelven a montar uno retirado: gratis y sin contar para
   el límite. Los reemplazados por rotura quedan `broken` y no sirven. `mounted_at` = cuándo se volvió a montar (para el desgaste).
 
+- **Paradas con la carrera ya armada** (mig 129, aplicada): el neumático de largada queda fijo y el jefe cambia las paradas que faltan
+  (`components/SealedStrategy.jsx`, en Mi equipo → Estrategia y en el muro) antes de largar o en carrera. `my_race_plan(p_sim)` da el plan
+  vigente de sus autos y `update_race_plan(p_sim, p_driver, p_stops, p_auto)` lo cambia con la orden `plan` del motor (que ahora respeta
+  `set: 'used'`). `live-tick` guarda el plan sellado en `private.sim_plans` (`live_plans_pending` / `live_save_plans`).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

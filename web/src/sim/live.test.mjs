@@ -616,3 +616,23 @@ for (const session of ['practica1', 'clasificacion']) {
   const l1 = replay(mk(true), seeds[0], []).laps.filter((r) => r.lap === 1).sort((a, b) => a.total_ms - b.total_ms);
   ok(`pit_start_v1: larga último y avisa ✓ · fin de la vuelta 1: P${l1.findIndex((r) => r.driver_id === 1) + 1} de ${l1.length}, a ${((l1.find((r) => r.driver_id === 1).total_ms - l1[0].total_ms) / 1000).toFixed(1)} s del primero`);
 }
+
+// Estrategia cambiada con la carrera ya armada: larga con lo que quedó sellado y el automático para donde dice la orden
+{
+  const base = makeInput(10, 40);
+  const input = { ...base, features: { race_v2: true, orders_v2: true, tyre_wear: true, pit_defer_v1: true }, custom_strategies: [{ driver_id: 1, start: 'M', stops: [{ pct: 0.8, tyre: 'H' }] }],
+    tyre_sets: Object.fromEntries(base.drivers.map((d) => [d.id, { S: 2, M: 2, H: 2, I: 2, W: 2 }])) };
+  const dec = [{ id: 1, t: 0, driver_id: 1, kind: 'plan', value: { stints: [{ tyre: 'M', until: 15 }, { tyre: 'H', until: 40 }] } }];
+  let good = 0;
+  for (const seed of seeds) {
+    const out = replay(input, seed, dec), mine = out.laps.filter((r) => r.driver_id === 1);
+    if (mine[0].tyre !== 'M') { if (['I', 'W'].includes(mine[0].tyre)) continue; fail('plan sellado: cambió el neumático de largada'); }
+    const first = out.events.find((e) => e.kind === 'pit' && e.drivers?.[0] === 1);
+    if (first && first.lap <= 15 && first.lap >= 11 && /Duro/i.test(first.text)) good += 1;
+    // de a pedazos da lo mismo que de corrido
+    const st = initState(input, seed), laps = []; for (let h = 5000; !st.done && h < 3e7; h += 5000) laps.push(...advance(st, input, seed, dec, h).laps);
+    if (JSON.stringify(laps.filter((r) => r.driver_id === 1)) !== JSON.stringify(mine)) fail('plan sellado: en vivo y recalculado no coinciden');
+  }
+  if (!good) fail('plan sellado: nunca paró donde dice la orden');
+  ok(`plan cambiado con la carrera armada: larga con medio y para entre la 11 y la 15 en ${good} de ${seeds.length} carreras ✓`);
+}

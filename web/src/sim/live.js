@@ -578,7 +578,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
       if (w.rain > 0 && (!prev || prev.rain === 0)) ev(t0, lap, 'weather', `🌧️ Empieza a llover. Pista ${w.wet > 0.5 ? 'muy mojada' : 'húmeda'}.`);
       else if (prev && prev.wet > 0.2 && w.wet <= 0.2) ev(t0, lap, 'weather', '☀️ La pista se está secando: llega el momento de los neumáticos de seco.');
     }
-    if (dec.plan && Array.isArray(dec.plan.stints) && dec.plan.stints.length) st.plan = dec.plan.stints.map((x) => ({ tyre: x.tyre, until: Math.min(L, Math.max(1, Math.round(x.until))) }));
+    if (dec.plan && Array.isArray(dec.plan.stints) && dec.plan.stints.length) st.plan = dec.plan.stints.map((x) => ({ tyre: x.tyre, until: Math.min(L, Math.max(1, Math.round(x.until))), ...(x.set === 'used' ? { set: 'used' } : {}) }));
     st.pace = dec.pace ?? 'normal';
     if (input.features?.race_v2) st.man = !!dec.manual;
     // Radios de equipo y defensa agresiva (sólo carreras creadas con esas opciones; sin ellas, igual que siempre)

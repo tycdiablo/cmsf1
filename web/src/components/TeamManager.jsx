@@ -1,3 +1,4 @@
+import SealedStrategy from './SealedStrategy';
 import LongRuns from './LongRuns';
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
@@ -100,13 +101,14 @@ export default function TeamManager({ season, teamId, parcActive: parcOn, parc =
       supabase.from('tyre_usage').select('driver_id, session, new_left, used, saved_at, race_sims!inner(status)').eq('race_id', next.id).neq('race_sims.status', 'anulada').order('saved_at').then(must).catch(() => []),
       supabase.from('settings').select('tyre_allocation').single().then(must).then((x) => x.tyre_allocation).catch(() => null),
       supabase.rpc('my_tyre_choices', { p_race: next.id }).then(must).catch(() => null),
-      supabase.from('race_sims').select('id, session').eq('race_id', next.id).in('session', ['carrera', 'sprint']).neq('status', 'anulada').then(must).catch(() => []),
+      supabase.from('race_sims').select('id, session, status').eq('race_id', next.id).in('session', ['carrera', 'sprint']).neq('status', 'anulada').then(must).catch(() => []),
     ]) : [[], [], [], [], [], null, null, []];
     // La estrategia se puede cambiar hasta que se arma la sesión de la carrera (también en parc fermé)
     // Cada estrategia se bloquea cuando se arma su sesión (la de la sprint no bloquea la de la carrera)
     const stratLocked = raceSims.some((x) => x.session === 'carrera');
     const sprintLocked = raceSims.some((x) => x.session === 'sprint');
-    return { pu, ch, puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, myChoice, races, stratLocked, sprintLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
+    const simOf = (k) => raceSims.find((x) => x.session === k && x.status !== 'terminada')?.id ?? null;
+    return { raceSim: simOf('carrera'), sprintSim: simOf('sprint'), pu, ch, puRepairs, projects, catalog, units, entries, next, sessions, setups, plans, strategies, settings, tyres, alloc, myChoice, races, stratLocked, sprintLocked, repairs, engine, fin, car, raceNames: Object.fromEntries(races.map((r) => [r.id, r.name])) };
   }, [teamId, season.id]);
 
   const call = async (fn, ok) => {
@@ -904,6 +906,7 @@ function StrategyBlock({ d, drivers, b, busy, call }) {
   const [sess, setSess] = useState('carrera');
   const sprint = hasSprint && sess === 'sprint';
   const locked = sprint ? d.sprintLocked : d.stratLocked;
+  const simId = sprint ? d.sprintSim : d.raceSim;
   const row = d.strategies.find((s) => s.driver_id === Number(driver));
   const cur = row ? (sprint ? { plan: row.sprint_plan, custom: row.sprint_custom } : row) : null;
   const [start, setStart] = useState('M');
@@ -957,13 +960,21 @@ function StrategyBlock({ d, drivers, b, busy, call }) {
   return (
     <Block title={hasSprint ? 'Estrategia de la sprint y de la carrera' : 'Estrategia de carrera'} hint={sprint
       ? `La sprint tiene ${total} vueltas y su propia estrategia: se puede ir sin parar (no hace falta usar dos compuestos). Se puede cambiar hasta que se arma la sprint. Si no armás nada, larga con medios y no para.`
-      : `Se puede cambiar hasta que se arma la carrera (también durante el parc fermé${hasSprint ? ' y después de la sprint' : ''}). La carrera tiene ${total} vueltas. Si no armás nada, la calculan los ingenieros (IA). En plena carrera igual podés mandar a boxes desde el Muro de boxes de la transmisión.`}>
+      : `Se puede cambiar hasta que se arma la carrera (también durante el parc fermé${hasSprint ? ' y después de la sprint' : ''}). La carrera tiene ${total} vueltas. Si no armás nada, la calculan los ingenieros (IA). Con la carrera armada queda fijo el neumático de largada, pero las paradas se siguen pudiendo cambiar.`}>
       {hasSprint && (
         <div className="seg" role="group" aria-label="Sesión" style={{ marginBottom: 10 }}>
           <button type="button" className={sess === 'sprint' ? 'on' : ''} aria-pressed={sess === 'sprint'} onClick={() => setSess('sprint')}>Sprint{d.sprintLocked ? ' (fija)' : ''}</button>
           <button type="button" className={sess === 'carrera' ? 'on' : ''} aria-pressed={sess === 'carrera'} onClick={() => setSess('carrera')}>Carrera{d.stratLocked ? ' (fija)' : ''}</button>
         </div>
       )}
+      {locked && simId && (
+        <div className="sealed-box">
+          <strong>La {sprint ? 'sprint' : 'carrera'} ya está armada, pero las paradas se pueden cambiar</strong>
+          <p className="muted" style={{ margin: '4px 0 8px' }}>El neumático de largada queda fijo. Elegí en qué vueltas para cada piloto y con qué goma: el automático lo cumple solo, salvo lluvia, Safety Car, un pinchazo o goma muy gastada. También vale durante la carrera, para las paradas que faltan.</p>
+          {drivers.map((x) => <SealedStrategy key={simId + ':' + x.id} simId={simId} driver={x.id} name={x.name} sprint={sprint} />)}
+        </div>
+      )}
+      {locked ? <p className="faint">{simId ? 'La estrategia de antes de armarse ya no se edita.' : `La ${sprint ? 'sprint' : 'carrera'} ya se corrió.`}</p> : <>
       <div className="setup-top">
         <div className="field"><label htmlFor="st-d">Piloto</label>
           <select id="st-d" value={driver} onChange={(e) => setDriver(e.target.value)}>{drivers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
@@ -1022,8 +1033,8 @@ function StrategyBlock({ d, drivers, b, busy, call }) {
         {custom
           ? <button className="btn" disabled={busy || locked || !ordered} onClick={() => call(() => supabase.rpc('set_custom_strategy', { p_race: d.next.id, p_driver: Number(driver), p_start: start, p_stops: stops.map((x) => ({ pct: x.pct, tyre: x.tyre, set: x.set ?? 'new' })), p_start_set: startSet, p_session: sprint ? 'sprint' : 'carrera' }), `Estrategia ${sprint ? 'de la sprint ' : ''}de ${name} guardada.`)}>Guardar estrategia de {name}</button>
           : <button className="btn" disabled={busy || locked} onClick={() => call(() => supabase.rpc('set_strategy', { p_race: d.next.id, p_driver: Number(driver), p_plan: 'auto', p_session: sprint ? 'sprint' : 'carrera' }), `${name}: estrategia automática${sprint ? ' en la sprint' : ''}.`)}>Dejar a {name} en automático</button>}
-        {locked && <span className="faint">La {sprint ? 'sprint' : 'carrera'} ya está armada: la estrategia quedó fija. En pista mandás a boxes desde el muro de boxes.</span>}
       </div>
+      </>}
     </Block>
   );
 }
