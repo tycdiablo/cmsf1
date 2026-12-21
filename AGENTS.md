@@ -260,6 +260,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   El sonido va por Web Audio (`lib/previaAudio.js`, se desbloquea con el toque en "Ver previa"): en iPhone el volumen de
   `<audio>` no se respeta. Archivos normalizados: voz −16 LUFS, música −24 LUFS. La grilla no nombra los equipos.
 
+- **I+D: los niveles se suman** (mig 125): `rd_install_core` ya no cancela el nivel anterior de la misma pieza (el catálogo
+  tiene rendimientos decrecientes por nivel y el reemplazo dejaba peor al que llegaba al IV). Se devolvieron los 30 niveles
+  anulados de la temporada 3 (7 equipos) y se recalcularon los autos. Las piezas de repuesto (`part_use`) siguen reemplazando.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
