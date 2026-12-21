@@ -93,14 +93,16 @@ export default function MyTeam() {
     const pfRace = races.find((r) => r.status !== 'terminada');
     const pf = pfRace ? await supabase.rpc('parc_ferme_info', { p_race: pfRace.id }).then(must).catch(() => null) : null;
     const repairsPending = await supabase.from('repair_reports').select('id', { count: 'exact', head: true }).eq('team_id', teamId).eq('status', 'pendiente').then((r) => r.count ?? 0).catch(() => 0);
-    return { fin, ledger, projects, catalog, car, avg, next, settings, penalties, entries, strategies, pf, pfRace, repairsPending };
+    // Autos que largan desde la calle de boxes en la próxima carrera (rompieron el parc fermé o se pasaron de componentes)
+    const pitStarts = pfRace ? await supabase.from('pit_starts').select('*').eq('race_id', pfRace.id).eq('team_id', teamId).then(must).catch(() => []) : [];
+    return { pitStarts, fin, ledger, projects, catalog, car, avg, next, settings, penalties, entries, strategies, pf, pfRace, repairsPending };
   }, [teamId, season?.id]);
 
   const parc = useMemo(() => {
     const pf = q.data?.pf;
     if (!pf || !q.data?.pfRace) return null;
     const from = pf.from ? new Date(pf.from).getTime() : null;
-    return { from, active: !!pf.active, sprintOpen: !!pf.sprint_open, race: q.data.pfRace };
+    return { from, active: !!pf.active, sprintOpen: !!pf.sprint_open, canBreak: !!pf.can_break, session: pf.session ?? 'carrera', weekend: !!pf.weekend, race: q.data.pfRace };
   }, [q.data]);
 
   if (loading) return <div className="wrap section"><Loading /></div>;
@@ -148,9 +150,12 @@ export default function MyTeam() {
       </header>
 
       <div className="wrap section" style={{ paddingTop: 16 }}>
-        {parc?.active && (
+        {d.pitStarts.map((x) => <p key={x.id} className="msg err" role="status">🚧 <strong>{b.driver[x.driver_id]?.name}</strong> larga {x.session === 'sprint' ? 'la sprint' : 'la carrera'} de {d.pfRace?.name} desde la calle de boxes: {x.reasons.join(' · ')}.</p>)}
+        {parc?.active && (parc.canBreak ? (
+          <div className="msg err" role="status"><strong>🚧 Parc fermé cerrado.</strong> Todavía podés cambiar setup, motor, chasis, piezas y mejoras, pero el auto que toques larga {parc.session === 'sprint' ? 'la sprint' : 'la carrera'} de {parc.race.name} desde la calle de boxes. Diseñar mejoras, fabricar piezas y cambiar la estrategia no se sanciona.</div>
+        ) : (
           <div className="msg err" role="status"><strong>Parc fermé.</strong> Hasta que termine {parc.race.name}{parc.race.sprint ? ' (o la sprint, si todavía no se corrió)' : ''} no se pueden instalar, prender ni apagar mejoras ni montar piezas. Sí podés diseñar mejoras nuevas, fabricar piezas y cambiar la estrategia de carrera.</div>
-        )}
+        ))}
         {parc && !parc.active && parc.sprintOpen && (
           <p className="muted">Ya se corrió la sprint de {parc.race.name}: el parc fermé está abierto, podés tocar el auto hasta la clasificación del GP{parc.from ? ` (${fmtDateTime(new Date(parc.from).toISOString())})` : ''}.</p>
         )}
@@ -209,8 +214,8 @@ export default function MyTeam() {
             </div>
           </>
         )}
-        {tabT === 'finde' && <TeamManager section="finde" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
-        {tabT === 'setups' && <TeamManager section="setups" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
+        {tabT === 'finde' && <TeamManager section="finde" season={season} teamId={teamId} parcActive={!!parc?.active} parc={parc} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
+        {tabT === 'setups' && <TeamManager section="setups" season={season} teamId={teamId} parcActive={!!parc?.active} parc={parc} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
         {tabT === 'desarrollo' && (
           <>
             <div className="grid side" style={{ marginTop: 8 }}>
@@ -231,7 +236,7 @@ export default function MyTeam() {
                         {p.status === 'lista' && `${p.outcome_label} Lista para instalar.`}
                       </p>
                       <div className="btn-row" style={{ marginTop: 8 }}>
-                        {p.status === 'lista' && <button className="btn small" disabled={busy || parc?.active} title={parc?.active ? 'Parc fermé: se instala cuando termina la carrera' : undefined} onClick={() => call(() => supabase.rpc('rd_install', { p_project: p.id }), `${c?.name} instalada.`)}>{parc?.active ? 'Instalar (parc fermé)' : 'Instalar'}</button>}
+                        {p.status === 'lista' && <button className="btn small" disabled={busy || (parc?.active && !parc.canBreak)} title={parc?.active && !parc.canBreak ? 'Parc fermé: se instala cuando termina la carrera' : undefined} onClick={() => (!parc?.active || confirm(`🚧 El parc fermé está cerrado.\n\nSi la instalás ahora, ${p.driver_id ? b.driver[p.driver_id]?.name : 'los dos autos'}: larga ${parc.session === 'sprint' ? 'la sprint' : 'la carrera'} desde la calle de boxes. ¿Seguís?`)) && call(() => supabase.rpc('rd_install', { p_project: p.id, ...(parc?.active ? { p_break: true } : {}) }), `${c?.name} instalada.`)}>{parc?.active ? 'Instalar (parc fermé)' : 'Instalar'}</button>}
                         {p.status === 'diseño' && <button className="btn small ghost" disabled={busy} onClick={() => confirm('¿Cancelar? Se recupera la mitad de lo invertido.') && call(() => supabase.rpc('rd_cancel', { p_project: p.id }), 'Proyecto cancelado.')}>Cancelar</button>}
                       </div>
                     </li>
@@ -296,12 +301,12 @@ export default function MyTeam() {
             </div>
           </section>
 
-              <TeamManager section="desarrollo" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />
+              <TeamManager section="desarrollo" season={season} teamId={teamId} parcActive={!!parc?.active} parc={parc} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />
             </div>
           </>
         )}
-        {tabT === 'motor' && <TeamManager section="motor" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
-        {tabT === 'desgaste' && <TeamManager section="desgaste" season={season} teamId={teamId} parcActive={!!parc?.active} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
+        {tabT === 'motor' && <TeamManager section="motor" season={season} teamId={teamId} parcActive={!!parc?.active} parc={parc} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
+        {tabT === 'desgaste' && <TeamManager section="desgaste" season={season} teamId={teamId} parcActive={!!parc?.active} parc={parc} parcUntil={parc?.race?.name ?? d.next?.name} onChange={q.reload} />}
         {tabT === 'finanzas' && (
           <>
         <div className="grid three money-cards">

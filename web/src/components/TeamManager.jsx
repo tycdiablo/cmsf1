@@ -59,7 +59,11 @@ function RepairsBlock({ repairs, raceNames, driversById }) {
 }
 
 /** Herramientas del jefe de equipo: mejoras on/off, piezas, setup, salidas a pista y estrategia. Cada bloque se prende desde Panel → Funciones. */
-export default function TeamManager({ season, teamId, parcActive, parcUntil, onChange, section = null }) {
+export default function TeamManager({ season, teamId, parcActive: parcOn, parc = null, parcUntil, onChange, section = null }) {
+  // Parc fermé: cerrado del todo (parcActive) o se puede romper largando desde boxes (pit = sesión que se paga: carrera o sprint)
+  const pit = parcOn && parc?.canBreak ? parc.session : null;
+  const parcActive = parcOn && !pit;
+  const weekend = !!parc?.weekend;
   // section: muestra sólo esa parte ('desarrollo', 'motor', 'finde', 'setups'); sin section, todo junto (como antes)
   const show = (k) => !section || section === k;
   const base = useBase();
@@ -143,11 +147,11 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
                     <span className="car-pick">
                       <label className="sr-only" htmlFor={`rdcar${p.id}`}>Auto de la mejora</label>
                       <select id={`rdcar${p.id}`} value={p.driver_id ?? ''} disabled={busy || parcActive}
-                        onChange={(e) => call(() => supabase.rpc('rd_assign', { p_project: p.id, p_driver: e.target.value ? Number(e.target.value) : null }), e.target.value ? `Mejora puesta sólo en el auto de ${drivers.find((x) => x.id === Number(e.target.value))?.name}.` : 'Mejora puesta en los dos autos.')}>
+                        onChange={(e) => pitOk(pit, 'el auto que gana o pierde esta mejora') && call(() => supabase.rpc('rd_assign', { p_project: p.id, p_driver: e.target.value ? Number(e.target.value) : null, ...brk(pit) }), e.target.value ? `Mejora puesta sólo en el auto de ${drivers.find((x) => x.id === Number(e.target.value))?.name}.` : 'Mejora puesta en los dos autos.')}>
                         <option value="">🚗🚗 En los dos autos</option>
                         {drivers.map((x) => <option key={x.id} value={x.id}>🚗 Sólo en el auto de {x.name}</option>)}
                       </select>
-                      {f('upgrade_toggle') && <label className="switch"><input type="checkbox" checked={p.active} disabled={busy || parcActive} onChange={(e) => call(() => supabase.rpc('rd_toggle', { p_project: p.id, p_active: e.target.checked }), e.target.checked ? 'Mejora activada.' : 'Mejora desactivada.')} /><span>{p.active ? 'En uso' : 'Apagada'}</span></label>}
+                      {f('upgrade_toggle') && <label className="switch"><input type="checkbox" checked={p.active} disabled={busy || parcActive} onChange={(e) => pitOk(pit, p.driver_id ? `el auto de ${drivers.find((x) => x.id === p.driver_id)?.name ?? 'ese piloto'}` : 'los dos autos') && call(() => supabase.rpc('rd_toggle', { p_project: p.id, p_active: e.target.checked, ...brk(pit) }), e.target.checked ? 'Mejora activada.' : 'Mejora desactivada.')} /><span>{p.active ? 'En uso' : 'Apagada'}</span></label>}
                     </span>
                   </li>
                 ))}
@@ -156,12 +160,12 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
           </Block>
         )}
 
-        {section === 'motor' && <PuWear mode="resumen" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} wearOn={f('pu_wear')} />}
-        {section === 'motor' && <ChassisWear mode="resumen" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} wearOn={f('chassis_wear')} />}
-        {section === 'desgaste' && <PuWear mode="detalle" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} wearOn={f('pu_wear')} />}
-        {section === 'desgaste' && <ChassisWear mode="detalle" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} wearOn={f('chassis_wear')} />}
+        {section === 'motor' && <PuWear mode="resumen" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} pit={pit} weekend={weekend} wearOn={f('pu_wear')} />}
+        {section === 'motor' && <ChassisWear mode="resumen" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} pit={pit} wearOn={f('chassis_wear')} />}
+        {section === 'desgaste' && <PuWear mode="detalle" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} pit={pit} weekend={weekend} wearOn={f('pu_wear')} />}
+        {section === 'desgaste' && <ChassisWear mode="detalle" d={d} drivers={drivers} busy={busy} parcActive={parcActive} call={call} pit={pit} wearOn={f('chassis_wear')} />}
         {show('motor') && <PowerUnitBlock d={d} raceNames={d.raceNames} drivers={drivers} />}
-        {show('desarrollo') && f('parts') && <PartsBlock d={d} canMake={canMake} cat={cat} busy={busy} parcActive={parcActive} call={call} drivers={drivers} />}
+        {show('desarrollo') && f('parts') && <PartsBlock d={d} canMake={canMake} cat={cat} busy={busy} parcActive={parcActive} pit={pit} call={call} drivers={drivers} />}
 
         {(show('finde') || show('setups')) && (f('setups') || f('session_control') || f('tow') || f('race_strategy')) && !d.next && <Block title="Fin de semana"><p className="muted">No hay una próxima carrera cargada.</p></Block>}
 
@@ -178,6 +182,40 @@ export default function TeamManager({ season, teamId, parcActive, parcUntil, onC
     </div>
   );
 }
+
+// ───────────── Romper el parc fermé: se puede tocar el auto, pero larga desde la calle de boxes (mig 128)
+const sesName = (pit) => (pit === 'sprint' ? 'la sprint' : 'la carrera');
+const pitText = (pit, name) => (pit ? `\n\n🚧 El parc fermé está cerrado: si lo cambiás, ${name} larga ${sesName(pit)} desde la calle de boxes. No se puede deshacer.` : '');
+const pitOk = (pit, cars) => !pit || window.confirm(`🚧 El parc fermé está cerrado.\n\nSi seguís, ${cars}: larga ${sesName(pit)} desde la calle de boxes. No se puede deshacer. ¿Lo cambiás igual?`);
+const brk = (pit) => (pit ? { p_break: true } : {});
+/** Componentes usados de un auto que se pueden volver a montar: gratis y sin contar para el límite */
+function UsedUnits({ units, rpc, label, name, pit, disabled, call }) {
+  const used = units.filter((u) => u.status === 'retirada').sort((a, b) => a.broken - b.broken || Number(a.wear) - Number(b.wear));
+  if (!used.length) return null;
+  return (
+    <div style={{ marginTop: 12 }}>
+      <h4 style={{ margin: '0 0 6px' }}>♻️ Usados en el depósito</h4>
+      <p className="faint" style={{ fontSize: '0.85rem', margin: '0 0 6px' }}>Volver a montar uno usado es gratis y no cuenta como componente nuevo. Vuelve con el desgaste que tenía; el que sacás queda guardado acá.</p>
+      <ul className="toggles">
+        {used.map((u) => (
+          <li key={u.id}>
+            <span><strong>{label(u.part)}</strong> <small className="faint">{Math.round(Number(u.wear))} % de desgaste · retirado el {fmtDay(u.retired_at)}</small> {u.broken && <span className="tag red">Roto</span>}</span>
+            {!u.broken && <ReuseBtn {...{ u, rpc, label, name, pit, disabled, call }} />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+function ReuseBtn({ u, rpc, label, name, pit, disabled, call }) {
+  return <button type="button" className="btn small ghost" disabled={disabled} onClick={() => {
+    if (window.confirm(`¿Volver a montar en el auto de ${name} este componente usado: ${label(u.part)} (${Math.round(Number(u.wear))} % de desgaste)?\n\nEs gratis y no cuenta para el límite.${pitText(pit, name)}`)) {
+      call(() => supabase.rpc(rpc, { p_unit: u.id, ...brk(pit) }), `${label(u.part)}: volvió el usado al auto de ${name}.`);
+    }
+  }}>Usar el viejo ({Math.round(Number(u.wear))} %)</button>;
+}
+/** El usado con menos desgaste, si está mejor que el que tiene puesto */
+const bestUsed = (units, drv, part, w) => units.filter((u) => u.driver_id === drv && u.part === part && u.status === 'retirada' && !u.broken && Number(u.wear) < w).sort((a, b) => Number(a.wear) - Number(b.wear))[0];
 
 // ───────────── Desgaste de la unidad de potencia (pu_units)
 const PU_PARTS = [['motor de combustión', 'Motor de combustión', 'El motor en sí: genera casi toda la potencia. Es el que más se gasta.'],
@@ -200,7 +238,7 @@ function puRisk(ws) {
   return Math.min(6, 1 + x);
 }
 
-function PuWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
+function PuWear({ mode, d, drivers, busy, parcActive, call, pit, weekend, wearOn }) {
   const lim = d.settings?.pu_limit ?? 4;
   const pen = d.settings?.pu_grid_penalty ?? 0;
   const price = Number(d.settings?.pu_unit_price ?? 1500000);
@@ -216,9 +254,9 @@ function PuWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
 
   const replace = (drv, part) => {
     const n = count(drv, part) + 1;
-    const extra = n > lim && pen > 0 ? `\n\n⚠️ Sería el n.º ${n} de este componente en el auto (el límite es ${lim}): ${who(drv)} larga ${pen} lugares más atrás en la próxima carrera.` : `\n\nSería el n.º ${n} de ${lim} permitidos en la temporada.`;
-    if (!window.confirm(`¿Poner un ${label(part).toLowerCase()} nuevo en el auto de ${who(drv)}?\n\nCuesta $ ${(price / 1e6).toLocaleString('es-AR')} M y arranca con 0 % de desgaste.${extra}`)) return;
-    call(() => supabase.rpc('pu_replace', { p_driver: drv, p_part: part }), `${label(part)} nuevo en el auto de ${who(drv)}.`);
+    const extra = n > lim && weekend ? `\n\n⚠️ Sería el n.º ${n} de este componente en el auto (el límite es ${lim}): como ya empezó el fin de semana, ${who(drv)} larga la carrera desde la calle de boxes.` : n > lim && pen > 0 ? `\n\n⚠️ Sería el n.º ${n} de este componente en el auto (el límite es ${lim}): ${who(drv)} larga ${pen} lugares más atrás en la próxima carrera.` : `\n\nSería el n.º ${n} de ${lim} permitidos en la temporada.`;
+    if (!window.confirm(`¿Poner un ${label(part).toLowerCase()} nuevo en el auto de ${who(drv)}?\n\nCuesta $ ${(price / 1e6).toLocaleString('es-AR')} M y arranca con 0 % de desgaste.${extra}${pitText(pit, who(drv))}`)) return;
+    call(() => supabase.rpc('pu_replace', { p_driver: drv, p_part: part, ...brk(pit) }), `${label(part)} nuevo en el auto de ${who(drv)}.`);
   };
   const btn = (drv, part) => (
     <button type="button" className="btn small" disabled={busy || parcActive} onClick={() => replace(drv, part)}
@@ -250,7 +288,7 @@ function PuWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
                 <li key={`${x.id}-${part}`}>
                   <span><strong>{label(part)}</strong> · auto de {x.name} {bar(w)} <small className="faint">{Math.round(w)} %</small> <span className={'tag ' + cls}>{st}</span>
                     <small className="faint" style={{ display: 'block' }}>Lleva {count(x.id, part)} de {lim} en la temporada{count(x.id, part) + 1 > lim ? ` · el próximo cambio se sanciona con ${pen} lugares` : ''}.</small></span>
-                  {btn(x.id, part)}
+                  <span className="btn-row">{bestUsed(pu, x.id, part, w) && <ReuseBtn u={bestUsed(pu, x.id, part, w)} rpc="pu_reuse" label={label} name={x.name} pit={pit} disabled={busy || parcActive} call={call} />}{btn(x.id, part)}</span>
                 </li>
               );
             })}
@@ -270,8 +308,9 @@ function PuWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
           <li><strong>Se gastan cada vez que el auto sale a pista:</strong> una carrera gasta 12 %, una sprint 4 %, una clasificación 1,5 % y una práctica 1 %. Un fin de semana normal, unos {Math.round(perWeekend('motor de combustión'))} % del motor. El ERS se gasta un 10 % menos y la batería un 25 % menos.</li>
           <li><strong>Tu proveedor ({d.engine?.engines?.name ?? 'sin asignar'}) influye:</strong> con durabilidad {dur}, tus componentes se gastan {ef < 1 ? `un ${Math.round((1 - ef) * 100)} % menos` : ef > 1 ? `un ${Math.round((ef - 1) * 100)} % más` : 'lo normal'} que con un motor promedio.</li>
           <li><strong>Hasta el 60 % no pasa nada.</strong> Desde ahí {wearOn ? 'rompe más seguido en carrera: al 80 % una vez y media más, al 100 % el doble y pasado de 100 % mucho más' : 'conviene cambiarlo: cuando los admins activen el desgaste en la simulación, un componente gastado va a romper más seguido en carrera (al 100 %, el doble)'}.</li>
-          <li><strong>Para cambiar uno</strong> tocá «Cambiar»: comprás uno nuevo (${(price / 1e6).toLocaleString('es-AR')} M) que arranca en 0 %. No se puede en parc fermé.</li>
-          <li><strong>Límite: {lim} de cada componente por auto en la temporada</strong> (el original cuenta como 1). Si un auto usa uno más, ese piloto larga {pen} lugares más atrás en la carrera siguiente. Cuentan también los cambios por rotura y las mejoras de I+D del motor, que traen un componente nuevo.</li>
+          <li><strong>Para cambiar uno</strong> tocá «Cambiar»: comprás uno nuevo (${(price / 1e6).toLocaleString('es-AR')} M) que arranca en 0 %. En parc fermé también se puede, pero ese auto larga desde la calle de boxes.</li>
+          <li><strong>También podés volver a montar uno usado</strong> del depósito: es gratis y no cuenta como cambio. Los que se rompieron no sirven más.</li>
+          <li><strong>Límite: {lim} de cada componente por auto en la temporada</strong> (el original cuenta como 1). Si un auto usa uno más entre fechas o por una rotura, ese piloto larga {pen} lugares más atrás en la carrera siguiente; si lo cambiás con el fin de semana ya empezado, larga desde la calle de boxes. Cuentan también los cambios por rotura y las mejoras de I+D del motor, que traen un componente nuevo.</li>
         </ul>
       </Block>
 
@@ -281,7 +320,7 @@ function PuWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
         return (
           <Block key={x.id} title={`🚗 Auto de ${x.name}`} hint="">
             <div className="table-scroll">
-              <table className="tower">
+              <table className="tower wear-table">
                 <thead><tr><th scope="col">Componente</th><th scope="col">Desgaste</th><th scope="col">Le queda</th><th scope="col" className="num">Usados</th><th scope="col">Desde</th><th scope="col" /></tr></thead>
                 <tbody>
                   {PU_PARTS.map(([part, name, desc]) => {
@@ -307,6 +346,7 @@ function PuWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
             <p className="faint" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>
               {risk > 1 ? `Con este desgaste, el riesgo de rotura de la unidad de potencia es ${risk.toLocaleString('es-AR', { maximumFractionDigits: 1 })} veces el normal${wearOn ? '' : ' (todavía no cuenta en la simulación)'}.` : 'Con este desgaste el riesgo de rotura es el normal.'}
             </p>
+            <UsedUnits units={pu.filter((u) => u.driver_id === x.id)} rpc="pu_reuse" label={label} name={x.name} pit={pit} disabled={busy || parcActive} call={call} />
           </Block>
         );
       })}
@@ -364,7 +404,7 @@ function chLoss(units) {
 }
 const lossText = (l) => Object.entries(l).filter(([, v]) => v >= 0.05).map(([a, v]) => `−${v.toLocaleString('es-AR', { maximumFractionDigits: 1 })} de ${ATTR_ES[a] ?? a}`).join(', ');
 
-function ChassisWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
+function ChassisWear({ mode, d, drivers, busy, parcActive, call, pit, wearOn }) {
   const price = Number(d.settings?.chassis_part_price ?? 600000);
   const ch = d.ch ?? [];
   const cur = (drv, part) => ch.find((u) => u.driver_id === drv && u.part === part && u.status === 'en_uso');
@@ -374,8 +414,8 @@ function ChassisWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
   const perWeekend = (part) => 14.5 * (CH_F[part] ?? 1); // carrera 10 + clasificación 1,5 + 3 prácticas
   const priceTxt = `$ ${(price / 1e6).toLocaleString('es-AR')} M`;
   const replace = (drv, part) => {
-    if (!window.confirm(`¿Poner un ${label(part).toLowerCase()} nuevo en el auto de ${who(drv)}?\n\nCuesta ${priceTxt}, arranca con 0 % de desgaste y no tiene límite ni sanción.`)) return;
-    call(() => supabase.rpc('chassis_replace', { p_driver: drv, p_part: part }), `${label(part)} nuevo en el auto de ${who(drv)}.`);
+    if (!window.confirm(`¿Poner un ${label(part).toLowerCase()} nuevo en el auto de ${who(drv)}?\n\nCuesta ${priceTxt}, arranca con 0 % de desgaste y no tiene límite por temporada.${pitText(pit, who(drv))}`)) return;
+    call(() => supabase.rpc('chassis_replace', { p_driver: drv, p_part: part, ...brk(pit) }), `${label(part)} nuevo en el auto de ${who(drv)}.`);
   };
   const btn = (drv, part) => (
     <button type="button" className="btn small" disabled={busy || parcActive} onClick={() => replace(drv, part)}
@@ -395,7 +435,7 @@ function ChassisWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
     for (const x of drivers) for (const [part] of CH_PARTS) { const u = cur(x.id, part); if (u && Number(u.wear) >= 40) todo.push({ x, part, u, w: Number(u.wear) }); }
     todo.sort((a, b) => b.w - a.w);
     return (
-      <Block title="Qué hay que cambiar en el chasis y la aerodinámica" hint={`Alerones, piso, difusor y suspensiones se gastan en cada sesión y con cada toque. No se rompen: desde el 40 % el auto de ese piloto ${wearOn ? 'pierde carga, agarre o cuidado de gomas' : 'perdería rendimiento (ahora está apagado)'}. Cambiar una pieza cuesta ${priceTxt}, sin límite ni sanción. El detalle está en la pestaña «Desgaste».`}>
+      <Block title="Qué hay que cambiar en el chasis y la aerodinámica" hint={`Alerones, piso, difusor y suspensiones se gastan en cada sesión y con cada toque. No se rompen: desde el 40 % el auto de ese piloto ${wearOn ? 'pierde carga, agarre o cuidado de gomas' : 'perdería rendimiento (ahora está apagado)'}. Cambiar una pieza cuesta ${priceTxt}, sin límite por temporada. El detalle está en la pestaña «Desgaste».`}>
         {todo.length ? (
           <ul className="toggles">
             {todo.map(({ x, part, u, w }) => {
@@ -405,7 +445,7 @@ function ChassisWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
                 <li key={`${x.id}-${part}`}>
                   <span><strong>{label(part)}</strong> · auto de {x.name} {bar(w)} <small className="faint">{Math.round(w)} %</small> <span className={'tag ' + cls}>{st}</span>
                     {l && <small className="faint" style={{ display: 'block' }}>Le está sacando {l} al auto.</small>}</span>
-                  {btn(x.id, part)}
+                  <span className="btn-row">{bestUsed(ch, x.id, part, w) && <ReuseBtn u={bestUsed(ch, x.id, part, w)} rpc="chassis_reuse" label={label} name={x.name} pit={pit} disabled={busy || parcActive} call={call} />}{btn(x.id, part)}</span>
                 </li>
               );
             })}
@@ -424,7 +464,8 @@ function ChassisWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
           <li><strong>Cada auto tiene 6 piezas que se gastan:</strong> alerón delantero, alerón trasero, piso, difusor, suspensión delantera y suspensión trasera.</li>
           <li><strong>Se gastan cada vez que el auto sale a pista:</strong> una carrera gasta 10 %, una sprint 3,5 %, una clasificación 1,5 % y una práctica 1 %. El piso se gasta un 10 % más; el difusor un 10 % menos y las suspensiones un 20 % menos. Cada toque en carrera le suma 15 % al alerón delantero.</li>
           <li><strong>No se rompen, pero el auto anda menos:</strong> hasta el 40 % no pasa nada. Desde ahí el auto de ese piloto va perdiendo carga, agarre o cuidado de gomas (según la pieza), y al 100 % pierde lo máximo. {wearOn ? '' : 'Por ahora está apagado: no le saca rendimiento a nadie.'}</li>
-          <li><strong>Para cambiar una</strong> tocá «Cambiar»: comprás una nueva ({priceTxt}) que arranca en 0 %. No hay límite por temporada ni sanción. No se puede en parc fermé.</li>
+          <li><strong>Para cambiar una</strong> tocá «Cambiar»: comprás una nueva ({priceTxt}) que arranca en 0 %. No hay límite por temporada. En parc fermé también se puede, pero ese auto larga desde la calle de boxes.</li>
+          <li><strong>También podés volver a montar una usada</strong> del depósito, gratis y con el desgaste que tenía.</li>
           <li><strong>También quedan nuevas</strong> cuando un admin aprueba un informe de reparación que incluye esa pieza, o cuando instalás una mejora de I+D de esa pieza.</li>
         </ul>
       </Block>
@@ -435,7 +476,7 @@ function ChassisWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
         return (
           <Block key={x.id} title={`🏎️ Chasis del auto de ${x.name}`} hint="">
             <div className="table-scroll">
-              <table className="tower">
+              <table className="tower wear-table">
                 <thead><tr><th scope="col">Pieza</th><th scope="col">Desgaste</th><th scope="col">Hasta el 40 %</th><th scope="col">Qué pierde al 100 %</th><th scope="col">Desde</th><th scope="col" /></tr></thead>
                 <tbody>
                   {CH_PARTS.map(([part, name, desc, eff]) => {
@@ -460,6 +501,7 @@ function ChassisWear({ mode, d, drivers, busy, parcActive, call, wearOn }) {
             <p className="faint" style={{ fontSize: '0.85rem', margin: '8px 0 0' }}>
               {l ? `Ahora mismo el desgaste le saca al auto: ${l}${wearOn ? '' : ' (apagado: todavía no cuenta)'}.` : 'Ahora mismo el desgaste no le saca nada al auto.'}
             </p>
+            <UsedUnits units={ch.filter((u) => u.driver_id === x.id)} rpc="chassis_reuse" label={label} name={x.name} pit={pit} disabled={busy || parcActive} call={call} />
           </Block>
         );
       })}
@@ -531,7 +573,7 @@ function PowerUnitBlock({ d, raceNames, drivers }) {
   );
 }
 
-function PartsBlock({ d, canMake, cat, busy, parcActive, call, drivers }) {
+function PartsBlock({ d, canMake, cat, busy, parcActive, pit, call, drivers }) {
   const [sel, setSel] = useState('');
   const [carFor, setCarFor] = useState({}); // pieza → auto elegido para montarla
   const who = (id) => drivers.find((x) => x.id === id)?.name;
@@ -571,11 +613,11 @@ function PartsBlock({ d, canMake, cat, busy, parcActive, call, drivers }) {
                     </select>
                     <button className="btn small" disabled={busy || parcActive || !drivers.length} onClick={() => {
                       const dId = Number(carFor[u.id] ?? drivers[0]?.id);
-                      call(() => supabase.rpc('part_use', { p_unit: u.id, p_use: true, p_driver: dId }), `Pieza montada en el auto de ${who(dId)}.`);
+                      if (pitOk(pit, `el auto de ${who(dId)} (o los dos, si la pieza que sale estaba en los dos)`)) call(() => supabase.rpc('part_use', { p_unit: u.id, p_use: true, p_driver: dId, ...brk(pit) }), `Pieza montada en el auto de ${who(dId)}.`);
                     }}>Montar</button>
                   </span>
                 )}
-                {st === 'montada' && <button className="btn small ghost" disabled={busy || parcActive} onClick={() => call(() => supabase.rpc('part_use', { p_unit: u.id, p_use: false }), 'Pieza guardada en el depósito.')}>Sacar</button>}
+                {st === 'montada' && <button className="btn small ghost" disabled={busy || parcActive} onClick={() => pitOk(pit, u.driver_id ? `el auto de ${who(u.driver_id) ?? 'ese piloto'}` : 'los dos autos') && call(() => supabase.rpc('part_use', { p_unit: u.id, p_use: false, ...brk(pit) }), 'Pieza guardada en el depósito.')}>Sacar</button>}
               </li>
             );
           })}

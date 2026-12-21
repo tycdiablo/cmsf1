@@ -601,3 +601,18 @@ for (const session of ['practica1', 'clasificacion']) {
   if (startTyre(nw, 3) !== 'M' || startTyre(old, 1) !== 'M') fail('sprint_strat_v1: sin estrategia (o sin la función) tiene que ir con medios');
   ok(`sprint_strat_v1: blando sin parar ✓ · duro con una parada ✓ · sin estrategia y motor viejo con medios ✓`);
 }
+
+// pit_start_v1: el que rompe el parc fermé larga último desde boxes y pasa la vuelta 1 lejos del resto; sin la función nada cambia
+{
+  const base = makeInput(10, 12);
+  const mk = (on) => ({ ...base, grid: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], features: { react_v1: true, ...(on ? { pit_start_v1: true } : {}) }, pit_start: [{ driver_id: 1, reason: 'Cambio de setup en parc fermé' }] });
+  for (const seed of seeds) {
+    const on = replay(mk(true), seed, []), off = replay(mk(false), seed, []), none = replay({ ...mk(false), pit_start: undefined }, seed, []);
+    if (JSON.stringify(off.laps) !== JSON.stringify(none.laps)) fail('pit_start_v1: sin la función cambió la carrera');
+    if (on.results.find((r) => r.driver_id === 1).grid !== 10 || on.results.find((r) => r.driver_id === 2).grid !== 1) fail('pit_start_v1: grilla mal armada');
+    if (!on.events.some((e) => /1 larga desde la calle de boxes/.test(e.text))) fail('pit_start_v1: no avisó');
+    if (on.events.find((e) => e.kind === 'reaction')?.reactions?.[1] != null) fail('pit_start_v1: figura en la reacción de largada');
+  }
+  const l1 = replay(mk(true), seeds[0], []).laps.filter((r) => r.lap === 1).sort((a, b) => a.total_ms - b.total_ms);
+  ok(`pit_start_v1: larga último y avisa ✓ · fin de la vuelta 1: P${l1.findIndex((r) => r.driver_id === 1) + 1} de ${l1.length}, a ${((l1.find((r) => r.driver_id === 1).total_ms - l1[0].total_ms) / 1000).toFixed(1)} s del primero`);
+}

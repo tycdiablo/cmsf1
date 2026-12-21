@@ -1788,3 +1788,9 @@ html[data-anim-live="off"] .f1-lb-root *, html[data-anim-live="off"] [class^="f1
   .previa-list { max-height: 30vh; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .previa-track-line { animation: none; stroke-dashoffset: 0; } .previa-gp-text, .previa-card, .previa-facts { animation: none; } }
+
+/* Tablas de desgaste (Mi equipo): los textos bajan de renglón y la fila crece, así no se pisan ni se corta el botón */
+.wear-table td { height: auto; white-space: normal; padding-block: 10px; vertical-align: top; line-height: 1.35; }
+.wear-table td:nth-child(2) { min-width: 165px; }
+.wear-table td:first-child { min-width: 190px; }
+.wear-table .btn { white-space: nowrap; }

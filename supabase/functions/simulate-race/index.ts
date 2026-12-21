@@ -168,6 +168,12 @@ Deno.serve(async (req) => {
     const setupBonus = new Map<number, number>((priv?.setups ?? []).map((x: any) => [x.driver_id, Number(x.bonus) || 0]));
     const plans = isRace ? [] : (priv?.plans ?? []).filter((x: any) => x.session === session && entries.some((e: any) => e.driver_id === x.driver_id));
     const penalties = isRace && session === 'carrera' ? (priv?.penalties ?? []).filter((x: any) => teamIds.includes(x.team_id)) : [];
+    // Largan desde la calle de boxes: rompieron el parc fermé o se pasaron de componentes en el finde (pit_starts, mig 128)
+    const { data: pitRows } = isRace ? await admin.from('pit_starts').select('driver_id, team_id, reasons').eq('race_id', race.id).eq('session', session).order('id') : { data: [] };
+    const pitStart = (pitRows ?? []).filter((x: any) => entries.some((e: any) => e.driver_id === x.driver_id))
+      .map((x: any) => ({ driver_id: x.driver_id, team_id: x.team_id, reason: (x.reasons ?? []).join(' · ') }));
+    // El motor instantáneo (sin vivo) no tiene calle de boxes: ahí larga último
+    const gridPens = [...penalties, ...(live ? [] : pitStart.map((x: any) => ({ ...x, places: 99 })))];
 
     // Automático y gomas (prácticas y clasificación en vivo): juegos nuevos que el jefe aprobó y equipos en "Lo decido yo"
     const { data: autoFlag } = await admin.from('feature_flags').select('enabled').eq('key', 'auto_tyres').maybeSingle();
@@ -255,8 +261,9 @@ Deno.serve(async (req) => {
       // Vida de los juegos usados fijada por los admins para esta carrera (ej. [78, 86])
       used_life: live && tyreSets && Array.isArray(race.used_tyre_life) && race.used_tyre_life.length === 2 ? race.used_tyre_life.map(Number) : undefined,
       // "Lo decido yo" no vuelve solo a boxes en prácticas, gomas pasadas de vida pueden pinchar y hay banderas rojas (motor en vivo)
-      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, defend_v2: true, team_radios: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true, pits_v2: true, tyre_msg_v1: true, limp_pass_v1: true, cancel_v2: true, life_v2: true, sprint_strat_v1: true, pit_defer_v1: true, ...(puWearOn ? { pu_wear_v1: true } : {}), ...(autoTyres ? { auto_tyres_v1: true, auto_tyres_v2: true } : {}) } : undefined,
-      grid_penalties: penalties.length ? penalties.map((x: any) => ({ team_id: x.team_id, places: x.places, ...(x.driver_id != null ? { driver_id: x.driver_id, reason: x.reason } : {}) })) : undefined,
+      features: live ? { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, defend_v2: true, team_radios: true, orders_v2: true, luck_v2: true, react_v1: true, realism_v1: true, pits_v2: true, tyre_msg_v1: true, limp_pass_v1: true, cancel_v2: true, life_v2: true, sprint_strat_v1: true, pit_defer_v1: true, ...(pitStart.length ? { pit_start_v1: true } : {}), ...(puWearOn ? { pu_wear_v1: true } : {}), ...(autoTyres ? { auto_tyres_v1: true, auto_tyres_v2: true } : {}) } : undefined,
+      pit_start: live && pitStart.length ? pitStart.map((x: any) => ({ driver_id: x.driver_id, reason: x.reason })) : undefined,
+      grid_penalties: gridPens.length ? gridPens.map((x: any) => ({ team_id: x.team_id, places: x.places, ...(x.driver_id != null ? { driver_id: x.driver_id, reason: x.reason } : {}) })) : undefined,
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,
         base_lap_ms: baseLap, kind: circuit.kind,

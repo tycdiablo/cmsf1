@@ -393,6 +393,9 @@ function initRace(input, seed) {
       grid = [...grid.slice(0, i), ...grid.slice(i + 1)]; grid.splice(Math.min(grid.length, i + pen.places), 0, id);
     }
   }
+  // pit_start_v1: los que rompieron el parc fermé (o se pasaron de componentes en el finde) largan desde la calle de boxes
+  const pits = input.features?.pit_start_v1 ? (input.pit_start ?? []).map((x) => x.driver_id) : [];
+  if (pits.length) grid = [...grid.filter((id) => !pits.includes(id)), ...grid.filter((id) => pits.includes(id))];
   const cars = {};
   // react_v1 (carreras nuevas): tiempo de reacción en la largada, con su propio azar (no cambia el resto de la carrera).
   // Mejor piloto, mejor reacción en promedio: ~0,20 s los buenos, ~0,30 s los flojos, entre 0,15 y 0,45 s.
@@ -409,6 +412,7 @@ function initRace(input, seed) {
       penMs: 0, warnings: 0, damage: 0, best: null, stuck: 0, rainCall: 0, done: false, finalT: null, pace: 'normal',
       ...(input.features?.tyre_wear && (Array.isArray(input.used_life) || input.features?.race_v2) && first?.age > 0 ? { wear: usedWearIn(input, tyre, first.age, id, ctx.L) } : {}) };
     if (rr) cars[id].react = Math.round(clamp(0.33 - (c.profile.pace - 50) * 0.0026 + rr.n() * 0.035, 0.15, 0.45) * 1000) / 1000;
+    if (pits.includes(id)) { cars[id].pitStart = true; delete cars[id].react; }
   });
   return { v: 9, L: ctx.L, t: 0, seq: 0, grid, cars, flag: { kind: 'verde', untilLap: 0, since: 0 }, red: false,
     fastest: { ms: null, id: null, lap: 0 }, secLast: [null, null, null], cross: {}, leaderLap: 0, finishT: null,
@@ -481,6 +485,9 @@ function advanceRace(state, input, seed, decisions, horizon) {
     for (const pen of input.grid_penalties ?? []) {
       const who = pen.driver_id != null && ctx.cars[pen.driver_id] ? ctx.cars[pen.driver_id].name : (ctx.teamName[pen.team_id] ?? 'Un equipo');
       ev(0, 1, 'penalty', `🟨 ${who} larga con ${pen.places} lugares de penalización${pen.reason ? ` (${pen.reason})` : ''}.`, pen.driver_id != null ? { drivers: [pen.driver_id] } : {});
+    }
+    for (const x of input.features?.pit_start_v1 ? input.pit_start ?? [] : []) {
+      if (ctx.cars[x.driver_id]) ev(0, 1, 'penalty', `🚧 ${ctx.cars[x.driver_id].name} larga desde la calle de boxes${x.reason ? ` (${x.reason})` : ''}.`, { drivers: [x.driver_id] });
     }
   }
   const running = () => Object.values(S.cars).filter((c) => !c.out && !c.done);
@@ -601,7 +608,7 @@ function advanceRace(state, input, seed, decisions, horizon) {
     let lapMs = ctx.base - cc.carDelta - (p.pace - 70) * ctx.k.driver + fuel + TYRES[st.tyre].offset + degMs + cliff
       + wetPenalty(st.tyre, w.wet) + w.wet * 6500 + st.damage + (st.pace === 'push' ? -260 : st.pace === 'conserve' ? 320 : 0);
     let t = lapMs * SECTOR_SPLIT[s] + rng.n() * ctx.k.sigma * (1.5 - p.consistency / 100) * (lap === 1 ? 2.6 : 1) * 0.58;
-    if (lap === 1 && s === 0) t += 2200 + (st.grid - 1) * 55 + (st.react != null ? (st.react - 0.25) * 1800 : 0); // reacción: 0,1 s tarde ≈ 0,18 s perdidos
+    if (lap === 1 && s === 0) t += 2200 + (st.grid - 1) * 55 + (st.react != null ? (st.react - 0.25) * 1800 : 0) + (st.pitStart ? 7000 : 0); // desde boxes sale cuando pasó el último; reacción: 0,1 s tarde ≈ 0,18 s perdidos
     // ── Física (sólo si las entradas de la sesión la traen: input.physics; si no, igual que antes)
     const ph = input.physics;
     st.drs = false;

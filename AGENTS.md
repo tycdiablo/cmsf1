@@ -283,6 +283,15 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   'fabricación', sin límite); las reparaciones aprobadas y las mejoras de I+D de esa pieza la dejan nueva. No se tocó el motor.
   Mi equipo → Motor («Qué hay que cambiar en el chasis») y pestaña «Desgaste» (antes «Desgaste del motor»).
 
+- **Romper el parc fermé** (mig 128, aplicada; interruptor `parc_break`, se prende recién con el motor desplegado): con el parc fermé
+  cerrado se puede cambiar setup, motor, chasis, piezas y mejoras pasando `p_break = true`; ese auto queda en `pit_starts` y larga
+  desde la calle de boxes la sesión que protege el parc fermé (sprint o carrera, `private.parc_session`). Puerta única:
+  `private.parc_break`. Con la sesión ya armada no se toca nada. Pasarse de `pu_limit` con el finde empezado (`private.weekend_race`)
+  también es boxes; entre fechas o por rotura siguen los lugares. Motor `pit_start_v1` (`input.pit_start`): último en la grilla y +7 s
+  en el primer sector. `Live.jsx` → `startGrid` arma la misma grilla que el motor.
+- **Componentes usados** (mig 128): `pu_reuse(p_unit, p_break)` y `chassis_reuse` vuelven a montar uno retirado: gratis y sin contar para
+  el límite. Los reemplazados por rotura quedan `broken` y no sirven. `mounted_at` = cuándo se volvió a montar (para el desgaste).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

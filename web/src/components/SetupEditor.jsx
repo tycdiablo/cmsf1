@@ -29,6 +29,7 @@ export function recommendedPreset(circuit) {
 export default function SetupEditor({ raceId, drivers, circuit, compact = false }) {
   const [driver, setDriver] = useState(drivers[0]?.id ?? '');
   const [saved, setSaved] = useState(null);
+  const [parc, setParc] = useState(null); // parc fermé de esta carrera
   const [vals, setVals] = useState({});
   const [fb, setFb] = useState(null);
   const [ai, setAi] = useState(null);
@@ -45,16 +46,29 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
     return () => { alive = false; };
   }, [driver, raceId]);
 
+  useEffect(() => {
+    let alive = true;
+    if (raceId) supabase.rpc('parc_ferme_info', { p_race: raceId }).then(({ data }) => { if (alive) setParc(data ?? null); });
+    return () => { alive = false; };
+  }, [raceId, saved]);
+
   if (!drivers.length || !raceId) return null;
+  const pit = parc?.active && parc.can_break ? parc.session : null;
+  const ses = pit === 'sprint' ? 'la sprint' : 'la carrera';
+  const changed = () => !!saved && SETUP.some(([k]) => (saved[k] ?? 50) !== vals[k]);
   const run = async (fn, ok) => {
     setBusy(true); setMsg(null);
     try { const r = await fn(); if (ok) setMsg({ t: ok }); return r; } catch (e) { setMsg({ err: true, t: e.message }); return null; } finally { setBusy(false); }
   };
-  const save = () => run(async () => {
-    const { error } = await supabase.rpc('save_setup', { p_race: raceId, p_driver: Number(driver), p_values: vals });
+  const doSave = () => run(async () => {
+    const { data: now } = await supabase.rpc('parc_ferme_info', { p_race: raceId });
+    const p = now?.active && now.can_break ? now.session : null;
+    if (p && !window.confirm(`🚧 El parc fermé está cerrado.\n\nSi cambiás el setup, ${drivers.find((x) => x.id === Number(driver))?.name ?? 'el piloto'} larga ${p === 'sprint' ? 'la sprint' : 'la carrera'} desde la calle de boxes. No se puede deshacer. ¿Lo cambiás igual?`)) throw new Error('No se cambió nada: el setup sigue como estaba.');
+    const { error } = await supabase.rpc('save_setup', { p_race: raceId, p_driver: Number(driver), p_values: vals, ...(p ? { p_break: true } : {}) });
     if (error) throw error;
     setSaved(vals);
   }, 'Setup guardado. Vale para las sesiones que se larguen desde ahora.');
+  const save = () => (parc?.active && saved && !changed() ? setMsg({ t: 'No cambiaste nada: el setup guardado es el mismo.' }) : doSave());
   const feedback = () => run(async () => {
     const { data, error } = await supabase.rpc('setup_feedback', { p_race: raceId, p_driver: Number(driver) });
     if (error) throw error;
@@ -81,11 +95,11 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
     setVals(Object.fromEntries(SETUP.map(([k]) => [k, Math.max(0, Math.min(100, Math.round(Number(data.values?.[k] ?? vals[k] ?? 50))))])));
     setAi({ text: data.explanation, preset: data.preset });
   }, null);
-  const changed = saved && SETUP.some(([k]) => (saved[k] ?? 50) !== vals[k]);
 
   return (
     <div className={'setup-editor' + (compact ? ' compact' : '')}>
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
+      {pit && <div className="msg err">🚧 Parc fermé cerrado: si cambiás el setup, ese auto larga {ses} desde la calle de boxes.</div>}
       <div className="setup-top">
         <div className="field"><label htmlFor="se-d">Piloto</label>
           <select id="se-d" value={driver} onChange={(e) => setDriver(e.target.value)}>{drivers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
@@ -108,7 +122,7 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
       {fb?.available && <p className="muted">Sensación general con el setup guardado: <strong>{fb.band}</strong>.</p>}
       {ai && <div className={'msg ' + (ai.fallback ? 'err' : 'ok') + ' setup-ai'}><strong>🤖 Asistente de setup:</strong> {ai.text}{!ai.fallback && <> <em className="faint">Revisalo y guardalo si te convence.</em></>}</div>}
       <div className="btn-row">
-        <button className="btn" disabled={busy} onClick={save}>{changed ? 'Guardar cambios' : 'Guardar setup'}</button>
+        <button className="btn" disabled={busy} onClick={save}>{changed() ? 'Guardar cambios' : 'Guardar setup'}</button>
         <button className="btn ghost" disabled={busy} onClick={askAi}>{busy ? 'Pensando…' : 'Pedir ayuda a la IA'}</button>
         <button className="btn ghost" disabled={busy} onClick={feedback}>Pedir opinión al piloto</button>
       </div>

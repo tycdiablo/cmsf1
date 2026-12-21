@@ -101,6 +101,23 @@ function useMap2dPrefs() {
 }
 const TYRE_RING = { S: '#ef4444', M: '#facc15', H: '#f8fafc', I: '#22c55e', W: '#38bdf8' };
 
+/** Mismo orden que arma el motor (live.js → initRace) */
+function startGrid(input) {
+  let g = [...input.grid];
+  const teamOf = Object.fromEntries((input.drivers ?? []).map((d) => [d.id, d.team_id]));
+  const ids = Object.keys(teamOf).map(Number).sort((a, b) => a - b);
+  g = g.filter((id) => teamOf[id] != null);
+  for (const id of ids) if (!g.includes(id)) g.push(id);
+  for (const pen of input.grid_penalties ?? []) {
+    for (const id of ids.filter((x) => teamOf[x] === pen.team_id && (pen.driver_id == null || pen.driver_id === x))) {
+      const i = g.indexOf(id);
+      g.splice(i, 1); g.splice(Math.min(g.length, i + pen.places), 0, id);
+    }
+  }
+  const pits = (input.pit_start ?? []).map((x) => x.driver_id);
+  return [...g.filter((id) => !pits.includes(id)), ...g.filter((id) => pits.includes(id))];
+}
+
 function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, prefs, setPref, gridIds = [], myTeam = null, tyreLife = null, totalLaps = 0, lapMs = 90000, pitLossMs = 21000, svgRef, byDriver }) {
   const pathRef = useRef(null);
   const [len, setLen] = useState(0);
@@ -383,7 +400,8 @@ function RaceLive() {
   const [map2d, setMap2d] = useMap2dPrefs();
   const map2dSvg = useRef(null);
   const [gifBusy, setGifBusy] = useState(false);
-  const gridIds = useMemo(() => (extra.data?.quali?.length ? extra.data.quali.map((q) => q.driver_id) : sim?.input.drivers.map((d) => d.id) ?? []), [extra.data, sim?.id]);
+  // Grilla real de largada: la de la clasificación con las sanciones y los que salen desde la calle de boxes (igual que el motor)
+  const gridIds = useMemo(() => (Array.isArray(sim?.input?.grid) && sim.input.grid.length ? startGrid(sim.input) : extra.data?.quali?.length ? extra.data.quali.map((q) => q.driver_id) : sim?.input.drivers.map((d) => d.id) ?? []), [extra.data, sim?.id]);
   const [previaOpen, setPreviaOpen] = useState(false);
   const total = sim?.laps_total ?? 0;
 
@@ -547,7 +565,7 @@ function RaceLive() {
       {previaOpen && (
         <Suspense fallback={null}>
           <Previa onClose={() => setPreviaOpen(false)} raceName={sim.races?.name ?? sim.input?.race?.name ?? ''} round={sim.races?.round} session={sim.session}
-            circuit={extra.data?.circuit ?? sim.input?.circuit} grid={Array.isArray(sim.input?.grid) && sim.input.grid.length ? sim.input.grid : gridIds} info={info} />
+            circuit={extra.data?.circuit ?? sim.input?.circuit} grid={gridIds} info={info} />
         </Suspense>
       )}
 
