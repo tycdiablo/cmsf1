@@ -466,8 +466,8 @@ function activeDecisions(decisions, id, t) {
  * Avanza la carrera hasta `horizon` (ms desde la largada). Devuelve lo nuevo (vueltas, eventos, clima)
  * y deja `state` listo para seguir. Todo lo devuelto ocurrió en t <= horizon.
  */
-function advanceRace(state, input, seed, decisions, horizon) {
-  const ctx = context(input, seed);
+function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
+  const ctx = context(input, ctxSeed);
   const out = { laps: [], events: [], weather: [] };
   if (state.done) return out;
   const S = state;
@@ -1561,11 +1561,25 @@ function advanceSession(S, input, seed, decisions, horizon) {
 // ───────────────────────── Puntos de entrada (carrera o sesión) ─────────────────────────
 /** Plan de clima de la sesión (lo mismo que usa el motor): para el radar de lluvia. No cambia la simulación. */
 export function weatherPlan(input, seed) {
-  return context(input, seed).weather.map((w) => ({ rain: w.rain, wet: w.wet }));
+  return context(input, baseSeed(input, seed)).weather.map((w) => ({ rain: w.rain, wet: w.wet }));
 }
-export function initState(input, seed) { return isSession(input) ? initSession(input, seed) : initRace(input, seed); }
+/**
+ * Carrera reanudada (input.resume = { at, seed, lap }): hasta `at` (ms) es la carrera original, con su semilla (ya pública) y sus
+ * órdenes; desde ahí sigue con la semilla nueva (secreta hasta el final). La forma del día y el clima son siempre los originales.
+ */
+const baseSeed = (input, seed) => input.resume?.seed ?? seed;
+export function initState(input, seed) { return isSession(input) ? initSession(input, seed) : initRace(input, baseSeed(input, seed)); }
 export function advance(state, input, seed, decisions, horizon) {
-  return state.kind === 'session' ? advanceSession(state, input, seed, decisions, horizon) : advanceRace(state, input, seed, decisions, horizon);
+  if (state.kind === 'session') return advanceSession(state, input, seed, decisions, horizon);
+  const r = input.resume;
+  if (!r) return advanceRace(state, input, seed, decisions, horizon);
+  if (state.resumed) return advanceRace(state, input, seed, decisions, horizon, r.seed);
+  const a = advanceRace(state, input, r.seed, decisions, Math.min(horizon, r.at));
+  if (horizon <= r.at || state.done) return a;
+  state.resumed = true;
+  a.events.push({ seq: state.seq++, t: Math.round(r.at), lap: r.lap, kind: 'green', text: `🔄 La carrera se reanuda desde la vuelta ${r.lap}, con las diferencias, los neumáticos y el desgaste de ese momento.` });
+  const b = advanceRace(state, input, seed, decisions, horizon, r.seed);
+  return { laps: [...a.laps, ...b.laps], events: [...a.events, ...b.events], weather: [...a.weather, ...b.weather] };
 }
 
 /** Carrera completa desde la semilla y el registro de decisiones: es lo que corre /verificar. */

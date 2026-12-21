@@ -4,7 +4,7 @@
 // Si un paso falla o llega tarde, el siguiente sigue desde el último estado guardado: el motor
 // avanza todo lo atrasado y la base ignora lo que ya estaba (no hay eventos duplicados).
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
-import { initState, advance, replay, outputHash, ENGINE_VERSION, weatherPlan } from './live.js';
+import { initState, advance, replay, outputHash, commitHash, ENGINE_VERSION, weatherPlan } from './live.js';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const SAFETY_MS = 800; // margen para que una orden recién enviada ya esté guardada antes de usarla (latencia mínima)
@@ -42,6 +42,23 @@ Deno.serve(async (req) => {
       await admin.rpc('live_save_plans', { p_sim: sim_id, p_plans: cars.map((c) => ({ driver_id: c.id, tyre: c.tyre, stints: c.plan })) });
     }
   } catch { /* no frena la transmisión */ }
+
+  // Carreras que se reanudan desde un momento exacto: se rearma ese estado con la semilla y las órdenes originales y
+  // desde ahí sigue con una semilla nueva (secreta hasta el final, con su huella publicada al reanudar)
+  const resumed: any[] = [];
+  const { data: due, error: eDue } = await admin.rpc('live_resume_pending');
+  if (eDue) resumed.push({ error: eDue.message });
+  for (const r of due ?? []) {
+    try {
+      const pub = { ...r.input, resume: { at: r.cut_ms, seed: r.seed, lap: r.lap, sim: r.from_sim } }, full = { ...pub, ...r.hidden };
+      if (full.engine !== ENGINE_VERSION) throw new Error(`Motor ${full.engine} no es ${ENGINE_VERSION}.`);
+      const seed = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      const state = initState(full, seed), got = advance(state, full, seed, r.decisions, r.cut_ms);
+      const { data: id, error: e } = await admin.rpc('live_resume_store', { p: { id: r.id, input: pub, hidden: r.hidden, seed, input_hash: await commitHash(seed, full), state, ...got } });
+      if (e) throw new Error(e.message);
+      resumed.push({ from: r.from_sim, sim_id: id });
+    } catch (e) { resumed.push({ from: r.from_sim, error: (e as Error).message }); }
+  }
 
   const { data: list, error } = await admin.rpc('live_running');
   if (error) return json({ error: error.message }, 500);
@@ -92,5 +109,5 @@ Deno.serve(async (req) => {
       report.push({ sim_id, error: msg });
     }
   }
-  return json({ ok: true, report });
+  return json({ ok: true, report, ...(resumed.length ? { resumed } : {}) });
 });

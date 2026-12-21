@@ -636,3 +636,22 @@ for (const session of ['practica1', 'clasificacion']) {
   if (!good) fail('plan sellado: nunca paró donde dice la orden');
   ok(`plan cambiado con la carrera armada: larga con medio y para entre la 11 y la 15 en ${good} de ${seeds.length} carreras ✓`);
 }
+
+// Carrera reanudada: hasta el corte es idéntica a la original y después sigue con otra suerte; en vivo = recalculada
+{
+  const input = makeInput(10, 30); let distintas = 0;
+  for (const [i, seed] of seeds.entries()) {
+    const orig = replay(input, seed, []), at = orig.laps.find((r) => r.lap === 20 && r.pos === 1).total_ms, luck = seeds[(i + 1) % seeds.length];
+    const ri = { ...input, resume: { at, seed, lap: 21 } }, res = replay(ri, luck, []);
+    const pre = (o) => JSON.stringify(o.laps.filter((r) => r.total_ms <= at));
+    if (pre(orig) !== pre(res)) fail('reanudada: cambió algo de antes del corte');
+    if (!res.events.some((e) => /se reanuda desde la vuelta 21/.test(e.text))) fail('reanudada: no avisó');
+    if (new Set(res.events.map((e) => e.seq)).size !== res.events.length) fail('reanudada: eventos con el mismo número');
+    if (JSON.stringify(orig.results) !== JSON.stringify(res.results)) distintas += 1;
+    const st0 = initState(ri, luck), laps = [...advance(st0, ri, luck, [], at).laps]; let st = JSON.parse(JSON.stringify(st0));
+    for (let h = at + 200; !st.done && h < 3e7; h += 3000) { laps.push(...advance(st, ri, luck, [], h).laps); st = JSON.parse(JSON.stringify(st)); }
+    if (JSON.stringify(st.results) !== JSON.stringify(res.results) || laps.length !== res.laps.length) fail('reanudada: en vivo y recalculada no coinciden');
+  }
+  if (!distintas) fail('reanudada: el final salió siempre igual');
+  ok(`carrera reanudada: mismas vueltas hasta el corte, final distinto en ${distintas} de ${seeds.length}, en vivo = recalculada ✓`);
+}

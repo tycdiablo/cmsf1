@@ -174,7 +174,7 @@ Deno.serve(async (req) => {
         return json({ skipped: 'Ya existía sin foto: se intentó generar la imagen.', news_id: dup[0].id, image_url: imgRes.url, image_error: imgRes.reason ?? null });
       }
     } else if (cronSecret && raceId) {
-      const { data: dup } = await admin.from('news').select('id').eq('race_id', raceId).eq('kind', kind).limit(1);
+      const { data: dup } = await admin.from('news').select('id').eq('race_id', raceId).eq('kind', kind).neq('status', 'descartada').limit(1);
       if (dup?.length) return json({ skipped: 'Ya existe.' });
     }
 
