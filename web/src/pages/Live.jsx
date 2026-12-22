@@ -30,6 +30,7 @@ import BossPanel from '../components/BossPanel';
 import PilotRadio from '../components/PilotRadio';
 const Previa = lazy(() => import('../components/Previa'));
 import { unlockPreviaAudio } from '../lib/previaAudio';
+import { poll } from '../lib/poll';
 const Map3D = lazy(() => import('../components/Map3D'));
 
 // ───────────────── Reloj de transmisión. 10 por segundo alcanza: el mapa 3D suaviza solo el movimiento y el 2D tiene
@@ -344,6 +345,15 @@ function PositionsChart({ byDriver, info, total, n }) {
   );
 }
 
+// ───────────────── Previa automática
+const FORMATION_MS = 60000; // último minuto antes de la largada: vuelta de formación
+// [abre desde, mínimo que tiene que faltar para la vuelta de formación (ms), pantalla por la que empieza]: entera dura ~2 min 30
+const PREVIA_FROM = [[170000, 145000, 'intro'], [0, 98000, 'titulo'], [0, 80000, 'circuito'], [0, 55000, 'grilla']];
+function useAutoPrevia() {
+  const [on, setOn] = useState(() => { try { return localStorage.getItem('cmsf1-previa-auto') !== '0'; } catch { return true; } });
+  return [on, (v) => { setOn(v); try { localStorage.setItem('cmsf1-previa-auto', v ? '1' : '0'); } catch { /* sin storage */ } }];
+}
+
 // ───────────────── Página
 function RaceLive() {
   const [params] = useSearchParams();
@@ -402,7 +412,20 @@ function RaceLive() {
   const [gifBusy, setGifBusy] = useState(false);
   // Grilla real de largada: la de la clasificación con las sanciones y los que salen desde la calle de boxes (igual que el motor)
   const gridIds = useMemo(() => (Array.isArray(sim?.input?.grid) && sim.input.grid.length ? startGrid(sim.input) : extra.data?.quali?.length ? extra.data.quali.map((q) => q.driver_id) : sim?.input.drivers.map((d) => d.id) ?? []), [extra.data, sim?.id]);
-  const [previaOpen, setPreviaOpen] = useState(false);
+  const [previaOpen, setPreviaOpen] = useState(false); // false · { auto, from }
+  // La previa se abre sola antes de la vuelta de formación (el último minuto). El que entra tarde la agarra por donde va.
+  const [autoPrevia, setAutoPrevia] = useAutoPrevia();
+  const autoDone = useRef(null);
+  const toFormation = startMs - FORMATION_MS - now;
+  useEffect(() => {
+    if (!sim || phase !== 'pre' || !b || !extra.data || !autoPrevia || autoDone.current === sim.id || toFormation > PREVIA_FROM[0][0]) return;
+    autoDone.current = sim.id;
+    const from = PREVIA_FROM.find(([, min]) => toFormation >= min)?.[2];
+    if (previaOpen || !from) return;
+    unlockPreviaAudio();
+    setPreviaOpen({ auto: true, from });
+  }, [sim?.id, phase, !!b, !!extra.data, autoPrevia, toFormation <= PREVIA_FROM[0][0]]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (previaOpen?.auto && startMs - now < 20000) setPreviaOpen(false); }, [previaOpen, startMs - now < 20000]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = sim?.laps_total ?? 0;
 
   const highlight = useMemo(() => new Set([...follow, ...(me?.team_id ? [me.team_id] : [])]), [follow, me?.team_id]);
@@ -557,14 +580,14 @@ function RaceLive() {
           {phase === 'post' && <span className="tag">Terminada</span>}
           {phase === 'post' && <Link className="btn small" to={`/dashboard/${sim.id}?tab=destacados`}>🎬 Momentos destacados</Link>}
           {phase === 'anulada' && <span className="tag red">Anulada</span>}
-          {phase !== 'anulada' && <button type="button" className="btn small" onClick={() => { unlockPreviaAudio(); setPreviaOpen(true); }}>🎬 Ver previa</button>}
+          {phase !== 'anulada' && <button type="button" className="btn small" onClick={() => { unlockPreviaAudio(); setPreviaOpen({ from: 'intro' }); }}>🎬 Ver previa</button>}
           {phase !== 'anulada' && <DashLink simId={sim.id} small />}
         </div>
       </header>
 
       {previaOpen && (
         <Suspense fallback={null}>
-          <Previa onClose={() => setPreviaOpen(false)} raceName={sim.races?.name ?? sim.input?.race?.name ?? ''} round={sim.races?.round} session={sim.session}
+          <Previa auto={!!previaOpen.auto} from={previaOpen.from} onClose={() => setPreviaOpen(false)} raceName={sim.races?.name ?? sim.input?.race?.name ?? ''} round={sim.races?.round} session={sim.session}
             circuit={extra.data?.circuit ?? sim.input?.circuit} grid={gridIds} info={info} />
         </Suspense>
       )}
@@ -579,7 +602,11 @@ function RaceLive() {
             <div>
               <p className="kicker">Largada en</p>
               <Countdown to={sim.starts_at} />
-              {startMs - now < 60000 && <Lights t={-1} />}
+              {startMs - now < FORMATION_MS && <Lights t={-1} />}
+              <label className="check" style={{ marginTop: 14, display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input type="checkbox" checked={autoPrevia} onChange={(e) => setAutoPrevia(e.target.checked)} />
+                Abrir la previa sola antes de la vuelta de formación
+              </label>
               <p className="muted" style={{ marginTop: 14 }}>La carrera ya está simulada y sellada: este es su hash, publicado antes de largar. Cuando termine se publica la semilla y cualquiera la puede <Link to={`/verificar?sim=${sim.id}`}>verificar</Link>.</p>
               <p className="code hash">{sim.input_hash}</p>
               <h2 className="h2" style={{ marginTop: 28 }}>Clasificación</h2>
@@ -725,6 +752,15 @@ export default function Live() {
   const [params] = useSearchParams();
   const simQ = useQuery(`sim:${params.get('sim') ?? 'auto'}`, () => findSim(params.get('sim')), [params.get('sim')]);
   useLiveRefresh(simQ);
+  // Esperando con la página abierta: cuando se arma (o se reanuda) la próxima sesión, aparece sola sin recargar
+  const waiting = !params.get('sim') && !simQ.loading && !simQ.error && !['programada', 'en_vivo'].includes(simQ.data?.status);
+  useEffect(() => {
+    if (!waiting) return undefined;
+    return poll(async () => {
+      const { data } = await supabase.from('race_sims').select('id, races!inner(show_live, seasons!inner(hidden))').in('status', ['programada', 'en_vivo']).order('starts_at').limit(10);
+      if (data?.some((x) => !x.races.seasons.hidden || x.races.show_live)) simQ.refresh();
+    }, 20000);
+  }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
   if (simQ.data && !isRaceSession(simQ.data.session)) return <SessionLive sim={simQ.data} />;
-  return <RaceLive />;
+  return <RaceLive key={simQ.data?.id ?? 'nada'} />;
 }

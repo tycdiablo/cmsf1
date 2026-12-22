@@ -260,6 +260,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   El sonido va por Web Audio (`lib/previaAudio.js`, se desbloquea con el toque en "Ver previa"): en iPhone el volumen de
   `<audio>` no se respeta. Archivos normalizados: voz −16 LUFS, música −24 LUFS. La grilla no nombra los equipos.
 
+- **Previa automática** (`Live.jsx`: `PREVIA_FROM`, `useAutoPrevia`): en `/vivo` se abre sola 3 min 50 s antes de la largada y termina antes del último
+  minuto (vuelta de formación); el que entra tarde la agarra desde el cartel, el circuito o la grilla. Si el navegador no deja sonar, sigue muda
+  con botón «Activar sonido». Se apaga con la casilla de esa pantalla (`cmsf1-previa-auto`). La carrera tiene que estar armada 4+ min antes
+  (`lead_minutes`). Además `/vivo` abierta detecta sola (cada 20 s) cuando se arma o reanuda una sesión.
+
 - **I+D: los niveles se suman** (mig 125): `rd_install_core` ya no cancela el nivel anterior de la misma pieza (el catálogo
   tiene rendimientos decrecientes por nivel y el reemplazo dejaba peor al que llegaba al IV). Se devolvieron los 30 niveles
   anulados de la temporada 3 (7 equipos) y se recalcularon los autos. Las piezas de repuesto (`part_use`) siguen reemplazando.

@@ -37,11 +37,13 @@ function useManifest() {
   return voices;
 }
 
-export default function Previa({ onClose: close, raceName, round, session, circuit, grid, info }) {
+export default function Previa({ onClose: close, raceName, round, session, circuit, grid, info, auto = false, from = 'intro' }) {
   const voices = useManifest();
   const [voiceId, setVoiceId] = useState(() => { try { return localStorage.getItem('cmsf1-previa-voz') || ''; } catch { return ''; } });
   const voice = voices?.find((v) => v.id === voiceId) ?? voices?.[0] ?? null;
-  const [stage, setStage] = useState('intro');
+  const [stage, setStage] = useState(from);
+  const [mute, setMute] = useState(false); // el navegador no dejó arrancar con sonido (la previa se abrió sola)
+  const video = useRef(null);
   const [shown, setShown] = useState(-1); // índice de la grilla que se está presentando
   const [skipKey, setSkipKey] = useState(0);
   const ctrl = useRef(null);
@@ -99,7 +101,11 @@ export default function Previa({ onClose: close, raceName, round, session, circu
       if (sig.aborted) return;
       if (!buf || !audio.current) { await sleep(gap, sig); continue; }
       const a = audio.current;
-      if (a.ctx.state !== 'running') a.ctx.resume().catch(() => {});
+      if (a.ctx.state !== 'running') await Promise.race([a.ctx.resume().catch(() => {}), sleep(300, sig)]);
+      if (sig.aborted) return;
+      // Sin permiso para el sonido: la pantalla avanza igual, al ritmo del relato
+      if (a.ctx.state !== 'running') { setMute(true); await sleep(buf.duration * 1000, sig); continue; }
+      setMute(false);
       fadeMusic(MUSIC_UNDER, 250);
       await new Promise((res) => {
         const src = a.ctx.createBufferSource();
@@ -171,6 +177,20 @@ export default function Previa({ onClose: close, raceName, round, session, circu
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage]);
 
+  // Al abrirse sola el navegador puede no dejar el video con sonido: arranca sin sonido y aparece el botón para prenderlo
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    v.play().catch(() => { if (video.current !== v || v.ended) return; v.muted = true; setMute(true); v.play().catch(() => {}); });
+  }, []);
+  const soundOn = () => { unlockPreviaAudio(); if (video.current) { video.current.muted = false; video.current.play().catch(() => {}); } setMute(false); };
+  // Si se abrió sola, al terminar se cierra sola y queda la vuelta de formación
+  useEffect(() => {
+    if (!auto || stage !== 'fin') return undefined;
+    const t = setTimeout(() => closeRef.current(), 2500);
+    return () => clearTimeout(t);
+  }, [auto, stage]);
+
   const stopAll = () => {
     ctrl.current?.abort(); stopVoice();
     const m = musicSrc.current; musicSrc.current = null;
@@ -206,12 +226,13 @@ export default function Previa({ onClose: close, raceName, round, session, circu
             {voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
         )}
+        {mute && <button type="button" className="btn small" onClick={soundOn}>🔊 Activar sonido</button>}
         {stage !== 'fin' && <button type="button" className="btn small ghost" onClick={next}>Saltar ⏭</button>}
         <button type="button" className="btn small" onClick={onClose} aria-label="Cerrar la previa">✕</button>
       </div>
 
       {stage === 'intro' && (
-        <video className="previa-video" src={`${BASE}/intro.mp4?v=2`} autoPlay playsInline onEnded={next} onError={next} />
+        <video ref={video} className="previa-video" src={`${BASE}/intro.mp4?v=2`} playsInline onEnded={next} onError={next} />
       )}
 
       {(stage === 'titulo' || stage === 'circuito') && (
