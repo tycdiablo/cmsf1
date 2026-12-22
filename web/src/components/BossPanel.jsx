@@ -39,9 +39,15 @@ export default function BossPanel({ sim, info }) {
   if (!on || !running || !canSee || !cars?.length) return null;
 
   const send = async (driver, kind, value = null, ok = 'Orden enviada: vale desde el sector siguiente.') => {
-    setBusy(true); setMsg(null);
+    setBusy(true); setMsg({ t: '⏳ Enviando la orden… esperá la confirmación, no la repitas.' });
     const { error } = await supabase.rpc('live_decide', { p_sim: sim.id, p_driver: driver, p_kind: kind, p_value: value });
     setBusy(false);
+    // Dos paradas seguidas: sólo si el jefe lo confirma
+    if (error && kind === 'box' && /Acaba de parar/.test(error.message)) {
+      setMsg({ err: true, t: error.message });
+      if (confirm(`${info?.[driver]?.name ?? 'El piloto'} acaba de parar. ¿Seguro que querés que pare OTRA vez?`)) await send(driver, 'box', { ...value, again: true }, ok);
+      return;
+    }
     setMsg(error ? { err: true, t: error.message } : { t: ok });
     if (!error) window.dispatchEvent(new Event('cmsf1-boss-refresh'));
   };
@@ -146,9 +152,9 @@ export default function BossPanel({ sim, info }) {
                       <option value="used">Juego usado (el más fresco)</option>
                     </select>
                   )}
-                  {c.box_pending
-                    ? <button className="btn small ghost" disabled={busy} onClick={() => send(c.driver_id, 'cancel_box', null, 'Parada cancelada.')}>Cancelar parada</button>
-                    : <button className="btn small" disabled={busy} onClick={() => send(c.driver_id, 'box', { tyre: fo.tyre, ...(bag ? { set: fo.set === 'used' ? 'used' : 'new' } : {}) }, `${name} para al final de esta vuelta.`)}>Box, box</button>}
+                  {/* Dos botones fijos: antes era uno solo que cambiaba y se podía pedir otra parada queriendo cancelar */}
+                  <button className="btn small" disabled={busy || c.box_pending} onClick={() => send(c.driver_id, 'box', { tyre: fo.tyre, ...(bag ? { set: fo.set === 'used' ? 'used' : 'new' } : {}) }, `${name} para al final de esta vuelta.`)}>{c.box_pending ? 'Parada pedida' : 'Box, box'}</button>
+                  <button className="btn small ghost" disabled={busy || !c.box_pending} onClick={() => send(c.driver_id, 'cancel_box', null, `Parada cancelada: ${name} sigue en pista.`)}>Cancelar parada</button>
                   <button className="btn small ghost" disabled={busy} onClick={() => { if (confirm(`¿Retirar a ${name}?\n\nEntra a boxes al terminar la vuelta y abandona la carrera (DNF), sin seguir gastando componentes.`)) send(c.driver_id, 'retire', null, `${name} se retira: entra a boxes y abandona.`); }}>Retirar auto</button>
                   {c.battery != null && (
                     <div className="seg" role="group" aria-label="ERS">

@@ -655,3 +655,33 @@ for (const session of ['practica1', 'clasificacion']) {
   if (!distintas) fail('reanudada: el final salió siempre igual');
   ok(`carrera reanudada: mismas vueltas hasta el corte, final distinto en ${distintas} de ${seeds.length}, en vivo = recalculada ✓`);
 }
+
+// box_v2: cancelar en el último sector anda, y volver a pedir la parada no la duplica (caso Nachoklz en Indianápolis)
+{
+  const mk = (on) => { const b = makeInput(10, 24); return { ...b, features: { race_v2: true, sc_v2: true, orders_v2: true, tyre_wear: true, pits_v2: true, pit_defer_v1: true, cancel_v2: true, ...(on ? { box_v2: true } : {}) } }; };
+  const man = { id: 1, t: 0, driver_id: 1, kind: 'manual', value: null }, box = (id, t, tyre = 'S', x = {}) => ({ id, t, driver_id: 1, kind: 'box', value: { tyre, ...x } });
+  const cx = (id, t) => ({ id, t, driver_id: 1, kind: 'cancel_box', value: null });
+  const pits = (o) => o.events.filter((e) => e.kind === 'pit' && e.drivers?.[0] === 1);
+  const vivo = (input, seed, dec, o) => {
+    let st = initState(input, seed), n = 0; for (let h = 3000; !st.done && h < 3e7; h += 3000) { n += advance(st, input, seed, dec.filter((d) => d.t <= h), h).laps.length; st = JSON.parse(JSON.stringify(st)); }
+    if (JSON.stringify(st.results) !== JSON.stringify(o.results) || n !== o.laps.length) fail('box_v2: en vivo y recalculada no coinciden');
+  };
+  let doble = 0, casos = 0;
+  for (const seed of seeds) {
+    const free = replay(mk(true), seed, [man]), row = (l) => free.laps.find((r) => r.driver_id === 1 && r.lap === l && r.status !== 'dnf');
+    if (!row(10) || pits(free).length) continue;
+    const a = row(8).total_ms, b = row(9).total_ms, at = (f) => Math.round(a + (b - a) * f); casos += 1;
+    const run = (on, dec) => { const i = mk(on), o = replay(i, seed, dec); vivo(i, seed, dec, o); return pits(o).filter((e) => e.lap <= 13); };
+    const nacho = [man, box(2, at(0.05)), cx(3, at(0.85)), box(4, at(0.95))];
+    if (run(false, nacho).length === 2) doble += 1;
+    const r = run(true, nacho); if (r.length !== 1 || r[0].lap !== 9) fail('box_v2: cancelar y volver a pedir tiene que dar una sola parada: ' + r.map((e) => e.lap));
+    if (run(true, [man, box(2, at(0.05)), cx(3, at(0.85))]).length) fail('box_v2: cancelada en el último sector y paró igual');
+    const p0 = replay(mk(true), seed, [man, box(2, at(0.05))]), tp = pits(p0)[0].t;
+    if (run(true, [man, box(2, at(0.05)), box(3, tp + 9000)]).length !== 1) fail('box_v2: repetir la orden recién parado no puede dar otra parada');
+    if (run(true, [man, box(2, at(0.05)), box(3, tp + 9000, 'M', { again: true })]).length !== 2) fail('box_v2: la segunda parada confirmada tiene que valer');
+    const ch = run(true, [man, box(2, at(0.05)), box(3, tp - 500, 'H')]); if (ch.length !== 1 || !/→ duro/i.test(ch[0].text)) fail('box_v2: la orden mientras para cambia el neumático');
+    if (run(true, [man, box(2, at(0.05)), cx(3, tp - 500)]).length !== 1) fail('box_v2: ya adentro no se cancela');
+  }
+  if (!casos || !doble) fail('box_v2: no se pudo reproducir el caso');
+  ok(`box_v2: cancelar en el último sector vale y no hay paradas repetidas (${casos} carreras; con el motor viejo paraba dos veces en ${doble}) ✓`);
+}

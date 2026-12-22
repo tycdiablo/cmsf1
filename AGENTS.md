@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261221000131_reanudar_carrera.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261221000132_boxes_sin_repetir.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -311,6 +311,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   programada; a la hora, `live-tick` rearma el estado exacto (`live_resume_pending` / `live_resume_store`) y sigue en vivo con
   `input.resume = {at, seed, lap}`: original hasta `at`, semilla nueva después. El desgaste (motor, chasis, piezas) no se vuelve a sumar.
   `live_kick` no encima llamadas (`private.live_kick_guard`). `parc_break` apagado hasta que termine Indianápolis reanudada.
+
+- **Boxes sin repetir** (22/12, `box_v2` en el motor + mig 132 `private.box_guard`): cancelar vale hasta que el auto dobla hacia los boxes
+  (antes, en el último sector el muro decía «Parada cancelada» y paraba igual; si el jefe volvía a pedirla, paraba dos veces: Nachoklz y
+  Pancho en Indianápolis). Otra orden mientras para cambia el neumático; una segunda parada seguida pide confirmación (`again`). En el
+  muro, «Box, box» y «Cancelar parada» son dos botones fijos.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
