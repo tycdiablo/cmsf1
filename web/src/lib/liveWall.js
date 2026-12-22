@@ -5,12 +5,12 @@ import { BROADCAST_DELAY_MS } from './sim';
 
 /**
  * Datos del muro de boxes (live_my_cars) al ritmo de la TRANSMISIÓN y continuos.
- * El motor va ~10 s adelantado y cambia batería, frenos y desgaste una vez por sector (al empezarlo ya sabe cómo va a
+ * El motor va unos segundos adelantado y cambia batería, frenos y desgaste una vez por sector (al empezarlo ya sabe cómo va a
  * terminar). Acá se guarda lo de cada sector y, para el instante que se está viendo, se interpola entre el valor con
  * el que empezó el sector y el valor con el que termina. Así se mueve todo el tiempo y coincide con lo que se ve.
  * Devuelve { cars, at(driverId) → { battery, brakes, wear_pct, ers, pace }, t }.
  */
-export function useLiveWall(sim, enabled, { offset = 0, everyMs = 4000 } = {}) {
+export function useLiveWall(sim, enabled, { offset = 0, everyMs = 3000 } = {}) {
   const [cars, setCars] = useState(null);
   const hist = useRef(new Map());
   const [now, setNow] = useState(() => Date.now());

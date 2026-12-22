@@ -1,4 +1,5 @@
 // Lectura de una transmisión: datos fijos de la simulación + lo que el servidor ya reveló.
+import { createBroadcast, DELAY_BASE } from './broadcast';
 import { pollWait } from './poll';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
@@ -47,12 +48,12 @@ async function findSim0(simParam) {
 }
 
 /**
- * La transmisión va unos segundos atrasada respecto del reloj del servidor, para que cada vuelta ya esté revelada
- * cuando el auto la empieza. El motor en vivo guarda el estado cada 5 s hasta "ahora menos 3 s" y la página lo pide
- * cada 3 s: el dato más nuevo puede tener hasta ~11 s. Con menos retraso el mapa se adelantaba a lo que sabía y los
- * autos se quedaban quietos y después saltaban.
+ * Atraso de la transmisión respecto del reloj del servidor (ver broadcast.js): 7 s con la base sana y más si los datos
+ * llegan tarde. Es una variable viva: quien la importa ve siempre el valor actual.
  */
-export const BROADCAST_DELAY_MS = 13000;
+export let BROADCAST_DELAY_MS = DELAY_BASE;
+const cast = createBroadcast();
+let clockOffset = 0; // desfase entre este aparato y el servidor (lo mide useFeed)
 
 /**
  * Orden en vivo de una sesión (prácticas/qualy): mejor vuelta del segmento actual, como la tabla de la transmisión.
@@ -101,7 +102,7 @@ export function useFeed(sim) {
       if (!alive) return;
       if (!error && data) {
         const rtt = Date.now() - t0;
-        st.offset = new Date(data.now).getTime() - (t0 + rtt / 2);
+        st.offset = new Date(data.now).getTime() - (t0 + rtt / 2); clockOffset = st.offset;
         // Con margen: el motor en vivo guarda cada vuelta unos segundos después de la hora en que ocurrió,
         // así que pedir sólo "desde la última consulta" se salteaba vueltas (los autos desaparecían del mapa).
         if (st.sess && data.until) st.since = new Date(new Date(data.until).getTime() - 30000).toISOString();
@@ -117,8 +118,8 @@ export function useFeed(sim) {
       const took = Date.now() - t0;
       const now = Date.now() + st.offset;
       const start = new Date(sim.starts_at).getTime(), end = new Date(sim.ends_at).getTime();
-      // Antes de largar se consulta poco; en vivo, cada 4 s; terminada, nunca más.
-      const wait = now > end + 60000 ? null : now < start - 60000 ? 30000 : pollWait(4000, took);
+      // Antes de largar se consulta poco; en vivo, apenas guarda el motor (cada 3 s); terminada, nunca más.
+      const wait = now > end + 60000 ? null : now < start - 60000 ? 30000 : pollWait(sim.live && now > start ? cast.waitFeed(now - start, 4000) : 4000, took);
       if (wait) timer = setTimeout(tick, wait);
     };
     tick();
@@ -238,15 +239,23 @@ export function useLivePositions(sim, active) {
   const [pos, setPos] = useState(null);
   useEffect(() => {
     if (!sim?.live || !active) { setPos(null); return undefined; }
-    let alive = true, timer;
+    let alive = true, timer, over = false;
+    const start = new Date(sim.starts_at).getTime(), simNow = () => Date.now() + clockOffset - start;
+    cast.reset(); BROADCAST_DELAY_MS = cast.delay;
     const tick = async () => {
+      clearTimeout(timer);
       const t0 = Date.now();
-      const { data } = await supabase.rpc('live_positions', { p_sim: sim.id });
-      if (alive && data) setPos(data);
-      if (alive) timer = setTimeout(tick, pollWait(3000, Date.now() - t0));
+      const { data, error } = await supabase.rpc('live_positions', { p_sim: sim.id });
+      if (!alive) return;
+      over = !data && !error; // terminó (o no arrancó): no hay datos que esperar
+      if (data) { setPos(data); cast.data(Number(data.h), simNow()); }
+      timer = setTimeout(tick, pollWait(data ? cast.wait(simNow(), 3000) : 3000, Date.now() - t0));
     };
+    const clock = setInterval(() => { if (!over && !document.hidden) BROADCAST_DELAY_MS = cast.step(simNow()); }, 40);
+    const onShow = () => { if (!document.hidden) { cast.mute(simNow()); tick(); } };
+    document.addEventListener('visibilitychange', onShow);
     tick();
-    return () => { alive = false; clearTimeout(timer); };
+    return () => { alive = false; clearTimeout(timer); clearInterval(clock); document.removeEventListener('visibilitychange', onShow); };
   }, [sim?.id, sim?.live, active]);
   return pos;
 }

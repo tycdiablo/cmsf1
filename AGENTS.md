@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261221000132_boxes_sin_repetir.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261221000133_menos_atraso.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -316,6 +316,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   (antes, en el último sector el muro decía «Parada cancelada» y paraba igual; si el jefe volvía a pedirla, paraba dos veces: Nachoklz y
   Pancho en Indianápolis). Otra orden mientras para cambia el neumático; una segunda parada seguida pide confirmación (`again`). En el
   muro, «Box, box» y «Cancelar parada» son dos botones fijos.
+
+- **Atraso de la transmisión: de 13 a 7 s** (22/12, `web/src/lib/broadcast.js` + mig 133): `BROADCAST_DELAY_MS` ahora es una variable viva. La
+  página pide las posiciones justo después de cada guardado del motor (aprende el momento) y, si los datos llegan tarde, el atraso se
+  estira solo hasta 15 s (el reloj va más lento, nunca para atrás) y después vuelve. Para bajar de ahí hace falta Realtime y un servidor más grande.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

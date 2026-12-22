@@ -685,3 +685,19 @@ for (const session of ['practica1', 'clasificacion']) {
   if (!casos || !doble) fail('box_v2: no se pudo reproducir el caso');
   ok(`box_v2: cancelar en el último sector vale y no hay paradas repetidas (${casos} carreras; con el motor viejo paraba dos veces en ${doble}) ✓`);
 }
+
+// Atraso de la transmisión: 7 s con la base sana, se estira si los datos llegan tarde, el reloj nunca retrocede y vuelve solo
+{
+  const { createBroadcast, DELAY_BASE } = await import('../lib/broadcast.js');
+  const b = createBroadcast(); let prev = -1e9, peak = 0, h = null, dry = 0;
+  for (let t = 0; t < 400000; t += 40) {
+    const slow = t > 100000 && t < 140000, every = slow ? 7000 : 3000;
+    if (t % every === 0) { h = t - 1200; b.data(h, t); }
+    b.step(t); const show = t - b.delay;
+    if (show < prev) fail('transmisión: el reloj fue para atrás'); prev = show;
+    if (!slow && t > 20000 && t < 100000 && show > h) dry += 1;
+    peak = Math.max(peak, b.delay);
+  }
+  if (dry || peak < 8000 || b.delay !== DELAY_BASE) fail(`transmisión: sin datos ${dry}, pico ${peak}, final ${b.delay}`);
+  ok(`transmisión a ${DELAY_BASE / 1000} s: sin huecos, se estira a ${(peak / 1000).toFixed(1)} s con la base lenta y vuelve ✓`);
+}
