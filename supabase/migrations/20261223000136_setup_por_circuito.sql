@@ -30,11 +30,11 @@ $$;
 
 create or replace function private.setup_ideal(p_race smallint, p_driver smallint, p_key text) returns numeric
 language sql stable set search_path to '' as $$
-  select coalesce(
-    least(95, greatest(5, (private.setup_circuit_base(p_race) ->> p_key)::numeric
+  select case when b is null then 25 + (abs(hashtext(p_race::text || ':' || p_driver::text || ':' || p_key)::bigint) % 51)
+    else least(95, greatest(5, b
       + (abs(hashtext('gusto:' || p_driver::text || ':' || p_key)::bigint) % 21) - 10
-      + (abs(hashtext(p_race::text || ':' || p_driver::text || ':' || p_key)::bigint) % 21) - 10)),
-    25 + (abs(hashtext(p_race::text || ':' || p_driver::text || ':' || p_key)::bigint) % 51))
+      + (abs(hashtext(p_race::text || ':' || p_driver::text || ':' || p_key)::bigint) % 21) - 10)) end
+  from (select (private.setup_circuit_base(p_race) ->> p_key)::numeric b) x
 $$;
 
 -- Punto de partida del circuito, para el editor de setup (null antes de Portugal)
