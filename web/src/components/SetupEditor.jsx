@@ -1,3 +1,5 @@
+import { useAuth } from '../lib/auth';
+import { isBoss } from '../lib/deleg';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -27,6 +29,7 @@ export function recommendedPreset(circuit) {
  * y en la página en vivo de prácticas y tests. Se congela cuando arranca la clasificación (parc fermé, lo controla la base).
  */
 export default function SetupEditor({ raceId, drivers, circuit, compact = false }) {
+  const { me } = useAuth();
   const [driver, setDriver] = useState(drivers[0]?.id ?? '');
   const [saved, setSaved] = useState(null);
   const [parc, setParc] = useState(null); // parc fermé de esta carrera
@@ -123,7 +126,7 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
       {ai && <div className={'msg ' + (ai.fallback ? 'err' : 'ok') + ' setup-ai'}><strong>🤖 Asistente de setup:</strong> {ai.text}{!ai.fallback && <> <em className="faint">Revisalo y guardalo si te convence.</em></>}</div>}
       <div className="btn-row">
         <button className="btn" disabled={busy} onClick={save}>{changed() ? 'Guardar cambios' : 'Guardar setup'}</button>
-        <button className="btn ghost" disabled={busy} onClick={askAi}>{busy ? 'Pensando…' : 'Pedir ayuda a la IA'}</button>
+        {isBoss(me) && <button className="btn ghost" disabled={busy} onClick={askAi}>{busy ? 'Pensando…' : 'Pedir ayuda a la IA'}</button>}
         <button className="btn ghost" disabled={busy} onClick={feedback}>Pedir opinión al piloto</button>
       </div>
     </div>

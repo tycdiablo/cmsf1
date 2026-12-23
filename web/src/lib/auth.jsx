@@ -11,7 +11,10 @@ export function AuthProvider({ children }) {
   const loadMe = useCallback(async (s) => {
     if (!s) { setMe(null); return; }
     const { data } = await supabase.rpc('me');
-    setMe(data?.[0] ?? null);
+    const m = data?.[0] ?? null;
+    // Permisos que le prestó el jefe a este piloto (si los tiene)
+    if (m?.role === 'piloto') m.deleg = await supabase.rpc('my_delegation').then((r) => r.data ?? null, () => null);
+    setMe(m);
   }, []);
 
   useEffect(() => {

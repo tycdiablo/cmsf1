@@ -1,3 +1,4 @@
+import { WALL, simDrivers } from '../lib/deleg';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -290,7 +291,7 @@ function Room({ simId }) {
   const prof = useMemo(() => (circ && sim ? trackProfile(trackFor(circ), { lengthKm: circ.length_km, baseLapMs: sim.input.circuit?.base_lap_ms }) : null), [circ, sim?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const sec = useMemo(() => (prof ? sessionSectors(feed.laps, prof) : null), [prof, feed.laps]);
 
-  const myTeamIn = me && ['jefe', 'admin'].includes(me.role) && me.team_id && sim?.input.drivers.some((d) => d.team_id === me.team_id);
+  const myTeamIn = sim && simDrivers(me, sim, WALL).length > 0;
   const pits = useMemo(() => feed.events.filter((e) => e.kind === 'pit').map((e) => {
     const m = e.text.match(/:\s*([^→]+?)\s*→\s*([^(.]+?)\s*\(([\d.,]+)\s*s\)/);
     return { t: e.t, lap: e.lap, driver_id: e.drivers?.[0], from: m?.[1], to: m?.[2], stop: m ? Number(m[3].replace(',', '.')) : null, slow: /lenta|demora|problema/i.test(e.text) };

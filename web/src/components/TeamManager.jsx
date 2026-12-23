@@ -1,3 +1,5 @@
+import { can } from '../lib/deleg';
+import { useAuth } from '../lib/auth';
 import SealedStrategy from './SealedStrategy';
 import LongRuns from './LongRuns';
 import { useEffect, useMemo, useState } from 'react';
@@ -67,6 +69,7 @@ export default function TeamManager({ season, teamId, parcActive: parcOn, parc =
   const weekend = !!parc?.weekend;
   // section: muestra sólo esa parte ('desarrollo', 'motor', 'finde', 'setups'); sin section, todo junto (como antes)
   const show = (k) => !section || section === k;
+  const { me } = useAuth();
   const base = useBase();
   const flags = useFlags();
   const f = (k) => !!flags.data?.[k]?.enabled;
@@ -125,7 +128,9 @@ export default function TeamManager({ season, teamId, parcActive: parcOn, parc =
   const d = q.data, b = base.data;
   const any = ['upgrade_toggle', 'parts', 'setups', 'session_control', 'tow', 'race_strategy'].some(f) || !!d.next || (d.repairs?.length > 0);
   if (!any && section !== 'motor' && section !== 'desgaste') return null;
-  const drivers = d.entries.map((e) => b.driver[e.driver_id]).filter(Boolean);
+  // Un piloto con permisos prestados sólo ve los autos que el jefe le dejó tocar en esa sección
+  const need = section === 'finde' ? 'estrategia' : section === 'setups' ? 'setup' : null;
+  const drivers = d.entries.map((e) => b.driver[e.driver_id]).filter(Boolean).filter((x) => !need || can(me, need, x.id));
   const cat = (id) => d.catalog.find((c) => c.id === id);
   const installed = d.projects.filter((p) => p.status === 'instalada');
   const finished = d.projects.filter((p) => ['lista', 'instalada'].includes(p.status)).map((p) => cat(p.catalog_id));

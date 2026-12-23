@@ -1,3 +1,4 @@
+import { simDrivers } from '../lib/deleg';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
@@ -73,7 +74,7 @@ export default function SessionLive({ sim }) {
   const sectorsOn = useFlag('sector_times');
   const dashOn = useFlag('race_dashboard');
   const setupsOn = useFlag('setups');
-  const myDrivers = me?.team_id && ['jefe', 'admin'].includes(me.role) ? sim.input.drivers.filter((d) => d.team_id === me.team_id).map((d) => ({ id: d.id, name: d.name })) : [];
+  const myDrivers = simDrivers(me, sim, ['setup']);
   const [setupOpen, setSetupOpen] = useState(false);
   const [picked, setPicked] = useState(null);
   const pick = (id) => setPicked((p) => (p === id ? null : id));

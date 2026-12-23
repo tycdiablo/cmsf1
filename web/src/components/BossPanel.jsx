@@ -1,3 +1,4 @@
+import { WALL, can, canAny } from '../lib/deleg';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -30,7 +31,10 @@ export default function BossPanel({ sim, info }) {
   const [form, setForm] = useState({});
   const race = sim.session === 'carrera' || sim.session === 'sprint';
   const running = sim.live && ['programada', 'en_vivo'].includes(sim.status) && sim.output_hash === 'pendiente';
-  const canSee = me && ['jefe', 'admin'].includes(me.role) && !!me.team_id;
+  const canSee = canAny(me, WALL);
+  // Permisos sobre cada auto: el jefe, todos; un piloto con permisos prestados, los que le dejaron (la base lo vuelve a controlar)
+  const may = (perm, id) => can(me, perm, id);
+  const main = race ? 'boxes' : 'pista';
 
   // Datos al ritmo de la transmisión y continuos (batería, frenos y desgaste se interpolan dentro de cada sector)
   const wall = useLiveWall(sim, running && canSee);
@@ -137,11 +141,13 @@ export default function BossPanel({ sim, info }) {
                 </p>
               )}
               <div className="seg boss-mode" role="group" aria-label={`Modo de ${name}`}>
-                <button className={!c.manual ? 'on' : ''} aria-pressed={!c.manual} disabled={busy || c.is_out} onClick={() => send(c.driver_id, 'auto', null, `${name} vuelve a automático (IA).`)}>Automático (IA)</button>
-                <button className={c.manual ? 'on' : ''} aria-pressed={c.manual} disabled={busy || c.is_out} onClick={() => send(c.driver_id, 'manual', null, `Ahora decidís vos por ${name}.`)}>Lo decido yo</button>
+                <button className={!c.manual ? 'on' : ''} aria-pressed={!c.manual} disabled={busy || c.is_out || !may(main, c.driver_id)} onClick={() => send(c.driver_id, 'auto', null, `${name} vuelve a automático (IA).`)}>Automático (IA)</button>
+                <button className={c.manual ? 'on' : ''} aria-pressed={c.manual} disabled={busy || c.is_out || !may(main, c.driver_id)} onClick={() => send(c.driver_id, 'manual', null, `Ahora decidís vos por ${name}.`)}>Lo decido yo</button>
               </div>
-              {c.manual && !c.is_out && (race ? (
+              {!may(main, c.driver_id) && !c.is_out && <p className="faint" style={{ margin: 0, fontSize: '0.82rem' }}>{race ? 'Las paradas de este auto no las manejás vos.' : 'No tenés permiso para mandarlo a pista ni a boxes.'}{race && !c.manual && may('ritmo', c.driver_id) ? ' Para darle ritmo o batería, tu jefe lo tiene que pasar a «Lo decido yo».' : ''}</p>}
+              {c.manual && !c.is_out && (race || may('pista', c.driver_id)) && (race ? (
                 <div className="boss-actions">
+                  {may('boxes', c.driver_id) && <>
                   <label className="sr-only" htmlFor={`bt${c.driver_id}`}>Compuesto</label>
                   <select id={`bt${c.driver_id}`} value={fo.tyre} onChange={(e) => setF(c.driver_id, 'tyre', e.target.value)}>
                     {Object.keys(TYRES).map((k) => <option key={k} value={k} disabled={none(k)}>{setLabel(k)}</option>)}
@@ -155,15 +161,16 @@ export default function BossPanel({ sim, info }) {
                   {/* Dos botones fijos: antes era uno solo que cambiaba y se podía pedir otra parada queriendo cancelar */}
                   <button className="btn small" disabled={busy || c.box_pending} onClick={() => send(c.driver_id, 'box', { tyre: fo.tyre, ...(bag ? { set: fo.set === 'used' ? 'used' : 'new' } : {}) }, `${name} para al final de esta vuelta.`)}>{c.box_pending ? 'Parada pedida' : 'Box, box'}</button>
                   <button className="btn small ghost" disabled={busy || !c.box_pending} onClick={() => send(c.driver_id, 'cancel_box', null, `Parada cancelada: ${name} sigue en pista.`)}>Cancelar parada</button>
-                  <button className="btn small ghost" disabled={busy} onClick={() => { if (confirm(`¿Retirar a ${name}?\n\nEntra a boxes al terminar la vuelta y abandona la carrera (DNF), sin seguir gastando componentes.`)) send(c.driver_id, 'retire', null, `${name} se retira: entra a boxes y abandona.`); }}>Retirar auto</button>
-                  {c.battery != null && (
+                  </>}
+                  {may('retirar', c.driver_id) && <button className="btn small ghost" disabled={busy} onClick={() => { if (confirm(`¿Retirar a ${name}?\n\nEntra a boxes al terminar la vuelta y abandona la carrera (DNF), sin seguir gastando componentes.`)) send(c.driver_id, 'retire', null, `${name} se retira: entra a boxes y abandona.`); }}>Retirar auto</button>}
+                  {c.battery != null && may('ritmo', c.driver_id) && (
                     <div className="seg" role="group" aria-label="ERS">
                       {Object.entries(ERS).map(([k, l]) => <button key={k} className={c.ers === k ? 'on' : ''} disabled={busy} onClick={() => send(c.driver_id, 'ers', k, `ERS: ${l.toLowerCase()}.`)}>{l}</button>)}
                     </div>
                   )}
-                  <div className="seg" role="group" aria-label="Ritmo">
+                  {may('ritmo', c.driver_id) && <div className="seg" role="group" aria-label="Ritmo">
                     {PACE.map(([k, l]) => <button key={k} className={c.pace === k ? 'on' : ''} disabled={busy} onClick={() => send(c.driver_id, 'pace', k, `Ritmo: ${l.toLowerCase()}.`)}>{l}</button>)}
-                  </div>
+                  </div>}
                 </div>
               ) : c.on_track ? (
                 <div className="boss-actions">
@@ -193,16 +200,20 @@ export default function BossPanel({ sim, info }) {
                   <small className="faint" style={{ flexBasis: '100%' }}>Vueltas: cuántas vueltas con tiempo hace y vuelve solo a boxes. Si lo dejás vacío, sigue en pista hasta que lo llames con "Entrar a boxes".</small>
                 </div>
               ))}
-              {race && !c.is_out && <SealedStrategy simId={sim.id} driver={c.driver_id} sets={bag} />}
+              {race && !c.is_out && canAny(me, ['boxes', 'estrategia'], c.driver_id) && <SealedStrategy simId={sim.id} driver={c.driver_id} sets={bag} />}
             </article>
           );
         })}
       </div>
-      {cars.length >= 2 && sim.input?.features?.team_orders !== false && (() => {
-        const alive = cars.filter((c) => !c.is_out);
+      {sim.input?.features?.team_orders !== false && (() => {
+        // El compañero cuenta aunque su auto no se vea (piloto con permiso sobre uno solo): la orden es para el que la recibe
+        const team = sim.input.drivers.find((d) => d.id === cars[0].driver_id)?.team_id;
+        const mates = sim.input.drivers.filter((d) => d.team_id === team && !cars.some((c) => c.driver_id === d.id)).map((d) => ({ driver_id: d.id }));
+        const alive = [...cars, ...mates].filter((c) => !c.is_out);
         if (alive.length < 2) return null;
         const nm = (id) => info?.[id]?.name ?? `#${id}`;
-        const pairs = alive.flatMap((a) => alive.filter((b) => b.driver_id !== a.driver_id).map((b) => [a.driver_id, b.driver_id]));
+        const pairs = alive.flatMap((a) => alive.filter((b) => b.driver_id !== a.driver_id).map((b) => [a.driver_id, b.driver_id])).filter(([a]) => may('equipo', a));
+        if (!pairs.length) return null;
         return (
           <div className="boss-orders">
             <h3 className="h4" style={{ margin: '12px 0 4px' }}>Órdenes de equipo</h3>
@@ -219,7 +230,7 @@ export default function BossPanel({ sim, info }) {
                 <p className="faint" style={{ margin: '0 0 6px', fontSize: '0.82rem' }}>Rebufo: el que lo da tiene que estar en pista delante del compañero mientras él hace su vuelta rápida. El que lo recibe gana unas décimas en las rectas; el que lo da pierde un poquito en su propia vuelta.</p>
                 <div className="btn-row">
                   {pairs.map(([a, b]) => <button key={a + '-' + b} className="btn small dark" disabled={busy} onClick={() => towAsk(a, b)}>{nm(a)}: dale rebufo a {nm(b)}</button>)}
-                  {alive.map((c) => <button key={'x' + c.driver_id} className="btn small ghost" disabled={busy} onClick={() => send(c.driver_id, 'tow', { for: null }, `${nm(c.driver_id)} deja de dar rebufo.`)}>{nm(c.driver_id)}: cortar rebufo</button>)}
+                  {alive.filter((c) => may('equipo', c.driver_id)).map((c) => <button key={'x' + c.driver_id} className="btn small ghost" disabled={busy} onClick={() => send(c.driver_id, 'tow', { for: null }, `${nm(c.driver_id)} deja de dar rebufo.`)}>{nm(c.driver_id)}: cortar rebufo</button>)}
                 </div>
               </>
             )}
@@ -227,7 +238,7 @@ export default function BossPanel({ sim, info }) {
         );
       })()}
       {sim.input?.features?.team_radios && (() => {
-        const alive = cars.filter((c) => !c.is_out);
+        const alive = cars.filter((c) => !c.is_out && may('equipo', c.driver_id));
         if (!alive.length) return null;
         const nm = (id) => info?.[id]?.name ?? `#${id}`;
         // En carrera las radios rápidas también aplican la orden (ritmo/defensa) además del mensaje.
@@ -251,7 +262,7 @@ export default function BossPanel({ sim, info }) {
             {alive.map((c) => (
               <div key={'r' + c.driver_id} className="btn-row" style={{ alignItems: 'center', marginBottom: 6 }}>
                 <strong style={{ minWidth: 120 }}>{nm(c.driver_id)}</strong>
-                {presets.map((p) => <button key={p.txt} type="button" className="btn small ghost" disabled={busy} onClick={() => radioPreset(c, p)}>{p.txt}</button>)}
+                {presets.filter((p) => p.kind !== 'pace' || may('ritmo', c.driver_id)).map((p) => <button key={p.txt} type="button" className="btn small ghost" disabled={busy} onClick={() => radioPreset(c, p)}>{p.txt}</button>)}
               </div>
             ))}
           </div>

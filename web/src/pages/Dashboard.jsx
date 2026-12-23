@@ -1,3 +1,4 @@
+import { WALL, simDrivers } from '../lib/deleg';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
@@ -246,7 +247,8 @@ function DashboardInner({ sim, flags }) {
 
   // Vuelta en curso de cada auto (sectores en tiempo real en la tabla)
   // Pilotos del equipo del jefe (para el setup desde el dashboard)
-  const myDrivers = me?.team_id && ['jefe', 'admin'].includes(me?.role) ? sim.input.drivers.filter((d) => d.team_id === me.team_id).map((d) => ({ id: d.id, name: d.name })) : [];
+  const myDrivers = simDrivers(me, sim, WALL);
+  const setupDrivers = simDrivers(me, sim, ['setup']);
   const liveTyres = positions && !replay ? Object.fromEntries(positions.cars.filter((c) => c.tyre).map((c) => [c.id, c.tyre])) : null;
   const liveLaps = positions && !replay && t >= 0 ? Object.fromEntries(positions.cars.map((c) => [c.id, liveLap(c, t)])) : null;
 
@@ -556,11 +558,11 @@ function DashboardInner({ sim, flags }) {
               {isBoss && opts.showWall !== false && (
                 <div hidden={sideTab !== 'wall'}>
                   <BossPanel sim={sim} info={info} />
-                  {!isRace && (
+                  {!isRace && setupDrivers.length > 0 && (
                     <section className="panel pad" style={{ marginTop: 12 }} aria-labelledby="dash-setup-h">
                       <h2 id="dash-setup-h" className="h3" style={{ marginTop: 0 }}>Setup del auto</h2>
                       <p className="faint" style={{ marginTop: 0, fontSize: '0.82rem' }}>Vale para las próximas salidas y sesiones. Se congela 5 minutos antes de la clasificación (parc fermé).</p>
-                      <SetupEditor raceId={sim.race_id} drivers={myDrivers} circuit={circuit} compact />
+                      <SetupEditor raceId={sim.race_id} drivers={setupDrivers} circuit={circuit} compact />
                     </section>
                   )}
                 </div>

@@ -1,3 +1,4 @@
+import { RedeemDelegation } from '../components/Delegation';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
@@ -223,6 +224,7 @@ export default function DriverRoom() {
       <div className="wrap section" style={{ paddingTop: 20 }}>
         <p className="lede">Acá le decís al jefe cómo te gustaría encarar cada sesión. La última palabra la tiene el equipo: recién lo aprobado se guarda como plan oficial.</p>
         {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
+        <RedeemDelegation name={(id) => base.data.driver[id]?.name ?? 'Otro piloto'} />
         {!q.data.next ? <Empty title="No hay una próxima carrera cargada">Cuando el calendario tenga un nuevo fin de semana, acá vas a poder mandar tus sugerencias.</Empty> : (
           <div className="grid side" style={{ alignItems: 'start' }}>
             <SuggestionEditor race={q.data.next} sessions={q.data.sessions} entries={entries} drivers={drivers} suggestions={suggestions} settings={q.data.settings} circuit={base.data.circuit[q.data.next.circuit_id]} onSaved={q.reload} />

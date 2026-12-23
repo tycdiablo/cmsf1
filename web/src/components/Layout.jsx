@@ -1,3 +1,4 @@
+import { isBoss } from '../lib/deleg';
 import { useEffect, useState } from 'react';
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import { usePageTitle } from '../lib/title';
@@ -79,7 +80,7 @@ export default function Layout() {
           <button className="icon-btn" onClick={toggle} aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}>
             <ThemeIcon theme={theme} />
           </button>
-          {me?.team_id && ['jefe', 'admin'].includes(me?.role) && <Link className="icon-btn" to="/mi-equipo">Mi equipo</Link>}
+          {(isBoss(me) || me?.deleg) && <Link className="icon-btn" to="/mi-equipo">Mi equipo</Link>}
           {me?.role === 'piloto' && me?.driver_id && <Link className="icon-btn" to="/mi-piloto">Mi piloto</Link>}
           {isAdmin && <Link className="icon-btn" to="/admin">Panel</Link>}
           <Link className="icon-btn" to="/cuenta">{session ? (me?.display_name?.split(' ')[0] ?? 'Cuenta') : 'Ingresar'}</Link>
@@ -94,7 +95,7 @@ export default function Layout() {
         <NavLink to="/" end>Inicio</NavLink>
         {live && <NavLink to="/vivo">En vivo</NavLink>}
         {[...LINKS, ...MORE].map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
-        {me?.team_id && ['jefe', 'admin'].includes(me?.role) && <NavLink to="/mi-equipo">Mi equipo</NavLink>}
+        {(isBoss(me) || me?.deleg) && <NavLink to="/mi-equipo">Mi equipo</NavLink>}
         {me?.role === 'piloto' && me?.driver_id && <NavLink to="/mi-piloto">Mi piloto</NavLink>}
         {isAdmin && <NavLink to="/admin">Panel admin</NavLink>}
       </nav>

@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261223000134_registro_sin_datos_privados.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261223000135_permisos_para_pilotos.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -324,6 +324,12 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Registro público sin datos privados** (23/12, mig 134): Transparencia lee la vista `audit_public` (lista cerrada de tablas, sin desarrollo,
   finanzas, estrategias ni `race_sims.input`). `audit_log` guarda todo igual, pero ya no lo lee nadie desde la página: una tabla nueva queda privada
   hasta que se la agregue a la vista.
+
+- **Permisos prestados a un piloto** (23/12, mig 135, aplicada): `team_delegations` (código de un solo uso, se guarda el hash). El jefe los crea, cambia y
+  saca en Mi equipo → Permisos (`components/Delegation.jsx`); el piloto carga el código en `/mi-piloto`. Por auto: `pista`, `boxes`, `ritmo`, `equipo`,
+  `retirar`, `estrategia`, `setup`; de equipo: `mejoras`, `motor`, `finanzas`. El control está en la base: `private.my_team_season(permiso, piloto)` en las RPC
+  (la versión sin argumentos sigue siendo sólo del jefe), `private.can_order` para las órdenes en vivo y políticas "piloto con permiso" para leer. Una RPC nueva
+  de Mi equipo tiene que elegir una de las dos. En el front: `lib/deleg.js` (`can`, `teamOf`, `simDrivers`); no usar `me.role` a mano para eso.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

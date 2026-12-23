@@ -1,3 +1,5 @@
+import Delegation from '../components/Delegation';
+import { can, isBoss, teamOf } from '../lib/deleg';
 import MerchEditor from '../components/MerchEditor';
 import ScrollTabs from '../components/ScrollTabs';
 import TeamAssistant from '../components/TeamAssistant';
@@ -28,7 +30,7 @@ export const PLAN_LABEL = {
   HM: '1 parada: duro → medio', SMS: '2 paradas: blando → medio → blando', MHS: '2 paradas: medio → duro → blando',
 };
 // Secciones de Mi equipo (botones arriba; en el celular no queda todo apilado)
-const TEAM_TABS = [['resumen', 'Resumen'], ['finde', 'Fin de semana'], ['setups', 'Setups'], ['desarrollo', 'Desarrollo'], ['motor', 'Motor'], ['desgaste', 'Desgaste'], ['finanzas', 'Finanzas'], ['contratos', 'Contratos'], ['merch', 'Merchandising'], ['asistente', 'Asistente']];
+const TEAM_TABS = [['resumen', 'Resumen'], ['finde', 'Fin de semana'], ['setups', 'Setups'], ['desarrollo', 'Desarrollo'], ['motor', 'Motor'], ['desgaste', 'Desgaste'], ['finanzas', 'Finanzas'], ['contratos', 'Contratos'], ['merch', 'Merchandising'], ['permisos', 'Permisos'], ['asistente', 'Asistente']];
 const STATUS = { diseño: 'En diseño', fabricación: 'En fabricación', lista: 'Lista para instalar', instalada: 'Instalada', fallida: 'Falló', cancelada: 'Cancelada' };
 const money = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;
 const effects = (e) => Object.entries(e ?? {}).map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${EFFECT[k] ?? k}`).join(' · ');
@@ -66,10 +68,11 @@ export default function MyTeam() {
   const flagsQ = useFlags();
   const fl = (k) => !!flagsQ.data?.[k]?.enabled;
   const [pace, setPace] = useState('normal');
-  const [tabT, setTabRaw] = useState(() => { const h = window.location.hash.slice(1); if (TEAM_TABS.some(([k]) => k === h)) return h; try { return localStorage.getItem('cmsf1-myteam-tab') ?? 'resumen'; } catch { return 'resumen'; } });
+  const [tabRaw, setTabRaw] = useState(() => { const h = window.location.hash.slice(1); if (TEAM_TABS.some(([k]) => k === h)) return h; try { return localStorage.getItem('cmsf1-myteam-tab') ?? 'resumen'; } catch { return 'resumen'; } });
   const setTabT = (k) => { setTabRaw(k); try { localStorage.setItem('cmsf1-myteam-tab', k); window.history.replaceState(null, '', `#${k}`); } catch { /* sin storage */ } };
   const season = base.data?.current;
-  const teamId = me?.team_id;
+  const teamId = teamOf(me);
+  const boss = isBoss(me);
   const modeQ = useQuery(teamId && season ? `rdmode:${teamId}:${season.id}` : null, async () =>
     supabase.from('team_rd_mode').select('manual').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must), [teamId, season?.id]);
   // Por defecto decide el jefe: la IA sólo desarrolla si el equipo eligió "Automático"
@@ -107,11 +110,16 @@ export default function MyTeam() {
 
   if (loading) return <div className="wrap section"><Loading /></div>;
   if (!session) return <Navigate to="/cuenta" replace />;
-  if (!teamId || !['jefe', 'admin'].includes(me?.role)) {
-    return <div className="wrap section"><h1 className="h1">Mi equipo</h1><p className="muted">Esta pantalla es para los jefes de equipo. Tu cuenta no tiene un equipo asignado.</p></div>;
+  if (!teamId) {
+    return <div className="wrap section"><h1 className="h1">Mi equipo</h1><p className="muted">Esta pantalla es para los jefes de equipo. Tu cuenta no tiene un equipo asignado. Si sos piloto y tu jefe te pasó un código de permisos, cargalo en <Link to="/mi-piloto">Mi piloto</Link>.</p></div>;
   }
   if (base.error || q.error) return <div className="wrap section"><ErrorBox error={base.error || q.error} /></div>;
   if (!base.data || !q.data) return <div className="wrap section"><Loading rows={8} /></div>;
+
+  // Piloto con permisos prestados: sólo las secciones que le habilitó el jefe
+  const TAB_PERM = { finde: 'estrategia', setups: 'setup', desarrollo: 'mejoras', motor: 'motor', desgaste: 'motor', finanzas: 'finanzas' };
+  const tabs = boss ? TEAM_TABS : TEAM_TABS.filter(([k]) => TAB_PERM[k] && can(me, TAB_PERM[k]));
+  const tabT = tabs.some(([k]) => k === tabRaw) ? tabRaw : tabs[0]?.[0] ?? '';
 
   const b = base.data;
   const team = b.team[teamId];
@@ -142,7 +150,7 @@ export default function MyTeam() {
       <header className="team-hero" style={teamVars(team)}>
         <div className="wrap">
           <div>
-            <p className="kicker" style={{ color: '#a3a3b5' }}>Mi equipo · {season.name}</p>
+            <p className="kicker" style={{ color: '#a3a3b5' }}>Mi equipo · {season.name}{boss ? '' : ' · con permiso del jefe'}</p>
             <h1 className="h1">{team?.name}</h1>
           </div>
           {team?.logo_url && <LogoPlate team={team} />}
@@ -166,9 +174,10 @@ export default function MyTeam() {
           <p className="msg" role="status">Tenés {q.data.repairsPending} {q.data.repairsPending === 1 ? 'reparación pendiente' : 'reparaciones pendientes'} de que las apruebe un admin (después se cobran). Las ves en <a href="#motor" onClick={(e) => { e.preventDefault(); setTabT('motor'); }}>Motor → Reparaciones</a>.</p>
         )}
         {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
+        {!tabs.length && <p className="muted">Tu jefe te dejó manejar el muro de boxes: te aparece en <Link to="/vivo">En vivo</Link> durante cada sesión. En esta pantalla no tenés nada habilitado.</p>}
 
         <ScrollTabs className="team-tabs" label="Secciones de Mi equipo" deps={[tabT]}>
-          {TEAM_TABS.map(([k, l]) => <button key={k} type="button" className={tabT === k ? 'on' : ''} aria-current={tabT === k ? 'page' : undefined} onClick={() => setTabT(k)}>{l}</button>)}
+          {tabs.map(([k, l]) => <button key={k} type="button" className={tabT === k ? 'on' : ''} aria-current={tabT === k ? 'page' : undefined} onClick={() => setTabT(k)}>{l}</button>)}
         </ScrollTabs>
 
         {tabT === 'resumen' && (
@@ -342,6 +351,7 @@ export default function MyTeam() {
           <Contracts mode="team" teamId={teamId} season={season} />
         </section>
         )}
+        {tabT === 'permisos' && <Delegation drivers={d.entries.map((e) => b.driver[e.driver_id]).filter(Boolean)} />}
         {tabT === 'merch' && <section className="panel pad"><h2 className="h3" style={{ marginTop: 0 }}>Merchandising</h2><MerchEditor teamId={me.team_id} /></section>}
         {tabT === 'asistente' && (b.team[me.team_id] ? <TeamAssistant team={b.team[me.team_id]} /> : <p className="muted">No hay asistente para este equipo.</p>)}
       </div>
