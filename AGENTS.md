@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261223000136_setup_por_circuito.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261223000137_menos_carga_en_vivo.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -334,6 +334,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Setup ideal por circuito** (23/12, mig 136, aplicada; desde Portugal, race 70): `private.setup_circuit_base` (tabla a mano por circuito, si no por tipo; se ve en
   el editor como «Recomendado para…», RPC `setup_circuit`) + gusto del piloto ±10 (fijo entre pistas) + ajuste de la fecha ±10. Antes era un número al azar.
   Mónaco y lo anterior no cambian. El premio sigue entre −4 y +3 (`setup_bonus`). No se tocó el motor.
+
+- **Mónaco caído** (23/12, mig 137, aplicada): la base se ahogó con sólo ~6 pedidos por segundo. `can_order` (mig 135) corría por cada auto: `my_race_plan` tardaba 60 ms
+  (150 un piloto con permisos) y ahora ~1–3. Regla: en lo que se consulta en vivo, calcular los autos propios una vez con `private.sim_drivers_for(sim, permisos)`, nunca
+  `can_order` por fila, y preferir plpgsql a SQL `security definer` (guarda el plan). En la página: `useQuery` conserva lo que ya estaba en pantalla si un refresco falla
+  (antes un solo timeout desmontaba la transmisión y todos recargaban), reintenta solo y comparte pedidos iguales; `me` no se vuelve a pedir al cambiar de pestaña.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

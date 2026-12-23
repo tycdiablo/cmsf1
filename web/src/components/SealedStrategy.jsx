@@ -6,6 +6,16 @@ const TYRES = { S: ['Blando', '#e10600'], M: ['Medio', '#ffd400'], H: ['Duro', '
 const DRY = ['S', 'M', 'H'];
 const SOURCE = { orden: 'cambiada por vos con la carrera armada', jefe: 'armada por vos antes de sellarse', ia: 'calculada por los ingenieros (IA)' };
 
+// Todos los autos salen de la misma consulta: una por carrera aunque haya varios paneles abiertos
+const plans = new Map();
+function fetchPlans(simId, fresh) {
+  const p = plans.get(simId);
+  if (!fresh && p && Date.now() - p.at < 12000) return p.res;
+  const res = supabase.rpc('my_race_plan', { p_sim: simId }).then((r) => { if (r.error) plans.delete(simId); return r; });
+  plans.set(simId, { at: Date.now(), res });
+  return res;
+}
+
 /**
  * Estrategia con la carrera (o sprint) ya armada: el neumático puesto queda fijo y se cambian las paradas que faltan.
  * El automático las cumple solo. Sirve desde que se arma hasta que termina (Mi equipo y muro de boxes).
@@ -17,12 +27,12 @@ export default function SealedStrategy({ simId, driver, name = null, sprint = fa
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
-  const load = useCallback(async () => {
-    const { data } = await supabase.rpc('my_race_plan', { p_sim: simId });
+  const load = useCallback(async (fresh = false) => {
+    const { data } = await fetchPlans(simId, fresh === true);
     if (data) setPlan(data.find((x) => x.driver_id === Number(driver)) ?? null);
   }, [simId, driver]);
   useEffect(() => {
-    return poll(load, 15000);
+    return poll(() => load(), 20000);
   }, [load]);
 
   if (!plan || plan.over) return null;
@@ -45,7 +55,7 @@ export default function SealedStrategy({ simId, driver, name = null, sprint = fa
     const { error } = await supabase.rpc('update_race_plan', { p_sim: simId, p_driver: Number(driver), p_stops: list, p_auto: !!plan.manual });
     setBusy(false);
     if (error) { setMsg({ err: true, t: error.message }); return; }
-    setMsg({ t: 'Paradas guardadas: el automático las cumple.' }); setStops(null); setOpen(false); load();
+    setMsg({ t: 'Paradas guardadas: el automático las cumple.' }); setStops(null); setOpen(false); load(true);
     window.dispatchEvent(new Event('cmsf1-boss-refresh'));
   };
 

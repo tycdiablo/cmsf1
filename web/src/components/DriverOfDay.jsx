@@ -7,6 +7,7 @@ import { useQuery, must } from '../lib/useQuery';
 import { fmtDateTime } from '../lib/format';
 import { Stripe } from './ui';
 import ShareImageButton from './ShareImageButton';
+import { poll } from '../lib/poll';
 
 /**
  * Votación del Piloto del Día: una por cuenta, abierta desde la largada
@@ -24,8 +25,7 @@ export default function DriverOfDay({ race }) {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const reloadTally = tally.reload;
-  useEffect(() => { const t = setInterval(() => reloadTally(), 30000); return () => clearInterval(t); }, [race.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => poll(() => tally.refresh(), 60000), [race.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = tally.data ?? [];
   if (!base.data || !rows.length || !['en_vivo', 'terminada'].includes(race.status)) return null; // sin carrera simulada no hay votación

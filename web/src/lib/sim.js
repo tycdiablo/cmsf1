@@ -1,6 +1,6 @@
 // Lectura de una transmisión: datos fijos de la simulación + lo que el servidor ya reveló.
 import { createBroadcast, DELAY_BASE } from './broadcast';
-import { pollWait } from './poll';
+import { poll, pollWait } from './poll';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { must } from './useQuery';
@@ -223,14 +223,14 @@ export function fmtGapS(ms) {
 
 /**
  * Sesiones del motor en vivo: la hora de fin y el estado se conocen recién cuando terminan.
- * Mientras están en vivo, se vuelve a leer la sesión cada 10 s (así deja de decir "En vivo" al terminar).
+ * Mientras están en vivo, se vuelve a leer la sesión cada 15 s (así deja de decir "En vivo" al terminar).
  */
 export function useLiveRefresh(q) {
   const live = !!q.data?.live && q.data?.output_hash === 'pendiente';
   useEffect(() => {
     if (!live) return undefined;
-    const t = setInterval(() => q.refresh?.(), 10000);
-    return () => clearInterval(t);
+    let first = true; // recién se leyó: la primera vuelta no pide
+    return poll(() => { if (first) { first = false; return null; } return q.refresh?.(); }, 15000);
   }, [live, q.data?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

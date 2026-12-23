@@ -108,7 +108,7 @@ export default function SessionChat({ raceId, session }) {
 
   useEffect(() => {
     lastId.current = 0; setMsgs([]); setSeen(0);
-    return poll(load, 5000);
+    return poll(load, 7000);
   }, [load]);
 
   useEffect(() => { const el = list.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length, open]);
