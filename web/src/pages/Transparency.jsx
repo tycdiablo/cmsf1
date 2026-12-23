@@ -23,7 +23,7 @@ function AuditLog({ base }) {
 
   const load = async (reset) => {
     setLoading(true);
-    let q = supabase.from('audit_log').select('*').order('id', { ascending: false }).limit(PAGE);
+    let q = supabase.from('audit_public').select('*').order('id', { ascending: false }).limit(PAGE);
     if (table) q = q.eq('table_name', table);
     const last = reset ? null : rows[rows.length - 1];
     if (last) q = q.lt('id', last.id);
@@ -52,7 +52,7 @@ function AuditLog({ base }) {
       if (t < f) throw new Error('La fecha "hasta" tiene que ser posterior a la fecha "desde".');
       const CAP = 10000, SZ = 1000, all = [];
       for (let off = 0; ; off += SZ) {
-        const { data, error } = await supabase.from('audit_log').select('*')
+        const { data, error } = await supabase.from('audit_public').select('*')
           .gte('at', f.toISOString()).lte('at', t.toISOString())
           .order('at', { ascending: true }).range(off, off + SZ - 1);
         if (error) throw error;
@@ -77,7 +77,7 @@ function AuditLog({ base }) {
         'Esto es el registro público de cambios de la base de datos del juego. Un trigger de la',
         'base escribe UNA fila por cada INSERT/UPDATE/DELETE en las tablas sensibles, con el autor',
         'y el antes/después completo. Nadie puede editar ni borrar entradas desde la aplicación:',
-        'la tabla es append-only (sólo inserta el trigger).',
+        'la tabla es append-only (sólo inserta el trigger). Acá sólo salen las entradas públicas.',
         '',
         'CAMPOS DE CADA ENTRADA',
         '- id: número correlativo. at: fecha/hora UTC (ISO 8601); entre paréntesis va la misma hora en formato legible local.',
@@ -90,10 +90,10 @@ function AuditLog({ base }) {
         'drivers (pilotos, incluye su valoración), teams, season_entries, profiles (cuentas y roles),',
         'races, race_results (resultados oficiales y puntos), historic_standings, points_adjustments',
         '(ajustes de puntos con doble firma: propone un admin y aprueba/rechaza el OTRO), sanctions,',
-        'team_charges (cobros entre equipos, también con doble firma), circuits, seasons, settings',
-        '(reglamento), news, sponsors, team_photos, invites (sin el código), engines/team_engines,',
+        'circuits, seasons, settings (reglamento), news, sponsors, team_photos, invites, engines,',
         'catálogo de I+D (rd_catalog), sesiones de simulación (race_sims) y role_changes.',
-        'NO está en este registro: saldos internos de dinero (team_finances, libro mayor), mensajes',
+        'NO está en este archivo, por ser privado de cada equipo: dinero, cobros y contratos de motor,',
+        'mejoras e I+D, atributos del auto y estrategias. Tampoco están los mensajes',
         'de chat, detalle vuelta por vuelta de las carreras (tabla privada) ni la semilla de cada',
         'carrera (se publica en la página "Verificar" de cada simulación).',
         '',
@@ -113,7 +113,7 @@ function AuditLog({ base }) {
         '2. Ediciones directas de "rating" en drivers que no correspondan al cierre de una carrera.',
         '3. DELETEs en cualquier tabla, o INSERTs de resultados/ajustes sin su par de aprobación.',
         '4. Cambios de rol en profiles o en settings (reglamento) sin motivo aparente.',
-        '5. Secuencias raras: misma persona propone y aprueba un ajuste/cobro (el sistema lo impide:',
+        '5. Secuencias raras: misma persona propone y aprueba un ajuste (el sistema lo impide:',
         '   debe aprobar el otro admin), o cambios repetidos sobre el mismo piloto en poco tiempo.',
         'La ausencia de una entrada en una tabla NO auditada no prueba nada: cruzá con /verificar',
         '(huella de cada carrera), /sanciones y el historial de valoraciones de cada piloto.',
@@ -143,10 +143,10 @@ function AuditLog({ base }) {
           </select>
         </label>
       </div>
-      <p className="muted" style={{ maxWidth: '68ch' }}>Cada alta, cambio o baja en datos sensibles queda acá con autor y hora. Nadie puede editar ni borrar este registro: lo escribe la base de datos sola.</p>
+      <p className="muted" style={{ maxWidth: '68ch' }}>Cada alta, cambio o baja en datos sensibles queda acá con autor y hora. Nadie puede editar ni borrar este registro: lo escribe la base de datos sola. El desarrollo de los autos, las estrategias y las finanzas de los equipos son privados y no aparecen.</p>
       <div className="panel pad" style={{ marginBottom: 12 }}>
         <strong>Descargar el registro entre dos fechas y horas</strong>
-        <p className="faint" style={{ margin: '4px 0 8px', fontSize: '0.88rem' }}>Se baja un archivo de texto con todo lo que entró en el registro en ese rango, encabezado con una explicación de qué es y cómo leerlo (pensado para pasárselo a una IA y auditarlo).</p>
+        <p className="faint" style={{ margin: '4px 0 8px', fontSize: '0.88rem' }}>Se baja un archivo de texto con las entradas públicas de ese rango, encabezado con una explicación de qué es y cómo leerlo (pensado para pasárselo a una IA y auditarlo).</p>
         <div className="form-row" style={{ alignItems: 'end' }}>
           <div className="field"><label htmlFor="dl-from">Desde</label><input id="dl-from" type="datetime-local" value={dlFrom} onChange={(e) => setDlFrom(e.target.value)} /></div>
           <div className="field"><label htmlFor="dl-to">Hasta</label><input id="dl-to" type="datetime-local" value={dlTo} onChange={(e) => setDlTo(e.target.value)} /></div>

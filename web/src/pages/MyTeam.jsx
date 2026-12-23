@@ -331,7 +331,7 @@ export default function MyTeam() {
               </tbody>
             </table>
           </div>
-          <p className="faint" style={{ fontSize: '0.85rem' }}>Todo queda en el <Link to="/transparencia">registro público</Link>, pero los montos de tu equipo sólo los ves vos hasta que termina la temporada.</p>
+          <p className="faint" style={{ fontSize: '0.85rem' }}>Los montos de tu equipo sólo los ves vos hasta que termina la temporada: no aparecen en el <Link to="/transparencia">registro público</Link>.</p>
         </section>
           </>
         )}
