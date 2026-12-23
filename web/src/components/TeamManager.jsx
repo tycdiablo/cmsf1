@@ -828,7 +828,7 @@ function TyreChoiceBlock({ d, drivers, onSaved }) {
 // ───────────── Setup
 function SetupBlock({ d, drivers, circuit }) {
   return (
-    <Block title="Setup del auto" hint="Cada piloto tiene su punto ideal en cada parámetro (es secreto). Arrancá de un preset, probá en las prácticas, pedile su opinión al piloto o ayuda a la IA. Un buen setup mejora el rendimiento; uno malo lo empeora. Se congela cuando arranca la clasificación (parc fermé). También lo podés ajustar desde la página en vivo de las prácticas.">
+    <Block title="Setup del auto" hint="El setup ideal depende del circuito, del gusto de cada piloto y de un ajuste de esa fecha (las dos últimas cosas son secretas). Arrancá de un preset, probá en las prácticas, pedile su opinión al piloto o ayuda a la IA. Un buen setup mejora el rendimiento; uno malo lo empeora. Se congela cuando arranca la clasificación (parc fermé). También lo podés ajustar desde la página en vivo de las prácticas.">
       <SetupEditor raceId={d.next.id} drivers={drivers} circuit={circuit} />
     </Block>
   );

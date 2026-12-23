@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261223000135_permisos_para_pilotos.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261223000136_setup_por_circuito.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -330,6 +330,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   `retirar`, `estrategia`, `setup`; de equipo: `mejoras`, `motor`, `finanzas`. El control está en la base: `private.my_team_season(permiso, piloto)` en las RPC
   (la versión sin argumentos sigue siendo sólo del jefe), `private.can_order` para las órdenes en vivo y políticas "piloto con permiso" para leer. Una RPC nueva
   de Mi equipo tiene que elegir una de las dos. En el front: `lib/deleg.js` (`can`, `teamOf`, `simDrivers`); no usar `me.role` a mano para eso.
+
+- **Setup ideal por circuito** (23/12, mig 136, aplicada; desde Portugal, race 70): `private.setup_circuit_base` (tabla a mano por circuito, si no por tipo; se ve en
+  el editor como «Recomendado para…», RPC `setup_circuit`) + gusto del piloto ±10 (fijo entre pistas) + ajuste de la fecha ±10. Antes era un número al azar.
+  Mónaco y lo anterior no cambian. El premio sigue entre −4 y +3 (`setup_bonus`). No se tocó el motor.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

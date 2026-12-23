@@ -39,6 +39,9 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const rec = recommendedPreset(circuit);
+  // Punto de partida de ESTE circuito (mig 136, desde Portugal); antes, el preset por tipo de pista
+  const [own, setOwn] = useState(null);
+  const start = own ? { label: `Recomendado para ${circuit?.name ?? 'este circuito'}`, v: own } : PRESETS[rec];
 
   useEffect(() => {
     let alive = true;
@@ -48,6 +51,13 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
       .then(({ data }) => { if (!alive) return; setSaved(data?.setup ?? null); setVals(Object.fromEntries(SETUP.map(([k]) => [k, data?.setup?.[k] ?? 50]))); });
     return () => { alive = false; };
   }, [driver, raceId]);
+
+  useEffect(() => {
+    let alive = true;
+    setOwn(null);
+    if (raceId) supabase.rpc('setup_circuit', { p_race: raceId }).then(({ data }) => { if (alive) setOwn(data ?? null); });
+    return () => { alive = false; };
+  }, [raceId]);
 
   useEffect(() => {
     let alive = true;
@@ -91,8 +101,8 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
       let detalle = data?.error ?? null;
       if (!detalle && error) { try { detalle = (await error.context.json()).error ?? null; } catch { /* sin cuerpo */ } }
       detalle = detalle ?? (String(error?.message || '').includes('Failed to send') ? 'no se pudo contactar la función de IA' : error?.message) ?? 'error desconocido';
-      setVals({ ...PRESETS[rec].v });
-      setAi({ fallback: true, text: `La IA no respondió (${detalle}). Te cargué el preset recomendado: ${PRESETS[rec].label}.` });
+      setVals({ ...start.v });
+      setAi({ fallback: true, text: `La IA no respondió (${detalle}). Te cargué el preset recomendado: ${start.label}.` });
       return;
     }
     setVals(Object.fromEntries(SETUP.map(([k]) => [k, Math.max(0, Math.min(100, Math.round(Number(data.values?.[k] ?? vals[k] ?? 50))))])));
@@ -107,9 +117,10 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
         <div className="field"><label htmlFor="se-d">Piloto</label>
           <select id="se-d" value={driver} onChange={(e) => setDriver(e.target.value)}>{drivers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
         <div className="field"><label htmlFor="se-p">Preset</label>
-          <select id="se-p" value="" onChange={(e) => e.target.value && setVals({ ...PRESETS[e.target.value].v })}>
+          <select id="se-p" value="" onChange={(e) => e.target.value && setVals({ ...(e.target.value === 'own' ? own : PRESETS[e.target.value].v) })}>
             <option value="">Elegí un punto de partida…</option>
-            {Object.entries(PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}{k === rec ? ' (recomendado para este circuito)' : ''}</option>)}
+            {own && <option value="own">{start.label}</option>}
+            {Object.entries(PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}{!own && k === rec ? ' (recomendado para este circuito)' : ''}</option>)}
           </select></div>
       </div>
       <div className="setup-grid">
