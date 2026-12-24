@@ -9,6 +9,46 @@ import { initState, advance, replay, outputHash, commitHash, ENGINE_VERSION, wea
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const SAFETY_MS = 800; // margen para que una orden recién enviada ya esté guardada antes de usarla (latencia mínima)
 
+// ── Transmisión por WebSocket (Realtime): lo mismo que ya devuelven live_positions y live_feed (público), una sola vez para
+// todos. Canal privado de sólo lectura. Se prende con el interruptor `realtime`; si falla, la página sigue preguntando.
+let rtFlag = { on: false, at: 0 };
+async function realtimeOn(admin: any) {
+  if (Date.now() - rtFlag.at > 30000) {
+    const { data } = await admin.from('feature_flags').select('enabled').eq('key', 'realtime').maybeSingle();
+    rtFlag = { on: !!data?.enabled, at: Date.now() };
+  }
+  return rtFlag.on;
+}
+const pick = (o: any, keys: string[]) => Object.fromEntries(keys.map((k) => [k, o[k] ?? null]));
+/** Igual que la función live_positions de la base: sólo datos públicos del estado (nada de desgaste, batería ni órdenes). */
+function publicPositions(st: any) {
+  const num = (x: any) => (x == null ? null : Number(x));
+  return {
+    kind: st.kind ?? 'race',
+    freeze: 'rfUntil' in st ? { from: num(st.rfFrom), until: num(st.rfUntil) } : null,
+    cars: Object.entries(st.cars ?? {}).map(([id, c]: [string, any]) => ({
+      id: Number(id),
+      w: c.out ? 'out' : c.done ? 'fin' : c.elim ? 'elim' : st.kind === 'session' && c.where != null && c.where !== 'track' ? 'garage' : 'track',
+      k: c.lapKind ?? null, s: num(c.sec), t0: num(c.tStart), te: num(c.tEnd), ls: num(c.lapStart), sm: c.secMs ?? null,
+      lap: Number(c.laps ?? 0), tyre: c.tyre ?? null, pin: !!c.pitThisLap && typeof c.pitThisLap === 'object' && !Array.isArray(c.pitThisLap), drs: !!c.drs,
+    })).sort((a, b) => a.id - b.id),
+  };
+}
+async function castTick(sim_id: number, prev: number, h: number, state: any, got: any) {
+  const payload = {
+    h, prev, done: !!state.done, pos: state.done ? null : publicPositions(state),
+    laps: got.laps.map((l: any) => ({ ...pick(l, ['lap', 'driver_id', 'pos', 'lap_ms', 'total_ms', 'gap_ms', 'int_ms', 'tyre', 'tyre_age', 'pits', 'status', 'pen_ms', 'segment', 'secs']), deleted: !!l.deleted })),
+    events: got.events.map((e: any) => ({ ...pick(e, ['seq', 't', 'lap', 'kind', 'text', 'radio']), drivers: e.drivers ?? [] })),
+    weather: got.weather.map(({ t: _t, ...w }: any) => w),
+  };
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/realtime/v1/api/broadcast`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ messages: [{ topic: `live:${sim_id}`, event: 'tick', payload, private: true }] }), signal: AbortSignal.timeout(1500),
+  });
+  return r.status;
+}
+
 Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
   const secret = req.headers.get('x-cron-secret');
@@ -99,10 +139,12 @@ Deno.serve(async (req) => {
       }
       const { data: r, error: e2 } = await admin.rpc('live_commit', { p: payload });
       if (e2) throw new Error(e2.message);
+      let cast: unknown = null;
+      if (r === 'ok') { try { if (await realtimeOn(admin)) cast = await castTick(sim_id, Number(L.horizon_ms), horizon, state, got); } catch (e) { cast = (e as Error).message; } }
       if (mismatch) await admin.rpc('live_error', { p_sim: sim_id, p_msg: mismatch });
       // Juegos de neumáticos que le quedan a cada piloto para el resto del fin de semana
       if (state.done && r === 'ok' && payload.tyres_left?.length) await admin.rpc('live_save_tyres', { p_sim: sim_id, p_tyres: payload.tyres_left });
-      report.push({ sim_id, horizon, laps: got.laps.length, events: got.events.length, done: !!state.done, commit: r });
+      report.push({ sim_id, horizon, laps: got.laps.length, events: got.events.length, done: !!state.done, commit: r, cast });
     } catch (e) {
       const msg = (e as Error).message ?? String(e);
       await admin.rpc('live_error', { p_sim: sim_id, p_msg: msg });

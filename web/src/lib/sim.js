@@ -1,6 +1,8 @@
 // Lectura de una transmisión: datos fijos de la simulación + lo que el servidor ya reveló.
 import { createBroadcast, DELAY_BASE } from './broadcast';
 import { poll, pollWait } from './poll';
+import { onLive, fresh } from './liveChannel';
+import { mergeFeed, takePush } from './feedMerge';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { must } from './useQuery';
@@ -81,8 +83,16 @@ export function useFeed(sim) {
     // de la carrera se saltearía algunas. Esas sesiones se siguen por hora de revelado (live_feed_session).
     const bySession = sim.session !== 'carrera' && sim.session !== 'sprint';
     ref.current = { maxLap: 0, seq: -1, laps: new Map(), events: [], weather: new Map(), offset: 0, since: null, sess: bySession, lastLap: new Map(), out: new Set() };
-    let alive = true, timer;
+    let alive = true, timer, busy = false, again = false;
+    const show = (st) => setFeed({ laps: new Map(st.laps), events: [...st.events], weather: [...st.weather.values()].sort((a, b) => a.lap - b.lap), offset: st.offset, loaded: true });
     const tick = async () => {
+      if (busy) { again = true; return; }
+      busy = true; again = false; clearTimeout(timer);
+      try { await ask(); } catch { if (alive) timer = setTimeout(tick, 4000); }
+      busy = false;
+      if (alive && again) { clearTimeout(timer); timer = setTimeout(tick, 300); }
+    };
+    const ask = async () => {
       const st = ref.current;
       const t0 = Date.now();
       let res = null;
@@ -106,24 +116,30 @@ export function useFeed(sim) {
         // Con margen: el motor en vivo guarda cada vuelta unos segundos después de la hora en que ocurrió,
         // así que pedir sólo "desde la última consulta" se salteaba vueltas (los autos desaparecían del mapa).
         if (st.sess && data.until) st.since = new Date(new Date(data.until).getTime() - 30000).toISOString();
-        for (const r of data.laps) {
-          st.laps.set(`${r.lap}:${r.driver_id}`, r); if (r.lap > st.maxLap) st.maxLap = r.lap;
-          if (r.lap > (st.lastLap.get(r.driver_id) ?? 0)) st.lastLap.set(r.driver_id, r.lap);
-          if (r.status === 'dnf' || r.status === 'fin') st.out.add(r.driver_id);
-        }
-        for (const e of data.events) { st.events.push(e); st.seq = Math.max(st.seq, e.seq); }
-        for (const w of data.weather) st.weather.set(w.lap, w);
-        setFeed({ laps: new Map(st.laps), events: [...st.events], weather: [...st.weather.values()].sort((a, b) => a.lap - b.lap), offset: st.offset, loaded: true });
+        mergeFeed(st, data);
+        st.loaded = true;
+        show(st);
       }
       const took = Date.now() - t0;
       const now = Date.now() + st.offset;
       const start = new Date(sim.starts_at).getTime(), end = new Date(sim.ends_at).getTime();
       // Antes de largar se consulta poco; en vivo, apenas guarda el motor (cada 3 s); terminada, nunca más.
-      const wait = now > end + 60000 ? null : now < start - 60000 ? 30000 : pollWait(sim.live && now > start ? cast.waitFeed(now - start, 4000) : 4000, took);
+      // Si la transmisión llega por WebSocket, sólo se repasa cada 30 s por las dudas.
+      const wait = now > end + 60000 ? null : now < start - 60000 ? 30000 : sim.live && fresh(sim.id) ? 28000 + Math.random() * 6000 : pollWait(sim.live && now > start ? cast.waitFeed(now - start, 4000) : 4000, took);
       if (wait) timer = setTimeout(tick, wait);
     };
     tick();
-    return () => { alive = false; clearTimeout(timer); };
+    // Lo que manda el motor por WebSocket. Si faltó un mensaje (o es el primero), se le pide a la base lo que falte.
+    let gapT = null, watch = null;
+    const off = sim.live && sim.output_hash === 'pendiente' ? onLive(sim.id, (m) => {
+      const st = ref.current, r = takePush(st, m);
+      if (r === 'ok') show(st);
+      else if (r === 'gap') { clearTimeout(gapT); gapT = setTimeout(tick, Math.random() * 600); }
+      // Si se corta el WebSocket, vuelve a preguntar sin esperar los 30 s
+      clearTimeout(watch); watch = setTimeout(tick, 8000 + Math.random() * 1000);
+      if (m.done) { clearTimeout(gapT); gapT = setTimeout(tick, 300 + Math.random() * 1500); }
+    }) : null;
+    return () => { alive = false; clearTimeout(timer); clearTimeout(gapT); clearTimeout(watch); off?.(); };
   }, [sim?.id]);
   return feed;
 }
@@ -244,18 +260,23 @@ export function useLivePositions(sim, active) {
     cast.reset(); BROADCAST_DELAY_MS = cast.delay;
     const tick = async () => {
       clearTimeout(timer);
+      if (fresh(sim.id)) { timer = setTimeout(tick, 4000); return; } // llega por WebSocket: no hace falta preguntar
       const t0 = Date.now();
       const { data, error } = await supabase.rpc('live_positions', { p_sim: sim.id });
       if (!alive) return;
       over = !data && !error; // terminó (o no arrancó): no hay datos que esperar
-      if (data) { setPos(data); cast.data(Number(data.h), simNow()); }
+      if (data && cast.data(Number(data.h), simNow())) setPos(data);
       timer = setTimeout(tick, pollWait(data ? cast.wait(simNow(), 3000) : 3000, Date.now() - t0));
     };
     const clock = setInterval(() => { if (!over && !document.hidden) BROADCAST_DELAY_MS = cast.step(simNow()); }, 40);
     const onShow = () => { if (!document.hidden) { cast.mute(simNow()); tick(); } };
     document.addEventListener('visibilitychange', onShow);
     tick();
-    return () => { alive = false; clearTimeout(timer); clearInterval(clock); document.removeEventListener('visibilitychange', onShow); };
+    const off = onLive(sim.id, (m) => {
+      if (m.done) { timer && clearTimeout(timer); timer = setTimeout(tick, 8000); return; }
+      if (m.pos && cast.data(Number(m.h), simNow())) { over = false; setPos({ ...m.pos, h: m.h }); }
+    });
+    return () => { off(); alive = false; clearTimeout(timer); clearInterval(clock); document.removeEventListener('visibilitychange', onShow); };
   }, [sim?.id, sim?.live, active]);
   return pos;
 }
