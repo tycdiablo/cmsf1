@@ -1,0 +1,10 @@
+:HL["/simulador-juego/_next/static/media/48cb006780adcbcf-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/simulador-juego/_next/static/media/60e7d2d86ac55043-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/simulador-juego/_next/static/media/8923ae589c221d6a-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/simulador-juego/_next/static/media/cefa53b012fee0be-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/simulador-juego/_next/static/media/d7f20dac91885aeb-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/simulador-juego/_next/static/media/ed25976084719649-s.p.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/simulador-juego/_next/static/css/358c8669b981f4f1.css","style"]
+:HL["/simulador-juego/_next/static/css/db63a420ac5283f2.css","style"]
+1:[["children",{"s":"__PAGE__","h":160}]]
+0:{"b":"q7Q3pr7vtOisgj8LQr7ax","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

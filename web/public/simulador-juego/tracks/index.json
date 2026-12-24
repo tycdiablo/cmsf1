@@ -1,0 +1,665 @@
+[
+ {
+  "id": "portimao",
+  "name": "Portimão",
+  "layout": "Gran Premio",
+  "country": "Portugal",
+  "city": "Portimão",
+  "lengthM": 4652.12,
+  "turns": 14,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/portimao/track_data.json",
+  "credit": {
+   "title": "Portimão",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "sakhir",
+  "name": "Sakhir",
+  "layout": "Gran Premio",
+  "country": "Bahréin",
+  "city": "Sakhir",
+  "lengthM": 5412.39,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/sakhir/track_data.json",
+  "credit": {
+   "title": "Sakhir",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "jeddah_corniche",
+  "name": "Jeddah",
+  "layout": "Gran Premio",
+  "country": "Arabia Saudita",
+  "city": "Jeddah",
+  "lengthM": 6202.75,
+  "turns": 20,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/jeddah_corniche/track_data.json",
+  "credit": {
+   "title": "Jeddah",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "mar_del_plata",
+  "name": "Mar del Plata",
+  "layout": "Gran Premio",
+  "country": "Argentina",
+  "city": "Mar del Plata",
+  "lengthM": 2771.83,
+  "turns": 13,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/mar_del_plata/track_data.json",
+  "credit": {
+   "title": "Mar del Plata",
+   "author": "CM'S F1",
+   "url": "https://cms-f1.netlify.app",
+   "short": null,
+   "license": "AGPL-3.0",
+   "licenseUrl": "https://www.gnu.org/licenses/agpl-3.0.html"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "suzuka",
+  "name": "Suzuka",
+  "layout": "Gran Premio",
+  "country": "Japón",
+  "city": "Suzuka",
+  "lengthM": 5812.52,
+  "turns": 18,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/suzuka/track_data.json",
+  "credit": {
+   "title": "Suzuka",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "sepang",
+  "name": "Sepang",
+  "layout": "Gran Premio",
+  "country": "Malasia",
+  "city": "Sepang",
+  "lengthM": 5552.69,
+  "turns": 12,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/sepang/track_data.json",
+  "credit": {
+   "title": "Sepang",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "little_saint_james",
+  "name": "Little Saint James",
+  "layout": "Gran Premio",
+  "country": "Islas Vírgenes",
+  "city": "Little Saint James",
+  "lengthM": 3908.42,
+  "turns": 25,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/little_saint_james/track_data.json",
+  "credit": {
+   "title": "Little Saint James",
+   "author": "CM'S F1",
+   "url": "https://cms-f1.netlify.app",
+   "short": null,
+   "license": "AGPL-3.0",
+   "licenseUrl": "https://www.gnu.org/licenses/agpl-3.0.html"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "gilles_villeneuve",
+  "name": "Gilles Villeneuve",
+  "layout": "Gran Premio",
+  "country": "Canadá",
+  "city": "Montreal",
+  "lengthM": 4364.01,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/gilles_villeneuve/track_data.json",
+  "credit": {
+   "title": "Gilles Villeneuve",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "indianapolis",
+  "name": "Indianápolis",
+  "layout": "Gran Premio",
+  "country": "Estados Unidos",
+  "city": "Indianápolis",
+  "lengthM": 4085.43,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/indianapolis/track_data.json",
+  "credit": {
+   "title": "Indianápolis",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "montecarlo",
+  "name": "Mónaco",
+  "layout": "Gran Premio",
+  "country": "Mónaco",
+  "city": "Montecarlo",
+  "lengthM": 3275.25,
+  "turns": 16,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/montecarlo/track_data.json",
+  "credit": {
+   "title": "Mónaco",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "silverstone",
+  "name": "Silverstone",
+  "layout": "Gran Premio",
+  "country": "Reino Unido",
+  "city": "Silverstone",
+  "lengthM": 5882.32,
+  "turns": 17,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/silverstone/track_data.json",
+  "credit": {
+   "title": "Silverstone",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "spa_francorchamps",
+  "name": "Spa-Francorchamps",
+  "layout": "Gran Premio",
+  "country": "Bélgica",
+  "city": "Stavelot",
+  "lengthM": 6975.76,
+  "turns": 18,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/spa_francorchamps/track_data.json",
+  "credit": {
+   "title": "Spa-Francorchamps",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "hockenheim",
+  "name": "Hockenheim",
+  "layout": "Gran Premio",
+  "country": "Alemania",
+  "city": "Hockenheim",
+  "lengthM": 4546.6,
+  "turns": 12,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/hockenheim/track_data.json",
+  "credit": {
+   "title": "Hockenheim",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "paul_ricard",
+  "name": "Paul Ricard",
+  "layout": "Gran Premio",
+  "country": "Francia",
+  "city": "Le Castellet",
+  "lengthM": 5817.63,
+  "turns": 16,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/paul_ricard/track_data.json",
+  "credit": {
+   "title": "Paul Ricard",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "monza",
+  "name": "Monza",
+  "layout": "Gran Premio",
+  "country": "Italia",
+  "city": "Monza",
+  "lengthM": 5785.92,
+  "turns": 11,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/monza/track_data.json",
+  "credit": {
+   "title": "Monza",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "baku",
+  "name": "Bakú",
+  "layout": "Gran Premio",
+  "country": "Azerbaiyán",
+  "city": "Bakú",
+  "lengthM": 5981.37,
+  "turns": 17,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/baku/track_data.json",
+  "credit": {
+   "title": "Bakú",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "istanbul",
+  "name": "Istanbul Park",
+  "layout": "Gran Premio",
+  "country": "Turquía",
+  "city": "Estambul",
+  "lengthM": 5310.17,
+  "turns": 14,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/istanbul/track_data.json",
+  "credit": {
+   "title": "Istanbul Park",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "marina_bay",
+  "name": "Marina Bay",
+  "layout": "Gran Premio",
+  "country": "Singapur",
+  "city": "Singapur",
+  "lengthM": 4930.61,
+  "turns": 18,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/marina_bay/track_data.json",
+  "credit": {
+   "title": "Marina Bay",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim",
+  "defaultTimeOfDay": "night"
+ },
+ {
+  "id": "austin",
+  "name": "Austin",
+  "layout": "Gran Premio",
+  "country": "Estados Unidos",
+  "city": "Austin",
+  "lengthM": 5488.57,
+  "turns": 17,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/austin/track_data.json",
+  "credit": {
+   "title": "Austin",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "hermanos_rodriguez",
+  "name": "Hermanos Rodríguez",
+  "layout": "Gran Premio",
+  "country": "México",
+  "city": "Ciudad de México",
+  "lengthM": 4291.56,
+  "turns": 15,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/hermanos_rodriguez/track_data.json",
+  "credit": {
+   "title": "Hermanos Rodríguez",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "interlagos",
+  "name": "Interlagos",
+  "layout": "Gran Premio",
+  "country": "Brasil",
+  "city": "San Pablo",
+  "lengthM": 4297.78,
+  "turns": 13,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/interlagos/track_data.json",
+  "credit": {
+   "title": "Interlagos",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "las_vegas_strip",
+  "name": "Las Vegas",
+  "layout": "Gran Premio",
+  "country": "Estados Unidos",
+  "city": "Las Vegas",
+  "lengthM": 6222.15,
+  "turns": 13,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/las_vegas_strip/track_data.json",
+  "credit": {
+   "title": "Las Vegas",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim",
+  "defaultTimeOfDay": "night"
+ },
+ {
+  "id": "galvez",
+  "name": "Autódromo Gálvez",
+  "layout": "Gran Premio",
+  "country": "Argentina",
+  "city": "Buenos Aires",
+  "lengthM": 4301.12,
+  "turns": 15,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/galvez/track_data.json",
+  "credit": {
+   "title": "Autódromo Gálvez",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "albert_park",
+  "name": "Albert Park",
+  "layout": "Gran Premio",
+  "country": "Australia",
+  "city": "Melbourne",
+  "lengthM": 5273.85,
+  "turns": 17,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/albert_park/track_data.json",
+  "credit": {
+   "title": "Albert Park",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "shanghai",
+  "name": "Shanghái",
+  "layout": "Gran Premio",
+  "country": "China",
+  "city": "Shanghái",
+  "lengthM": 5444.42,
+  "turns": 11,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/shanghai/track_data.json",
+  "credit": {
+   "title": "Shanghái",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "miami",
+  "name": "Miami",
+  "layout": "Gran Premio",
+  "country": "Estados Unidos",
+  "city": "Miami",
+  "lengthM": 5414.86,
+  "turns": 15,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/miami/track_data.json",
+  "credit": {
+   "title": "Miami",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "imola",
+  "name": "Imola",
+  "layout": "Gran Premio",
+  "country": "Italia",
+  "city": "Imola",
+  "lengthM": 4899.24,
+  "turns": 15,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/imola/track_data.json",
+  "credit": {
+   "title": "Imola",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "red_bull_ring",
+  "name": "Red Bull Ring",
+  "layout": "Gran Premio",
+  "country": "Austria",
+  "city": "Spielberg",
+  "lengthM": 4300.78,
+  "turns": 8,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/red_bull_ring/track_data.json",
+  "credit": {
+   "title": "Red Bull Ring",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "barcelona",
+  "name": "Barcelona-Cataluña",
+  "layout": "Gran Premio",
+  "country": "España",
+  "city": "Montmeló",
+  "lengthM": 4666.43,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/barcelona/track_data.json",
+  "credit": {
+   "title": "Barcelona-Cataluña",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "zandvoort",
+  "name": "Zandvoort",
+  "layout": "Gran Premio",
+  "country": "Países Bajos",
+  "city": "Zandvoort",
+  "lengthM": 4257.92,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/zandvoort/track_data.json",
+  "credit": {
+   "title": "Zandvoort",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "hungaroring",
+  "name": "Hungaroring",
+  "layout": "Gran Premio",
+  "country": "Hungría",
+  "city": "Mogyoród",
+  "lengthM": 4374.29,
+  "turns": 15,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/hungaroring/track_data.json",
+  "credit": {
+   "title": "Hungaroring",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "yas_marina",
+  "name": "Yas Marina",
+  "layout": "Gran Premio",
+  "country": "Emiratos Árabes Unidos",
+  "city": "Abu Dabi",
+  "lengthM": 5287.92,
+  "turns": 13,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/yas_marina/track_data.json",
+  "credit": {
+   "title": "Yas Marina",
+   "author": "CM'S F1 / OpenStreetMap",
+   "url": "https://www.openstreetmap.org/copyright",
+   "short": null,
+   "license": "ODbL 1.0",
+   "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "quality": "sim",
+  "defaultTimeOfDay": "dusk"
+ },
+ {
+  "id": "qiddiya",
+  "name": "Qiddiya Speed Park",
+  "layout": "Gran Premio",
+  "country": "Arabia Saudita",
+  "city": "Qiddiya",
+  "lengthM": 7698.21,
+  "turns": 15,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/qiddiya/track_data.json",
+  "credit": {
+   "title": "Qiddiya Speed Park",
+   "author": "CM'S F1",
+   "url": "https://cms-f1.netlify.app",
+   "short": null,
+   "license": "AGPL-3.0",
+   "licenseUrl": "https://www.gnu.org/licenses/agpl-3.0.html"
+  },
+  "quality": "sim"
+ }
+]
