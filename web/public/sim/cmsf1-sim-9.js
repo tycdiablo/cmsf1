@@ -338,13 +338,57 @@ function context(input, seed) {
     weather: weatherTimeline(seed, input.weather ?? { air_c: 22, track_c: 32, wind_kmh: 5, wind_dir: 0, humidity: 50, rain_prob: 0 }, L), teamName };
 }
 
+/**
+ * auto_brain_v1 — el automático que piensa. Con el modelo real de desgaste (el mismo con el que se corre) calcula cuánto
+ * tarda en hacer las vueltas que faltan con cada combinación de juegos que LE QUEDAN: seguir con lo puesto y parar 0–3 veces,
+ * o parar ahora. Reparte las vueltas entre los juegos de a una, siempre a la que menos cuesta (óptimo: el costo por vuelta
+ * de una goma nunca baja). Usa sólo lo que ve un jefe en el muro: desgaste, juegos, clima de este momento y bandera.
+ */
+function bagSets(input, c, L) {
+  const out = {};
+  for (const t of DRY) out[t] = c.bag ? [...Array(Math.max(0, Math.min(4, c.bag.cap?.[t] != null ? Math.min(c.bag.n[t], c.bag.cap[t] - c.bag.took[t]) : c.bag.n[t]))).fill(0).map(() => ({ wear: 0 })),
+    ...[...c.bag.u[t]].sort((a, b) => a - b).slice(0, 4).map((age) => ({ wear: usedWearIn(input, t, age, c.id, L), used: true }))] : Array(4).fill({ wear: 0 });
+  return out;
+}
+const COMBOS = (() => { const r = [[]]; for (let a = 0; a < 3; a++) { r.push([a]); for (let b = a; b < 3; b++) { r.push([a, b]); for (let d = b; d < 3; d++) r.push([a, b, d]); } } return r; })();
+/** cur: { tyre, wear } con el que sigue (null = para ahora / todavía no largó). Devuelve { cost, stints: [{ tyre, laps, used }] } o null. */
+function bestRest(input, ctx, cc, { cur, left, sets, usedDry, stopMs, trackC, needTwo, noise }) {
+  if (left <= 0) return { cost: 0, stints: [] };
+  const L = ctx.L, rate = {}, temp = {};
+  for (const t of DRY) {
+    rate[t] = raceWearPerLap(t, 'race_normal', trackC, cc.wearF, prepF(cc, t), L, input.circuit);
+    temp[t] = input.physics?.tyre ? Math.max(0, Math.abs(trackC - TYRE_WINDOW[t]) - 8) * 35 : 0;
+  }
+  // Pasado el 82 % se suma el riesgo de pincharse (perder la carrera cuesta mucho más que unos segundos)
+  const lapCost = (t, w) => TYRES[t].offset + temp[t] + wearMs(t, w) + (w > 82 ? (w - 82) * 900 : 0);
+  let best = null;
+  for (const combo of COMBOS) {
+    const stints = cur ? [{ tyre: cur.tyre, wear: cur.wear, laps: 0 }] : [];
+    const n = {}; let ok = true;
+    for (const k of combo) { const t = DRY[k], set = sets[t][n[t] ?? 0]; n[t] = (n[t] ?? 0) + 1; if (!set) { ok = false; break; } stints.push({ tyre: t, wear: set.wear, laps: 0, ...(set.used ? { used: true } : {}) }); }
+    if (!ok || !stints.length || stints.length > left) continue;
+    if (needTwo && new Set([...usedDry, ...stints.map((x) => x.tyre)]).size < 2) continue;
+    let cost = (stints.length - 1) * stopMs + (noise ? noise(combo) : 0);
+    for (const x of stints) { cost += lapCost(x.tyre, x.wear); x.laps = 1; }
+    for (let i = stints.length; i < left; i++) {
+      let bi = 0, bc = Infinity;
+      for (let j = 0; j < stints.length; j++) { const x = stints[j], c = lapCost(x.tyre, x.wear + x.laps * rate[x.tyre]); if (c < bc) { bc = c; bi = j; } }
+      stints[bi].laps += 1; cost += bc;
+    }
+    if (!best || cost < best.cost) best = { cost, stints };
+  }
+  return best;
+}
+/** De tramos por cantidad de vueltas a un plan del motor (until = vuelta en la que termina cada uno). */
+const toPlan = (stints, from) => { let u = from; return stints.map((x) => ({ tyre: x.tyre, until: (u += x.laps), ...(x.used ? { set: 'used' } : {}) })); };
+
 function autoPlan(seed, c, ctx, input) {
   const L = ctx.L;
   const custom = (input.custom_strategies ?? []).find((x) => x.driver_id === c.id);
   // sprint_strat_v1: en la sprint también vale la estrategia del jefe (puede ser sin paradas); si no armó, medio de punta a punta
   if (ctx.sprint) {
     if (input.features?.sprint_strat_v1 && custom && DRY.includes(custom.start) && !custom.stops?.length) return [{ tyre: custom.start, until: L, ...(custom.start_set === 'used' ? { set: 'used' } : {}) }];
-    if (!input.features?.sprint_strat_v1 || !(custom?.stops?.length || (input.strategies ?? []).some((x) => x.driver_id === c.id))) return [{ tyre: 'M', until: L }];
+    if (!input.features?.sprint_strat_v1 || !(custom?.stops?.length || (input.strategies ?? []).some((x) => x.driver_id === c.id))) { if (!input.features?.auto_brain_v1) return [{ tyre: 'M', until: L }]; }
   }
   if (custom?.stops?.length) {
     // set: 'used' = el jefe eligió un juego usado para ese stint (si no, nuevo). Sólo viene en estrategias armadas con esa opción.
@@ -357,6 +401,12 @@ function autoPlan(seed, c, ctx, input) {
   const chosen = (input.strategies ?? []).find((x) => x.driver_id === c.id)?.plan;
   if (chosen && PLANS[chosen]) return PLANS[chosen].map(([tyre, until]) => ({ tyre, until: Math.round(L * until) }));
   const rng = rngFor(seed, KEY.plan, c.id);
+  if (input.features?.auto_brain_v1) {
+    const w = ctx.weather[0], bag = tyreBag(input, c.id);
+    const b = bestRest(input, ctx, c, { cur: null, left: L, sets: bagSets(input, { id: c.id, bag }, L), usedDry: [], stopMs: ctx.circuit.pit_loss_ms + 2900, trackC: w.track_c,
+      needTwo: !ctx.sprint, noise: () => rng.n() * 1200 }); // cada ingeniero ve la carrera un poco distinta: no van todos igual
+    if (b) return toPlan(rng.chance(0.5) ? b.stints : [...b.stints].reverse(), 0);
+  }
   const cost = (plan) => {
     let total = 0, from = 0;
     plan.forEach(([t, until], i) => {
@@ -587,6 +637,19 @@ function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
     return o;
   }
 
+  // auto_brain_v1: ¿conviene parar en esta vuelta? Compara parar ahora (con Safety Car cuesta menos de la mitad) contra seguir
+  // con lo puesto y parar cuando toque. Devuelve { gain (ms a favor de parar ya), stints } con el plan para lo que falta.
+  function thinkPit(st, cc, lap, w, lossNow) {
+    const left = L - lap; if (left <= 0) return null;
+    const usedDry = st.used, o = { left, sets: bagSets(input, st, L), usedDry, stopMs: ctx.circuit.pit_loss_ms + 2900, trackC: w.track_c, needTwo: !ctx.sprint };
+    const now = bestRest(input, ctx, cc, { ...o, cur: null });
+    if (!now) return null;
+    if (!DRY.includes(st.tyre) || st.limp) return { gain: Infinity, stints: now.stints };
+    const stay = bestRest(input, ctx, cc, { ...o, cur: { tyre: st.tyre, wear: (st.wear ?? 0) + (st.wearX ?? 0) * 2 } });
+    return { gain: stay ? stay.cost - now.cost - lossNow : Infinity, stints: now.stints };
+  }
+  function setRest(st, lap, stints, inc) { st.plan = [...st.plan.slice(0, st.stint), ...(inc ? [{ ...(st.plan[st.stint] ?? { tyre: st.tyre }), until: lap }] : []), ...toPlan(stints, lap)]; }
+
   // ── Al empezar un sector: se calcula su tiempo con las órdenes vigentes
   function startSector(st, cc) {
     const lap = st.laps + 1, s = st.sec, t0 = st.tStart;
@@ -764,7 +827,8 @@ function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
 
     // Boxes: se decide al empezar el último sector (vuelta de entrada)
     if (s === 2 && !st.note?.match(/crash|failure/) && lap < L) {
-      let want = null;
+      let want = null, brain = null;
+      const think = input.features?.auto_brain_v1 && !dec.manual;
       const need = bestTyreFor(w.wet), due = boxDue(st, dec);
       if (st.limp) want = (due ? dec.box.tyre : null) ?? need ?? (DRY.includes(st.tyre) ? st.tyre : 'M'); // pinchado: entra sí o sí
       else if (due) want = dec.box.tyre ?? need ?? nextDry(st);
@@ -775,14 +839,26 @@ function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
       } else if (!need && !DRY.includes(st.tyre)) want = w.wet < 0.08 ? (lap > L * 0.6 ? 'S' : 'M') : null;
       else if (!need && (!ctx.sprint || input.features?.sprint_strat_v1)) {
         const nextStint = st.plan[st.stint + 1];
-        if (nextStint) {
+        const wearNow = (st.wear ?? 0) + (st.wearX ?? 0) * 2;
+        if (think && (S.flag.kind !== 'verde' || (wearNow > 70 && !nextStint)) && st.lastPitLap !== lap - 1) {
+          // Safety Car (o goma terminada sin parada prevista): se rehace la cuenta. Con el pelotón junto parar cuesta lugares, y si
+          // el compañero ya entra en esta vuelta hay que esperar atrás: tiene que ganar claramente.
+          const mate = running().some((o) => o.id !== st.id && ctx.cars[o.id].team_id === cc.team_id && o.pitThisLap);
+          const mul = S.flag.kind === 'SC' ? 0.45 : S.flag.kind === 'VSC' ? 0.65 : 1;
+          const b = thinkPit(st, cc, lap, w, ctx.circuit.pit_loss_ms * mul + 2900);
+          if (b && b.gain > (mate ? 2500 : 0)) { brain = b; want = b.stints[0].tyre; }
+        }
+        if (!want && nextStint) {
           const target = st.plan[st.stint].until;
-          const cheap = S.flag.kind !== 'verde' && lap >= target - 4;
+          const cheap = !think && S.flag.kind !== 'verde' && lap >= target - 4;
           const undercut = st.stuck >= 3 && lap >= target - 2 && lap >= 3 && rngFor(seed, KEY.pit, st.id, lap, 1).chance(0.4);
           if (lap >= target || cheap || undercut || (tw ? (st.wear ?? 0) > 72 : st.age > life + 2)) want = nextStint.tyre;
         }
         if (!want && !ctx.sprint && lap === L - 2 && st.used.length === 1 && DRY.includes(st.tyre) && w.wet < 0.08) want = DRY.find((x) => x !== st.tyre && x !== 'H') ?? 'M';
       }
+      // Pinchado o vuelta a la goma de seco: el automático elige el juego que conviene para lo que falta y rehace el plan
+      if (think && want && !due && !brain && !need && (st.limp || !DRY.includes(st.tyre))) { const b = thinkPit(st, cc, lap, w, 0); if (b) { brain = b; want = b.stints[0].tyre; } }
+      if (brain) setRest(st, lap, brain.stints, true);
       if (want && TYRES[want]) {
         const crew = cc.car.pit_crew, prng = rngFor(seed, KEY.pit, st.id, lap, 2);
         let stop = 2200 + (100 - crew) * 14 + Math.abs(prng.n()) * 300, slow = false;
@@ -793,7 +869,7 @@ function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
         undo.to = st.pend.length; undo.boxSet = S.box?.[cc.team_id];
         t += loss * 0.5 + stop;
         const manual = due;
-        st.pitThisLap = { to: want, stop: Math.round(stop), slow, manual, rest: Math.round(loss * 0.5), boxT: manual ? dec.boxT : null, ...((manual && dec.box.set === 'used') || (!manual && st.plan[st.stint + 1]?.tyre === want && st.plan[st.stint + 1]?.set === 'used') ? { used: true } : {}),
+        st.pitThisLap = { to: want, stop: Math.round(stop), slow, manual, rest: Math.round(loss * 0.5), boxT: manual ? dec.boxT : null, ...(brain && S.flag.kind !== 'verde' ? { sc: S.flag.kind } : {}), ...((manual && dec.box.set === 'used') || (!manual && st.plan[st.stint + 1]?.tyre === want && st.plan[st.stint + 1]?.set === 'used') ? { used: true } : {}),
           ...(input.features?.box_v2 ? { extra: Math.round(loss * 0.5 + stop), ...(manual && !st.limp ? { undo } : {}) } : {}) };
       }
     }
@@ -1017,7 +1093,7 @@ function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
       if (!st.used.includes(pit.to)) st.used.push(pit.to); st.pits += 1; st.rainCall = 0; st.stuck = 0;
       if (st.plan[st.stint + 1]?.tyre === pit.to || DRY.includes(pit.to)) st.stint = Math.min(st.stint + 1, st.plan.length - 1);
       st.outLapRest = pit.rest;
-      ev(t1, lap, 'pit', `🛞 ${cc.name} entra a boxes: ${TYRES[from].name} → ${TYRES[pit.to].name} (${(pit.stop / 1000).toFixed(1)} s)${pit.slow ? '. Parada lenta, pierde tiempo' : ''}${pit.manual ? '. Decisión del jefe de equipo' : ''}.`, { drivers: [st.id] });
+      ev(t1, lap, 'pit', `🛞 ${cc.name} entra a boxes: ${TYRES[from].name} → ${TYRES[pit.to].name} (${(pit.stop / 1000).toFixed(1)} s)${pit.slow ? '. Parada lenta, pierde tiempo' : ''}${pit.manual ? '. Decisión del jefe de equipo' : pit.sc ? `. Aprovecha el ${pit.sc === 'SC' ? 'Safety Car' : 'Safety Car virtual'}` : ''}.`, { drivers: [st.id] });
       st.pitThisLap = null; if (st.limp) st.limp = false;
       if (pit.manual) st.usedBoxT = pit.boxT;
     }
@@ -1097,7 +1173,11 @@ function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
       const dec = activeDecisions(decisions, c.id, t);
       let want = null;
       if (dec.box && dec.boxT !== c.usedBoxT) { want = dec.box.tyre ?? null; c.usedBoxT = dec.boxT; }
-      else if (!dec.manual && c.age > tyreLifeOf(input.circuit, c.tyre) * L * 0.35) want = nextDry(c);
+      else if (!dec.manual && input.features?.auto_brain_v1) {
+        const cl = Math.min(L - 1, c.laps), w = ctx.weather[Math.min(cl + 1, ctx.weather.length) - 1], need = bestTyreFor(w.wet);
+        if (need) want = need === c.tyre ? null : need;
+        else if (cl > 0) { const b = thinkPit(c, ctx.cars[c.id], cl, w, 0); if (b && b.gain > 800) { want = b.stints[0].tyre; setRest(c, cl, b.stints, false); } }
+      } else if (!dec.manual && c.age > tyreLifeOf(input.circuit, c.tyre) * L * 0.35) want = nextDry(c);
       if (want && TYRES[want] && !c.pitThisLap) {
         const from = c.tyre;
         if (c.bag) { returnSet(c.bag, c.tyre, c.age); const got = takeSet(c.bag, want, true); c.tyre = got.tyre; c.age = got.age; }
@@ -1199,6 +1279,19 @@ function autoRuns(seed, id, segIdx, seg, quali, dry) {
   });
 }
 
+/**
+ * auto_brain_v1 — prácticas: tandas largas para juntar datos (las vueltas dan conocimiento de pista y cuidan la goma en carrera) y
+ * una tanda rápida; los juegos los elige `brainSet`. El orden cambia según la práctica para probar los dos compuestos de carrera.
+ */
+function brainPractice(seed, id, seg, session) {
+  const r = rngFor(seed, KEY.plan, id, 900), dur = seg.end - seg.start, laps = Math.max(4, Math.floor(dur / (seg.base ?? 90000) * 0.95) - 5);
+  const alt = Number(session.slice(-1)) % 2 === 0, at = (f) => seg.start + Math.round((f + r.u() * 0.03) * dur);
+  const a = Math.min(10, Math.max(2, Math.round(laps * 0.42))), q = laps >= 9 ? 3 : 2, b = Math.min(10, Math.max(2, laps - a - q));
+  return [{ at: at(0), push: a, kind: 'long', tyre: alt ? 'H' : 'M' }, { at: at(0.12), push: q, kind: 'push', tyre: 'S' }, { at: at(0.2), push: b, kind: 'long', tyre: alt ? 'M' : 'H' }, { at: at(0.3), push: 2, kind: 'push', tyre: 'S' }];
+}
+// Juegos nuevos que se guardan en las prácticas: dos blandos por tanda de la clasificación y uno o dos de cada compuesto de carrera
+const KEEP_NEW = { S: 6, M: 2, H: 1 };
+
 function initSession(input, seed) {
   const ctx = context(input, seed);
   const segs = sessionSegments(input);
@@ -1206,7 +1299,7 @@ function initSession(input, seed) {
   const dry = !bestTyreFor(ctx.weather[0].wet);
   const cars = {};
   for (const id of Object.keys(ctx.cars).map(Number).sort((a, b) => a - b)) {
-    cars[id] = { id, where: 'garage', runs: autoRuns(seed, id, 0, segs[0], quali, dry), run: null, lapKind: null, pushLeft: 0, sec: 0,
+    cars[id] = { id, where: 'garage', runs: input.features?.auto_brain_v1 && !quali && dry ? brainPractice(seed, id, { base: ctx.base, ...segs[0] }, input.race.session) : autoRuns(seed, id, 0, segs[0], quali, dry), run: null, lapKind: null, pushLeft: 0, sec: 0,
       tStart: null, tEnd: null, lapStart: null, tyre: null, age: 0, laps: 0, attempt: 0, best: null, segBest: {}, out: false, elim: false,
       lastGoT: -1, lastBoxT: -1, note: null, pend: [] };
     const bag = tyreBag(input, id);
@@ -1269,6 +1362,12 @@ function advanceSession(S, input, seed, decisions, horizon) {
     const run = c.runs.find((r) => !r.done && r.at >= seg.start);
     let autoT = run ? Math.max(run.at, c.inSince ?? 0, seg.start) : null;
     if (autoT !== null && manualNow(autoT)) autoT = null;
+    // auto_brain_v1: si el jefe tiene el auto en «Lo decido yo» pero no está (no lo sacó y el auto sigue sin tiempo en esta
+    // tanda de la clasificación), sale solo con lo justo para marcar una vuelta
+    if (input.features?.auto_brain_v1 && quali && c.segBest[seg.name] == null && c.rescued !== seg.name) {
+      const rt = Math.max(seg.end - Math.round(ctx.base * 2.9), c.inSince ?? 0, seg.start);
+      if (rt < seg.end - ctx.base * 1.3 && manualNow(rt)) autoT = rt;
+    }
     let lv = goT === null ? autoT : autoT === null || goT <= autoT ? goT : autoT;
     // Con bandera roja nadie sale de boxes hasta que se reanude
     if (lv !== null && S.redUntil != null && lv >= S.redFrom && lv < S.redUntil) lv = S.redUntil;
@@ -1305,13 +1404,28 @@ function advanceSession(S, input, seed, decisions, horizon) {
       const push = input.features?.run_laps ? (asked > 0 ? Math.min(60, asked) : 999) : Math.max(1, Math.min(15, Number(v.laps) || (v.kind === 'long' ? 6 : quali ? 1 : 3)));
       run = { kind: v.kind === 'long' ? 'long' : 'push', push, tyre: v.tyre ?? null, manual: true, ...(input.features?.run_laps && !(asked > 0) ? { open: true } : {}), ...(['new', 'used', 'keep'].includes(v.set) ? { set: v.set } : {}) };
     }
+    else if (input.features?.auto_brain_v1 && quali && activeDecisions(decisions, c.id, t).manual) {
+      c.rescued = seg.name; run = { kind: 'push', push: 1, tyre: 'S', rescue: true };
+      ev(t, 'radio', `📻 Nadie mandó a pista a ${ctx.cars[c.id].name} y se termina la ${seg.name}: el equipo lo saca para marcar un tiempo.`, [c.id]);
+    }
     else { run = c.runs.find((r) => !r.done && r.at >= seg.start); run.done = true; }
     let tyre = (run.tyre && TYRES[run.tyre] ? run.tyre : null) ?? need ?? (quali ? 'S' : 'M');
     // auto_tyres_v1: el automático no estrena juegos nuevos sin aprobación del jefe (input.auto_new: cuántos puede
     // estrenar cada piloto en esta sesión). Sin aprobación usa el que tiene puesto o uno usado; en prácticas, si no hay
     // ninguno usado, se queda en boxes. En la clasificación, antes de quedarse sin tiempo, estrena uno (y lo avisa).
     // auto_tyres_v2: sin aprobación cargada el automático sale como siempre (la aprobación es sólo un límite que pone el jefe)
-    if (input.features?.auto_tyres_v1 && c.bag && !run.manual && (!input.features?.auto_tyres_v2 || input.auto_new?.[c.id] != null)) {
+    if (input.features?.auto_brain_v1 && c.bag && !run.manual && !need) {
+      const pick2 = brainSet(c, run, seg, tyre, t);
+      if (!pick2) return; // no le hace falta salir: guarda el juego
+      run.set = pick2.set; tyre = pick2.tyre;
+      if (input.features?.auto_tyres_v1 && input.auto_new?.[c.id] != null && run.set === 'new') { // el límite que puso el jefe manda
+        c.autoNew = c.autoNew ?? 0;
+        if (c.autoNew >= Math.max(0, Number(input.auto_new[c.id]) || 0)) {
+          const u = (SET_ORDER[tyre] ?? [tyre]).find((x) => c.bag.u[x]?.length);
+          if (c.tyre && (c.age ?? 0) > 0) { run.set = 'keep'; tyre = c.tyre; } else if (u) { run.set = 'used'; tyre = u; } else if (!quali) return;
+        }
+      }
+    } else if (input.features?.auto_tyres_v1 && c.bag && !run.manual && (!input.features?.auto_tyres_v2 || input.auto_new?.[c.id] != null)) {
       const allowed = Math.max(0, Number(input.auto_new?.[c.id]) || 0);
       c.autoNew = c.autoNew ?? 0;
       const okNew = c.autoNew < allowed && (run.kind === 'push' || !c.tyre);
@@ -1358,6 +1472,45 @@ function advanceSession(S, input, seed, decisions, horizon) {
     }
   }
 
+  /**
+   * auto_brain_v1: con qué juego sale. Prácticas: primero lo que ya está usado y todavía sirve; estrena sólo lo que sobra después
+   * de guardar los de la clasificación y la carrera. Clasificación: estrena blandos dejando uno para cada tanda que falta; si
+   * corre riesgo de quedar afuera usa lo mejor que tenga, y si está cómodo adentro no vuelve a salir (null).
+   */
+  function brainSet(c, run, seg, want, t) {
+    const b = c.bag, life = (x, age) => usedWearIn(input, x, age, c.id, Math.max(1, Number(input.circuit.laps) || 50));
+    const fit = c.tyre && DRY.includes(c.tyre) ? c.tyre : null;
+    const usedOf = (x) => [...(b.u[x] ?? []), ...(fit === x && (c.age ?? 0) > 0 ? [c.age] : [])].sort((p, q) => p - q)[0];
+    const use = (x) => (fit === x && c.age === usedOf(x) ? { set: 'keep', tyre: x } : { set: 'used', tyre: x });
+    const fresh = (x) => (fit === x && (c.age ?? 0) <= 0 ? { set: 'keep', tyre: x } : { set: 'new', tyre: x });
+    const news = (x) => b.n[x] + (fit === x && (c.age ?? 0) <= 0 ? 1 : 0);
+    if (!quali) {
+      const order = run.kind === 'long' ? [want, want === 'M' ? 'H' : 'M', 'S'] : ['S', 'M', 'H'];
+      for (const x of order) if (usedOf(x) != null && life(x, usedOf(x) + run.push) < 68) return use(x);
+      for (const x of order) if (news(x) > KEEP_NEW[x] && canNew(b, x)) return fresh(x);
+      const old = order.filter((x) => usedOf(x) != null && life(x, usedOf(x)) < 72).sort((x, y) => life(x, usedOf(x)) - life(y, usedOf(y)))[0];
+      if (old) { run.push = Math.min(run.push, 3); return use(old); }
+      const spare = order.filter((x) => news(x) > 0).sort((x, y) => (news(y) - KEEP_NEW[y]) - (news(x) - KEEP_NEW[x]))[0];
+      if (spare && !c.laps) return fresh(spare); // todavía no giró en esta práctica: algo tiene que usar
+      return null;
+    }
+    const later = S.segs.length - 1 - S.segIdx, key = seg.name, mine = c.segBest[key];
+    let risk = true;
+    if (mine != null && seg.keep) {
+      // Margen sobre el corte: los de atrás todavía pueden mejorar (pista más rápida y goma nueva)
+      const others = Object.values(S.cars).filter((x) => x.id !== c.id && !x.elim && !x.out).map((x) => x.segBest[key]).filter((x) => x != null).sort((p, q) => p - q);
+      const cut = others[seg.keep - 1];
+      risk = cut == null ? Object.values(S.cars).filter((x) => !x.elim && !x.out).length > seg.keep : cut - mine < ctx.base * 0.006;
+      if (!risk) return null;
+    }
+    const usedS = usedOf('S');
+    // Primer intento: estrena si después le queda uno por tanda. Segundo intento (o última tanda): lo mejor que haya.
+    if (news('S') > 0 && canNew(b, 'S') && (news('S') > later || mine != null || usedS == null || life('S', usedS) > 25)) return fresh('S');
+    if (usedS != null && life('S', usedS) < 70) return use('S');
+    for (const x of ['M', 'H']) { if (news(x) > 1) return fresh(x); if (usedOf(x) != null && life(x, usedOf(x)) < 60) return use(x); }
+    return news('S') > 0 ? fresh('S') : usedS != null ? use('S') : fresh(want);
+  }
+
   function startSec(c, seg) {
     const cc = ctx.cars[c.id], p = cc.profile, t0 = c.tStart, s = c.sec;
     const w = wxAt(t0);
@@ -1382,7 +1535,7 @@ function advanceSession(S, input, seed, decisions, horizon) {
       if (boxNow) { c.lastBoxT = dec.boxT; if (input.features?.manual_hold) c.boxedByBoss = true; }
       // "Lo decido yo" (input.features.manual_hold): terminada la tanda pedida, sigue en pista hasta que el jefe lo llame
       // Con run_laps sólo sigue sin parar si el jefe no dijo cuántas vueltas (o si venía en una tanda de la IA)
-      const hold = input.features?.manual_hold && dec.manual && !c.limp && (!input.features?.run_laps || !c.run?.manual || !!c.run?.open);
+      const hold = input.features?.manual_hold && dec.manual && !c.run?.rescue && !c.limp && (!input.features?.run_laps || !c.run?.manual || !!c.run?.open);
       if (input.features?.orders_v2 && boxNow) {
         // orders_v2: entra a boxes al terminar ESTA vuelta (completa su vuelta cronometrada, sin in-lap extra)
         c.boxAfterLap = true;

@@ -701,3 +701,43 @@ for (const session of ['practica1', 'clasificacion']) {
   if (dry || peak < 8000 || b.delay !== DELAY_BASE) fail(`transmisión: sin datos ${dry}, pico ${peak}, final ${b.delay}`);
   ok(`transmisión a ${DELAY_BASE / 1000} s: sin huecos, se estira a ${(peak / 1000).toFixed(1)} s con la base lenta y vuelve ✓`);
 }
+
+// auto_brain_v1: el automático que piensa
+{
+  const feats = { manual_hold: true, punctures: true, red_flags: true, run_laps: true, tyre_wear: true, box_once: true, team_orders: true, wear_v2: true, race_v2: true, sc_v2: true, orders_v2: true, luck_v2: true, realism_v1: true, cancel_v2: true, life_v2: true, pit_defer_v1: true, box_v2: true, sprint_strat_v1: true, auto_brain_v1: true };
+  const mk = (session, extra = {}) => { const i = makeInput(16, 40, { rain: 0, rel: 60 }); i.race.session = session; i.features = feats; i.physics = { drs: true, ers: true, evo: true, tyre: true, dirty: true, brakes: true };
+    i.circuit.tyre_life = { S: 0.2, M: 0.33, H: 0.45, I: 0.7, W: 0.85 }; i.tyre_sets = { default: { S: 8, M: 3, H: 2, I: 4, W: 3 } };
+    if (session.startsWith('practica')) i.format = { duration_ms: 1200000 }; if (session === 'clasificacion') i.format = { q1_ms: 480000, q2_ms: 420000, q3_ms: 360000, break_ms: 60000 };
+    return { ...i, ...extra }; };
+  const live = async (input, sd, dec) => { // de a pedacitos = de una
+    let st = JSON.parse(JSON.stringify(initState(input, sd))), h = -1, k = 0; const acc = { laps: [], events: [], weather: [] };
+    while (!st.done && k < 100000) { h += 3000 + ((k++ * 7919) % 6000); const g = advance(st, input, sd, dec, h); acc.laps.push(...g.laps); acc.events.push(...g.events); acc.weather.push(...g.weather); st = JSON.parse(JSON.stringify(st)); }
+    const full = replay(input, sd, dec);
+    if ((await outputHash(full)) !== (await outputHash(toOutput(st, acc))) || JSON.stringify(full.events) !== JSON.stringify(acc.events)) fail(`auto_brain_v1 ${input.race.session}: en vivo ≠ recalculada`);
+    return full; };
+  let oldD = 0, newD = 0, scStops = 0, newSc = 0;
+  for (let i = 0; i < 12; i++) {
+    const sd = (i * 2654435761 >>> 0).toString(16).padStart(8, '0').repeat(4), input = mk('carrera');
+    const r = await live(input, sd, []); newD += r.results.filter((x) => x.status === 'dnf').length;
+    scStops += r.events.filter((e) => /Aprovecha/.test(e.text)).length; if (r.events.some((e) => e.kind === 'sc')) newSc++;
+    oldD += replay({ ...input, features: { ...feats, auto_brain_v1: false } }, sd, []).results.filter((x) => x.status === 'dnf').length;
+    if (r.results.some((x) => x.status === 'fin' && new Set(r.laps.filter((l) => l.driver_id === x.driver_id).map((l) => l.tyre)).size < 2)) fail('auto_brain_v1: terminó con un solo compuesto');
+  }
+  if (newD >= oldD || !scStops) fail(`auto_brain_v1: abandonos ${newD} contra ${oldD}, paradas con SC ${scStops}`);
+  ok(`auto_brain_v1 carrera: abandonos ${oldD} → ${newD} en 12 carreras, ${scStops} paradas aprovechando el Safety Car (${newSc} carreras con SC), en vivo = recalculada`);
+  // Con un blando de una vuelta y un medio usado, en la práctica usa ésos y no estrena
+  const used = Object.fromEntries(makeInput().drivers.map((d) => [d.id, { S: [1], M: [2], H: [] }]));
+  const sets = { default: { S: 6, M: 2, H: 1, I: 4, W: 3 } };
+  const p = await live(mk('practica2', { tyre_sets: sets, tyre_used: used }), seeds[0], []);
+  if (p.tyres.some((t) => t.new_left.S < 6 || t.new_left.M < 2)) fail('auto_brain_v1: estrenó un juego guardado teniendo usados');
+  // Clasificación: con seis blandos nuevos llega a la Q3 con blandos nuevos
+  const q = await live(mk('clasificacion', { tyre_sets: sets, tyre_used: used }), seeds[1], []);
+  const top = q.quali.slice(0, 10), fresh = top.filter((x) => q.laps.some((l) => l.driver_id === x.driver_id && l.segment === 'Q3' && l.tyre === 'S' && l.tyre_age <= 2));
+  if (fresh.length < 9) fail(`auto_brain_v1: sólo ${fresh.length} de 10 con blando nuevo en la Q3`);
+  // «Lo decido yo» sin nadie en el muro: igual marca un tiempo; si el jefe lo saca, no se mete
+  const man = [{ id: 1, t: 0, driver_id: 14, kind: 'manual' }, { id: 2, t: 0, driver_id: 7, kind: 'manual' }, { id: 3, t: 60000, driver_id: 7, kind: 'go', value: { tyre: 'S', laps: 1 } }];
+  const m = await live(mk('clasificacion', { tyre_sets: sets, tyre_used: used }), seeds[1], man);
+  if (!m.laps.some((l) => l.driver_id === 14 && l.segment === 'Q1' && l.lap_ms)) fail('auto_brain_v1: el auto sin jefe se quedó en boxes');
+  if (m.events.some((e) => /Nadie mandó a pista a Piloto 7 y se termina la Q1/.test(e.text))) fail('auto_brain_v1: se metió con un auto que ya tenía tiempo');
+  ok(`auto_brain_v1 gomas: en práctica usa los usados, ${fresh.length}/10 con blando nuevo en la Q3, y saca al auto olvidado en «Lo decido yo»`);
+}
