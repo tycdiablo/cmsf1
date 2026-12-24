@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261224000140_fotos_de_pilotos_para_placas.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261224000141_privacidad_entre_equipos.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -361,7 +361,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   **Fotos de los pilotos** (mig 140, `drivers.placa_photos`, `PlacasFotos.jsx`): cuerpo, cabeza, izquierda y derecha (hacia dónde mira), recortes en `media/placas/`. Cada placa pide la que le queda
   mejor (`side` en `person()`, `ORDER` en `placasF1.js`) y si falta usa otra; el fondo liso se saca solo al cargar (`wipe`). Sin fotos se dibuja con casco y buzo del equipo.
 
-- **Privacidad entre equipos** (mig 141, `20261224000141_privacidad_entre_equipos.sql`: **escrita, FALTA APLICARLA**; el front y las funciones de esta tanda van a `revision-opus` recién después):
+- **Privacidad entre equipos** (mig 141, aplicada):
   `race_sims.input` ya no publica autos, estrategias, planes, desgaste ni órdenes, tampoco al terminar (quedan en `private.race_sim_secrets.hidden`), y se eliminó Verificar. Un dato nuevo por equipo en
   la entrada del motor va en `SECRET` de `simulate-race`. Setup ideal con clave al azar en `private.app_secrets`. Chat de equipo: archivos en el bucket privado `chat-equipo` (`equipo:<ruta>` en
   `media_url`). Gemini compartido en `supabase/functions/_shared/gemini.ts` (con tope de tiempo total).
