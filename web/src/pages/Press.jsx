@@ -15,9 +15,6 @@ const OPEN_MS = 72 * 3600e3;
 const isOpen = (sim) => sim?.status === 'terminada' && new Date(sim.ends_at).getTime() > Date.now() - OPEN_MS;
 
 /** Botón/enlace a la sala de prensa de una sesión terminada. */
-export function PressLink({ simId, className = 'btn small ghost' }) {
-  return <Link className={className} to={`/prensa/${simId}`}>🎤 Conferencia de prensa</Link>;
-}
 
 function AnswerBox({ initial, onSave, canDecline = true, placeholder }) {
   const [text, setText] = useState(initial ?? '');
@@ -60,10 +57,11 @@ function Room({ simId }) {
   const room = q.data?.room;
   const sim = q.data?.sim;
   useEffect(() => {
-    if (!session || !sim || !isOpen(sim) || gen) return;
+    if (!session || !sim || !isOpen(sim)) return;
     const stale = room?.status === 'generando' && Date.now() - new Date(room.created_at).getTime() > 4 * 60e3;
     if (room && room.status === 'lista') return;
     if (room && room.status === 'generando' && !stale) { const t = setTimeout(q.reload, 6000); return () => clearTimeout(t); }
+    if (gen) return; // ya la pidió esta página
     setGen('pidiendo');
     supabase.functions.invoke('press-room', { body: { sim_id: sim.id } }).then(({ error }) => { setGen(error ? 'error' : 'ok'); q.reload(); });
   }, [session, sim, room, gen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -209,7 +207,7 @@ export default function Press() {
         <p className="lede">Después de cada sesión, los periodistas preguntan con la data en la mano. Jefes y pilotos declaran y eligen qué contestar.</p>
       </PageHead>
       <div className="wrap section" style={{ paddingTop: 16 }}>
-        {simId ? <><p style={{ margin: '0 0 8px' }}><Link to="/prensa">← Todas las conferencias</Link></p><Room simId={Number(simId)} /></> : <List />}
+        {simId ? <><p style={{ margin: '0 0 8px' }}><Link to="/prensa">← Todas las conferencias</Link></p><Room key={simId} simId={Number(simId)} /></> : <List />}
       </div>
     </>
   );

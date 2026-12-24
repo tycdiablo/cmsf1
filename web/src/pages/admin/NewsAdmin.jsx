@@ -4,7 +4,7 @@ import { useAuth } from '../../lib/auth';
 import { useBase } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
 import { slugify, fmtStamp } from '../../lib/format';
-import { Loading } from '../../components/ui';
+import { ErrorBox, Loading } from '../../components/ui';
 import { useSaver, Field, clean } from './shared';
 import { ImagesInput, TopicGenerator } from './NewsExtras';
 
@@ -83,7 +83,7 @@ export default function NewsAdmin() {
   const list = useQuery('news:admin', async () => supabase.from('news').select('*').order('created_at', { ascending: false }).then(must));
   const [edit, setEdit] = useState(null);
   const s = useSaver();
-  if (!base.data || !list.data) return <Loading />;
+  if (!base.data || !list.data) return (base.error || list.error) ? <ErrorBox error={base.error || list.error} /> : <Loading />;
   const b = base.data;
   const set = (k) => (e) => setEdit({ ...edit, [k]: e.target ? e.target.value : e });
 

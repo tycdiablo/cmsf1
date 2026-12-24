@@ -1,13 +1,14 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyPage } from '../../lib/lazyPage';
 import { supabase } from '../../lib/supabase';
 import { useBase } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
 import { slugify } from '../../lib/format';
-import { Loading, Stripe } from '../../components/ui';
+import { ErrorBox, Loading, Stripe } from '../../components/ui';
 import { useSaver, Field, ImageInput, clean, upload } from './shared';
 import { ai } from '../../lib/ai';
 
-const CarViewer = lazy(() => import('../../components/CarViewer'));
+const CarViewer = lazyPage(() => import('../../components/CarViewer'));
 
 function Extras({ team }) {
   const q = useQuery(`teamx:${team.id}`, async () => {
@@ -19,7 +20,7 @@ function Extras({ team }) {
   }, [team.id]);
   const s = useSaver();
   const [sp, setSp] = useState({ name: '', logo_url: null, url: '' });
-  if (!q.data) return <Loading rows={2} />;
+  if (!q.data) return q.error ? <ErrorBox error={q.error} /> : <Loading rows={2} />;
 
   const addSponsor = async (e) => {
     e.preventDefault();
@@ -27,8 +28,9 @@ function Extras({ team }) {
   };
   const del = async (table, id) => { if (confirm('¿Borrar?') && await s.run(() => supabase.from(table).delete().eq('id', id), 'Borrado.')) q.reload(); };
   const addPhotos = async (files) => {
+    if (!files.length) return;
     await s.run(async () => {
-      let i = q.data.photos.length;
+      let i = Math.max(-1, ...q.data.photos.map((p) => p.sort ?? 0)) + 1;
       for (const f of files) {
         const url = await upload(f, `teams/${team.slug}`);
         const r = await supabase.from('team_photos').insert({ team_id: team.id, url, sort: i++ });
@@ -75,15 +77,15 @@ export default function TeamsAdmin() {
   const base = useBase();
   const [edit, setEdit] = useState(null);
   const s = useSaver();
-  if (!base.data) return <Loading />;
+  if (!base.data) return base.error ? <ErrorBox error={base.error} /> : <Loading />;
   const b = base.data;
-  const set = (k) => (e) => setEdit({ ...edit, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
+  const set = (k) => (e) => { const v = e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e; setEdit((x) => ({ ...x, [k]: v })); };
   const FIELDS = ['name', 'full_name', 'principal_name', 'color_primary', 'color_secondary', 'logo_url', 'base', 'founded', 'history', 'livery_url', 'livery_3d_url', 'suit_url', 'sponsor_title', 'motto', 'active', 'confirm_status'];
 
   const save = async (e) => {
     e.preventDefault();
     const row = clean(Object.fromEntries(FIELDS.map((k) => [k, edit[k]])));
-    row.color_primary = row.color_primary.toUpperCase(); row.color_secondary = row.color_secondary.toUpperCase();
+    row.color_primary = (row.color_primary ?? '#888888').toUpperCase(); row.color_secondary = (row.color_secondary ?? '#333333').toUpperCase();
     const ok = edit.id
       ? await s.run(() => supabase.from('teams').update(row).eq('id', edit.id))
       : await s.run(() => supabase.from('teams').insert({ ...row, slug: slugify(row.name) }));
@@ -103,7 +105,7 @@ export default function TeamsAdmin() {
             </div>
           ))}
         </div>
-        {edit?.id && <div className="panel pad"><Extras team={edit} /></div>}
+        {edit?.id && <div className="panel pad"><Extras key={edit.id} team={edit} /></div>}
       </div>
       {edit && (
         <form className="panel pad form" onSubmit={save}>

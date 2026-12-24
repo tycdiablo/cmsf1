@@ -13,7 +13,7 @@ export function useRainOutlook(simId) {
   useEffect(() => {
     if (!simId) return undefined;
     let alive = true;
-    const load = () => supabase.rpc('weather_outlook', { p_sim: simId }).then(({ data }) => { if (alive) setO(data ?? null); }, () => {});
+    const load = () => supabase.rpc('weather_outlook', { p_sim: simId }).then(({ data, error }) => { if (alive && !error) setO(data ?? null); }, () => {});
     const stop = poll(load, 20000);
     return () => { alive = false; stop(); };
   }, [simId]);

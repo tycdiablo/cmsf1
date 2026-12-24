@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyPage } from '../../lib/lazyPage';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
 import { useBase } from '../../lib/data';
@@ -7,7 +8,7 @@ import { replay, ENGINE_VERSION } from '../../sim/live';
 import { Loading } from '../../components/ui';
 import { supabase } from '../../lib/supabase';
 
-const Map3D = lazy(() => import('../../components/Map3D'));
+const Map3D = lazyPage(() => import('../../components/Map3D'));
 
 /**
  * Laboratorio 3D (admins, /laboratorio-3d?c=slug): corre una carrera con el motor real en el navegador y alimenta el

@@ -1,11 +1,11 @@
 /* CM'S F1 — estilos base. Limpio, al estilo de la F1: tipografía Formula1,
    contraste entre fino y grueso, líneas finas y la esquina redondeada arriba a la derecha. */
 
-@font-face { font-family: 'F1'; src: url('/fonts/F1-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
-@font-face { font-family: 'F1'; src: url('/fonts/F1-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'F1 Display'; src: url('/fonts/F1-Display-Bold.otf') format('opentype'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'F1 Display'; src: url('/fonts/F1-Display-Black.otf') format('opentype'); font-weight: 900; font-display: swap; }
-@font-face { font-family: 'F1 Pos'; src: url('/fonts/F1-PosNumber.otf') format('opentype'); font-display: swap; }
+@font-face { font-family: 'F1'; src: url('/fonts/F1-Regular.woff2') format('woff2'), url('/fonts/F1-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'F1'; src: url('/fonts/F1-Bold.woff2') format('woff2'), url('/fonts/F1-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'F1 Display'; src: url('/fonts/F1-Display-Bold.woff2') format('woff2'), url('/fonts/F1-Display-Bold.otf') format('opentype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'F1 Display'; src: url('/fonts/F1-Display-Black.woff2') format('woff2'), url('/fonts/F1-Display-Black.otf') format('opentype'); font-weight: 900; font-display: swap; }
+@font-face { font-family: 'F1 Pos'; src: url('/fonts/F1-PosNumber.woff2') format('woff2'), url('/fonts/F1-PosNumber.otf') format('opentype'); font-display: swap; }
 
 :root {
   --red: #e10600;
@@ -1588,9 +1588,9 @@ body.no-scroll { overflow: hidden; }
 .bar.mini { display: inline-block; width: 46px; height: 6px; vertical-align: middle; margin-right: 4px; }
 
 /* ── Lluvia: partículas sobre el mapa 2D y aviso cuando empieza */
-.rain-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; background: linear-gradient(rgba(70, 90, 120, .18), rgba(70, 90, 120, .1)); border-radius: inherit; }
+.rain-overlay { container-type: size; position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; background: linear-gradient(rgba(70, 90, 120, .18), rgba(70, 90, 120, .1)); border-radius: inherit; }
 .rain-overlay i { position: absolute; top: -12%; width: 1.5px; background: linear-gradient(transparent, rgba(190, 215, 255, .95)); transform: rotate(var(--rain-tilt, 12deg)); animation: rain-fall var(--rain-dur, .7s) linear infinite; }
-@keyframes rain-fall { to { top: 112%; } }
+@keyframes rain-fall { from { transform: rotate(var(--rain-tilt, 12deg)); } to { transform: translateY(124cqh) rotate(var(--rain-tilt, 12deg)); } }
 @media (prefers-reduced-motion: reduce) { .rain-overlay i { animation-duration: 3s; } }
 .rain-alert { display: flex; gap: 10px; align-items: center; margin: 8px 0; padding: 10px 14px; border-radius: 10px; background: #1b2a44; color: #e8f0ff; border-left: 4px solid #4aa3ff; font-weight: 600; animation: rain-in .3s ease; }
 .rain-alert.dry { background: #2d2a14; border-left-color: #f5c400; }

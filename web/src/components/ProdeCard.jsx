@@ -10,7 +10,7 @@ import { fmtDateTime } from '../lib/format';
 export default function ProdeCard({ race }) {
   const base = useBase();
   const { me } = useAuth();
-  const settings = useQuery('settings', async () => supabase.from('settings').select('parc_ferme_hours').single().then(must));
+  const settings = useQuery('settings:prode', async () => supabase.from('settings').select('parc_ferme_hours').single().then(must));
   const entries = useQuery(`entries:${race.season_id}`, async () =>
     supabase.from('season_entries').select('driver_id, team_id').eq('season_id', race.season_id).then(must), [race.season_id]);
   const mine = useQuery(me ? `prode:mine:${race.id}:${me.id}` : null, async () =>
@@ -18,7 +18,7 @@ export default function ProdeCard({ race }) {
   const [pick, setPick] = useState(['', '', '']);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (mine.data) setPick([mine.data.p1, mine.data.p2, mine.data.p3].map(String)); }, [mine.data]);
+  useEffect(() => { if (mine.data) setPick([mine.data.p1, mine.data.p2, mine.data.p3].map((x) => (x == null ? '' : String(x)))); }, [mine.data]);
 
   if (!base.data || !settings.data || !entries.data ) return null;
   const b = base.data;
@@ -42,7 +42,7 @@ export default function ProdeCard({ race }) {
     <section className="panel pad" aria-labelledby={`prode-${race.id}`}>
       <h2 id={`prode-${race.id}`} className="h3" style={{ marginTop: 0 }}>Prode · {race.name}</h2>
       <p className="muted" style={{ marginTop: 0 }}>
-        {open ? (deadline ? <>Pronosticá el podio. Cierra el {fmtDateTime(deadline)}.</> : <>Pronosticá el podio. Cierra antes de la carrera, cuando se confirme la fecha.</>) : <>El prode de esta carrera cerró el {fmtDateTime(deadline)}.</>}
+        {open ? (deadline ? <>Pronosticá el podio. Cierra el {fmtDateTime(deadline)}.</> : <>Pronosticá el podio. Cierra antes de la carrera, cuando se confirme la fecha.</>) : <>El prode de esta carrera {deadline ? <>cerró el {fmtDateTime(deadline)}</> : 'ya cerró'}.</>}
         {' '}<Link to="/prode">Ranking y reglas</Link>
       </p>
       {!me ? <p><Link to="/cuenta">Iniciá sesión</Link> para jugar.</p> : open ? (
@@ -59,7 +59,7 @@ export default function ProdeCard({ race }) {
           <div className="btn-row"><button className="btn" disabled={busy}>{mine.data ? 'Cambiar pronóstico' : 'Guardar pronóstico'}</button></div>
         </form>
       ) : mine.data ? (
-        <p>Tu pronóstico: {[mine.data.p1, mine.data.p2, mine.data.p3].map((id, i) => `${i + 1}.º ${b.driver[id]?.name}`).join(' · ')}</p>
+        <p>Tu pronóstico: {[mine.data.p1, mine.data.p2, mine.data.p3].map((id, i) => `${i + 1}.º ${b.driver[id]?.name ?? '—'}`).join(' · ')}</p>
       ) : <p className="faint">No pronosticaste esta carrera.</p>}
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
     </section>

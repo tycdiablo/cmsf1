@@ -7,8 +7,9 @@ import { CAR_LEN } from './physics';
 // Modelo 3D de los autos (cámara delantera y visor 3D de cada equipo). Ver web/public/models/LEEME.md.
 
 let manifestP = null;
-export const manifest = () => (manifestP ??= fetch('/models/models.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((j) => (j && typeof j === 'object' ? j : {})));
+export const manifest = () => (manifestP ??= fetch('/models/models.json').then((r) => { if (!r.ok) throw new Error('models.json'); return r.json(); }).catch(() => { manifestP = null; return {}; }).then((j) => (j && typeof j === 'object' ? j : {})));
 const modelCache = new Map();
+const texLoader = new THREE.TextureLoader();
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder); // am26.glb viene comprimido (EXT_meshopt_compression)
 
@@ -35,7 +36,7 @@ export function loadModel(file, yaw) {
       wrap.add(holder);
       wrap.rotation.y = THREE.MathUtils.degToRad(yaw || 0);
       resolve(wrap);
-    }, undefined, () => resolve(null));
+    }, undefined, () => { modelCache.delete(key); resolve(null); }); // si falló la descarga, la próxima vez se vuelve a pedir
   });
   modelCache.set(key, p);
   return p;
@@ -47,7 +48,7 @@ export function loadModel(file, yaw) {
  * /models/casco/plantilla-casco.png) o, si no tiene, con el color del equipo. Va en la cabeza del AM26.
  */
 let helmetP = null;
-const loadHelmet = () => (helmetP ??= new Promise((resolve) => loader.load('/models/helmet.glb', (g) => resolve(g.scene), undefined, () => resolve(null))));
+const loadHelmet = () => (helmetP ??= new Promise((resolve) => loader.load('/models/helmet.glb', (g) => resolve(g.scene), undefined, () => { helmetP = null; resolve(null); })));
 const shellMats = new Map();
 export function addHelmet(root, team, url) {
   if (!root || root.userData.helmet) return;
@@ -85,7 +86,7 @@ export function setTyres(root, compound) {
     const key = `${base.uuid}:${k}`;
     if (!tyreMats.has(key)) {
       const m = base.clone();
-      const t = new THREE.TextureLoader().load(`/models/tyres/tyre-${k}.jpg`);
+      const t = texLoader.load(`/models/tyres/tyre-${k}.jpg`);
       t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       m.map = t; m.userData.base = base;
       tyreMats.set(key, m);
@@ -107,7 +108,7 @@ const texCache = new Map();
 export function liveryTexture(url) {
   if (!url) return null;
   if (!texCache.has(url)) {
-    const t = new THREE.TextureLoader().load(img(url));
+    const t = texLoader.load(img(url), undefined, undefined, () => texCache.delete(url));
     t.flipY = false; // misma convención que las coordenadas del modelo (glTF)
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;

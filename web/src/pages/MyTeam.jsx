@@ -1,3 +1,4 @@
+import { ATTRS } from '../lib/carAttrs';
 import Delegation from '../components/Delegation';
 import { can, isBoss, teamOf } from '../lib/deleg';
 import MerchEditor from '../components/MerchEditor';
@@ -16,10 +17,6 @@ import { fmtDateTime, teamVars } from '../lib/format';
 import { Loading, ErrorBox, Name, LogoPlate } from '../components/ui';
 import Countdown from '../components/Countdown';
 
-export const ATTRS = [
-  ['power', 'Potencia'], ['drag', 'Resistencia al aire'], ['downforce', 'Carga aerodinámica'], ['grip', 'Grip mecánico'],
-  ['efficiency', 'Eficiencia'], ['tyre_wear', 'Cuidado de neumáticos'], ['reliability', 'Fiabilidad'], ['pit_crew', 'Pit crew'],
-];
 const AREAS = [['aero', 'Aerodinámica'], ['chasis', 'Chasis'], ['motor', 'Unidad de potencia'], ['fiabilidad', 'Fiabilidad'], ['boxes', 'Boxes'], ['infra', 'Infraestructura']];
 const EFFECT = {
   power: 'potencia', drag: 'resistencia', downforce: 'carga', grip: 'grip', efficiency: 'eficiencia', tyre_wear: 'cuidado de neumáticos',
@@ -186,7 +183,7 @@ export default function MyTeam() {
           <div className="panel pad"><p className="kicker">Saldo</p><p className="big">{money(fin.balance)}</p></div>
           <div className="panel pad">
             <p className="kicker">Gastado / tope</p><p className="big">{money(fin.spent)} <small className="faint">de {money(cap)}</small></p>
-            <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (fin.spent / cap) * 100)}%` }} /></div>
+            <div className="bar" aria-hidden="true"><i style={{ width: `${cap > 0 ? Math.min(100, Math.max(0, (fin.spent / cap) * 100)) : 0}%` }} /></div>
           </div>
           <div className="panel pad"><p className="kicker">Horas de túnel (período)</p><p className="big">{fin.tunnel_hours}</p>
             <p className="faint" style={{ margin: 0, fontSize: '0.82rem' }}>Se renuevan después de cada carrera según el puesto en constructores.</p></div>
@@ -196,7 +193,7 @@ export default function MyTeam() {
               <div>
                 <h2 className="h3">Atajos</h2>
                 <div className="btn-row" style={{ flexWrap: 'wrap' }}>
-                  {TEAM_TABS.slice(1).map(([k, l]) => <button key={k} type="button" className="btn small ghost" onClick={() => setTabT(k)}>{l}</button>)}
+                  {tabs.filter(([k]) => k !== 'resumen').map(([k, l]) => <button key={k} type="button" className="btn small ghost" onClick={() => setTabT(k)}>{l}</button>)}
                 </div>
               </div>
           <aside className="grid" style={{ alignContent: 'start' }}>
@@ -286,7 +283,7 @@ export default function MyTeam() {
                 const inProgress = running.some((p) => d.catalog.find((c) => c.id === p.catalog_id)?.part === part);
                 const cost = (c) => Math.round(c.cost * (pace === 'acelerado' ? 1.4 : pace === 'cuidadoso' ? 0.8 : 1));
                 const kt = pace === 'acelerado' ? 0.6 : pace === 'cuidadoso' ? 1.4 : 1;
-                const hours = next ? Math.round(next.tunnel_hours * (1 - 0.1 * Number(fin.infra?.tunnel ?? 0))) : 0;
+                const hours = next ? Math.round(next.tunnel_hours * Math.max(0, 1 - 0.1 * Number(fin.infra?.tunnel ?? 0))) : 0;
                 const why = !next ? 'Nivel máximo' : inProgress ? 'Ya hay un proyecto en curso'
                   : cost(next) > fin.balance ? 'No alcanza la plata' : fin.spent + cost(next) > cap ? 'Supera el tope' : hours > fin.tunnel_hours ? 'Faltan horas de túnel' : '';
                 return (
@@ -322,7 +319,7 @@ export default function MyTeam() {
           <div className="panel pad"><p className="kicker">Saldo</p><p className="big">{money(fin.balance)}</p></div>
           <div className="panel pad">
             <p className="kicker">Gastado / tope</p><p className="big">{money(fin.spent)} <small className="faint">de {money(cap)}</small></p>
-            <div className="bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (fin.spent / cap) * 100)}%` }} /></div>
+            <div className="bar" aria-hidden="true"><i style={{ width: `${cap > 0 ? Math.min(100, Math.max(0, (fin.spent / cap) * 100)) : 0}%` }} /></div>
           </div>
           <div className="panel pad"><p className="kicker">Horas de túnel (período)</p><p className="big">{fin.tunnel_hours}</p>
             <p className="faint" style={{ margin: 0, fontSize: '0.82rem' }}>Se renuevan después de cada carrera según el puesto en constructores.</p></div>

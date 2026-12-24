@@ -91,7 +91,7 @@ export default function RatingProposals() {
     } finally { setBusy(''); }
   };
 
-  if (!base.data || !q.data) return <Loading rows={4} />;
+  if (!base.data || !q.data) return (base.error || q.error) ? <ErrorBox error={base.error || q.error} /> : <Loading rows={4} />;
   const b = base.data;
   const review = async (p, status) => {
     const ok = status === 'rechazada' || window.confirm(p.kind === 'recalculo' || p.kind === 'ajuste'

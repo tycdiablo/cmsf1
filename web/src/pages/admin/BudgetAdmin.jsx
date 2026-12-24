@@ -5,7 +5,7 @@ import { useAuth } from '../../lib/auth';
 import { useQuery, must } from '../../lib/useQuery';
 import { useFlag } from '../../lib/features';
 import { fmtDateTime } from '../../lib/format';
-import { Loading } from '../../components/ui';
+import { ErrorBox, Loading } from '../../components/ui';
 import { useSaver, Field } from './shared';
 
 const money = (n) => `${Number(n) > 0 ? '+' : '−'}$ ${(Math.abs(Number(n)) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} M`;
@@ -20,7 +20,7 @@ export default function BudgetAdmin() {
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const list = useQuery(on ? 'budget:adj' : null, async () => supabase.from('budget_adjustments').select('*').order('proposed_at', { ascending: false }).limit(80).then(must));
-  if (!base.data) return <Loading />;
+  if (!base.data) return base.error ? <ErrorBox error={base.error} /> : <Loading />;
   if (!on) return <div className="msg err">Esta función está desactivada (Panel → Funciones).</div>;
   const b = base.data, season = b.current;
   const teams = b.teams.filter((t) => t.active);

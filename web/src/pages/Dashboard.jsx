@@ -1,5 +1,6 @@
 import { WALL, simDrivers } from '../lib/deleg';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyPage } from '../lib/lazyPage';
 import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
@@ -36,7 +37,7 @@ import { FORMATION_MS, startGrid, formationCars } from '../lib/prerace';
 import PoleGhost from '../components/PoleGhost';
 import Stints from '../components/Stints';
 
-const Map3D = lazy(() => import('../components/Map3D'));
+const Map3D = lazyPage(() => import('../components/Map3D'));
 // Línea de tiempo de la repetición: qué eventos se marcan y con qué color
 const TL_KINDS = { overtake: '#64748b', pit: '#f59e0b', crash: '#ef4444', collision: '#ef4444', spin: '#f97316', sc: '#eab308', vsc: '#eab308', red: '#dc2626', penalty: '#facc15', fastest: '#a855f7', finish: '#fff', start: '#22c55e', lockup: '#fb923c', dnf: '#ef4444' };
 

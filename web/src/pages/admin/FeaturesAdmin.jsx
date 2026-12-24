@@ -1,7 +1,7 @@
 import { supabase } from '../../lib/supabase';
 import { invalidate } from '../../lib/useQuery';
 import { useFlags } from '../../lib/features';
-import { Loading } from '../../components/ui';
+import { ErrorBox, Loading } from '../../components/ui';
 import { useSaver } from './shared';
 
 const GROUPS = [
@@ -15,7 +15,7 @@ const GROUPS = [
 export default function FeaturesAdmin() {
   const flags = useFlags();
   const s = useSaver();
-  if (flags.loading) return <Loading />;
+  if (flags.loading) return flags.error ? <ErrorBox error={flags.error} /> : <Loading />;
   if (flags.error || !flags.data || !Object.keys(flags.data).length) {
     return <div className="msg err">No se pudo leer la tabla de funciones. ¿Aplicaste la migración <code>20261203000022_funciones_manager.sql</code>?</div>;
   }

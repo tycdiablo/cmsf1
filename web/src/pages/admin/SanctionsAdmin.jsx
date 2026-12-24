@@ -5,7 +5,7 @@ import { useBase, useRaces } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
 import { ai } from '../../lib/ai';
 import { fmtStamp, money } from '../../lib/format';
-import { Loading } from '../../components/ui';
+import { ErrorBox, Loading } from '../../components/ui';
 import { SANCTION_KIND, amountText } from '../Sanctions';
 import { useSaver, Field } from './shared';
 
@@ -148,7 +148,7 @@ function Charges({ b, season }) {
   const q = useQuery(`charges:${season}`, async () => supabase.from('team_charges').select('*').eq('season_id', season).order('proposed_at', { ascending: false }).then(must), [season]);
   const [f, setF] = useState({ from: '', to: '', amount: '', reason: '' });
   const s = useSaver();
-  if (!q.data) return <Loading rows={2} />;
+  if (!q.data) return q.error ? <ErrorBox error={q.error} /> : <Loading rows={2} />;
   const teams = b.teams.filter((t) => t.active);
   const propose = async (e) => {
     e.preventDefault();
@@ -157,6 +157,7 @@ function Charges({ b, season }) {
   };
   const review = async (c, approve) => {
     const note = approve ? null : prompt('Motivo del rechazo (opcional)');
+    if (!approve && note === null) return; // canceló: no se rechaza nada
     if (await s.run(() => supabase.rpc('review_charge', { p_id: c.id, p_approve: approve, p_note: note }), approve ? 'Cobro aprobado y aplicado.' : 'Cobro rechazado.')) q.reload();
   };
   return (
@@ -194,7 +195,7 @@ export default function SanctionsAdmin() {
   const season = base.data?.current?.id;
   const list = useQuery(season ? `sanctions:admin:${season}` : null, async () => supabase.from('sanctions').select('*').eq('season_id', season).order('created_at', { ascending: false }).limit(50).then(must), [season]);
   const s = useSaver();
-  if (!base.data || !list.data) return <Loading />;
+  if (!base.data || !list.data) return (base.error || list.error) ? <ErrorBox error={base.error || list.error} /> : <Loading />;
   const b = base.data;
   const revoke = async (x) => { const note = prompt('Motivo de la revocación'); if (note && await s.run(() => supabase.rpc('revoke_sanction', { p_id: x.id, p_note: note }), 'Sanción revocada.')) list.reload(); };
   return (

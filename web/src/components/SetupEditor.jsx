@@ -1,6 +1,6 @@
 import { useAuth } from '../lib/auth';
 import { isBoss } from '../lib/deleg';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
 export const SETUP = [
@@ -38,6 +38,8 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
   const [ai, setAi] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState(false); // no se pudo leer el setup guardado: no se deja pisar con los valores del medio
+  const turn = useRef(0); // piloto en pantalla: una respuesta que llega tarde no se aplica a otro
   const rec = recommendedPreset(circuit);
   // Punto de partida de ESTE circuito (mig 136, desde Portugal); antes, el preset por tipo de pista
   const [own, setOwn] = useState(null);
@@ -45,10 +47,11 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
 
   useEffect(() => {
     let alive = true;
-    setFb(null); setAi(null); setMsg(null);
+    turn.current += 1;
+    setFb(null); setAi(null); setMsg(null); setBad(false);
     if (!driver || !raceId) return undefined;
     supabase.from('car_setups').select('setup').eq('race_id', raceId).eq('driver_id', Number(driver)).maybeSingle()
-      .then(({ data }) => { if (!alive) return; setSaved(data?.setup ?? null); setVals(Object.fromEntries(SETUP.map(([k]) => [k, data?.setup?.[k] ?? 50]))); });
+      .then(({ data, error }) => { if (!alive) return; if (error) { setBad(true); setMsg({ err: true, t: `No se pudo leer el setup guardado (${error.message}). Recargá la página antes de cambiarlo.` }); return; } setSaved(data?.setup ?? null); setVals(Object.fromEntries(SETUP.map(([k]) => [k, data?.setup?.[k] ?? 50]))); });
     return () => { alive = false; };
   }, [driver, raceId]);
 
@@ -83,11 +86,14 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
   }, 'Setup guardado. Vale para las sesiones que se larguen desde ahora.');
   const save = () => (parc?.active && saved && !changed() ? setMsg({ t: 'No cambiaste nada: el setup guardado es el mismo.' }) : doSave());
   const feedback = () => run(async () => {
+    const mine = turn.current;
     const { data, error } = await supabase.rpc('setup_feedback', { p_race: raceId, p_driver: Number(driver) });
+    if (mine !== turn.current) return;
     if (error) throw error;
     setFb(data);
   });
   const askAi = () => run(async () => {
+    const mine = turn.current;
     // Un reintento ante fallos de red del gateway (la generación puede tardar y saturar el modelo)
     let data = null, error = null;
     for (let intento = 0; intento < 2 && !data; intento++) {
@@ -96,6 +102,7 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
       if (error && !String(error.message || '').includes('Failed to send')) break;
       data = null;
     }
+    if (mine !== turn.current) return;
     if (error || data?.error) {
       // Si la IA no responde, se cae al preset recomendado para el circuito
       let detalle = data?.error ?? null;
@@ -136,7 +143,7 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
       {fb?.available && <p className="muted">Sensación general con el setup guardado: <strong>{fb.band}</strong>.</p>}
       {ai && <div className={'msg ' + (ai.fallback ? 'err' : 'ok') + ' setup-ai'}><strong>🤖 Asistente de setup:</strong> {ai.text}{!ai.fallback && <> <em className="faint">Revisalo y guardalo si te convence.</em></>}</div>}
       <div className="btn-row">
-        <button className="btn" disabled={busy} onClick={save}>{changed() ? 'Guardar cambios' : 'Guardar setup'}</button>
+        <button className="btn" disabled={busy || bad} onClick={save}>{changed() ? 'Guardar cambios' : 'Guardar setup'}</button>
         {isBoss(me) && <button className="btn ghost" disabled={busy} onClick={askAi}>{busy ? 'Pensando…' : 'Pedir ayuda a la IA'}</button>}
         <button className="btn ghost" disabled={busy} onClick={feedback}>Pedir opinión al piloto</button>
       </div>

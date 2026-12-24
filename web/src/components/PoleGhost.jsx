@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyPage } from '../lib/lazyPage';
 import { fmtLap } from '../sim/live';
 
-const Map3D = lazy(() => import('./Map3D'));
+const Map3D = lazyPage(() => import('./Map3D'));
 
 /**
  * Después de una práctica o clasificación: la mejor vuelta de un piloto contra la vuelta de la pole, al mismo tiempo,
@@ -30,14 +31,14 @@ export default function PoleGhost({ laps, info, track, circuit, baseMs }) {
     if (!on || !pole || !mine) return undefined;
     t0.current = performance.now();
     const end = Math.max(pole.lap_ms, mine.lap_ms) + 2500;
-    const id = setInterval(() => setT(((performance.now() - t0.current) % end)), 100);
+    const id = setInterval(() => { if (!document.hidden) setT((performance.now() - t0.current) % end); }, 100);
     return () => clearInterval(id);
   }, [on, pole?.driver_id, mine?.driver_id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!pole) return null;
   // Avance dentro de la vuelta (en vueltas "de tiempo", sector por sector)
   const progOf = (row, ms) => {
     let acc = 0;
-    for (let k = 0; k < 3; k++) { const d = row.secs[k]; if (ms < acc + d) return (k + (ms - acc) / d) / 3; acc += d; }
+    for (let k = 0; k < 3; k++) { const d = Number(row.secs[k]) || 0; if (d > 0 && ms < acc + d) return (k + (ms - acc) / d) / 3; acc += d; }
     return 0.999;
   };
   const ghostId = -pole.driver_id;
@@ -69,7 +70,7 @@ export default function PoleGhost({ laps, info, track, circuit, baseMs }) {
       {on && mine && (
         <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
           <div style={{ marginTop: 10 }}>
-            <Map3D key={`${mine.driver_id}`} track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing="sector" events={[]} simT={null}
+            <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing="sector" events={[]} simT={null}
               lengthKm={circuit?.length_km} carsRef={carsRef} info={ginfo} followId={mine.driver_id} initialMode="chase" session="clasificacion" />
           </div>
         </Suspense>

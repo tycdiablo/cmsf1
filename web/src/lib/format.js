@@ -19,6 +19,8 @@ export function fmtPts(n) {
   const v = Number(n ?? 0);
   return Number.isInteger(v) ? String(v) : v.toFixed(1).replace('.', ',');
 }
+/** Enlace cargado por un usuario: sólo http(s) (nada de «javascript:»). Devuelve null si no sirve. */
+export const safeUrl = (u) => (/^https?:\/\//i.test(String(u ?? '').trim()) ? String(u).trim() : null);
 export function slugify(s) {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }

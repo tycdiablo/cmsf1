@@ -41,12 +41,15 @@ async function findSim0(simParam) {
   if (simParam) return supabase.from('race_sims').select(cols).eq('id', simParam).maybeSingle().then(must);
   // Visibles: las de temporadas públicas y las de prueba marcadas para mostrarse
   const visible = (x) => !x.races.seasons.hidden || x.races.show_live;
-  const open = (await supabase.from('race_sims').select(cols).in('status', ['programada', 'en_vivo'])
+  // Primero una lista corta y después la elegida entera: cada sesión trae todo su armado y pedir diez completas era pesado
+  const slim = 'id, races!inner(show_live, seasons!inner(hidden))';
+  const whole = (x) => supabase.from('race_sims').select(cols).eq('id', x.id).maybeSingle().then(must);
+  const open = (await supabase.from('race_sims').select(slim).in('status', ['programada', 'en_vivo'])
     .order('starts_at').limit(10).then(must)).filter(visible);
-  if (open.length) return open[0];
-  const last = (await supabase.from('race_sims').select(cols).eq('status', 'terminada')
+  if (open.length) return whole(open[0]);
+  const last = (await supabase.from('race_sims').select(slim).eq('status', 'terminada')
     .order('ends_at', { ascending: false }).limit(10).then(must)).filter(visible);
-  return last[0] ?? null;
+  return last[0] ? whole(last[0]) : null;
 }
 
 /**

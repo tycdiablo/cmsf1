@@ -46,7 +46,7 @@ export default function SimGame({ circuit, me, rivals, laps, onFinish }) {
     const ai = grid.map((d, k) => ({ ...d, s: -gap * (k + 1), k: 0.955 + (Math.min(100, d.rating ?? 70) - 60) * 0.0012, laps: 0, best: null, lapT0: 0, done: false }));
     const p0 = at(-gap * (grid.length + 1));
     const car = { x: p0.x, y: p0.y, h: p0.h, v: 0, steer: 0, idx: Math.floor(((((-gap * (grid.length + 1)) / L) % 1 + 1) % 1) * N), lap: 0, lapT0: 0, best: null, last: null, half: true, done: false, off: false };
-    let t = -3000, last = performance.now(), raf, finishedAt = null;
+    let t = -3000, last = performance.now(), raf, finishedAt = null, reported = false;
 
     function nearest(x, y, from) {
       let bi = from, bd = Infinity;
@@ -149,7 +149,7 @@ export default function SimGame({ circuit, me, rivals, laps, onFinish }) {
         const o = order();
         const pos = o.findIndex((x) => x.you) + 1;
         setHud({ t, lap: Math.min(laps, car.lap), cur: car.lap > 0 ? t - car.lapT0 : null, best: car.best, last: car.last, speed: Math.round(car.v * 3.6), pos, n: o.length, off: car.off, lights: t < 0 ? Math.min(5, Math.floor((t + 3000) / 600) + 1) : 0, done: car.done, order: o.slice(0, 8) });
-        if (car.done && finishedAt != null && onFinish) { onFinish({ pos, best: car.best, order: o }); finishedAt = -1; }
+        if (car.done && !reported && finishedAt != null && onFinish) { reported = true; onFinish({ pos, best: car.best, order: o }); }
       }
       raf = requestAnimationFrame(frame);
     }

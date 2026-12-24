@@ -92,7 +92,8 @@ export function teamOfDriver(base, driverId, entries) {
 
 /** Campeones de una temporada: los decretados por los admins si los hay, si no el primero de la tabla. */
 export function championsOf(season, ds, cs) {
-  const top = (rows) => [...rows].sort((a, b) => b.points - a.points)[0];
+  // Desempate como en la F1: puntos, victorias, podios
+  const top = (rows) => [...rows].sort((a, b) => b.points - a.points || (b.wins ?? 0) - (a.wins ?? 0) || (b.podiums ?? 0) - (a.podiums ?? 0))[0];
   const d = top(ds.filter((x) => x.season_id === season.id));
   const c = top(cs.filter((x) => x.season_id === season.id));
   const pick = (id, key, row) => (id ? { [key]: id, points: (key === 'driver_id' ? ds : cs).find((x) => x.season_id === season.id && x[key] === id)?.points } : row);

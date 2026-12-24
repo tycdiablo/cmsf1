@@ -106,18 +106,17 @@ function BossWall({ sim, info }) {
   const wall = useLiveWall(sim, running);
   const cars = wall.cars;
   const hist = useRef(new Map());
-  const lastSec = useRef(-1);
   // Una muestra por segundo de transmisión con los valores interpolados (para el gráfico)
   const sec = Math.floor(wall.t / 1000);
-  if (cars && sec !== lastSec.current) {
-    lastSec.current = sec;
+  useEffect(() => {
+    if (!cars) return;
     for (const c of cars) {
       const v = wall.at(c.driver_id) ?? c;
       const h = hist.current.get(c.driver_id) ?? [];
       h.push({ t: sec, wear: v.wear_pct, bat: v.battery, brk: v.brakes });
       hist.current.set(c.driver_id, h.slice(-900));
     }
-  }
+  }, [sec, !!cars]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!running) return <p className="muted">El muro en vivo funciona mientras la sesión está en vivo. Después, todo el análisis de tus autos está en las otras pestañas (stints, desgaste, paradas y sectores).</p>;
   if (!cars) return <Loading rows={2} />;
   if (!cars.length) return <p className="muted">No hay autos tuyos en esta sesión (o todavía no largó).</p>;
@@ -161,16 +160,16 @@ function BossWall({ sim, info }) {
 function LiveNow({ sim, feed, byDriver, info, isRace, order, picked, setPicked }) {
   const pos = useLivePositions(sim, true);
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, []);
+  useEffect(() => { const id = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 250); return () => clearInterval(id); }, []);
   const startMs = new Date(sim.starts_at).getTime();
-  const t = Math.max(0, (now + feed.offset - startMs - BROADCAST_DELAY_MS) / Number(sim.live_scale || 1));
+  const t = Math.max(0, (now + feed.offset - startMs - BROADCAST_DELAY_MS) / (Number(sim.live_scale) || 1));
   const tt = freezeT(pos, t);
   const tower = useMemo(() => (isRace && pos ? liveTower(pos, byDriver, t) : null), [isRace, pos, byDriver, t]);
   // Historial de diferencias con el líder (una muestra por segundo, sólo mientras tenés la página abierta)
-  const hist = useRef({ sec: -1, pts: new Map() });
+  const hist = useRef({ pts: new Map() });
   const sec = Math.floor(t / 1000);
-  if (tower && sec !== hist.current.sec) {
-    hist.current.sec = sec;
+  useEffect(() => {
+    if (!tower) return;
     for (const [id, x] of tower) {
       if (x.out || x.gapMs == null || x.lapsDown) continue;
       const a = hist.current.pts.get(id) ?? [];
@@ -178,11 +177,11 @@ function LiveNow({ sim, feed, byDriver, info, isRace, order, picked, setPicked }
       if (a.length > 1800) a.shift();
       hist.current.pts.set(id, a);
     }
-  }
+  }, [sec, !!tower]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bestSec = useMemo(() => [0, 1, 2].map((k) => Math.min(...[...byDriver.values()].flat().filter((r) => Array.isArray(r.secs) && !r.deleted && r.total_ms <= t).map((r) => Number(r.secs[k]) || Infinity))), [byDriver, sec]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!pos) return <Loading rows={4} />;
   const cars = new Map(pos.cars.map((c) => [c.id, c]));
   const ids = tower ? [...tower.entries()].sort((a, c) => a[1].pos - c[1].pos).map(([id]) => id) : order.filter((id) => cars.has(id)).concat(pos.cars.map((c) => c.id).filter((id) => !order.includes(id)));
-  const bestSec = [0, 1, 2].map((k) => Math.min(...[...byDriver.values()].flat().filter((r) => Array.isArray(r.secs) && !r.deleted && r.total_ms <= t).map((r) => Number(r.secs[k]) || Infinity)));
   const gapTxt = (ms, laps) => (laps ? `+${laps} V` : ms == null ? '—' : `+${(ms / 1000).toFixed(1)}`);
   const series = picked.map((id) => ({ key: 'lg' + id, label: info[id]?.name, color: info[id]?.color, points: hist.current.pts.get(id) ?? [] })).filter((x) => x.points.length);
   return (
@@ -250,7 +249,7 @@ function Room({ simId }) {
   const info = useMemo(() => {
     if (!sim || !b) return {};
     const season = b.season[sim.races?.season_id];
-    return Object.fromEntries(sim.input.drivers.map((d, i) => {
+    return Object.fromEntries((sim.input?.drivers ?? []).map((d, i) => {
       const t = teamIn(b.team[d.team_id], season?.number);
       const words = d.name.split(/\s+/);
       return [d.id, { ...d, team: t, color: t?.color_primary ?? PALETTE[i % PALETTE.length], short: words.length > 1 ? words[words.length - 1] : d.name }];
@@ -490,7 +489,7 @@ export default function Telemetry() {
         <p className="lede">Tiempos vuelta a vuelta, stints, desgaste, paradas, posiciones, sectores y velocidad. En vivo y después de cada sesión.</p>
       </PageHead>
       <div className="wrap section" style={{ paddingTop: 16 }}>
-        {simId ? <><p style={{ margin: '0 0 8px' }}><Link to="/telemetria">← Todas las sesiones</Link></p><Room simId={Number(simId)} /></> : <List />}
+        {simId ? <><p style={{ margin: '0 0 8px' }}><Link to="/telemetria">← Todas las sesiones</Link></p><Room key={simId} simId={Number(simId)} /></> : <List />}
       </div>
     </>
   );

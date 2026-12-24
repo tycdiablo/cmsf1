@@ -31,16 +31,17 @@ export function AuthProvider({ children }) {
   };
 
   useEffect(() => {
+    let alive = true;
     supabase.auth.getSession().then(async ({ data }) => {
+      if (!alive) return;
       setSession(data.session);
       await loadMe(data.session);
-      setLoading(false);
-    });
+    }).catch(() => {}).finally(() => { if (alive) setLoading(false); }); // si falla, la página igual abre (sin sesión)
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
       setSession(s);
       setTimeout(() => loadMe(s), 0);
     });
-    return () => sub.subscription.unsubscribe();
+    return () => { alive = false; sub.subscription.unsubscribe(); };
   }, [loadMe]);
 
   return (

@@ -6,7 +6,9 @@ export default function Countdown({ to, compact = false }) {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  const diff = Math.max(0, new Date(to).getTime() - now);
+  const end = new Date(to).getTime();
+  if (!to || !Number.isFinite(end)) return compact ? <span className="tnum">a confirmar</span> : <p className="muted">Fecha a confirmar</p>;
+  const diff = Math.max(0, end - now);
   const d = Math.floor(diff / 86400000);
   const h = Math.floor((diff % 86400000) / 3600000);
   const m = Math.floor((diff % 3600000) / 60000);

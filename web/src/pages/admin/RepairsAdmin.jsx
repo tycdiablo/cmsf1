@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { useQuery, must } from '../../lib/useQuery';
 import { useBase, teamIn } from '../../lib/data';
 import { fmtDateTime } from '../../lib/format';
-import { Loading, Stripe } from '../../components/ui';
+import { ErrorBox, Loading, Stripe } from '../../components/ui';
 
 const KIND = { motor: 'Motor roto', 'mgu-k': 'MGU-K roto', caja: 'Caja de cambios', frenos: 'Frenos', hidraulica: 'Hidráulica', suspension: 'Suspensión', accidente: 'Accidente', toque: 'Toque', pinchazo: 'Pinchazo', otra: 'Otra falla' };
 // Pieza del catálogo (fabricable) según la etiqueta del ítem, para los informes viejos sin 'part'
@@ -46,7 +46,7 @@ function Report({ r, b, season, busy, onSave, stockCounts }) {
   const team = teamIn(b.team[r.team_id], season?.number) ?? b.team[r.team_id];
   const editable = r.status !== 'aprobado';
   const out = () => items.map(({ m, spare, ...x }) => {
-    const base = Math.round(Number(String(m).replace(',', '.')) * 1e6) || 0;
+    const base = Math.max(0, Math.round(Number(String(m).replace(',', '.')) * 1e6) || 0);
     const part = partOf(x);
     return { ...x, ...(part ? { part } : {}), part_cost: x.part_cost ?? base, spare: !!spare && !!part, cost: spare && part ? 0 : base };
   });
@@ -111,8 +111,8 @@ export default function RepairsAdmin() {
   const q = useQuery('repairs:all', async () => {
     const [reports, stockUnits, catalog] = await Promise.all([
       supabase.from('repair_reports').select('*').order('race_id', { ascending: false }).order('team_id').order('lap').then(must),
-      supabase.from('part_units').select('team_id, catalog_id').eq('status', 'stock').then(must).catch(() => []),
-      supabase.from('rd_catalog').select('id, part').then(must).catch(() => []),
+      supabase.from('part_units').select('team_id, catalog_id').eq('status', 'stock').then(must),
+      supabase.from('rd_catalog').select('id, part').then(must),
     ]);
     const ids = [...new Set(reports.map((r) => r.race_id))];
     const races = ids.length ? await supabase.from('races').select('id, name, round, season_id').in('id', ids).then(must) : [];
@@ -135,7 +135,7 @@ export default function RepairsAdmin() {
     }
     return m;
   }, [q.data, filter]);
-  if (!base.data || q.loading) return <Loading rows={4} />;
+  if (!base.data || q.loading) return (base.error || q.error) ? <ErrorBox error={base.error || q.error} /> : <Loading rows={4} />;
   const b = base.data;
   const driver = (id) => b.driver[id]?.name ?? '—';
 

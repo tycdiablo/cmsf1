@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyPage } from '../lib/lazyPage';
 import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace, sessionTower, liveSplits } from '../lib/sim';
 import { redPeriods, withReds, segments } from '../lib/sessionClock';
 import RainOverlay from './RainOverlay';
@@ -10,7 +11,7 @@ import { useMapView } from '../lib/mapview';
 import DrsZones from './DrsZones';
 import MapControls from './MapControls';
 
-const Map3D = lazy(() => import('./Map3D'));
+const Map3D = lazyPage(() => import('./Map3D'));
 
 /** Reloj de transmisión para mover los autos con fluidez (sólo mientras la sesión está en vivo). */
 function useFrameClock(offset, active, fps = 30) {
@@ -44,7 +45,8 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
 
   const baseMs = sim.input.circuit.base_lap_ms;
   const startMs = new Date(sim.starts_at).getTime();
-  const now = useFrameClock(offset, live);
+  const [mode, setMode] = useState('2d');
+  const now = useFrameClock(offset, live, mode === '3d' ? 12 : 30); // el 3D suaviza solo el movimiento
   const t = live ? now - startMs - BROADCAST_DELAY_MS : -1;
 
   const schedule = useMemo(() => {
@@ -118,7 +120,6 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
   };
 
   // Mapa 3D: lee los autos de esta referencia en cada cuadro
-  const [mode, setMode] = useState('2d');
   const cars3d = useRef([]);
   // Torre y tarjeta de sectores del 3D: orden por mejor vuelta (como la tabla), diferencia con el 1° y con el de adelante
   const tower = useMemo(() => {

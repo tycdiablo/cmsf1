@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { useBase } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
 import { money } from '../../lib/format';
-import { Loading, Stripe } from '../../components/ui';
+import { ErrorBox, Loading, Stripe } from '../../components/ui';
 import { ENGINE_ATTRS } from '../Engines';
 import { useSaver, Field, clean } from './shared';
 
@@ -77,7 +77,7 @@ export default function EnginesAdmin() {
   const list = useQuery('engines:admin', async () => supabase.from('engines').select('*').order('name').then(must));
   const [edit, setEdit] = useState(null);
   const s = useSaver();
-  if (!base.data || !list.data) return <Loading />;
+  if (!base.data || !list.data) return (base.error || list.error) ? <ErrorBox error={base.error || list.error} /> : <Loading />;
   const b = base.data;
   const set = (k) => (e) => setEdit({ ...edit, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
   const save = async (e) => {

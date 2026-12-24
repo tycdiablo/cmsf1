@@ -1,9 +1,10 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { lazyPage } from '../lib/lazyPage';
 import { BROADCAST_DELAY_MS } from '../lib/sim';
 import { FORMATION_MS, PREVIA_MS, previaStage } from '../lib/prerace';
 import { unlockPreviaAudio } from '../lib/previaAudio';
 
-const Previa = lazy(() => import('./Previa'));
+const Previa = lazyPage(() => import('./Previa'));
 
 /** Semáforo de largada: se prende una luz por segundo y se apagan todas juntas. `t`: ms desde la hora de largada. */
 export function Lights({ t }) {

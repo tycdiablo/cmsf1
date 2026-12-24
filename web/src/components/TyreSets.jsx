@@ -16,7 +16,7 @@ export default function TyreSets({ simId, info }) {
         <table className="lt-table">
           <thead><tr><th scope="col">Piloto</th>{keys.map((k) => <th key={k} scope="col"><span className="ty" style={{ borderColor: TYRE[k].color }}>{TYRE[k].short}</span></th>)}</tr></thead>
           <tbody>
-            {q.data.sort((a, b) => (info[a.driver_id]?.name ?? '').localeCompare(info[b.driver_id]?.name ?? '')).map((r) => (
+            {[...q.data].sort((a, b) => (info[a.driver_id]?.name ?? '').localeCompare(info[b.driver_id]?.name ?? '')).map((r) => (
               <tr key={r.driver_id} style={{ '--team': info[r.driver_id]?.color }}>
                 <td><span className="lt-drv"><span className="lt-bar" /><Name name={info[r.driver_id]?.name ?? `#${r.driver_id}`} /></span></td>
                 {keys.map((k) => <td key={k} className="mono">{r.new_left?.[k] ?? 0}{r.used?.[k]?.length ? <small className="faint"> ({r.used[k].length})</small> : null}</td>)}

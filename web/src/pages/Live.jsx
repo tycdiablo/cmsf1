@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazyPage } from '../lib/lazyPage';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useBase, useStandings, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
@@ -31,11 +32,11 @@ import PilotRadio from '../components/PilotRadio';
 import { Lights, PreviaHost, usePrevia } from '../components/PreRace';
 import { FORMATION_MS, startGrid, formationCars } from '../lib/prerace';
 import { poll } from '../lib/poll';
-const Map3D = lazy(() => import('../components/Map3D'));
+const Map3D = lazyPage(() => import('../components/Map3D'));
 
 // ───────────────── Reloj de transmisión. 10 por segundo alcanza: el mapa 3D suaviza solo el movimiento y el 2D tiene
 // transición; redibujar toda la página 30 veces por segundo era lo que la trababa.
-function useNow(offset, fps = 10) {
+function useNow(offset, fps) {
   const [now, setNow] = useState(() => Date.now() + offset);
   useEffect(() => {
     let raf, last = 0;
@@ -320,7 +321,9 @@ function RaceLive() {
   useLiveRefresh(simQ);
   const sim = simQ.data;
   const feed = useFeed(sim);
-  const now = useNow(feed.offset);
+  // Terminada hace rato: alcanza con un tic por segundo (nada se mueve)
+  const over = !!sim && sim.status === 'terminada' && Date.now() > new Date(sim.ends_at).getTime() + 60000;
+  const now = useNow(feed.offset, over ? 1 : 10);
   const [mode, setMode] = useState('int');
   const [collapsed, setCollapsed] = useState(true);
   const [tab, setTab] = useState('2d');
@@ -329,7 +332,7 @@ function RaceLive() {
     const [circuit, quali, settings, results] = await Promise.all([
       circuitForSim(sim),
       supabase.from('qualifying_results').select('*').eq('sim_id', sim.id).order('pos').then(must),
-      supabase.from('settings').select('summary_every_laps').single().then(must),
+      supabase.from('settings').select('summary_every_laps').maybeSingle().then(must).catch(() => null).then((x) => x ?? { summary_every_laps: 5 }),
       supabase.from('race_results').select('*').eq('race_id', sim.race_id).eq('session', sim.session).then(must),
     ]);
     return { circuit, quali, settings, results };
@@ -347,9 +350,9 @@ function RaceLive() {
   const startMs = sim ? new Date(sim.starts_at).getTime() : 0;
   const endMs = sim ? new Date(sim.ends_at).getTime() : 0;
   // Las luces se apagan BROADCAST_DELAY_MS después de la hora de largada; recién ahí arranca el reloj de carrera.
-  const simT = sim ? Math.max(0, (now - startMs - BROADCAST_DELAY_MS) / Number(sim.live_scale)) : 0;
+  const simT = sim ? Math.max(0, (now - startMs - BROADCAST_DELAY_MS) / (Number(sim.live_scale) || 1)) : 0;
   const lightsT = now - startMs; // 0..BROADCAST_DELAY_MS: semáforo
-  const phase = !sim ? 'none' : sim.status === 'anulada' ? 'anulada' : now < startMs ? 'pre' : now < endMs ? 'live' : 'post';
+  const phase = !sim ? 'none' : sim.status === 'anulada' ? 'anulada' : now < startMs ? 'pre' : now < endMs + BROADCAST_DELAY_MS ? 'live' : 'post'; // la transmisión va atrasada: los últimos segundos también se ven
 
   const info = useMemo(() => {
     if (!sim || !b) return {};
@@ -698,6 +701,6 @@ export default function Live() {
       if (data?.some((x) => !x.races.seasons.hidden || x.races.show_live)) simQ.refresh();
     }, 20000);
   }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (simQ.data && !isRaceSession(simQ.data.session)) return <SessionLive sim={simQ.data} />;
+  if (simQ.data && !isRaceSession(simQ.data.session)) return <SessionLive key={simQ.data.id} sim={simQ.data} />;
   return <RaceLive key={simQ.data?.id ?? 'nada'} />;
 }

@@ -1,5 +1,7 @@
 import { isBoss } from '../lib/deleg';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import PageBoundary from './PageBoundary';
+import { Loading } from './ui';
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import { usePageTitle } from '../lib/title';
 import Logo from './Logo';
@@ -101,7 +103,9 @@ export default function Layout() {
       </nav>
       <main id="main">
         {/* La página entra con un fundido (se apaga en Animaciones, abajo de todo) */}
-        <div className="page-anim" key={loc.pathname}><Outlet /></div>
+        <div className="page-anim" key={loc.pathname}>
+          <PageBoundary><Suspense fallback={<div className="wrap section"><Loading rows={6} /></div>}><Outlet /></Suspense></PageBoundary>
+        </div>
       </main>
       <footer className="foot">
         <div className="wrap">

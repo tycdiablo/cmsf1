@@ -24,7 +24,7 @@ export default function ExpedientesAdmin() {
     return { docs, races };
   });
 
-  if (!base.data || !q.data) return <Loading rows={4} />;
+  if (!base.data || !q.data) return (base.error || q.error) ? <ErrorBox error={base.error || q.error} /> : <Loading rows={4} />;
   const set = (key, value) => setEdit((old) => ({ ...old, [key]: value }));
 
   const save = async (e) => {

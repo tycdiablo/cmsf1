@@ -34,7 +34,7 @@ export const isRaceSession = (s) => s === 'carrera' || s === 'sprint';
 
 function useClock(offset) {
   const [now, setNow] = useState(() => Date.now() + offset);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now() + offset), 250); return () => clearInterval(t); }, [offset]);
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) setNow(Date.now() + offset); }, 250); return () => clearInterval(t); }, [offset]);
   return now;
 }
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -177,7 +177,7 @@ export default function SessionLive({ sim }) {
                   <span>{t >= (cur?.start ?? 0) && t < (cur?.end ?? 0) && clockMode === 'elapsed' ? `${cur.name === 'FP' ? 'Transcurrido' : `${cur.name} · van`}` : clockLabel}</span>
                   {t < (cur?.end ?? 0) && (
                     <button type="button" className="clock-flip" onClick={flipClock} title={clockMode === 'left' ? 'Ver cuánto va' : 'Ver cuánto falta'} aria-label={clockMode === 'left' ? 'Mostrar tiempo transcurrido' : 'Mostrar tiempo que falta'}>
-                      <b>{mmss(clockMode === 'elapsed' && t >= cur.start ? elapsed : remaining)}</b><small>{clockMode === 'elapsed' && t >= cur.start ? 'transcurrido' : 'falta'} ⇄</small>
+                      <b>{mmss(clockMode === 'elapsed' && t >= (cur?.start ?? 0) ? elapsed : remaining)}</b><small>{clockMode === 'elapsed' && t >= (cur?.start ?? 0) ? 'transcurrido' : 'falta'} ⇄</small>
                     </button>
                   )}
                   {segs.length > 1 && <span className="segs">{segs.map((s) => <i key={s.name} className={s.name === cur?.name ? 'on' : t > s.flag ? 'done' : ''}>{s.name}</i>)}</span>}

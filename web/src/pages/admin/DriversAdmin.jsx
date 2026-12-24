@@ -1,14 +1,15 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyPage } from '../../lib/lazyPage';
 import { supabase } from '../../lib/supabase';
 import { useBase } from '../../lib/data';
 import { slugify } from '../../lib/format';
-import { Loading, Stripe } from '../../components/ui';
+import { ErrorBox, Loading, Stripe } from '../../components/ui';
 import { useSaver, Field, ImageInput, clean } from './shared';
 import { ATTRS, computeAttrs } from '../../lib/attrs';
 import { ai } from '../../lib/ai';
 import { useFlag } from '../../lib/features';
 
-const CarViewer = lazy(() => import('../../components/CarViewer'));
+const CarViewer = lazyPage(() => import('../../components/CarViewer'));
 
 const EMPTY = { name: '', number: '', code: '', nationality: '', team_id: '', rating: 70, photo_url: null, helmet_url: null, helmet_3d_url: null, bio: '', active: true, role_kind: 'titular', confirm_status: 'confirmado', car_slot: '', radio_style: '', principal_team_id: '', attrs: {}, superlicense_points: 0 };
 
@@ -18,14 +19,14 @@ export default function DriversAdmin() {
   const [showOld, setShowOld] = useState(false);
   const s = useSaver();
   const pickOn = useFlag('driver_table_toggle');
-  if (!base.data) return <Loading />;
+  if (!base.data) return base.error ? <ErrorBox error={base.error} /> : <Loading />;
   const b = base.data;
-  const set = (k) => (e) => setEdit({ ...edit, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
+  const set = (k) => (e) => { const v = e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e; setEdit((x) => ({ ...x, [k]: v })); };
 
   const save = async (e) => {
     e.preventDefault();
     const row = clean({
-      name: edit.name.trim(), number: edit.number === '' ? null : Number(edit.number), code: edit.code ? edit.code.toUpperCase() : null,
+      name: edit.name.trim(), number: edit.number === '' || edit.number == null ? null : Number(edit.number), code: edit.code ? edit.code.toUpperCase() : null,
       nationality: edit.nationality, team_id: edit.team_id ? Number(edit.team_id) : null, rating: Number(edit.rating),
       photo_url: edit.photo_url, helmet_url: edit.helmet_url, helmet_3d_url: edit.helmet_3d_url, bio: edit.bio, active: edit.active,
       role_kind: edit.role_kind, confirm_status: edit.confirm_status, car_slot: edit.car_slot ? Number(edit.car_slot) : null, radio_style: edit.radio_style,
@@ -42,15 +43,16 @@ export default function DriversAdmin() {
     await s.run(async () => {
       const [rs, poles] = await Promise.all([
         supabase.from('race_results').select('position, grid, status, session, races!inner(seasons!inner(hidden))').eq('driver_id', edit.id).eq('races.seasons.hidden', false),
-        supabase.from('races').select('id', { count: 'exact', head: true }).eq('pole_driver_id', edit.id),
+        supabase.from('races').select('id, seasons!inner(hidden)', { count: 'exact', head: true }).eq('pole_driver_id', edit.id).eq('seasons.hidden', false),
       ]);
       if (rs.error) throw rs.error;
+      if (poles.error) throw new Error('No se pudieron leer las poles: probá de nuevo.');
       const a = computeAttrs(edit, rs.data, poles.count ?? 0, Math.max(8, b.drivers.filter((d) => d.active).length));
       if (!a) throw new Error('Este piloto todavía no tiene resultados cargados.');
-      setEdit({ ...edit, attrs: a });
+      setEdit((x) => (x?.id === edit.id ? { ...x, attrs: a } : x));
     }, 'Atributos calculados con sus resultados (FGC + la página). Revisalos y guardá.');
   };
-  const bio = async () => { const r = await s.run(() => ai({ kind: 'bio_driver', driver_id: edit.id }).then((data) => ({ data })), 'Biografía generada: revisala y guardá.'); if (r?.text) setEdit({ ...edit, bio: r.text }); };
+  const bio = async () => { const r = await s.run(() => ai({ kind: 'bio_driver', driver_id: edit.id }).then((data) => ({ data })), 'Biografía generada: revisala y guardá.'); if (r?.text) setEdit((x) => (x?.id === edit.id ? { ...x, bio: r.text } : x)); };
   const list = b.drivers.filter((d) => showOld || pickOn || d.active);
   const setActive = async (d, active) => { if (await s.run(() => supabase.from('drivers').update({ active }).eq('id', d.id), active ? `${d.name} aparece en la tabla.` : `${d.name} ya no aparece en la tabla.`)) base.reload(); };
   const retire = async (d) => {

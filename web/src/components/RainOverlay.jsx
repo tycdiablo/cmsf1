@@ -9,7 +9,7 @@ export default function RainOverlay({ rain }) {
     let s = 7;
     const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
     return Array.from({ length: n }, () => ({ x: rnd() * 104 - 2, d: rnd() * 1.2, l: 8 + rnd() * 10 + r * 0.12, o: 0.25 + rnd() * 0.45 }));
-  }, [r > 0 ? Math.round(r / 10) : 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r > 0 ? 1 + Math.round(r / 10) : 0]); // eslint-disable-line react-hooks/exhaustive-deps
   if (r <= 0) return null;
   const dur = Math.max(0.35, 0.9 - r * 0.005);
   return (

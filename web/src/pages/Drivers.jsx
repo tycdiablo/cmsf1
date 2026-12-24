@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useBase } from '../lib/data';
+import { championsOf, useBase } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { teamVars, fmtPts } from '../lib/format';
@@ -20,8 +20,8 @@ export default function Drivers() {
     c.points += Number(r.points); c.wins += r.wins; c.podiums += r.podiums; c.seasons += 1;
   }
   for (const s of b.seasons.filter((x) => x.status === 'historica')) {
-    const champ = (all.data ?? []).filter((r) => r.season_id === s.id).sort((a, c) => c.points - a.points)[0];
-    if (champ) career[champ.driver_id].titles += 1;
+    const champ = championsOf(s, all.data ?? [], []).driver; // el que figura como campeón oficial; si no, por puntos con desempate
+    if (champ && career[champ.driver_id]) career[champ.driver_id].titles += 1;
   }
   const veterans = b.drivers.filter((d) => career[d.id]).sort((a, c) => career[c.id].points - career[a.id].points);
 

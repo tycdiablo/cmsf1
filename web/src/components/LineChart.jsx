@@ -10,7 +10,7 @@ export default function LineChart({ series, bands = [], refs = [], height = 240,
   const box = useRef(null);
   const [hover, setHover] = useState(null);
   const W = 720, H = height, L = 52, R = 14, T = 12, B = 30;
-  const all = series.flatMap((s) => s.points);
+  const all = series.flatMap((s) => s.points).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
   const ext = useMemo(() => {
     if (!all.length) return null;
     let x0 = Math.min(...all.map((p) => p.x)), x1 = Math.max(...all.map((p) => p.x));
@@ -18,12 +18,13 @@ export default function LineChart({ series, bands = [], refs = [], height = 240,
     if (x0 === x1) { x0 -= 1; x1 += 1; }
     if (y0 === y1) { y0 -= 1; y1 += 1; }
     const pad = (y1 - y0) * 0.06;
-    return { x0, x1, y0: yMin ?? y0 - pad, y1: yMax ?? y1 + pad };
+    const lo = yMin ?? y0 - pad, hi = yMax ?? y1 + pad;
+    return { x0, x1, y0: lo, y1: hi > lo ? hi : lo + 1 };
   }, [series, refs, yMin, yMax]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ext) return <p className="muted" style={{ margin: '8px 0' }}>Todavía no hay datos para este gráfico.</p>;
   const sx = (x) => L + ((x - ext.x0) / (ext.x1 - ext.x0)) * (W - L - R);
   const sy = (y) => { const f = (y - ext.y0) / (ext.y1 - ext.y0); return yInvert ? T + f * (H - T - B) : H - B - f * (H - T - B); };
-  const ticks = (a, b, n) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const step = [1, 2, 5, 10].map((m) => m * st).find((s) => (b - a) / s <= n) ?? st * 10; const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(6)); return out; };
+  const ticks = (a, b, n) => { if (!(b > a) || !Number.isFinite(b - a)) return []; const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const step = [1, 2, 5, 10].map((m) => m * st).find((s) => (b - a) / s <= n) ?? st * 10; const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(6)); return out; };
   const xs = ticks(ext.x0, ext.x1, 10), ys = ticks(ext.y0, ext.y1, 6);
   const move = (e) => {
     const r = box.current.getBoundingClientRect();
@@ -53,8 +54,8 @@ export default function LineChart({ series, bands = [], refs = [], height = 240,
         {refs.map((r, i) => <g key={'r' + i}><line x1={L} x2={W - R} y1={sy(r.y)} y2={sy(r.y)} stroke={r.color ?? '#e10600'} strokeDasharray="5 4" /><text x={W - R - 4} y={sy(r.y) - 4} textAnchor="end" className="lchart-ref" fill={r.color ?? '#e10600'}>{r.label}</text></g>)}
         {series.map((s) => (
           <g key={s.key}>
-            <polyline fill="none" stroke={s.color} strokeWidth="2" strokeDasharray={s.dash} points={s.points.map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')} />
-            {s.points.filter((p) => p.mark).map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r="3.5" fill={p.mark} stroke="#15151e" strokeWidth="1" />)}
+            <polyline fill="none" stroke={s.color} strokeWidth="2" strokeDasharray={s.dash} points={s.points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)).map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ')} />
+            {s.points.filter((p) => p.mark && Number.isFinite(p.y)).map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r="3.5" fill={p.mark} stroke="#15151e" strokeWidth="1" />)}
           </g>
         ))}
         {hover && <line x1={sx(hover.x)} x2={sx(hover.x)} y1={T} y2={H - B} className="lchart-cursor" />}

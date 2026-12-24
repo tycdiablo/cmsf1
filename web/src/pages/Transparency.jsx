@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useBase, fetchAdjustments } from '../lib/data';
 import { useQuery } from '../lib/useQuery';
@@ -21,15 +21,19 @@ function AuditLog({ base }) {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
+  const turn = useRef(0); // si se cambia de tabla, la respuesta de la anterior se descarta
   const load = async (reset) => {
+    const mine = ++turn.current;
     setLoading(true);
     let q = supabase.from('audit_public').select('*').order('id', { ascending: false }).limit(PAGE);
     if (table) q = q.eq('table_name', table);
     const last = reset ? null : rows[rows.length - 1];
     if (last) q = q.lt('id', last.id);
     const { data, error: err } = await q;
+    if (mine !== turn.current) return;
     setLoading(false);
     if (err) { setError(err); return; }
+    setError(null);
     setRows(reset ? data : [...rows, ...data]);
     setDone(data.length < PAGE);
   };
@@ -125,7 +129,7 @@ function AuditLog({ base }) {
       a.href = URL.createObjectURL(blob);
       a.download = `cmsf1-registro-publico-${fmtStamp(f).replace(/[^\d]/g, '').slice(0, 12)}_a_${fmtStamp(t).replace(/[^\d]/g, '').slice(0, 12)}.txt`;
       a.click();
-      URL.revokeObjectURL(a.href);
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000); // si se libera enseguida, algunos celulares no llegan a bajarlo
       setDlMsg(`Se descargaron ${all.length} entradas.`);
     } catch (e) { setDlError(e); } finally { setDlBusy(false); }
   };

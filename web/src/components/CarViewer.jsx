@@ -11,6 +11,8 @@ export default function CarViewer({ team, liveryUrl, helmetUrl, height = 320 }) 
   const box = useRef(null);
   const [err, setErr] = useState(null);
   const [ready, setReady] = useState(false);
+  const pivotRef = useRef(null);
+  const [stage, setStage] = useState(0); // cambia cuando se arma la escena
   // Pantalla completa: la del navegador si se puede; si no (iPhone), el visor tapa toda la ventana
   const wrap = useRef(null);
   const [full, setFull] = useState(false);
@@ -52,6 +54,7 @@ export default function CarViewer({ team, liveryUrl, helmetUrl, height = 320 }) 
     floor.rotation.x = -Math.PI / 2; scene.add(floor);
     const camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.1, 100);
     const pivot = new THREE.Group(); scene.add(pivot);
+    pivotRef.current = pivot; setStage((x) => x + 1);
 
     const resize = () => {
       const w = el.clientWidth || 320, h = fullRef.current ? Math.max(200, window.innerHeight) : height;
@@ -61,17 +64,6 @@ export default function CarViewer({ team, liveryUrl, helmetUrl, height = 320 }) 
     const ro = new ResizeObserver(resize); ro.observe(el);
     window.addEventListener('resize', resize);
     document.addEventListener('fullscreenchange', resize);
-
-    let alive = true;
-    manifest().then((mf) => { const e = mf[team?.slug] ?? mf.default ?? { file: 'am26.glb', yaw: 0 }; return loadModel(e.file, e.yaw); }).then((model) => {
-      if (!alive) return;
-      if (!model) { setErr('No se pudo cargar el modelo 3D.'); return; }
-      const car = model.clone(true);
-      paintLivery(car, { ...team, livery_3d_url: liveryUrl ?? team?.livery_3d_url });
-      addHelmet(car, team, helmetUrl);
-      pivot.add(car);
-      setReady(true);
-    });
 
     // Arrastrar para girar; si no se toca, gira solo
     // Arrastrar: izquierda/derecha gira; arriba/abajo cambia la altura de la cámara. Ruedita o dos dedos: zoom.
@@ -112,13 +104,29 @@ export default function CarViewer({ team, liveryUrl, helmetUrl, height = 320 }) 
     };
     raf = requestAnimationFrame(loop);
     return () => {
-      alive = false; cancelAnimationFrame(raf); ro.disconnect();
+      cancelAnimationFrame(raf); ro.disconnect(); pivotRef.current = null;
       el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
       el.removeEventListener('wheel', wheel); el.removeEventListener('dblclick', dbl);
       window.removeEventListener('resize', resize); document.removeEventListener('fullscreenchange', resize);
-      renderer.dispose(); renderer.domElement.remove();
+      renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
     };
-  }, [team?.id, team?.color_primary, team?.color_secondary, team?.livery_3d_url, liveryUrl, helmetUrl, height]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [height]);
+
+  // El auto: al cambiar colores, livery o casco sólo se vuelve a pintar (antes se rearmaba toda la escena)
+  useEffect(() => {
+    let alive = true;
+    manifest().then((mf) => { const e = mf[team?.slug] ?? mf.default ?? { file: 'am26.glb', yaw: 0 }; return loadModel(e.file, e.yaw); }).then((model) => {
+      const pivot = pivotRef.current;
+      if (!alive || !pivot) return;
+      if (!model) { setErr('No se pudo cargar el modelo 3D.'); return; }
+      const car = model.clone(true);
+      paintLivery(car, { ...team, livery_3d_url: liveryUrl ?? team?.livery_3d_url });
+      addHelmet(car, team, helmetUrl);
+      pivot.clear(); pivot.add(car);
+      setErr(null); setReady(true);
+    });
+    return () => { alive = false; };
+  }, [stage, team?.id, team?.slug, team?.color_primary, team?.color_secondary, team?.livery_3d_url, liveryUrl, helmetUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleRef = useRef(null);
   toggleRef.current = toggleFull;

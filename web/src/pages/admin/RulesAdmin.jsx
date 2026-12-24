@@ -25,19 +25,24 @@ export default function RulesAdmin() {
   }, [st.data, season, f]);
   if (!f) return <Loading />;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
-  const arr = (t) => t.split(/[,\s-]+/).filter(Boolean).map(Number);
-  const millions = (t) => String(t).split(/[;,\s]+/).filter(Boolean).map((x) => Math.round(Number(x.replace(',', '.')) * 1e6));
+  const arr = (t) => t.split(/[,;\s]+/).filter(Boolean).map(Number);
+  // En millones: separados por «, » (coma y espacio), espacio o punto y coma; «0,5» sin espacio es un decimal
+  const millions = (t) => String(t).split(/;|,(?=\s)|\s+/).map((x) => x.trim()).filter(Boolean).map((x) => Math.round(Number(x.replace(',', '.')) * 1e6));
 
   const save = async (e) => {
     e.preventDefault();
     const pr = arr(f.points_race), ps = arr(f.points_sprint);
     if ([...pr, ...ps].some((n) => !Number.isFinite(n) || n < 0)) { s.setMsg({ err: true, t: 'Los puntos tienen que ser números separados por coma.' }); return; }
+    const prizes = [f.prize_race, f.prize_sprint, f.prize_season].map(millions);
+    if (prizes.flat().some((n) => !Number.isFinite(n) || n < 0)) { s.setMsg({ err: true, t: 'Los premios tienen que ser números en millones, separados por coma y espacio (ej.: 10, 8, 6).' }); return; }
+    const nums = ['parc_ferme_hours', 'race_distance_pct', 'live_minutes', 'budget_cap', 'summary_every_laps', 'start_funds', 'repair_cost', 'tunnel_hours_base', 'pu_limit', 'pu_grid_penalty'];
+    if (nums.some((k) => f[k] === '' || f[k] == null || !Number.isFinite(Number(f[k])) || Number(f[k]) < 0)) { s.setMsg({ err: true, t: 'Hay un número del reglamento vacío o negativo.' }); return; }
     await s.run(async () => {
       const a = await supabase.from('settings').update({
         parc_ferme_hours: Number(f.parc_ferme_hours), race_distance_pct: Number(f.race_distance_pct), live_minutes: Number(f.live_minutes),
         budget_cap: Number(f.budget_cap), summary_every_laps: Number(f.summary_every_laps), updated_at: new Date().toISOString(),
         start_funds: Math.round(Number(f.start_funds) * 1e6), repair_cost: Math.round(Number(f.repair_cost) * 1e6),
-        prize_race: millions(f.prize_race), prize_sprint: millions(f.prize_sprint), prize_season: millions(f.prize_season),
+        prize_race: prizes[0], prize_sprint: prizes[1], prize_season: prizes[2],
         tunnel_hours_base: Number(f.tunnel_hours_base), pu_limit: Number(f.pu_limit), pu_grid_penalty: Number(f.pu_grid_penalty),
         tyre_allocation: Object.fromEntries(Object.entries(f.tyre_allocation).map(([k, v]) => [k, Math.max(0, Math.min(20, Math.round(Number(v) || 0)))])),
         tyre_choice: { enabled: !!f.tyre_choice.enabled, min: Object.fromEntries(Object.entries(f.tyre_choice.min).map(([k, v]) => [k, Math.max(0, Math.min(20, Math.round(Number(v) || 0)))])) },
@@ -157,10 +162,11 @@ function SeasonPrize({ base }) {
         </>
       ) : (
         <>
+          {pending.error && <div className="msg err" role="status">No se pudo saber si quedan carreras sin correr: recargá antes de pagar.</div>}
           <p>{pending.data ? `Todavía no se pagó. Quedan ${pending.data} carreras sin correr.` : 'Todavía no se pagó.'}</p>
           <div className="btn-row">
             {pending.data ? <button type="button" className="btn ghost" disabled={s.busy} onClick={() => pay(true)}>Pagar igual con la tabla actual</button>
-              : <button type="button" className="btn" disabled={s.busy} onClick={() => pay(false)}>Pagar ahora</button>}
+              : <button type="button" className="btn" disabled={s.busy || pending.data !== 0} onClick={() => pay(false)}>Pagar ahora</button>}
           </div>
         </>
       )}

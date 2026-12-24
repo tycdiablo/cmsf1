@@ -3,7 +3,8 @@
  * cargada en Panel → Circuitos. Si una zona cruza la línea de meta (desde > hasta) se dibuja en dos partes.
  */
 export default function DrsZones({ d, zones, scale = 1 }) {
-  const list = (Array.isArray(zones) ? zones : []).filter((z) => Number.isFinite(Number(z?.desde)) && Number.isFinite(Number(z?.hasta)));
+  const ok = (x) => x != null && x !== '' && Number.isFinite(Number(x));
+  const list = (Array.isArray(zones) ? zones : []).filter((z) => ok(z?.desde) && ok(z?.hasta));
   if (!list.length) return null;
   const parts = list.flatMap((z) => {
     const a = Math.max(0, Math.min(1, Number(z.desde))), b = Math.max(0, Math.min(1, Number(z.hasta)));

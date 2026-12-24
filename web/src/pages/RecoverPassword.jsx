@@ -52,7 +52,7 @@ export default function RecoverPassword() {
     if (fromMail()) poll();
     // Error embebido en el hash por un enlace vencido (#error=...&error_description=...)
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    if (hash.get('error_description')) setMsg({ err: true, t: decodeURIComponent(hash.get('error_description').replace(/\+/g, ' ')) });
+    if (hash.get('error_description')) setMsg({ err: true, t: hash.get('error_description') });
     return () => { alive = false; data.subscription.unsubscribe(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!session]);

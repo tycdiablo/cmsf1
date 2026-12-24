@@ -42,7 +42,7 @@ export default function OrgAccounts() {
   };
 
   const copy = async () => {
-    try { await navigator.clipboard.writeText(`${created.email} / ${created.password}`); setCopied(true); } catch { /* sin portapapeles */ }
+    try { await navigator.clipboard.writeText(created.reset ? created.password : `${created.email} / ${created.password}`); setCopied(true); } catch { /* sin portapapeles */ }
   };
 
   const resetPw = async (p) => {
@@ -56,7 +56,7 @@ export default function OrgAccounts() {
       setMsg({ err: true, t: `No se pudo restablecer la contraseña de ${p.display_name}: ${detail}` });
       return;
     }
-    setCreated({ ...data, email: p.display_name });
+    setCreated({ ...data, email: p.display_name, reset: true }); // el mail es privado: se muestra el nombre y se copia sólo la contraseña
   };
 
   return (

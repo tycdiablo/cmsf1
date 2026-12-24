@@ -11,7 +11,7 @@ import DriverOfDay from '../components/DriverOfDay';
 import ProdeCard from '../components/ProdeCard';
 import WeekendSessions from '../components/WeekendSessions';
 import ShareImageButton from '../components/ShareImageButton';
-import { PressLink } from './Press';
+import PressLink from '../components/PressLink';
 
 const ST = { dnf: 'Abandono', dns: 'No largó', dsq: 'Descalificado' };
 

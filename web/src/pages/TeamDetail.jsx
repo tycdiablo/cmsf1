@@ -1,18 +1,19 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyPage } from '../lib/lazyPage';
 import { img } from '../lib/img';
 import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { teamVars, isLight, paragraphs, fmtPts } from '../lib/format';
+import { teamVars, isLight, paragraphs, fmtPts, safeUrl } from '../lib/format';
 import { Loading, ErrorBox, Empty, Pos, LogoPlate } from '../components/ui';
 import { useReveal } from '../lib/reveal';
 import NotFound from './NotFound';
 import { TeamExtras } from '../components/ProfileExtras';
 import BrandingHistory from '../components/BrandingHistory';
-import { ATTRS } from './MyTeam';
+import { ATTRS } from '../lib/carAttrs';
 
-const CarViewer = lazy(() => import('../components/CarViewer'));
+const CarViewer = lazyPage(() => import('../components/CarViewer'));
 
 const BAND = { alto: 'Alto', medio: 'Medio', bajo: 'Bajo', parejo: 'Parejo' };
 
@@ -136,7 +137,7 @@ export default function TeamDetail() {
               const inner = s.logo_url ? <img src={img(s.logo_url, 400)} alt={s.name} /> : <span className="name">{s.name}</span>;
               return (
                 <span key={s.id} className="reveal" style={{ '--i': i }}>
-                  {s.url ? <a href={s.url} target="_blank" rel="noreferrer noopener">{inner}</a> : inner}
+                  {safeUrl(s.url) ? <a href={safeUrl(s.url)} target="_blank" rel="noreferrer noopener">{inner}</a> : inner}
                 </span>
               );
             })}

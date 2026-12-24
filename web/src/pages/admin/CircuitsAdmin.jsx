@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useBase } from '../../lib/data';
 import { slugify } from '../../lib/format';
-import { Loading } from '../../components/ui';
+import { ErrorBox, Loading } from '../../components/ui';
 import { useSaver, Field, clean } from './shared';
 import { useQuery, must } from '../../lib/useQuery';
 import DrsZones from '../../components/DrsZones';
@@ -43,8 +43,6 @@ export default function CircuitsAdmin() {
   const base = useBase();
   const [edit, setEdit] = useState(null);
   const s = useSaver();
-  if (!base.data) return <Loading />;
-  const b = base.data;
   const set = (k) => (e) => setEdit({ ...edit, [k]: e.target.value });
   const setTyre = (k) => (e) => setEdit({ ...edit, tyre_life: { ...(edit.tyre_life ?? {}), [k]: e.target.value } });
   // Duración de neumáticos: se carga en % de la carrera simulada; la vista puede mostrar vueltas
@@ -54,6 +52,8 @@ export default function CircuitsAdmin() {
   // Si la próxima carrera en este circuito tiene sus propias vueltas cargadas, mandan esas (son las que usa la simulación)
   const raceQ = useQuery(edit?.id ? `circ-next-race:${edit.id}` : null, async () => supabase.from('races').select('name, laps, status, round, seasons!inner(status)')
     .eq('circuit_id', edit.id).eq('seasons.status', 'activa').neq('status', 'terminada').order('round').limit(1).then(must), [edit?.id]);
+  if (!base.data) return base.error ? <ErrorBox error={base.error} /> : <Loading />;
+  const b = base.data;
   const nextRace = raceQ.data?.[0] ?? null;
   const simLaps = Number(nextRace?.laps) > 0 ? Number(nextRace.laps) : Math.max(1, Math.round((Number(edit?.laps) || 57) * distPct / 100));
 

@@ -378,6 +378,14 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Un solo cobro por reparación** (mig 144): si los dos admins aprobaban el mismo informe con la lista vieja en pantalla, salían dos cobros. `review_repair` ahora rechaza un informe ya aprobado
   (sólo deja anotarle su `charge_id`, una vez). Los tres duplicados de Mónaco (#116, #118 y #121) se devolvieron con asientos 'ajuste'.
 
+- **Auditoría, fases 2, 3 y 4** (24/12). **Las migraciones 145 a 148 están en el repo y probadas en una base local pero SIN APLICAR** (esperan aprobación): 145 reglas y permisos, 146 piezas y sanciones por auto
+  (`sanctions.effective_team_id`; el repuesto y el choque sólo tocan el auto de ese piloto; la sanción de grilla sólo a ese piloto), 147 subastas, reloj y estadísticas, 148 valoraciones por bloque.
+  Antes de aplicarlas, comparar las funciones de producción con las de las migraciones (redefinen la función completa).
+- **Posiciones del Dashboard**: `replayPositions` + `liveTower` para carreras y `sessionTower` para prácticas y clasificación (cada eliminado con su tanda); En vivo y repetición usan el mismo cálculo. En el motor, los
+  eliminados de la Q1 (y la Q2 en el viejo) se clasificaban por número de id: ahora por tiempo. Los resultados viejos no se tocaron.
+- **Páginas por partes** (`lib/lazyPage.js`): una página nueva va con `lazyPage(() => import(...))` en `App.jsx`; si se publica con la pestaña abierta, se recarga sola una vez. No importar cosas sueltas desde una página pesada
+  (para eso `lib/carAttrs.js`, `components/PressLink.jsx`). `components/PageBoundary.jsx` muestra un aviso si una página falla. `useQuery` ya no muestra datos de la clave anterior y sólo vale la última respuesta.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

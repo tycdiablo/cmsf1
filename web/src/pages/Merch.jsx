@@ -19,7 +19,7 @@ export default function Merch() {
   const [sel, setSel] = useState(null);
   const [editLiga, setEditLiga] = useState(false);
   const q = useQuery('merch-shop', async () => supabase.from('merch_items').select('*').eq('status', 'publicado').order('want_count', { ascending: false }).order('created_at', { ascending: false }).then(must), []);
-  const wants = useQuery(session ? `merch-wants:${session.user.id}` : null, async () => supabase.from('merch_wants').select('item_id').then(must).then((r) => new Set(r.map((x) => x.item_id))), [session?.user?.id]);
+  const wants = useQuery(session ? `merch-wants:${session.user.id}` : null, async () => supabase.from('merch_wants').select('item_id').eq('user_id', session.user.id).then(must).then((r) => new Set(r.map((x) => x.item_id))), [session?.user?.id]);
   const [busy, setBusy] = useState(false);
   const items = (q.data ?? []).filter((it) => (teamF === '' || String(it.team_id ?? 'liga') === teamF) && (kindF === '' || it.kind === kindF));
   useEffect(() => { if (!sel && items.length) setSel(items[0].id); }, [items.length]); // eslint-disable-line react-hooks/exhaustive-deps

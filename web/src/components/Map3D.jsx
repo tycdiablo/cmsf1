@@ -624,6 +624,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
                 const z0 = Math.ceil(Math.min(A.z, B.z, C.z) - 0.5), z1 = Math.floor(Math.max(A.z, B.z, C.z) + 0.5);
                 if ((x1 - x0) * (z1 - z0) > 4000) continue;
                 const den = vz * ux - vx * uz;
+                if (!(Math.abs(den) > 1e-8)) continue; // triángulo degenerado: daría alturas NaN
                 for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
                   const px = gx - A.x, pz = gz - A.z;
                   let u = (px * vz - vx * pz) / den, w = (ux * pz - px * uz) / den;
@@ -631,6 +632,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
                   if (u < -0.05 || w < -0.05 || u + w > 1.05) continue;
                   u = Math.max(0, u); w = Math.max(0, w);
                   const h = A.y + u * uy + w * vy, key = `${gx},${gz}`, old = g2.get(key);
+                  if (!Number.isFinite(h)) continue;
                   if (old == null || h > old) g2.set(key, h);
                 }
               }
@@ -680,6 +682,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     renderer.domElement.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
 
     // ── Autos (con nivel de detalle: el modelo completo de cerca, uno simple de lejos)
@@ -742,7 +745,13 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     const smokeMat = new THREE.MeshBasicMaterial({ color: 0x3a3a3a, transparent: true, opacity: 0.35, depthWrite: false });
     const sparks = [];
     const sparkGeo = new THREE.BufferGeometry();
-    const sparkPts = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: 0xffb02e, size: 0.25, transparent: true, depthWrite: false }));
+    // Partículas: se reutiliza el mismo buffer (antes se creaba uno nuevo por cuadro y la memoria de video crecía)
+    const setPoints = (g, arr) => {
+      let a = g.getAttribute('position');
+      if (!a || a.array.length < arr.length) { a = new THREE.BufferAttribute(new Float32Array(Math.max(384, Math.ceil(arr.length * 1.5 / 3) * 3)), 3); a.setUsage(THREE.DynamicDrawUsage); if (g.getAttribute('position')) g.dispose(); g.setAttribute('position', a); }
+      a.array.set(arr); a.needsUpdate = true; g.setDrawRange(0, arr.length / 3);
+    };
+    const sparkPts = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ color: 0xffb02e, size: 0.25, transparent: true, depthWrite: false })); sparkPts.frustumCulled = false;
     scene.add(sparkPts);
     // Partículas sueltas (en el mundo): humo de bloqueos, agua que levantan los autos con lluvia y chispas del piso
     const FX_MAX = 2200;
@@ -1076,7 +1085,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           loadModel('safety-car.glb', 0).then((mdl) => {
             if (!mdl || !scCar.mesh) return;
             const c = mdl.clone(true); c.scale.setScalar(4.47 / 5.6);
-            c.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const mt of ms) if (/safety_light|light_red/i.test(mt.name ?? '')) { mt.emissive = mt.emissive ?? new THREE.Color(); scCar.lights.push(mt); } });
+            c.traverse((o) => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map((x) => x.clone()) : o.material.clone(); const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const mt of ms) if (/safety_light|light_red/i.test(mt.name ?? '')) { mt.emissive = mt.emissive ?? new THREE.Color(); scCar.lights.push(mt); } });
             scCar.mesh.add(c);
           });
         }
@@ -1111,7 +1120,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           if (age > 0.7 || !m) { sparks.splice(n, 1); continue; }
           for (const q of sp.pts) arr.push(m.position.x + q[0] + q[3] * age, m.position.y + 0.3 + q[1] + q[4] * age - 4.9 * age * age, m.position.z + q[2] + q[5] * age);
         }
-        sparkGeo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+        setPoints(sparkGeo, arr);
         sparkPts.visible = arr.length > 0;
       }
       for (const kind of ['smoke', 'spray', 'spark']) {
@@ -1124,7 +1133,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
           q[0] += q[3] * dt; q[1] += q[4] * dt; q[2] += q[5] * dt;
           pos.push(q[0], q[1], q[2]);
         }
-        fxObj[kind].g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        setPoints(fxObj[kind].g, pos);
         fxObj[kind].pts.visible = pos.length > 0;
       }
       for (const [id, m] of meshes) if (!seen.has(id)) m.visible = false;
@@ -1431,9 +1440,12 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
       renderer.domElement.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      renderer.domElement.removeEventListener('wheel', onWheel);
+      delete el.__probe;
       for (const l of labels.values()) l.remove();
       for (const o of statics) { o.geometry?.dispose?.(); const mt = o.material; if (mt) (Array.isArray(mt) ? mt : [mt]).forEach((x) => x.dispose?.()); }
-      renderer.dispose(); renderer.domElement.remove();
+      renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); // libera ya toda la memoria de video (autos, SC, trazada)
     };
   }, [track.d, lengthKm, height, circuitSlug, baseLapMs]); // eslint-disable-line react-hooks/exhaustive-deps
 

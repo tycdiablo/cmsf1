@@ -10,7 +10,7 @@ import { useFlags } from '../lib/features';
 import SetupEditor from './SetupEditor';
 import DriverSuggestionsReview from './DriverSuggestionsReview';
 import { TYRE } from '../lib/sim';
-import { Loading, Name } from './ui';
+import { ErrorBox, Loading, Name } from './ui';
 
 const SETUP = [
   ['front_wing', 'Alerón delantero'], ['rear_wing', 'Alerón trasero'], ['ride_height', 'Altura del auto'], ['suspension', 'Rigidez de suspensión'],
@@ -83,29 +83,32 @@ export default function TeamManager({ season, teamId, parcActive: parcOn, parc =
       supabase.from('part_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('id', { ascending: false }).then(must).catch(() => []),
       supabase.from('season_entries').select('driver_id').eq('season_id', season.id).eq('team_id', teamId).then(must),
       supabase.from('races').select('id, name, round, starts_at, status, laps, circuit_id, used_tyre_life, sprint').eq('season_id', season.id).order('round').then(must),
-      supabase.from('settings').select('race_distance_pct, parc_ferme_hours, pu_limit, pu_grid_penalty, pu_unit_price, chassis_part_price').single().then(must),
+      supabase.from('settings').select('race_distance_pct, parc_ferme_hours, pu_limit, pu_grid_penalty, pu_unit_price, chassis_part_price, tyre_allocation').single().then(must),
       supabase.from('repair_reports').select('*').eq('season_id', season.id).eq('team_id', teamId).order('created_at', { ascending: false }).limit(20).then(must).catch(() => []),
       supabase.from('team_engines').select('price_paid, assigned_at, engines(name, durability)').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
       supabase.from('team_finances').select('pu_used').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
       supabase.from('car_attributes').select('reliability').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must).catch(() => null),
     ]);
     // Unidades de potencia cambiadas por auto (reparaciones aprobadas de cada piloto)
-    const puRepairs = await supabase.from('repair_reports').select('driver_id, pu_part, race_id, status').eq('season_id', season.id).eq('team_id', teamId).not('pu_part', 'is', null).then(must).catch(() => []);
-    // Componentes de la unidad de potencia de cada auto (desgaste e historial de cambios)
-    const pu = await supabase.from('pu_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('fitted_at').then(must).catch(() => []);
-    // Piezas del chasis y la aerodinámica de cada auto (desgaste e historial)
-    const ch = await supabase.from('chassis_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('fitted_at').then(must).catch(() => []);
     const next = races.find((r) => r.status !== 'terminada');
-    const [sessions, setups, plans, strategies, tyres, alloc, myChoice, raceSims] = next ? await Promise.all([
+    const [puRepairs, pu, ch, nextData] = await Promise.all([
+    supabase.from('repair_reports').select('driver_id, pu_part, race_id, status').eq('season_id', season.id).eq('team_id', teamId).not('pu_part', 'is', null).then(must).catch(() => []),
+    // Componentes de la unidad de potencia de cada auto (desgaste e historial de cambios)
+    supabase.from('pu_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('fitted_at').then(must).catch(() => []),
+    // Piezas del chasis y la aerodinámica de cada auto (desgaste e historial)
+    supabase.from('chassis_units').select('*').eq('season_id', season.id).eq('team_id', teamId).order('fitted_at').then(must).catch(() => []),
+    next ? Promise.all([
       supabase.from('race_sessions').select('session, starts_at').eq('race_id', next.id).then(must),
-      supabase.from('car_setups').select('*').eq('race_id', next.id).then(must).catch(() => []),
-      supabase.from('session_plans').select('*').eq('race_id', next.id).then(must).catch(() => []),
-      supabase.from('race_strategies').select('*').eq('race_id', next.id).then(must).catch(() => []),
+      supabase.from('car_setups').select('*').eq('race_id', next.id).eq('team_id', teamId).then(must).catch(() => []),
+      supabase.from('session_plans').select('*').eq('race_id', next.id).eq('team_id', teamId).then(must),
+      supabase.from('race_strategies').select('*').eq('race_id', next.id).eq('team_id', teamId).then(must),
       supabase.from('tyre_usage').select('driver_id, session, new_left, used, saved_at, race_sims!inner(status)').eq('race_id', next.id).neq('race_sims.status', 'anulada').order('saved_at').then(must).catch(() => []),
-      supabase.from('settings').select('tyre_allocation').single().then(must).then((x) => x.tyre_allocation).catch(() => null),
       supabase.rpc('my_tyre_choices', { p_race: next.id }).then(must).catch(() => null),
       supabase.from('race_sims').select('id, session, status').eq('race_id', next.id).in('session', ['carrera', 'sprint']).neq('status', 'anulada').then(must).catch(() => []),
-    ]) : [[], [], [], [], [], null, null, []];
+    ]) : [[], [], [], [], [], null, []],
+    ]);
+    const [sessions, setups, plans, strategies, tyres, myChoice, raceSims] = nextData;
+    const alloc = settings.tyre_allocation;
     // La estrategia se puede cambiar hasta que se arma la sesión de la carrera (también en parc fermé)
     // Cada estrategia se bloquea cuando se arma su sesión (la de la sprint no bloquea la de la carrera)
     const stratLocked = raceSims.some((x) => x.session === 'carrera');
@@ -124,7 +127,7 @@ export default function TeamManager({ season, teamId, parcActive: parcOn, parc =
   };
 
   if (flags.loading || q.loading || !base.data) return <div style={{ marginTop: 24 }}><Loading rows={3} /></div>;
-  if (!q.data) return null;
+  if (!q.data) return q.error ? <ErrorBox error={q.error} /> : null;
   const d = q.data, b = base.data;
   const any = ['upgrade_toggle', 'parts', 'setups', 'session_control', 'tow', 'race_strategy'].some(f) || !!d.next || (d.repairs?.length > 0);
   if (!any && section !== 'motor' && section !== 'desgaste') return null;
@@ -652,12 +655,18 @@ function AutoTyresBlock({ d, drivers, sessions, teamId, busy, call }) {
   const cur = (ses, id) => draft[`${ses}:${id}`] ?? q.data?.appr.find((a) => a.session === ses && a.driver_id === id)?.new_sets ?? 0;
   const mode = q.data?.mode ?? 'auto';
   const save = async () => {
-    for (const [k, v] of Object.entries(draft)) {
-      const [ses, id] = k.split(':');
-      const ok = await call(() => supabase.rpc('approve_auto_tyres', { p_race: d.next.id, p_session: ses, p_driver: Number(id), p_new_sets: Number(v) }), 'Aprobación guardada.');
-      if (!ok) return;
-    }
-    setDraft({}); q.reload();
+    // Todo junto y una sola recarga; si alguna falla, quedan sin guardar sólo las que faltan
+    const left = { ...draft };
+    await call(async () => {
+      for (const [k, v] of Object.entries(draft)) {
+        const [ses, id] = k.split(':');
+        const r = await supabase.rpc('approve_auto_tyres', { p_race: d.next.id, p_session: ses, p_driver: Number(id), p_new_sets: Number(v) });
+        if (r.error) return r;
+        delete left[k];
+      }
+      return { data: true };
+    }, 'Aprobación guardada.');
+    setDraft(left); q.reload();
   };
   return (
     <Block title="Automático y gomas nuevas" hint="Si no cargás nada, el automático (la IA de los ingenieros) sale a pista y estrena los juegos nuevos que necesite, como siempre. Si querés cuidar gomas, poné cuántos juegos nuevos puede estrenar en cada sesión: con ese límite usa el que tiene puesto o uno usado y, en las prácticas, si no le queda ninguno usado, se queda en boxes. En la clasificación, antes de quedarse sin tiempo, estrena uno igual. Se carga hasta 20 minutos antes de cada sesión.">
@@ -766,13 +775,14 @@ function TyreChoiceBlock({ d, drivers, onSaved }) {
   const cur = (id) => draft[id] ?? mine?.choices?.[id]?.alloc ?? Object.fromEntries(DRY.map((k) => [k, Number(base[k]) || 0]));
   const sum = (a) => DRY.reduce((x, k) => x + (Number(a[k]) || 0), 0);
   const setK = (id, k, v) => setDraft({ ...draft, [id]: { ...cur(id), [k]: Math.max(mins[k] ?? 0, Math.min(total, v)) } });
-  const save = async (ids) => {
+  const save = async (ids, from = ids[0]) => {
     setBusy(true); setMsg(null);
+    const alloc = cur(from);
     for (const id of ids) {
-      const { error } = await supabase.rpc('set_tyre_choice', { p_race: raceId, p_driver: id, p_alloc: cur(ids[0]) });
+      const { error } = await supabase.rpc('set_tyre_choice', { p_race: raceId, p_driver: id, p_alloc: alloc });
       if (error) { setBusy(false); setMsg({ err: true, t: error.message }); return; }
     }
-    setBusy(false); setDraft({}); setMsg({ t: ids.length > 1 ? 'Guardado para los dos pilotos.' : 'Guardado.' }); q.reload(); onSaved?.();
+    setBusy(false); setDraft((dd) => Object.fromEntries(Object.entries(dd).filter(([k]) => !ids.includes(Number(k))))); setMsg({ t: ids.length > 1 ? 'Guardado para los dos pilotos.' : 'Guardado.' }); q.reload(); onSaved?.();
   };
   const raceName = upcoming.find((r) => r.id === raceId)?.name;
   return (
@@ -812,7 +822,7 @@ function TyreChoiceBlock({ d, drivers, onSaved }) {
                   <div className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     <small className={n === total ? 'faint' : ''} style={n === total ? undefined : { color: 'var(--danger, #e10600)' }}>{n} de {total} juegos{n < total ? ` · te faltan ${total - n}` : ''}</small>
                     <button type="button" className="btn small" disabled={busy || n !== total} onClick={() => save([dr.id])}>Guardar</button>
-                    {drivers.length > 1 && <button type="button" className="btn small ghost" disabled={busy || n !== total} onClick={() => save(drivers.map((x) => x.id))}>Usar lo mismo para los dos</button>}
+                    {drivers.length > 1 && <button type="button" className="btn small ghost" disabled={busy || n !== total} onClick={() => save(drivers.map((x) => x.id), dr.id)}>Usar lo mismo para los dos</button>}
                   </div>
                 )}
               </div>
@@ -843,7 +853,7 @@ function PlanBlock({ d, drivers, sessions, busy, call, control, tow }) {
   const [runs, setRuns] = useState([]);
   const [towFor, setTowFor] = useState('');
   const [towSeg, setTowSeg] = useState(3);
-  useEffect(() => { setMode(cur?.mode ?? 'auto'); setRuns(cur?.runs ?? []); setTowFor(cur?.tow_for ?? ''); setTowSeg(cur?.tow_seg ?? 3); }, [driver, session, cur]);
+  useEffect(() => { setMode(cur?.mode ?? 'auto'); setRuns(cur?.runs ?? []); setTowFor(cur?.tow_for ?? ''); setTowSeg(cur?.tow_seg ?? 3); }, [driver, session, JSON.stringify(cur ?? null)]); // eslint-disable-line react-hooks/exhaustive-deps -- por contenido: una recarga no pisa lo que estás editando
   if (!drivers.length || !sessions.length) return control || tow ? <Block title="Salidas a pista y rebufo"><p className="muted">Las sesiones de este fin de semana todavía no están cargadas.</p></Block> : null;
   const quali = session.startsWith('clasificacion');
   const started = new Date(sessions.find((s) => s.session === session)?.starts_at) <= Date.now();
@@ -917,13 +927,14 @@ function StrategyBlock({ d, drivers, b, busy, call }) {
   const [start, setStart] = useState('M');
   const [stops, setStops] = useState([{ pct: 0.45, tyre: 'H' }]);
   const [startSet, setStartSet] = useState('new');
-  // Se abre siempre el editor detallado (con la estrategia guardada, o 1 parada medio → duro para empezar)
+  // Se abre el editor detallado (con la estrategia guardada, o 1 parada medio → duro para empezar), salvo que hayas elegido «Automática»
+  const curKey = JSON.stringify(cur ?? null);
   const [custom, setCustom] = useState(true);
   useEffect(() => {
     const c = cur?.plan === 'custom' ? cur.custom : null;
-    setCustom(true); setStart(c?.start ?? (sprint ? 'M' : 'M')); setStartSet(c?.start_set ?? 'new');
+    setCustom(cur?.plan !== 'auto'); setStart(c?.start ?? 'M'); setStartSet(c?.start_set ?? 'new');
     setStops(c ? (c.stops ?? []).map((x) => ({ ...x, set: x.set ?? 'new' })) : sprint ? [] : [{ pct: 0.48, tyre: 'H', set: 'new' }]);
-  }, [driver, row, sprint]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [driver, curKey, sprint]); // eslint-disable-line react-hooks/exhaustive-deps
   const circ = b.circuit[d.next.circuit_id];
   const own = DRY.some((t) => Number(circ?.tyre_life?.[t]) > 0);
   // La duración de cada goma es en vueltas de la carrera larga (en la sprint dura las mismas vueltas)
@@ -1016,7 +1027,7 @@ function StrategyBlock({ d, drivers, b, busy, call }) {
           {stops.map((s, i) => (
             <div key={i} className="run-row">
               <strong>Parada {i + 1}</strong>
-              <label>En la vuelta <b>{lapOf(s.pct)}</b><input type="range" min="5" max="92" value={Math.round(s.pct * 100)} onChange={(e) => upd(i, 'pct', Number(e.target.value) / 100)} aria-label={`Vuelta de la parada ${i + 1}`} /></label>
+              <label>En la vuelta <b>{lapOf(s.pct)}</b><input type="range" min="6" max="92" value={Math.round(s.pct * 100)} onChange={(e) => upd(i, 'pct', Number(e.target.value) / 100)} aria-label={`Vuelta de la parada ${i + 1}`} /></label>
               <label>Pone<select value={s.tyre} onChange={(e) => upd(i, 'tyre', e.target.value)}>{DRY.map((t) => <option key={t} value={t}>{TYRE[t].name} (~{lifeLaps(t)} v)</option>)}</select></label>
               <label>Juego<select value={s.set ?? 'new'} onChange={(e) => upd(i, 'set', e.target.value)}><option value="new">Nuevo ({bagNow.n[s.tyre] ?? 0})</option><option value="used">Usado ({bagNow.u[s.tyre]?.length ?? 0})</option></select></label>
               <button type="button" className="btn small ghost" disabled={!sprint && stops.length < 2} onClick={() => setStops(stops.filter((_, j) => j !== i))}>Quitar</button>

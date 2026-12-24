@@ -8,8 +8,9 @@ import Countdown from './Countdown';
 export default function TopCountdown() {
   const q = useUpcoming();
   const live = useLiveRace();
+  // Sólo para saber cuál es la próxima sesión; los segundos los cuenta Countdown
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, []);
   const ev = nextEvent(q.data, now);
   if (!ev || live) return null;
   return (

@@ -22,7 +22,7 @@ export const MERCH_CREDITS = [
 
 const cache = new Map();
 const loadModel = (url) => {
-  if (!cache.has(url)) cache.set(url, new GLTFLoader().loadAsync(url).then((g) => g.scene));
+  if (!cache.has(url)) cache.set(url, new GLTFLoader().loadAsync(url).then((g) => g.scene, (e) => { cache.delete(url); throw e; }));
   return cache.get(url);
 };
 const texLoader = new THREE.TextureLoader();
@@ -50,6 +50,12 @@ function decal(meshes, y, w, h, tex, back = false) {
   return new THREE.Mesh(geo, mat);
 }
 
+/** Saca lo que había y libera lo propio (telas, calcos e imágenes); la forma de la prenda es compartida y queda */
+function empty(root) {
+  root.traverse((o) => { if (!o.isMesh) return; o.material?.map?.dispose(); o.material?.dispose?.(); if (o.geometry?.type === 'DecalGeometry' || o.geometry instanceof DecalGeometry) o.geometry.dispose(); });
+  root.clear();
+}
+
 export default function MerchViewer({ item, height = 340, autoRotate = true }) {
   const box = useRef(null);
   const ctx = useRef(null);
@@ -58,7 +64,7 @@ export default function MerchViewer({ item, height = 340, autoRotate = true }) {
   // escena (una vez)
   useEffect(() => {
     const el = box.current;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -77,7 +83,7 @@ export default function MerchViewer({ item, height = 340, autoRotate = true }) {
     const loop = () => { raf = requestAnimationFrame(loop); controls.update(); renderer.render(scene, cam); };
     loop();
     ctx.current = { renderer, scene, cam, controls, root };
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); renderer.dispose(); el.removeChild(renderer.domElement); ctx.current = null; };
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); controls.dispose(); empty(root); renderer.dispose(); renderer.forceContextLoss(); el.removeChild(renderer.domElement); ctx.current = null; };
   }, []);
 
   useEffect(() => { if (ctx.current) ctx.current.controls.autoRotate = autoRotate; }, [autoRotate]);
@@ -94,7 +100,7 @@ export default function MerchViewer({ item, height = 340, autoRotate = true }) {
         const [logo, design] = await Promise.all([item.logoUrl ? loadTex(item.logoUrl) : null, item.designUrl ? loadTex(item.designUrl) : null]);
         if (!alive || !ctx.current) return;
         const { root, cam, controls } = ctx.current;
-        root.clear();
+        empty(root);
         const garment = src.clone(true);
         const meshes = [];
         garment.traverse((o) => {

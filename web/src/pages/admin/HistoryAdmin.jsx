@@ -3,13 +3,13 @@ import { supabase } from '../../lib/supabase';
 import { useBase } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
 import { fmtStamp } from '../../lib/format';
-import { Loading } from '../../components/ui';
+import { ErrorBox, Loading } from '../../components/ui';
 import { useSaver, Field } from './shared';
 
 function Options() {
   const st = useQuery('settings:opts', async () => supabase.from('settings').select('show_flags, chat_enabled').single().then(must));
   const s = useSaver();
-  if (!st.data) return <Loading rows={1} />;
+  if (!st.data) return st.error ? <ErrorBox error={st.error} /> : <Loading rows={1} />;
   const toggle = (k) => async (e) => { if (await s.run(() => supabase.from('settings').update({ [k]: e.target.checked }).eq('id', true))) st.reload(); };
   return (
     <section className="panel pad form">
@@ -36,12 +36,13 @@ function PastStats({ b }) {
   const [add, setAdd] = useState({ kind: 'd', id: '' });
   const s = useSaver();
   useEffect(() => { setVals({}); }, [season]);
-  if (!q.data) return <Loading rows={2} />;
-  const rowsD = [...new Set([...q.data.d.map((x) => x.driver_id), ...q.data.ents.map((x) => x.driver_id)])];
-  const rowsT = [...new Set([...q.data.t.map((x) => x.team_id), ...q.data.ents.map((x) => x.team_id)])];
+  if (!q.data) return q.error ? <ErrorBox error={q.error} /> : <Loading rows={2} />;
+  const added = (kind) => Object.keys(vals).filter((k) => k[0] === kind).map((k) => Number(k.slice(1))); // filas agregadas a mano, todavía sin guardar
+  const rowsD = [...new Set([...q.data.d.map((x) => x.driver_id), ...q.data.ents.map((x) => x.driver_id), ...added('d')])];
+  const rowsT = [...new Set([...q.data.t.map((x) => x.team_id), ...q.data.ents.map((x) => x.team_id), ...added('t')])];
   const cur = (kind, id) => vals[`${kind}${id}`] ?? (kind === 'd' ? q.data.d : q.data.t).find((x) => (kind === 'd' ? x.driver_id : x.team_id) === id)?.points ?? '';
   const save = async () => {
-    await s.run(async () => {
+    const ok = await s.run(async () => {
       for (const [k, v] of Object.entries(vals)) {
         if (v === '') continue;
         const kind = k[0], id = Number(k.slice(1));
@@ -52,9 +53,10 @@ function PastStats({ b }) {
         if (r.error) throw r.error;
       }
     }, 'Totales guardados. Cada cambio queda en el registro público.');
-    setVals({}); q.reload();
+    if (ok) setVals({}); // si algo falló, lo escrito queda en pantalla
+    q.reload();
   };
-  const addRow = () => { if (!add.id) return; setVals({ ...vals, [`${add.kind}${add.id}`]: 0 }); (add.kind === 'd' ? rowsD : rowsT).push(Number(add.id)); setAdd({ ...add, id: '' }); };
+  const addRow = () => { if (!add.id) return; const k = `${add.kind}${add.id}`; if (!(add.kind === 'd' ? rowsD : rowsT).includes(Number(add.id))) setVals({ ...vals, [k]: 0 }); setAdd({ ...add, id: '' }); };
   return (
     <section className="panel pad form">
       <h2 className="h3">Estadísticas de temporadas pasadas</h2>
@@ -140,7 +142,7 @@ function RoleChanges({ b }) {
   const q = useQuery('rolechanges', async () => supabase.from('role_changes').select('*').order('at', { ascending: false }).limit(40).then(must));
   const [f, setF] = useState({ driver_id: '', person_name: '', team_id: '', from_role: 'piloto', to_role: 'jefe', note: '' });
   const s = useSaver();
-  if (!q.data) return <Loading rows={2} />;
+  if (!q.data) return q.error ? <ErrorBox error={q.error} /> : <Loading rows={2} />;
   const save = async (e) => {
     e.preventDefault();
     const d = b.driver[f.driver_id];
@@ -171,7 +173,7 @@ function RoleChanges({ b }) {
 
 export default function HistoryAdmin() {
   const base = useBase();
-  if (!base.data) return <Loading />;
+  if (!base.data) return base.error ? <ErrorBox error={base.error} /> : <Loading />;
   const b = { ...base.data, reload: base.reload };
   return <div className="grid"><Options /><PastStats b={b} /><Names b={b} /><Merge b={b} /><RoleChanges b={b} /></div>;
 }

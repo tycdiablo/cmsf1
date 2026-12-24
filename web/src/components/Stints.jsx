@@ -1,7 +1,8 @@
 import { TYRE } from '../lib/sim';
 
 /** Neumáticos usados por cada piloto, vuelta por vuelta (una barra por piloto, un color por compuesto). */
-export default function Stints({ byDriver, order, info, total }) {
+export default function Stints({ byDriver, order, info, total: laps }) {
+  const total = Math.max(1, Number(laps) || 0);
   return (
     <div className="stints" role="img" aria-label="Neumáticos usados por cada piloto, vuelta por vuelta">
       {order.map((id) => {
@@ -9,7 +10,9 @@ export default function Stints({ byDriver, order, info, total }) {
         const stints = [];
         for (const r of rows) {
           const cur = stints[stints.length - 1];
-          if (cur && cur.tyre === r.tyre && r.tyre_age > 1) cur.to = r.lap; else stints.push({ tyre: r.tyre, from: r.lap, to: r.lap });
+          // Mismo juego: mismo compuesto y la goma envejeció lo que corresponde (un usado del mismo compuesto es otro stint)
+          const grew = cur ? (r.tyre_age ?? 0) - cur.age : 0;
+          if (cur && cur.tyre === r.tyre && grew > 0 && grew <= r.lap - cur.to) { cur.to = r.lap; cur.age = r.tyre_age; } else stints.push({ tyre: r.tyre, from: r.lap, to: r.lap, age: r.tyre_age ?? 0 });
         }
         return (
           <div key={id} className="stint-row">

@@ -18,9 +18,10 @@ export function useLiveWall(sim, enabled, { offset = 0, everyMs = 3000 } = {}) {
   useEffect(() => {
     if (!enabled || !sim?.id) return undefined;
     let alive = true;
+    hist.current = new Map(); setCars(null); // otra sesión: no se mezclan los datos
     const load = async () => {
-      const { data } = await supabase.rpc('live_wall', { p_sim: sim.id });
-      if (!alive) return;
+      const { data, error } = await supabase.rpc('live_wall', { p_sim: sim.id });
+      if (!alive || error) return; // si falla un pedido, queda lo último que se vio
       for (const c of data ?? []) {
         const h = hist.current.get(c.driver_id) ?? [];
         const ts = c.at_ms != null ? Number(c.at_ms) : c.sector_started_at != null ? Number(c.sector_started_at) : null;
@@ -40,7 +41,7 @@ export function useLiveWall(sim, enabled, { offset = 0, everyMs = 3000 } = {}) {
   // Reloj propio (4 veces por segundo) para que los números se muevan solos
   useEffect(() => {
     if (!enabled) return undefined;
-    const id = setInterval(() => setNow(Date.now()), 250);
+    const id = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 250);
     return () => clearInterval(id);
   }, [enabled]);
   const startMs = sim?.starts_at ? new Date(sim.starts_at).getTime() : 0;

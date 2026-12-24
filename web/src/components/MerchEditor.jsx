@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useQuery, must } from '../lib/useQuery';
 import { useBase } from '../lib/data';
@@ -28,13 +28,20 @@ export default function MerchEditor({ teamId }) {
   const [files, setFiles] = useState({ logo: null, design: null });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  // Una sola dirección temporal por archivo (antes se creaba otra con cada tecla y el modelo 3D se volvía a cargar)
+  const [urls, setUrls] = useState({});
+  useEffect(() => {
+    const u = { logo: files.logo ? URL.createObjectURL(files.logo) : null, design: files.design ? URL.createObjectURL(files.design) : null };
+    setUrls(u);
+    return () => { for (const x of Object.values(u)) if (x) URL.revokeObjectURL(x); };
+  }, [files]);
   const preview = useMemo(() => {
     if (!f) return null;
     const v = merchView(f, team);
-    if (files.logo) v.logoUrl = URL.createObjectURL(files.logo);
-    if (files.design) v.designUrl = URL.createObjectURL(files.design);
+    if (urls.logo) v.logoUrl = urls.logo;
+    if (urls.design) v.designUrl = urls.design;
     return v;
-  }, [f, files, team]);
+  }, [f, urls, team]);
 
   const start = (it) => { setMsg(null); setFiles({ logo: null, design: null }); setF(it ? { ...it, price: it.price ?? '', back_text: it.back_text ?? '', back_number: it.back_number ?? '' } : blank(team)); };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });

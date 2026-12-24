@@ -51,15 +51,16 @@ export default function BossPanel({ sim, info }) {
     setBusy(false);
     // Dos paradas seguidas: sólo si el jefe lo confirma
     if (error && kind === 'box' && /Acaba de parar/.test(error.message)) {
-      setMsg({ err: true, t: error.message });
-      if (confirm(`${info?.[driver]?.name ?? 'El piloto'} acaba de parar. ¿Seguro que querés que pare OTRA vez?`)) await send(driver, 'box', { ...value, again: true }, ok);
-      return;
+      // Se confirma en el muro, sin ventana emergente: la ventana frenaba la transmisión
+      setMsg({ err: true, t: error.message, again: { label: `Sí, que ${info?.[driver]?.name ?? 'el piloto'} pare otra vez`, go: () => send(driver, 'box', { ...value, again: true }, ok) } });
+      return false;
     }
     setMsg(error ? { err: true, t: error.message } : { t: ok });
     if (!error) window.dispatchEvent(new Event('cmsf1-boss-refresh'));
+    return !error;
   };
-  const f = (id) => form[id] ?? { tyre: race ? 'M' : 'S', kind: 'push', laps: '', set: 'new' };
-  const setF = (id, k, v) => setForm({ ...form, [id]: { ...f(id), [k]: v } });
+  const f = (id) => ({ tyre: race ? 'M' : 'S', kind: 'push', laps: '', set: 'new', ...form[id] });
+  const setF = (id, k, v) => setForm((x) => ({ ...x, [id]: { ...x[id], [k]: v } }));
 
   // Rebufo con criterio: si el que da está atrás en vuelta rápida no puede (perdería su vuelta);
   // en vuelta de salida se propone intercambiar posiciones; si están lejos, acercarse bajando el ritmo.
@@ -87,15 +88,17 @@ export default function BossPanel({ sim, info }) {
         Cada piloto va en automático hasta que elegís <b>Lo decido yo</b>. Las órdenes valen {when} y quedan registradas.
         {sim.session.startsWith('clasificacion') && <> En la qualy, con <b>Lo decido yo</b> tenés que mandarlo a pista en <b>cada tanda (Q1, Q2 y Q3)</b>: si no, se queda en boxes.</>}
       </p>
-      {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
+      {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}{msg.again && <> <button type="button" className="btn small" disabled={busy} onClick={msg.again.go}>{msg.again.label}</button> <button type="button" className="btn small ghost" onClick={() => setMsg(null)}>No</button></>}</div>}
       <div className="boss-cars">
         {cars.map((c) => {
           const name = info?.[c.driver_id]?.name ?? `#${c.driver_id}`;
           const now = wall.at(c.driver_id) ?? c;
           const wear = now.wear_pct ?? c.wear_pct ?? 0;
-          const fo = f(c.driver_id);
           // Juegos: n = nuevos que quedan, u = vueltas de cada usado, cap/took = cupo de nuevos de esta sesión
           const bag = c.sets?.n ? c.sets : c.sets ? { n: c.sets } : null;
+          // Si no elegiste el juego: nuevo, salvo que de ese compuesto sólo queden usados
+          const fo = { ...f(c.driver_id) };
+          if (form[c.driver_id]?.set == null && bag?.u && !(bag.n?.[fo.tyre] > 0) && bag.u[fo.tyre]?.length) fo.set = 'used';
           const capLeft = (k) => (bag?.cap?.[k] == null ? null : Math.max(0, bag.cap[k] - (bag.took?.[k] ?? 0)));
           const usedOf = (k) => bag?.u?.[k] ?? [];
           // En prácticas/qualy el juego puesto vuelve a la bolsa al salir otra vez: cuenta como disponible
@@ -256,7 +259,7 @@ export default function BossPanel({ sim, info }) {
             ]
           : [{ txt: 'Atacá cuando puedas', kind: null }, { txt: 'Cuidá gomas y frenos', kind: null }, { txt: 'Quedaste libre: empujá', kind: null }];
         const radioPreset = async (c, p) => {
-          if (p.kind) await send(c.driver_id, p.kind, p.value, `📻 «${p.txt}» aplicada para ${nm(c.driver_id)}.`);
+          if (p.kind && !(await send(c.driver_id, p.kind, p.value, `📻 «${p.txt}» aplicada para ${nm(c.driver_id)}.`))) return; // si la orden no entró, tampoco se manda la radio
           await send(c.driver_id, 'radio', { text: p.txt }, `📻 «${p.txt}» para ${nm(c.driver_id)}.`);
         };
         return (

@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { useBase } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
 import { fmtStamp, roleLabel } from '../../lib/format';
-import { Loading } from '../../components/ui';
+import { ErrorBox, Loading } from '../../components/ui';
 import { useSaver, Field } from './shared';
 
 export default function InvitesAdmin() {
@@ -12,7 +12,7 @@ export default function InvitesAdmin() {
   const s = useSaver();
   const [f, setF] = useState({ role: 'jefe', name: '', team: '', driver: '', note: '' });
   const [last, setLast] = useState(null);
-  if (!base.data || !list.data) return <Loading />;
+  if (!base.data || !list.data) return (base.error || list.error) ? <ErrorBox error={base.error || list.error} /> : <Loading />;
   const b = base.data;
 
   const create = async (e) => {

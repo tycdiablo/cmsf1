@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useBase } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
 import { fmtDateTime } from '../../lib/format';
-import { Loading } from '../../components/ui';
+import { ErrorBox, Loading } from '../../components/ui';
 import { useSaver, Field } from './shared';
 
 const STATUS = { programada: 'Lista, por empezar', en_vivo: 'En vivo', terminada: 'Terminada', anulada: 'Anulada' };
@@ -43,7 +43,7 @@ function SessionRow({ race, session, row, sim, onSaved, onSeal, onCancel, busy, 
       if (r.error) throw r.error;
       if (isRace(session)) {
         const u = await supabase.from('races').update(session === 'carrera' ? { starts_at: starts } : { sprint_at: starts }).eq('id', race.id);
-        if (u.error) throw u.error;
+        if (u.error) throw new Error(`El horario de la sesión se guardó, pero el del calendario no (${u.error.message}). Volvé a guardar.`);
       }
     }, `${LABEL[session]} guardada.`);
     if (ok) onSaved();
@@ -147,6 +147,8 @@ async function invoke(body) {
   return data;
 }
 
+const SIM_COLS = 'id, race_id, session, status, starts_at, ends_at, input_hash, created_by_name, cancel_reason, races!inner(name, season_id, seasons!inner(hidden))';
+
 export default function SimAdmin() {
   const base = useBase();
   const s = useSaver();
@@ -157,14 +159,16 @@ export default function SimAdmin() {
     const [races, sessions, sims] = await Promise.all([
       supabase.from('races').select('*').eq('season_id', base.data.current.id).order('round').then(must),
       supabase.from('race_sessions').select('*').then(must),
-      supabase.from('race_sims').select('id, race_id, session, status, starts_at, ends_at, input_hash, created_by_name, cancel_reason, races!inner(name, season_id, seasons!inner(hidden))')
-        .order('created_at', { ascending: false }).limit(30).then(must),
+      supabase.from('race_sims').select(SIM_COLS).order('created_at', { ascending: false }).limit(30).then(must),
     ]);
-    return { races, sims, sessions };
+    // Las de la temporada en juego van todas: con el tope de 30, una sesión ya armada podía quedar afuera y figurar como «sin armar»
+    const ids = races.filter((r) => r.status !== 'terminada').map((r) => r.id);
+    const mine = ids.length ? await supabase.from('race_sims').select(SIM_COLS).in('race_id', ids).neq('status', 'anulada').then(must) : [];
+    return { races, sims, sessions, all: [...sims, ...mine.filter((x) => !sims.some((y) => y.id === x.id))] };
   }, [base.data?.current?.id]);
-  if (!base.data || !q.data) return <Loading />;
+  if (!base.data || !q.data) return (base.error || q.error) ? <ErrorBox error={base.error || q.error} /> : <Loading />;
   const b = base.data;
-  const active = (raceId, session) => q.data.sims.find((x) => x.race_id === raceId && x.session === session && x.status !== 'anulada');
+  const active = (raceId, session) => q.data.all.find((x) => x.race_id === raceId && x.session === session && x.status !== 'anulada');
 
   const seal = async (race, session) => {
     const r = await s.run(() => invoke({ race_id: race.id, session }), `${LABEL[session]} armada.`);

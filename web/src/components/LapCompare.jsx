@@ -16,7 +16,7 @@ export default function LapCompare({ sec, prof, info, drivers, t }) {
   const toggle = (id) => setIds((x) => (x.includes(id) ? x.filter((y) => y !== id) : x.length >= 4 ? x : [...x, id]));
 
   const laps = useMemo(() => ids.map((id) => {
-    const rows = (sec?.byDriver.get(id) ?? []).filter((r) => r.micro && !r.deleted && r.total_ms <= t);
+    const rows = (sec?.byDriver.get(id) ?? []).filter((r) => r.micro?.length && r.lap_ms > 0 && !r.deleted && r.total_ms <= t);
     const best = rows.reduce((m, r) => (!m || r.lap_ms < m.lap_ms ? r : m), null);
     return best ? { id, lap: best } : null;
   }).filter(Boolean), [ids, sec, Math.floor(t / 5000)]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -29,11 +29,11 @@ export default function LapCompare({ sec, prof, info, drivers, t }) {
     const series = laps.map(({ id, lap }) => {
       const speed = base.map((v, i) => {
         const m = Math.floor(i / per);
-        const f = (prof.share[m] * lap.lap_ms) / lap.micro[m]; // > 1 si ese microsector fue más rápido de lo típico
+        const f = lap.micro[m] > 0 ? (prof.share[m] * lap.lap_ms) / lap.micro[m] : 1; // > 1 si ese microsector fue más rápido de lo típico
         return v * (fastest / lap.lap_ms) * f;
       });
       const cum = []; let acc = 0;
-      for (const m of lap.micro) { acc += m; cum.push(acc); }
+      for (const m of lap.micro) { acc += Number(m) || 0; cum.push(acc); }
       return { id, lap, speed, cum };
     });
     const ref = series[0];
