@@ -523,7 +523,7 @@ function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
   const S = state;
   const ev = (t, lap, kind, text, extra = {}) => { out.events.push({ seq: S.seq++, t: Math.max(0, Math.round(t)), lap, kind, text, ...extra }); };
   if (S.seq === 0 && horizon >= 0) {
-    ev(0, 1, 'start', `¡Luces apagadas y arranca el ${input.race.name}! ${ctx.cars[S.grid[0]].name} larga desde la pole.`);
+    ev(0, 1, 'start', `¡Luces apagadas y arranca el ${input.race.name}! ${ctx.cars[S.grid[0]]?.name ?? 'El primero'} larga desde la pole.`);
     // Análisis de largada: los tres más rápidos en reaccionar y el más lento (react_v1)
     const re = Object.values(S.cars).filter((c) => c.react != null).sort((a, b) => a.react - b.react);
     if (re.length) {
@@ -592,7 +592,10 @@ function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
       st.sectorPace = nw; st.pace = nw;
     } else if (S.flag.kind === 'verde' && input.physics?.ers) {
       const f = (e) => e === 'attack' ? -350 : e === 'recharge' ? 250 : 0;
-      const old = st.sectorErs ?? 'balanced', nw = decNow.ers ?? 'balanced';
+      const old = st.sectorErs ?? 'balanced', use = (e) => (e === 'attack' ? -6 : e === 'recharge' ? 5 : 0);
+      let nw = decNow.ers ?? 'balanced';
+      if (nw === 'attack' && (st.bat ?? 100) <= 0) nw = 'balanced'; // sin batería no hay ataque
+      if (st.bat !== undefined) st.bat = clamp(st.bat + (use(nw) - use(old)) * frac, 0, 100); // lo que queda del sector se gasta o se carga con el modo nuevo
       st.tEnd += Math.round((f(nw) - f(old)) * SECTOR_SPLIT[s] * frac);
       st.sectorErs = nw; st.ers = nw;
     }
@@ -1092,7 +1095,9 @@ function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
       if (input.features?.tyre_wear) st.wear = usedWearIn(input, st.tyre, st.age, st.id, L);
       if (input.features?.wear_v2) delete st.wearRate; // goma nueva: hasta completar una vuelta no hay ritmo de desgaste propio
       if (!st.used.includes(pit.to)) st.used.push(pit.to); st.pits += 1; st.rainCall = 0; st.stuck = 0;
-      if (st.plan[st.stint + 1]?.tyre === pit.to || DRY.includes(pit.to)) st.stint = Math.min(st.stint + 1, st.plan.length - 1);
+      // Un pinchazo lejos de la parada prevista no gasta la parada del plan: el plan sigue desde donde iba
+      if (st.limp && st.plan[st.stint + 1] && lap < st.plan[st.stint].until - 3) st.plan[st.stint] = { ...st.plan[st.stint], tyre: pit.to };
+      else if (st.plan[st.stint + 1]?.tyre === pit.to || DRY.includes(pit.to)) st.stint = Math.min(st.stint + 1, st.plan.length - 1);
       st.outLapRest = pit.rest;
       ev(t1, lap, 'pit', `🛞 ${cc.name} entra a boxes: ${TYRES[from].name} → ${TYRES[pit.to].name} (${(pit.stop / 1000).toFixed(1)} s)${pit.slow ? '. Parada lenta, pierde tiempo' : ''}${pit.manual ? '. Decisión del jefe de equipo' : pit.sc ? `. Aprovecha el ${pit.sc === 'SC' ? 'Safety Car' : 'Safety Car virtual'}` : ''}.`, { drivers: [st.id] });
       st.pitThisLap = null; if (st.limp) st.limp = false;
@@ -1169,6 +1174,7 @@ function advanceRace(state, input, seed, decisions, horizon, ctxSeed = seed) {
     ev(t, lap, 'red', `🟥 ¡Bandera roja${why}! La carrera se detiene. Se reanuda en aproximadamente ${Math.round(dur / 60000)} minutos detrás del Safety Car.`);
     for (const c of Object.values(S.cars)) {
       if (c.out || c.done) continue;
+      c.outLapRest = 0; // la salida de boxes ya la hizo durante la roja
       c.tStart += dur; if (c.tEnd !== null) c.tEnd += dur; c.lapStart += dur;
       // Cambio de neumáticos gratis: la orden de boxes del jefe, o la IA si la goma está gastada
       const dec = activeDecisions(decisions, c.id, t);
@@ -1711,11 +1717,14 @@ function advanceSession(S, input, seed, decisions, horizon) {
     const key = seg.name;
     const field = Object.values(S.cars).filter((c) => !c.elim);
     const ranked = field.map((c) => ({ c, t: c.segBest[key] ?? null })).sort((x, y) => (x.t ?? 9e9) - (y.t ?? 9e9) || x.c.id - y.c.id);
-    for (const c of Object.values(S.cars)) if (c.where === 'track') { c.where = 'garage'; c.tStart = null; c.tEnd = null; }
+    for (const c of Object.values(S.cars)) if (c.where === 'track') {
+      c.where = 'garage'; c.tStart = null; c.tEnd = null; c.boxAfterLap = false; c.boxedByBoss = false;
+      if (c.limp) { c.limp = false; c.tyre = null; c.age = 0; } // el juego pinchado se tira
+    }
     S.segDone.push(seg.name);
     if (seg.keep) {
       const gone = ranked.slice(seg.keep).map((x) => x.c);
-      for (const c of gone) c.elim = true;
+      for (const c of gone) { c.elim = true; c.elimAt = S.segIdx; }
       ev(seg.flag, 'session', gone.length ? `🏁 Termina la ${seg.name}. Eliminados: ${gone.map((c) => ctx.cars[c.id].name).join(', ')}.` : `🏁 Termina la ${seg.name}. Pasan todos.`, gone.map((c) => c.id));
       S.segIdx += 1;
       const nx = S.segs[S.segIdx];
@@ -1729,7 +1738,7 @@ function advanceSession(S, input, seed, decisions, horizon) {
       const order = [];
       for (let i = S.segs.length - 1; i >= 0; i--) {
         const k = S.segs[i].name;
-        const inSeg = Object.values(S.cars).filter((c) => !order.includes(c.id) && (i === S.segs.length - 1 ? !c.elim : true))
+        const inSeg = Object.values(S.cars).filter((c) => !order.includes(c.id) && !(c.elimAt < i)) // cada uno, en la tanda donde quedó afuera (antes los de la Q1 salían por id)
           .sort((a, b) => (a.segBest[k] ?? 9e9) - (b.segBest[k] ?? 9e9) || a.id - b.id);
         for (const c of inSeg) if (!order.includes(c.id)) order.push(c.id);
       }

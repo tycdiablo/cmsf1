@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionBestOrder, redFlagNow, pitParkFrac, liveTower } from '../lib/sim';
+import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionTower, redFlagNow, pitParkFrac, liveTower, replayPositions } from '../lib/sim';
 import { trackFor, trackPoint, pitLanePath } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
@@ -13,7 +13,7 @@ import { useMapView } from '../lib/mapview';
 import { isLight } from '../lib/format';
 import { Loading, ErrorBox, Name } from '../components/ui';
 import MapControls from '../components/MapControls';
-import { sessionClock, segments } from '../lib/sessionClock';
+import { sessionClock, segments, redPeriods, withReds } from '../lib/sessionClock';
 import DriverTelemetry from '../components/DriverTelemetry';
 import SectorPanel from '../components/SectorPanel';
 import { SESSION_LABEL, isRaceSession } from './SessionLive';
@@ -179,14 +179,14 @@ function DashboardInner({ sim, flags }) {
   }, [maxT]); // eslint-disable-line react-hooks/exhaustive-deps
   live.current = { offset: feed.offset, maxT, speed, playing, replay };
   useEffect(() => {
-    let raf, last = performance.now(), lastSet = 0;
+    let raf, lastSet = performance.now();
     const loop = (ts) => {
-      const L = live.current, dt = ts - last; last = ts;
-      if (ts - lastSet > 100) { // 10 por segundo: alcanza y no traba la página
+      const L = live.current, dt = ts - lastSet; // todo lo que pasó desde el último dibujo (sumar sólo un cuadro hacía la repetición 6 veces más lenta)
+      if (dt > 100) { // 10 por segundo: alcanza y no traba la página
         lastSet = ts;
         if (L.replay) {
           const liveT = finished ? L.maxT : Date.now() + L.offset - startMs - BROADCAST_DELAY_MS;
-          if (L.playing) rt.current = Math.min(Math.min(liveT, finished ? L.maxT : liveT), rt.current + dt * 1 * L.speed);
+          if (L.playing) rt.current = Math.min(Math.min(liveT, finished ? L.maxT : liveT), rt.current + Math.min(1000, dt) * L.speed);
           setT(rt.current);
         } else setT(Date.now() + L.offset - startMs - BROADCAST_DELAY_MS);
       }
@@ -195,6 +195,9 @@ function DashboardInner({ sim, flags }) {
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [finished, startMs]);
+
+  // Cuando termina, pasa a la repetición parada en el final (antes el reloj seguía corriendo sin sesión)
+  useEffect(() => { if (finished && !replay) { rt.current = Math.max(0, t); setReplay(true); setPlaying(true); setSpeed(1); } }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const b = base.data;
   const circuit = extra.data?.circuit;
@@ -279,7 +282,13 @@ function DashboardInner({ sim, flags }) {
   // ── Microsectores del piloto elegido (o del líder)
   const sec = useMemo(() => (prof ? sessionSectors(feed.laps, prof) : null), [feed.laps, prof]);
   // Cronometraje en vivo continuo (carrera): orden y diferencias se mueven todo el tiempo, igual que el mapa
-  const timing = useMemo(() => (isRace && positions && !replay && t >= 0 ? liveTower(positions, byDriver, t) : null), [isRace, positions, replay, byDriver, t]);
+  // En la repetición y al terminar se arma con las vueltas publicadas: mismo criterio, y en la meta manda el resultado
+  const slots = useMemo(() => [...gridIds, ...ids.filter((id) => !gridIds.includes(id))], [gridIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const timing = useMemo(() => (isRace && t >= 0 ? liveTower(positions && !replay ? positions : replayPositions(byDriver, t, slots), byDriver, t, slots) : null), [isRace, positions, replay, byDriver, t, slots]);
+  // Prácticas y clasificación: posiciones de la tanda (los eliminados quedan atrás, con el tiempo de su tanda)
+  const tSec = t < 0 ? -1 : Math.floor(t / 1000);
+  const sessTower = useMemo(() => (isRace || t < 0 ? null : sessionTower(feed.laps.values(), ids, t, withReds(segments(sim), redPeriods(feed.events, t)), feed.events)),
+    [isRace, feed.laps, feed.events, tSec]); // eslint-disable-line react-hooks/exhaustive-deps
   const order = useMemo(() => {
     if (isRace && timing?.size) return [...timing.entries()].sort((a, c) => a[1].pos - c[1].pos).map(([id]) => id);
     if (isRace) return [...cars].sort((a, c) => {
@@ -288,10 +297,8 @@ function DashboardInner({ sim, flags }) {
       if (a.t0 != null && c.t0 != null) return c.lap - a.lap || (c.s ?? 0) - (a.s ?? 0) || a.t0 - c.t0 || a.id - c.id;
       return c.laps - a.laps || a.id - c.id;
     }).map((c) => c.id);
-    // Mismo criterio que la tabla de la transmisión: mejor vuelta del segmento actual (Q1/Q2/Q3 o FP)
-    const seg = segments(sim).find((s) => t < s.flag)?.name;
-    return sessionBestOrder(feed.laps.values(), ids, t, seg);
-  }, [cars, feed.laps, isRace, timing, t < 0 ? -1 : Math.floor(t / 2000)]); // eslint-disable-line react-hooks/exhaustive-deps
+    return sessTower ? [...sessTower.keys()] : ids;
+  }, [cars, isRace, timing, sessTower]); // eslint-disable-line react-hooks/exhaustive-deps
   // Intervalo en vivo con el de adelante: se estima del sector en curso (inicio + fracción recorrida)
   // para que la distancia se mueva en tiempo real y no recién al cruzar la línea.
   const liveInt = useMemo(() => {
@@ -359,14 +366,6 @@ function DashboardInner({ sim, flags }) {
 
   // ── Para la cámara delantera (se lee cada cuadro, sin renderizar React)
   const carsRef = useRef([]);
-  // Prácticas y qualy: la torre del 3D va por mejor vuelta (diferencia con el 1° y con el de adelante)
-  const sessTower = useMemo(() => {
-    if (isRace || t < 0) return null;
-    const best = new Map();
-    for (const r of feed.laps.values()) if (r.total_ms <= t && r.lap_ms && !r.deleted && (best.get(r.driver_id) == null || r.lap_ms < best.get(r.driver_id))) best.set(r.driver_id, r.lap_ms);
-    const lead = best.get(order[0]);
-    return new Map(order.map((id, i) => { const bt = best.get(id), prev = i ? best.get(order[i - 1]) : null; return [id, { pos: i + 1, gapMs: bt != null && lead != null ? bt - lead : undefined, intMs: bt != null && prev != null ? bt - prev : i === 0 && bt != null ? 0 : undefined }]; }));
-  }, [isRace, order, feed.laps, t < 0 ? -1 : Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
   carsRef.current = (t < 0 ? [] : cars).map((c) => { const tm = timing?.get(c.id) ?? sessTower?.get(c.id); return { id: c.id, frac: c.frac, prog: Math.floor(c.laps ?? 0) + (c.frac ?? 0), kind: c.pit ? 'pit' : c.kind, pos: tm?.pos ?? c.pos,
     gapMs: tm?.gapMs, intMs: tm?.intMs, down: tm?.lapsDown ?? 0, downInt: tm?.lapsDownInt ?? 0, tyre: liveTyres?.[c.id] }; });
   // Torre completa: los que están en el garaje (prácticas/qualy) también figuran, marcados en boxes
@@ -484,7 +483,7 @@ function DashboardInner({ sim, flags }) {
             })()}
             {isRace && !replay && t < -(FORMATION_MS + BROADCAST_DELAY_MS) && <button type="button" className="btn small dark" onClick={previa.show}>🎬 Ver previa</button>}
             {!replay && t >= -(FORMATION_MS + BROADCAST_DELAY_MS) && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
-            <button type="button" className="btn small dark" onClick={() => { if (!replay) { rt.current = Math.max(0, t); } setReplay(!replay); setPlaying(true); }}>{replay ? (finished ? 'Repetición' : 'Volver al vivo') : 'Repetición'}</button>
+            <button type="button" className="btn small dark" onClick={() => { if (finished) { rt.current = 0; setT(0); setHl(null); } else { if (!replay) rt.current = Math.max(0, t); setReplay(!replay); } setPlaying(true); }}>{replay ? (finished ? 'Desde el principio' : 'Volver al vivo') : 'Repetición'}</button>
             {replay && (
               <>
                 <button type="button" className="btn small dark" onClick={() => setPlaying(!playing)}>{playing ? 'Pausa' : 'Seguir'}</button>
@@ -566,7 +565,7 @@ function DashboardInner({ sim, flags }) {
                 <h2 className="h4">Tabla de tiempos</h2>
                 <button type="button" className="btn small ghost" aria-pressed={fullTable} onClick={toggleFull}>{fullTable ? 'Tabla simple' : 'Ver todas las columnas'}</button>
               </div>
-              <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={pick} liveLaps={liveLaps} liveTyres={liveTyres} liveInt={liveInt} timing={timing} />
+              <TimingBoard order={order} info={info} laps={feed.laps} sec={sec} t={t} isRace={isRace} cars={cars} pitting={pitting} picked={picked} onPick={pick} liveLaps={liveLaps} liveTyres={liveTyres} liveInt={liveInt} timing={timing} sess={sessTower} />
             </section>
           </div>
 
@@ -590,7 +589,7 @@ function DashboardInner({ sim, flags }) {
               )}
               {sideTab === 'feed' && <DashFeed events={feed.events} t={t} lapAt={lapAt} mmss={mmss} highlight={myTeam} info={info} onReplay={(e) => { setHl(null); playAt(e); }} />}
               {sideTab === 'hl' && <Highlights events={feed.events} totalLaps={sim.input?.circuit?.laps} mmss={mmss} info={info} current={hl ? hl.list[hl.i]?.seq : null}
-                onPlay={(e) => { setHl(null); playAt(e); }} onPlayAll={(list) => { setHl({ list, i: 0 }); playAt(list[0]); }} onStop={() => setHl(null)} />}
+                onPlay={(e) => { setHl(null); playAt(e); }} onPlayAll={(list) => { if (!list.length) return; setHl({ list, i: 0 }); playAt(list[0]); }} onStop={() => setHl(null)} />}
               {sideTab === 'sum' && <RaceSummary events={feed.events} t={t} lapAt={lapAt} mmss={mmss} info={info} />}
               {sideTab === 'tyres' && (
                 <>
@@ -618,7 +617,8 @@ function DashboardInner({ sim, flags }) {
                     </div>
                     {tab === 'tele' && showTele && <DriverTelemetry prof={prof} driverId={picked} progress={selCar?.frac ?? 0} color={sel?.color} moving={!!selCar && !['dnf', 'fin', 'crash', 'stopped'].includes(selCar.kind)} />}
                     {tab === 'sect' && showSec && <SectorPanel driverId={picked} info={info} laps={feed.laps} circuit={circuit} t={t < 0 ? -1 : t} onClose={() => setTab('tele')} />}
-                    {tab === 'pov' && showPov && (
+                    {tab === 'pov' && showPov && mapMode === '3d' && <p className="muted">Ya tenés abierto el mapa 3D: elegí ahí la cámara Onboard, o pasá al Mapa 2D para ver la cámara acá.</p>}
+                    {tab === 'pov' && showPov && mapMode !== '3d' && (
                       <Suspense fallback={<Loading rows={5} />}>
                         <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t} lengthKm={circuit?.length_km} carsRef={carsRef} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={isRace ? sim.input?.circuit?.laps : undefined} lightsOutAt={!finished && !replay ? startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0) : null} info={info} followId={picked} onFollow={(id) => id && setPicked(id)} initialMode="onboard"
                           telemetry={(frac) => (showTele ? telemetryAt(prof, picked, frac) : null)} />

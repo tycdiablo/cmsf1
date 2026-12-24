@@ -55,7 +55,7 @@ export function StatusStrip({ events, weather, t, isRace, lap, total, clock, out
  * posición, piloto, estado, neumático (compuesto, vueltas y stints), vueltas, última y mejor vuelta,
  * diferencia y intervalo, sectores 1-2-3 con colores, paradas.
  */
-export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, pitting, picked, onPick, liveLaps, liveTyres, liveInt, timing }) {
+export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, pitting, picked, onPick, liveLaps, liveTyres, liveInt, timing, sess }) {
   const rows = useMemo(() => {
     if (t < 0) return [];
     // Mejor vuelta y mejores sectores de la sesión hasta t (no "del futuro")
@@ -88,18 +88,20 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
         if (!prev || prev.tyre !== r.tyre || (r.pits ?? 0) !== prev.pits) stints.push({ tyre: r.tyre, pits: r.pits ?? 0, laps: 1 });
         else prev.laps += 1;
       }
+      // Clasificación: el tiempo que vale es el de su tanda (Q1, Q2 o Q3)
+      const shownBest = sess ? sess.get(id)?.best ?? Infinity : best;
       if (i === 0) top = Number.isFinite(best) ? best : null;
       const car = cars.find((c) => c.id === id);
       const leadCar = cars.find((c) => c.id === order[0]), prevCar = i > 0 ? cars.find((c) => c.id === order[i - 1]) : null;
       const dnf = last?.status === 'dnf' || car?.kind === 'dnf';
       const status = dnf ? 'RET' : pitting.has(id) ? 'PIT' : STATUS[car?.kind] ?? (isRace ? '' : car ? '' : 'BOX');
       return {
-        id, pos: i + 1, last, best, lastSecs, stints, status, dnf, pbAll, sessSec,
+        id, pos: i + 1, last, best: shownBest, lastSecs, stints, status, dnf, pbAll, sessSec,
         lastCls: last?.lap_ms && !last.deleted ? (last.lap_ms <= sessBest ? 'purple' : last.lap_ms < prevBest ? 'green' : '') : last?.deleted ? 'deleted' : '',
-        bestCls: Number.isFinite(best) && best === sessBest ? 'purple' : '',
+        bestCls: Number.isFinite(shownBest) && shownBest === sessBest ? 'purple' : '',
         secCls: lastSecs ? lastSecs.map((v, k) => (last.deleted ? '' : sectorClass(v, sessSec[k], pbSec[k]) || 'yellow')) : [],
         // En vivo: diferencias de cronometraje por líneas (como en la F1); si no, las de la última vuelta
-        gap: isRace ? (dnf ? null : timing?.get(id)?.gapMs ?? last?.gap_ms ?? null) : Number.isFinite(best) && top != null ? best - top : null,
+        gap: isRace ? (dnf ? null : timing?.get(id)?.gapMs ?? last?.gap_ms ?? null) : sess ? sess.get(id)?.gapMs ?? null : Number.isFinite(best) && top != null ? best - top : null,
         int: isRace ? (dnf ? null : (timing?.get(id)?.intMs ?? liveInt?.[id] ?? last?.int_ms ?? null)) : null,
         // Doblados: vueltas de diferencia con el líder y con el auto de adelante (por lo que recorrió cada uno)
         downLead: isRace && !dnf && timing?.get(id) ? timing.get(id).lapsDown ?? 0 : isRace && !dnf && car && leadCar ? Math.max(0, Math.floor(leadCar.laps - car.laps)) : 0,
@@ -107,7 +109,7 @@ export default function TimingBoard({ order, info, laps, sec, t, isRace, cars, p
         count: valid.length,
       };
     });
-  }, [order, laps, sec, t < 0 ? -1 : Math.floor(t / 1000), isRace, cars, pitting, liveInt]);
+  }, [order, laps, sec, t < 0 ? -1 : Math.floor(t / 1000), isRace, cars, pitting, liveInt, timing, sess]);
 
   const moves = usePosChanges(rows.filter((r) => !r.dnf).map((r) => r.id));
   if (t < 0) return <p className="muted">La tabla arranca con la sesión.</p>;

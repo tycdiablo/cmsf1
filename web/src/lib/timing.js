@@ -80,7 +80,7 @@ export function timingTower(positions, byDriver, t) {
     if (at == null) { g = 0; at = 0; }
     list.push({ id: c.id, g, at, c });
   }
-  list.sort((a, b) => (a.out - b.out) || (b.g - a.g) || (a.at - b.at));
+  list.sort((a, b) => (Number(!!a.out) - Number(!!b.out)) || (b.g - a.g) || (a.at - b.at));
   const lead = list[0];
   const out = new Map();
   list.forEach((x, i) => {
@@ -101,13 +101,46 @@ export function timingTower(positions, byDriver, t) {
 
 
 /**
+ * Lo mismo que el estado en vivo, pero armado con las vueltas ya publicadas: para la repetición y para cuando la carrera terminó.
+ * El camino de cada auto son sus líneas de cronometraje (3 por vuelta); si faltan parciales, la vuelta entera.
+ */
+export function replayPositions(byDriver, t, grid) {
+  const cars = [];
+  for (const id of grid) {
+    const rows = byDriver.get(id) ?? [], tr = [];
+    let car = null, prev = 0, lap = 0;
+    for (const r of rows) {
+      if (r.total_ms == null) continue;
+      if (r.status === 'dnf') {
+        if (t >= r.total_ms) car = { id, w: 'out', lap: r.lap - 1, end: r.total_ms };
+        else tr.push([r.lap - 1, prev, 0], [r.lap - 0.5, r.total_ms, 0]);
+        break;
+      }
+      const start = r.lap_ms != null ? r.total_ms - r.lap_ms : prev;
+      if (!tr.length || tr.at(-1)[0] < r.lap - 1) tr.push([r.lap - 1, start, 0]);
+      if (Array.isArray(r.secs) && r.secs.length === 3 && r.secs.every((x) => Number.isFinite(Number(x)) && x != null)) {
+        const a = start + Number(r.secs[0]), b = a + Number(r.secs[1]);
+        if (b < r.total_ms) tr.push([r.lap - 2 / 3, a, 0], [r.lap - 1 / 3, b, 0]);
+      }
+      tr.push([r.lap, r.total_ms, 0]);
+      prev = r.total_ms;
+      if (t >= r.total_ms) { lap = r.lap; if (r.status === 'fin') car = { id, w: 'fin', lap: r.lap, tr }; }
+      if (r.status === 'fin') break;
+    }
+    cars.push(car ?? { id, w: 'track', lap, tr });
+  }
+  return { kind: 'race', cars };
+}
+
+/**
  * Cronometraje CONTINUO (lo que muestra la transmisión): en cada instante, dónde está cada auto dentro de su sector
  * (el motor sabe cuándo empezó y cuándo termina el sector en curso) y, para la diferencia, cuánto antes pasó el líder
  * (o el de adelante) por ESE MISMO punto de la pista. Así orden y diferencias se mueven todo el tiempo, igual que el mapa.
  * Devuelve Map(id → { pos, p (vueltas recorridas), gapMs, intMs, lapsDown, lapsDownInt, out, fin }) o null.
  */
-export function liveTower(positions, byDriver, t) {
+export function liveTower(positions, byDriver, t, grid = null) {
   if (!positions?.cars?.length) return null;
+  const slot = new Map((grid ?? []).map((id, i) => [id, i])); // empates (antes de moverse): mandan los lugares de la grilla
   const tt = freezeT(positions, t);
   // Hora en que el auto pasó (o va a pasar, si el motor ya lo sabe) por la línea g = inicio del sector g%3 de la vuelta g/3+1
   const lineAt = (c, g) => {
@@ -129,10 +162,10 @@ export function liveTower(positions, byDriver, t) {
   };
   const list = [];
   for (const c of positions.cars) {
-    if (c.w === 'out') { list.push({ id: c.id, out: true, p: -1, c }); continue; }
+    if (c.w === 'out') { list.push({ id: c.id, out: true, p: c.lap ?? 0, at: -(c.end ?? 0), c }); continue; }
     if (c.w === 'fin') {
       const row = (byDriver.get(c.id) ?? []).find((r) => r.lap === c.lap);
-      if (row && row.total_ms <= tt) { list.push({ id: c.id, fin: true, p: c.lap ?? 0, at: row.total_ms, c }); continue; }
+      if (row && row.total_ms <= tt) { list.push({ id: c.id, fin: true, p: c.lap ?? 0, at: row.total_ms, pen: row.pen_ms ?? 0, c }); continue; }
     }
     if (c.tr?.length) { // camino exacto
       const p = trailAt(c.tr, tt)?.p ?? c.tr[0][0], g3 = Math.floor(p * 3 + 1e-6);
@@ -148,7 +181,9 @@ export function liveTower(positions, byDriver, t) {
     const f = b != null && b > a ? Math.max(0, Math.min(0.999, (tt - a) / (b - a))) : 0;
     list.push({ id: c.id, p: (g + f) / 3, g, f, c });
   }
-  list.sort((x, y) => (x.out - y.out) || (y.p - x.p) || ((x.at ?? 0) - (y.at ?? 0)));
+  // Con todos en la meta manda el resultado: tiempo más las sanciones que no cumplió en boxes
+  if (list.every((x) => x.out || x.fin)) for (const x of list) if (x.fin) x.at += x.pen;
+  list.sort((x, y) => (Number(!!x.out) - Number(!!y.out)) || (y.p - x.p) || ((x.at ?? 0) - (y.at ?? 0)) || ((slot.get(x.id) ?? 99) - (slot.get(y.id) ?? 99)));
   const lead = list[0];
   const timeAt = (ref, g, f) => {
     const exact = trailTime(ref.c.tr, (g + f) / 3);

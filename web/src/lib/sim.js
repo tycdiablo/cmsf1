@@ -73,6 +73,38 @@ export function sessionBestOrder(laps, ids, t, segment) {
   return [...ids].sort((a, b) => (best.get(a) ?? Infinity) - (best.get(b) ?? Infinity) || (count.get(b) ?? 0) - (count.get(a) ?? 0) || a - b);
 }
 
+/**
+ * Posiciones de una práctica o clasificación en el instante t. En la clasificación manda la tanda: primero los que siguen (por su
+ * mejor vuelta de la tanda en curso; sin tiempo, en el orden en que pasaron) y después los eliminados, cada uno con el tiempo de la
+ * tanda en la que quedó afuera. `segs` son las tandas ya corridas por las banderas rojas. Map(id → { pos, best, gapMs, intMs, seg, out }).
+ */
+export function sessionTower(laps, ids, t, segs, events = []) {
+  const all = [...laps].filter((r) => r.total_ms <= t), quali = segs.length > 0 && segs[0].name !== 'FP';
+  const bests = (seg) => { const m = new Map(); for (const r of all) if ((!seg || r.segment === seg) && r.lap_ms && !r.deleted && r.lap_ms < (m.get(r.driver_id) ?? Infinity)) m.set(r.driver_id, r.lap_ms); return m; };
+  const rows = [];
+  let active = quali ? [...ids] : sessionBestOrder(all, ids, t), cur = quali ? null : bests();
+  if (quali) {
+// Un corte por tanda, en orden: el primer aviso de «Eliminados» es el de la Q1 y el segundo el de la Q2
+    const cuts = events.filter((e) => e.kind === 'session' && e.t <= t && /Eliminados/.test(e.text ?? '')).sort((a, b) => a.t - b.t).map((e) => new Set(e.drivers ?? []));
+    for (const [i, g] of segs.entries()) {
+      if (i && t < g.start && !all.some((r) => r.segment === g.name)) break; // en la pausa sigue a la vista el resultado de la tanda anterior
+      const m = bests(g.name), was = new Map(active.map((id, k) => [id, k]));
+      active = i ? [...active].sort((a, b) => (m.get(a) ?? Infinity) - (m.get(b) ?? Infinity) || was.get(a) - was.get(b)) : sessionBestOrder(all, active, t, g.name);
+      cur = m;
+      if (g.keep && t >= g.flag) {
+        const cut = active.filter((id) => cuts[i]?.has(id)), out = cut.length ? cut : active.slice(g.keep);
+        rows.unshift(...out.map((id) => ({ id, best: m.get(id) ?? null, seg: g.name, out: true })));
+        active = active.filter((id) => !out.includes(id));
+      }
+    }
+  }
+  rows.unshift(...active.map((id) => ({ id, best: cur?.get(id) ?? null })));
+  return new Map(rows.map((x, i) => {
+    const lead = rows[0].best, prev = rows[i - 1], same = prev && prev.seg === x.seg;
+    return [x.id, { ...x, pos: i + 1, gapMs: x.best != null && lead != null && !x.out ? x.best - lead : undefined, intMs: i === 0 && x.best != null ? 0 : same && x.best != null && prev.best != null ? x.best - prev.best : undefined }];
+  }));
+}
+
 /** Va pidiendo al servidor lo que ya se puede ver. Devuelve vueltas, eventos, clima y el desfase de reloj. */
 export function useFeed(sim) {
   const [feed, setFeed] = useState({ laps: new Map(), events: [], weather: [], offset: 0, loaded: false });
@@ -283,7 +315,7 @@ export function useLivePositions(sim, active) {
 
 const SPLIT = [0.33, 0.35, 0.32];
 const LAP_MUL = { out: 1.25, in: 1.2, cool: 1.14 };
-export { freezeT, timingTower, liveTower } from './timing';
+export { freezeT, timingTower, liveTower, replayPositions } from './timing';
 import { freezeT, trailAt, keepTrails } from './timing';
 
 /**

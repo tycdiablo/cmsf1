@@ -401,7 +401,7 @@ function RaceLive() {
       const lapsDownInt = !prev ? 0 : finished && prev.status === 'fin' ? Math.max(0, (prev.last?.lap ?? 0) - (s.last?.lap ?? 0)) : Math.floor(prev.progress - s.progress);
       return { ...s, pos: i + 1, total, pen: s.row?.pen_ms ?? 0, gapMs, intMs, lapsDown, lapsDownInt };
     });
-    const timing = phase === 'live' ? liveTower(livePos, byDriver, simT) : null;
+    const timing = phase === 'live' ? liveTower(livePos, byDriver, simT, gridIds) : null;
     if (!timing || !timing.size) return rows;
     // Orden y diferencias de cronometraje continuo (dónde está cada auto en este instante y cuánto antes pasó el otro por
     // ese mismo punto); si a alguno le falta un dato, se queda con el cálculo de antes

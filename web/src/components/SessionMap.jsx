@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace, sessionBestOrder, liveSplits } from '../lib/sim';
+import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace, sessionTower, liveSplits } from '../lib/sim';
+import { redPeriods, withReds, segments } from '../lib/sessionClock';
 import RainOverlay from './RainOverlay';
 import { trackFor, trackPoint } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
@@ -121,17 +122,11 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
   const cars3d = useRef([]);
   // Torre y tarjeta de sectores del 3D: orden por mejor vuelta (como la tabla), diferencia con el 1° y con el de adelante
   const tower = useMemo(() => {
-    const best = new Map(), tyre = new Map(), all = [...laps.values()].filter((r) => r.total_ms <= t);
-    for (const r of all) {
-      if (r.lap_ms && !r.deleted && (best.get(r.driver_id) == null || r.lap_ms < best.get(r.driver_id))) best.set(r.driver_id, r.lap_ms);
-      if (r.tyre) tyre.set(r.driver_id, r.tyre);
-    }
-    const order = sessionBestOrder(all, sim.input.drivers.map((d) => d.id), t);
-    const lead = best.get(order[0]);
-    return new Map(order.map((id, i) => {
-      const b = best.get(id), prev = i ? best.get(order[i - 1]) : null;
-      return [id, { pos: i + 1, gapMs: b != null && lead != null ? b - lead : undefined, intMs: b != null && prev != null ? b - prev : i === 0 && b != null ? 0 : undefined, tyre: tyre.get(id) }];
-    }));
+    const tyre = new Map(), all = [...laps.values()].filter((r) => r.total_ms <= t);
+    for (const r of all) if (r.tyre) tyre.set(r.driver_id, r.tyre);
+    const ev = events ?? [];
+    const pos = sessionTower(all, sim.input.drivers.map((d) => d.id), t, withReds(segments(sim), redPeriods(ev, t)), ev);
+    return new Map([...pos].map(([id, x]) => [id, { pos: x.pos, gapMs: x.gapMs, intMs: x.intMs, tyre: tyre.get(id) }]));
   }, [laps, sim.id, Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
   // En el 3D va por la calle de boxes sólo al final de la vuelta de entrada y al principio de la de salida (antes iba
   // toda la vuelta de entrada corrido 16 m de la pista, metido entre paredes y edificios: parecía que desaparecía)

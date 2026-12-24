@@ -228,7 +228,7 @@ export const PLANS = {
 
 function planStrategy(rng, c, ctx) {
   const L = ctx.laps;
-  if (ctx.sprint) return { stints: [{ tyre: 'M', until: L }] };
+  if (ctx.sprint && !ctx.custom?.[c.id]?.stops?.length && !PLANS[ctx.chosen?.[c.id]]) return { stints: [{ tyre: 'M', until: L }] };
   // Estrategia elegida por el jefe de equipo (si no eligió, la calcula el equipo de ingenieros)
   const custom = ctx.custom?.[c.id];
   if (custom?.stops?.length) {
@@ -462,7 +462,7 @@ export function simulatePractice(input, seedHex) {
   const w0 = (input.weather?.rain_prob ?? 0) > 60 && rng.chance(input.weather.rain_prob / 100) ? 0.4 + rng.u() * 0.4 : 0;
   const laps = [], events = [];
   const ev = (t, kind, text, drivers = []) => events.push({ t: Math.max(0, Math.round(t)), lap: 0, kind, text, drivers });
-  ev(0, 'session', `🟢 Arranca la ${input.race.session === 'practica1' ? 'Práctica 1' : input.race.session === 'practica2' ? 'Práctica 2' : 'Práctica 3'}. Pista abierta.`);
+  ev(0, 'session', `🟢 Arranca la ${`Práctica ${/^practica(\d)$/.exec(input.race.session ?? '')?.[1] ?? 3}`}. Pista abierta.`);
   const res = new Map(cars.map((c) => [c.id, { driver_id: c.id, team_id: c.team_id, best: null, laps: 0 }]));
   const stints = [];
   for (const c of cars) {
@@ -561,7 +561,7 @@ function simulateRace(input, seedHex) {
   let grid = quali.order;
   // Penalizaciones de grilla (por pasarse del límite de unidad de potencia): cada auto del equipo retrocede N lugares
   for (const pen of input.grid_penalties ?? []) {
-    for (const c of cars.filter((x) => x.team_id === pen.team_id)) {
+    for (const c of cars.filter((x) => x.team_id === pen.team_id && (pen.driver_id == null || pen.driver_id === x.id))) {
       const i = grid.indexOf(c.id);
       if (i < 0) continue;
       grid = [...grid.slice(0, i), ...grid.slice(i + 1)];

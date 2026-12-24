@@ -2,7 +2,7 @@
 import { makeRng } from './live.js';
 import { initState, advance, runAll, toOutput, makeRnd, pathOf, radar, ENGINE_VERSION } from './rt.js';
 
-import { liveTower, keepTrails, trailAt } from '../lib/timing.js';
+import { liveTower, keepTrails, trailAt, replayPositions } from '../lib/timing.js';
 
 const fail = (m) => { console.error('✗ ' + m); process.exit(1); };
 const ok = (m) => console.log('✓ ' + m);
@@ -102,4 +102,23 @@ for (const [i, cfg] of [{}, { rain: 95 }, { kind: 'lento' }, { kind: 'velocidad'
   }
   if (jump > 0.02) fail(`salto de ${(jump * 100).toFixed(1)} % de vuelta en un cuarto de segundo`); if (bad) fail(`${bad} diferencias absurdas`);
   ok(`transmisión continua: ${checked} cuadros sin saltos (máximo ${(jump * 100).toFixed(2)} % de vuelta por cuadro)`);
+}
+{ // Clasificación: cada eliminado queda en el orden de su tiempo en la tanda donde quedó afuera, y la torre de la página da lo mismo
+  for (let k = 0; k < 4; k++) {
+    const q = runAll(makeInput({ session: 'clasificacion', extra: { grid: undefined } }), rnd(70 + k)).quali, t = (r) => r ?? 9e9;
+    const tail = [['q1', q.slice(15)], ['q2', q.slice(10, 15)], ['q3', q.slice(0, 10)]];
+    for (const [key, rows] of tail) for (let i = 1; i < rows.length; i++) if (t(rows[i][key]) < t(rows[i - 1][key])) fail(`clasificación desordenada en la ${key}: ${rows.map((r) => r[key]).join(' ')}`);
+  }
+  ok('clasificación: los eliminados de la Q1 y la Q2 quedan ordenados por su tiempo');
+}
+{ // Torre de la repetición: en la meta da el resultado oficial, al empezar da la grilla y las diferencias siempre crecen
+  const input = makeInput({ laps: 15, rain: 40 }), o = runAll(input, rnd(81)), by = new Map();
+  for (const r of o.laps) { if (!by.has(r.driver_id)) by.set(r.driver_id, []); by.get(r.driver_id).push(r); }
+  for (const a of by.values()) a.sort((x, y) => x.lap - y.lap);
+  const at = (t) => [...liveTower(replayPositions(by, t, input.grid), by, t, input.grid)].sort((a, b) => a[1].pos - b[1].pos);
+  const got = at(9e9).map((x) => x[0]).join(), want = o.results.map((r) => r.driver_id).join();
+  if (got !== want) fail(`torre final ${got} ≠ resultado ${want}`);
+  if (at(0).map((x) => x[0]).join() !== input.grid.join()) fail('al empezar no es la grilla');
+  for (let t = 1000; t < 15 * 100000; t += 1700) { let g = -1; for (const [, v] of at(t)) { if (v.out || v.lapsDown || v.gapMs == null) continue; if (v.gapMs < g - 60) fail(`diferencias desordenadas en ${t}`); g = Math.max(g, v.gapMs); } }
+  ok('repetición: orden de la grilla al empezar, resultado oficial al final y diferencias ordenadas');
 }

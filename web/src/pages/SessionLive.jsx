@@ -97,7 +97,7 @@ export default function SessionLive({ sim }) {
 
   const shown = feed.events.filter((e) => phase === 'post' || e.t <= t);
   const laps = useMemo(() => [...feed.laps.values()].filter((r) => phase === 'post' || r.total_ms <= t), [feed.laps, t, phase]);
-  const eliminated = new Set(shown.filter((e) => e.kind === 'session' && e.drivers?.length).flatMap((e) => e.drivers));
+  const eliminated = new Set(shown.filter((e) => e.kind === 'session' && /Eliminados/.test(e.text ?? '') && e.drivers?.length).flatMap((e) => e.drivers));
   const crashed = new Set(shown.filter((e) => e.kind === 'red' || e.kind === 'crash' || e.kind === 'dnf').flatMap((e) => e.drivers ?? []));
 
   // Tabla de la tanda actual

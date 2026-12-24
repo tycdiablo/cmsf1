@@ -884,7 +884,7 @@ function advanceSession(S, input, R, decisions, horizon) {
     S.segDone.push(seg.name);
     if (seg.keep) {
       const field = Object.values(S.cars).filter((c) => !c.elim).sort(order(seg.name)), gone = field.slice(seg.keep);
-      for (const c of gone) c.elim = true;
+      for (const c of gone) { c.elim = true; c.elimAt = S.segIdx; } // en qué tanda quedó afuera: ahí se lo clasifica
       ev(seg.flag, 'session', gone.length ? `🏁 Termina la ${seg.name}. Eliminados: ${gone.map((c) => nm(c.id)).join(', ')}.` : `🏁 Termina la ${seg.name}. Pasan todos.`, gone.map((c) => c.id));
       S.segIdx += 1;
       const nx = S.segs[S.segIdx], dry = !bestTyreFor(S.wx.wet);
@@ -896,7 +896,7 @@ function advanceSession(S, input, R, decisions, horizon) {
     const all = Object.values(S.cars);
     if (quali) {
       const list = [];
-      for (let i = S.segs.length - 1; i >= 0; i--) for (const c of all.filter((x) => !list.includes(x.id) && (i === S.segs.length - 1 ? !x.elim : true)).sort(order(S.segs[i].name))) list.push(c.id);
+      for (let i = S.segs.length - 1; i >= 0; i--) for (const c of all.filter((x) => !list.includes(x.id) && !(x.elimAt < i)).sort(order(S.segs[i].name))) list.push(c.id);
       const q = (c, n) => c.segBest['Q' + n] ?? null;
       S.quali = list.map((id, i) => { const c = S.cars[id]; return { pos: i + 1, driver_id: id, q1: q(c, 1), q2: q(c, 2), q3: q(c, 3), best: q(c, 3) ?? q(c, 2) ?? q(c, 1), laps: c.laps }; });
       const pole = S.quali[0];
