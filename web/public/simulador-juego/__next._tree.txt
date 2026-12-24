@@ -7,4 +7,4 @@
 :HL["/simulador-juego/_next/static/css/358c8669b981f4f1.css","style"]
 :HL["/simulador-juego/_next/static/css/db63a420ac5283f2.css","style"]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"BqLDzDBmTlmo01HvcUu4u","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"NpYuSJiq-bijvaiFMyBlQ","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

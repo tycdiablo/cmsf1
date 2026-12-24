@@ -76,17 +76,21 @@ for f in glob.glob(f'{R}/src/i18n/messages/*/*.json'):
 
 sub('src/i18n/messages/es/settings.json', ('"TC y ABS totales, línea de carrera, ayuda de dirección"', '"TC y ABS totales, control de estabilidad, línea de carrera, ayuda de dirección"'))
 
+# ── Mods también en la página: el original sólo los muestra en localhost. El paquete es sólo datos y queda en el navegador de cada uno (Cache Storage); no se sube nada
+sub('src/lib/mods/mod-manifest.ts', ('/^(localhost|127\\.0\\.0\\.1|\\[::1\\]|::1)$/i.test(hostname);', '/^(localhost|127\\.0\\.0\\.1|\\[::1\\]|::1|cms-f1\\.netlify\\.app)$/i.test(hostname);'))
+sub('public/sw.js', ('/^(localhost|127\\.0\\.0\\.1|\\[::1\\])$/i.test(self.location.hostname);', '/^(localhost|127\\.0\\.0\\.1|\\[::1\\]|cms-f1\\.netlify\\.app)$/i.test(self.location.hostname);'))
+
 # ── Control de estabilidad (sólo con las ayudas al máximo y sólo para el jugador)
 shutil.copy(f'{HERE}/codigo/estabilidad.ts', f'{R}/src/lib/sim/estabilidad.ts')
 sub('src/lib/sim/f12026-car/F12026CarSim.ts',
     ("import { SteeringAssist, type SteeringAssistCarState } from '../steering-assist';", "import { SteeringAssist, type SteeringAssistCarState } from '../steering-assist';\nimport { ControlEstabilidad } from '../estabilidad';"),
-    ("return { ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer: want, drs: false };", "return this.conEstabilidad({ ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer: want, drs: false }, true, h);"),
-    ("    return { ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer, drs: false };\n  }\n", '''    return this.conEstabilidad({ ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer, drs: false }, false, h);
+    ("return { ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer: want, drs: false };", "return this.conEstabilidad({ ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer: want, drs: false }, h);"),
+    ("    return { ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer, drs: false };\n  }\n", '''    return this.conEstabilidad({ ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer, drs: false }, h);
   }
 
   /** CM'S F1: control de estabilidad, sólo con las ayudas al máximo y sólo para el jugador (estabilidad.ts) */
   private readonly estabilidad = new ControlEstabilidad();
-  private conEstabilidad<T extends { steer: number; ignitionCut: number; brake: number; brakeWheelScale: readonly [number, number, number, number] }>(cmd: T, volante: boolean, h: number): T {
+  private conEstabilidad<T extends { ignitionCut: number; brake: number; brakeWheelScale: readonly [number, number, number, number] }>(cmd: T, h: number): T {
     if (this.assistPreset !== 'assisted') return cmd;
     const W = this.vehicle.wheels;
     const pico = (i: number) => Math.max(0.05, W[i].peakSlipAngleRad || 0.12);
@@ -99,7 +103,6 @@ sub('src/lib/sim/f12026-car/F12026CarSim.ts',
         deriva: [W[0].slipAngleRad, W[1].slipAngleRad, W[2].slipAngleRad, W[3].slipAngleRad],
         pico: [pico(0), pico(1), pico(2), pico(3)],
       },
-      volante,
       h
     );
   }

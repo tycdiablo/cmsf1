@@ -48,7 +48,7 @@ const MODS = "librecorsa-mods-v1";
  * Mods are taken only by a copy of the game on this computer, the offline launcher or a clone's dev server
  * (src/lib/mods/mod-manifest.ts `modsAvailableOn`): on the web this worker leaves /mods/ alone
  */
-const MODS_HERE = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(self.location.hostname);
+const MODS_HERE = /^(localhost|127\.0\.0\.1|\[::1\]|cms-f1\.netlify\.app)$/i.test(self.location.hostname);
 /** The shell: one cache per build (`librecorsa-shell-<build>`), the previous build's deleted once the next is whole */
 const SHELL_PREFIX = "librecorsa-shell-";
 /** What the build lists for the shell (scripts/site/build-offline-manifest.mjs) */
