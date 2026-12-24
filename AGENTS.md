@@ -364,7 +364,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Privacidad entre equipos** (mig 141, aplicada):
   `race_sims.input` ya no publica autos, estrategias, planes, desgaste ni órdenes, tampoco al terminar (quedan en `private.race_sim_secrets.hidden`), y se eliminó Verificar. Un dato nuevo por equipo en
   la entrada del motor va en `SECRET` de `simulate-race`. Setup ideal con clave al azar en `private.app_secrets`. Chat de equipo: archivos en el bucket privado `chat-equipo` (`equipo:<ruta>` en
-  `media_url`). Gemini compartido en `supabase/functions/_shared/gemini.ts` (con tope de tiempo total).
+  `media_url`). Gemini compartido en `supabase/functions/_shared/gemini.ts` (con tope de tiempo total; orden hydrogen → flash → flash-lite → helium; `ai-assist` con `kind: 'models'` lista los modelos de la clave y con `probe` los prueba).
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

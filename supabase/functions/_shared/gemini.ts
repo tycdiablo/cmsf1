@@ -1,6 +1,7 @@
 // Gemini con respaldo, compartido por generate-news, press-room y ai-assist.
 // Orden: GEMINI_MODEL (si está) → los de esta lista → GEMINI_FALLBACK_MODELS (secret opcional, separados por coma).
-const MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+// Probados el 24/12: hydrogen 3 s, flash-lite 1 s, flash a veces saturado; helium existe pero no contestó en 35 s, por eso va último.
+const MODELS = ['gemini-4-hydrogen', 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-helium'];
 const RETRY = new Set([404, 408, 429, 500, 502, 503, 504]);
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
