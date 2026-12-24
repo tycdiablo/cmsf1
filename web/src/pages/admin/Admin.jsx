@@ -24,6 +24,7 @@ import Contracts from '../../components/Contracts';
 import RepairsAdmin from './RepairsAdmin';
 import Market from '../Market';
 import ExpedientesAdmin from './ExpedientesAdmin';
+import PlacasAdmin from './PlacasAdmin';
 import OrgAccounts from './OrgAccounts';
 import RatingProposals from './RatingProposals';
 
@@ -42,6 +43,7 @@ export default function Admin() {
   const tabs = [
     ['ajustes', 'Ajustes de puntos', toReview],
     ['noticias', 'Noticias'],
+    ['placas', 'Placas'],
     ['pilotos', 'Pilotos'],
     ['equipos', 'Equipos'],
     ['simulacion', 'Simulación'],
@@ -75,6 +77,7 @@ export default function Admin() {
           <Route index element={<Navigate to="ajustes" replace />} />
           <Route path="ajustes" element={<Adjustments onChange={pending.reload} />} />
           <Route path="noticias" element={<NewsAdmin />} />
+          <Route path="placas" element={<PlacasAdmin />} />
           <Route path="pilotos" element={<DriversAdmin />} />
           <Route path="equipos" element={<TeamsAdmin />} />
           <Route path="simulacion" element={<SimAdmin />} />

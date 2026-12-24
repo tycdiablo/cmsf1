@@ -29,6 +29,10 @@ import TimingBoard, { StatusStrip } from '../components/TimingBoard';
 import { useRainOutlook } from '../components/RainRadar';
 import DashFeed, { RaceSummary } from '../components/DashFeed';
 import Highlights from '../components/Highlights';
+import RainOverlay from '../components/RainOverlay';
+import RainAlert from '../components/RainAlert';
+import { Lights, PreviaHost, usePrevia } from '../components/PreRace';
+import { FORMATION_MS, startGrid, formationCars } from '../lib/prerace';
 import PoleGhost from '../components/PoleGhost';
 import Stints from '../components/Stints';
 
@@ -201,9 +205,12 @@ function DashboardInner({ sim, flags }) {
     const season = b.season[sim.races.season_id];
     return Object.fromEntries(sim.input.drivers.map((d) => {
       const team = teamIn(b.team[d.team_id], season?.number);
-      return [d.id, { ...d, helmet3d: b.driver[d.id]?.helmet_3d_url, photo: b.driver[d.id]?.photo_url ?? null, team, color: team?.color_primary ?? '#888', slug: team?.slug, code: code(d.name) }];
+      return [d.id, { ...d, helmet3d: b.driver[d.id]?.helmet_3d_url, photo: b.driver[d.id]?.photo_url ?? null, team, color: team?.color_primary ?? '#888', num: d.number ?? code(d.name).slice(0, 2), slug: team?.slug, code: code(d.name) }];
     }));
   }, [b, sim.id]);
+
+  const gridIds = useMemo(() => (isRace && Array.isArray(sim.input.grid) && sim.input.grid.length ? startGrid(sim.input) : []), [sim.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const previa = usePrevia({ simId: sim.id, toStart: -(t + BROADCAST_DELAY_MS), ready: isRace && !replay && !finished && !!b && !!circuit && gridIds.length > 0 && t !== -1 });
 
   // ── Dónde está cada auto
   const byDriver = useMemo(() => lapsByDriver(feed.laps), [feed.laps]);
@@ -223,7 +230,12 @@ function DashboardInner({ sim, flags }) {
     return m;
   }, [feed.events, Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
   const cars = useMemo(() => {
-    if (t < 0) return [];
+    if (t < 0) {
+      // Antes de largar: la grilla formada, la vuelta de formación y otra vez a su cajón
+      if (!isRace || replay || !gridIds.length) return [];
+      return formationCars(gridIds, t + BROADCAST_DELAY_MS, circuit?.length_km, (sim.input.pit_start ?? []).map((x) => x.driver_id))
+        .map((c, i) => ({ id: c.id, frac: c.progress, laps: -i * 1e-4, kind: 'run', lap: 0, pos: c.pos, side: c.side }));
+    }
     if (positions && !replay) {
       const list = positions.cars.map((c) => {
         if (c.w === 'out' || c.w === 'fin') return isRace ? { id: c.id, frac: 0, laps: c.lap, kind: c.w === 'out' ? 'dnf' : 'fin', lap: c.lap } : null;
@@ -243,7 +255,7 @@ function DashboardInner({ sim, flags }) {
       const at = locate(buildSchedule(byDriver.get(id) ?? [], baseMs, id), t);
       return at ? { id, frac: ((at.progress % 1) + 1) % 1, laps: at.progress, kind: at.kind } : null;
     }).filter(Boolean);
-  }, [byDriver, t, isRace, positions, replay, lastSecs, pitOut, feed.events]);
+  }, [byDriver, t, isRace, positions, replay, lastSecs, pitOut, feed.events, gridIds, circuit]);
 
   // Vuelta en curso de cada auto (sectores en tiempo real en la tabla)
   // Pilotos del equipo del jefe (para el setup desde el dashboard)
@@ -258,7 +270,7 @@ function DashboardInner({ sim, flags }) {
   const vb = track.viewBox.split(/[\s,]+/).map(Number);
   const scale = Math.max(vb[2], vb[3]) / 1000;
   const dots = len ? cars.filter((c) => c.kind !== 'dnf').map((c) => {
-    const p = trackPoint(pathRef.current, len, c.frac, c.pit ? 22 * scale : 0);
+    const p = trackPoint(pathRef.current, len, c.frac, c.pit ? 22 * scale : (c.side ?? 0) * 5 * scale);
     return { ...c, x: p.x, y: p.y };
   }) : [];
   const view = useMapView(track.viewBox, dots, !!flags.map_zoom?.enabled);
@@ -355,7 +367,7 @@ function DashboardInner({ sim, flags }) {
     const lead = best.get(order[0]);
     return new Map(order.map((id, i) => { const bt = best.get(id), prev = i ? best.get(order[i - 1]) : null; return [id, { pos: i + 1, gapMs: bt != null && lead != null ? bt - lead : undefined, intMs: bt != null && prev != null ? bt - prev : i === 0 && bt != null ? 0 : undefined }]; }));
   }, [isRace, order, feed.laps, t < 0 ? -1 : Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
-  carsRef.current = cars.map((c) => { const tm = timing?.get(c.id) ?? sessTower?.get(c.id); return { id: c.id, frac: c.frac, prog: Math.floor(c.laps ?? 0) + (c.frac ?? 0), kind: c.pit ? 'pit' : c.kind, pos: tm?.pos ?? c.pos,
+  carsRef.current = (t < 0 ? [] : cars).map((c) => { const tm = timing?.get(c.id) ?? sessTower?.get(c.id); return { id: c.id, frac: c.frac, prog: Math.floor(c.laps ?? 0) + (c.frac ?? 0), kind: c.pit ? 'pit' : c.kind, pos: tm?.pos ?? c.pos,
     gapMs: tm?.gapMs, intMs: tm?.intMs, down: tm?.lapsDown ?? 0, downInt: tm?.lapsDownInt ?? 0, tyre: liveTyres?.[c.id] }; });
   // Torre completa: los que están en el garaje (prácticas/qualy) también figuran, marcados en boxes
   if (!isRace) for (const id of order) if (!carsRef.current.some((c) => c.id === id)) { const tm = sessTower?.get(id); carsRef.current.push({ id, kind: 'garage', pos: tm?.pos, gapMs: tm?.gapMs, intMs: tm?.intMs, tyre: liveTyres?.[id] }); }
@@ -385,10 +397,15 @@ function DashboardInner({ sim, flags }) {
   const lapStarts = () => { const m = new Map(); for (const r of feed.laps.values()) if (r.total_ms && r.lap_ms && (!m.has(r.lap) || r.total_ms < m.get(r.lap))) m.set(r.lap, r.total_ms); return [0, ...[...m.values()].sort((x, y) => x - y)]; };
   const pick = (id) => { const next = picked === id ? null : id; setPicked(next); if (next != null) setSide('driver'); };
 
+  // Lluvia de este momento (también en la repetición): en carrera va por vuelta, como la tarjeta del clima
+  const wxLap = cars.length && t >= 0 ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 1;
+  const rainNow = (isRace ? feed.weather.filter((w) => w.lap <= wxLap).at(-1) ?? feed.weather[0] : feed.weather.filter((w) => (w.t ?? 0) <= t).at(-1))?.rain ?? 0;
+
   const layout = opts.layout || 'clasico';
   const sideHidden = layout === 'solo';
   return (
     <div className={'live dash' + (opts.theme ? ' dash-themed' : '') + ((opts.ink === 'dark' || (opts.ink === 'custom' && opts.inkCustom && !isLight(opts.inkCustom))) ? ' dash-ink-dark' : '')} style={dashTheme}>
+      <PreviaHost previa={previa} sim={sim} circuit={circuit} grid={gridIds} info={info} />
       <header className="live-head dash-head">
         <div className="wrap">
           <div>
@@ -455,17 +472,18 @@ function DashboardInner({ sim, flags }) {
         {/* Arriba, siempre a la vista: estado de pista, vuelta, clima y el reloj */}
         <div className="dash-top">
           <StatusStrip events={feed.events} weather={feed.weather} t={t} isRace={isRace} total={sim.input.circuit.laps}
-            lap={cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} outlook={replay ? null : outlook} />
+            lap={t >= 0 && cars.length ? Math.floor(Math.max(...cars.map((c) => c.laps))) + 1 : 0} clock={t < 0 ? '—' : mmss(t)} outlook={replay ? null : outlook} />
           <div className="dash-clock">
             <Link className="btn small dark" to={`/telemetria/${sim.id}`}>📈 Telemetría</Link>
             {(() => {
-              if (t < 0) return <b className="mono">Por largar</b>;
+              if (t < 0) return <b className="mono">{isRace && !replay && t !== -1 ? `Larga en ${mmss(-t + 999)}` : 'Por largar'}</b>;
               if (isRace) return <b className="mono">{mmss(t)}</b>;
               // Prácticas y clasificación: lo que falta, con el reloj detenido durante la bandera roja
               const c = sessionClock(sim, feed.events, t);
               return <b className="mono" title={c.red ? 'Bandera roja: el reloj está detenido' : 'Lo que falta de la tanda'}>{c.red ? '🟥 ' : ''}{c.cur && c.cur.name !== 'FP' ? `${c.cur.name} · ` : ''}{mmss(c.remaining)}</b>;
             })()}
-            {!replay && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
+            {isRace && !replay && t < -(FORMATION_MS + BROADCAST_DELAY_MS) && <button type="button" className="btn small dark" onClick={previa.show}>🎬 Ver previa</button>}
+            {!replay && t >= -(FORMATION_MS + BROADCAST_DELAY_MS) && <span className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</span>}
             <button type="button" className="btn small dark" onClick={() => { if (!replay) { rt.current = Math.max(0, t); } setReplay(!replay); setPlaying(true); }}>{replay ? (finished ? 'Repetición' : 'Volver al vivo') : 'Repetición'}</button>
             {replay && (
               <>
@@ -495,6 +513,8 @@ function DashboardInner({ sim, flags }) {
               <button role="tab" aria-selected={mapMode === '2d'} className={mapMode === '2d' ? 'on' : ''} onClick={() => setMapMode('2d')}>Mapa 2D</button>
               <button role="tab" aria-selected={mapMode === '3d'} className={mapMode === '3d' ? 'on' : ''} onClick={() => setMapMode('3d')}>Mapa 3D</button>
             </div>
+            {isRace && !replay && !finished && mapMode === '2d' && t !== -1 && t >= -(FORMATION_MS + BROADCAST_DELAY_MS) && t < 2500 && <Lights t={t + BROADCAST_DELAY_MS} />}
+            {!replay && t >= 0 && <RainAlert weather={feed.weather} t={t} />}
             {finished && !isRace && <PoleGhost laps={feed.laps} info={info} track={track} circuit={circuit} baseMs={baseMs} />}
             {mapMode === '3d' && (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
@@ -503,6 +523,7 @@ function DashboardInner({ sim, flags }) {
               </Suspense>
             )}
             <div className={'track-map dash-map' + (replay && speed >= 16 ? ' fast' : '')} style={mapMode === '3d' ? { display: 'none' } : undefined}>
+              <RainOverlay rain={rainNow} />
               <svg ref={view.svgRef} {...view.handlers} viewBox={view.viewBox} role="img" aria-label={`Mapa de ${circuit?.name ?? 'la pista'} con la posición de cada auto`}>
                 <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
                 <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />

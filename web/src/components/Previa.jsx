@@ -4,9 +4,11 @@ import { trackFor } from '../lib/track';
 import { previaCtx, unlockPreviaAudio } from '../lib/previaAudio';
 
 /*
-  Previa de la carrera, como en la tele: intro → cartel del GP con el relator → el circuito → la grilla de largada.
+  Previa de la carrera, como en la tele: intro → cartel del GP con el relator → el circuito → la grilla de largada → los
+  datos para seguirla (cuánto dura cada goma, boxes, DRS, clima). Después viene la vuelta de formación.
   Los audios viven en /previa/<voz>/ (ver public/previa/<voz>/manifest.json y entregas/previa/guion.md):
     apertura/bienvenida.mp3 · gp/<slug>-titulo.mp3 · gp/<slug>-intro.mp3 · grilla/presentacion(-sprint).mp3
+    datos/<slug>.mp3 (o datos/presentacion.mp3)
     grilla/posicion-NN.mp3 (o posicion-ultimo) · pilotos/<id>(-titulo).mp3 · equipos/<id>.mp3
   Si falta un audio, la pantalla se queda un rato y sigue: la previa funciona aunque el relator no haya grabado todo.
 */
@@ -37,7 +39,44 @@ function useManifest() {
   return voices;
 }
 
-export default function Previa({ onClose: close, raceName, round, session, circuit, grid, info, auto = false, from = 'intro' }) {
+const TYRES = [['S', 'Blando', '#e10600'], ['M', 'Medio', '#ffd12e'], ['H', 'Duro', '#f4f4f7'], ['I', 'Intermedio', '#22a84a'], ['W', 'Lluvia', '#2f7fe0']];
+/** Datos para seguir la carrera: cuántas vueltas aguanta cada goma (Panel → Circuitos), boxes, DRS y clima. */
+function RaceData({ tech, circuit, weather, title }) {
+  const laps = Number(tech?.laps) || 0;
+  const life = (k) => { const v = Number(tech?.tyre_life?.[k]); return v > 0 && laps ? Math.max(1, Math.round((v > 5 ? v / 100 : v) * laps)) : null; };
+  const drs = Array.isArray(tech?.drs_zones) ? tech.drs_zones.length : Number(tech?.drs_zones ?? (Array.isArray(circuit?.drs_zones) ? circuit.drs_zones.length : 0)) || 0;
+  const n1 = (x) => String(Math.round(Number(x) * 10) / 10).replace('.', ',');
+  const facts = [
+    laps ? [laps, 'vueltas'] : null,
+    tech?.pit_loss_ms ? [`${Math.round(tech.pit_loss_ms / 1000)} s`, 'se pierden al parar en boxes'] : null,
+    drs ? [drs, drs === 1 ? 'zona de DRS' : 'zonas de DRS'] : null,
+    weather?.rain_prob != null ? [`${Math.round(weather.rain_prob)} %`, 'probabilidad de lluvia'] : null,
+    weather?.air_c != null ? [`${n1(weather.air_c)}°`, 'en el aire'] : null,
+    weather?.track_c != null ? [`${n1(weather.track_c)}°`, 'en la pista'] : null,
+  ].filter(Boolean);
+  return (
+    <div className="previa-data">
+      <div className="previa-gp-text"><h2>Neumáticos</h2><p className="previa-circuit">{title} · cuánto dura cada goma</p></div>
+      <ul className="previa-tyres">
+        {TYRES.map(([k, name, color], i) => {
+          const n = life(k);
+          return (
+            <li key={k} style={{ '--c': color, animationDelay: `${0.25 + i * 0.35}s` }}>
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <circle cx="50" cy="50" r="48" fill="#17171f" /><circle cx="50" cy="50" r="37" fill="none" stroke={color} strokeWidth="6" strokeDasharray="88 28.2" transform="rotate(-38 50 50)" />
+                <circle cx="50" cy="50" r="27" fill="#0a0a0f" stroke="#33333f" strokeWidth="2" /><text x="50" y="61" textAnchor="middle" fontSize="32" fontWeight="900" fill={color}>{k}</text>
+              </svg>
+              <div><strong>{name}</strong>{n ? <span><b>{n}</b> vueltas</span> : <span>—</span>}{n ? <i><em style={{ width: `${Math.min(100, (n / laps) * 100)}%` }} /></i> : null}</div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="previa-facts">{facts.map(([v, l]) => <div key={l}><b>{v}</b><span>{l}</span></div>)}</div>
+    </div>
+  );
+}
+
+export default function Previa({ onClose: close, raceName, round, session, circuit, tech, weather, grid, info, toFormation = null, auto = false, from = 'intro' }) {
   const voices = useManifest();
   const [voiceId, setVoiceId] = useState(() => { try { return localStorage.getItem('cmsf1-previa-voz') || ''; } catch { return ''; } });
   const voice = voices?.find((v) => v.id === voiceId) ?? voices?.[0] ?? null;
@@ -86,7 +125,7 @@ export default function Previa({ onClose: close, raceName, round, session, circu
   const url = (p) => `${BASE}/${voice.id}/${p}`;
   useEffect(() => {
     if (!voice) return;
-    const list = ['apertura/bienvenida.mp3', `gp/${slug}-titulo.mp3`, `gp/${slug}-intro.mp3`, 'grilla/presentacion.mp3', 'grilla/presentacion-sprint.mp3', 'grilla/posicion-ultimo.mp3'];
+    const list = ['apertura/bienvenida.mp3', `gp/${slug}-titulo.mp3`, `gp/${slug}-intro.mp3`, `datos/${slug}.mp3`, 'datos/presentacion.mp3', 'grilla/presentacion.mp3', 'grilla/presentacion-sprint.mp3', 'grilla/posicion-ultimo.mp3'];
     grid.forEach((id, i) => list.push(`grilla/posicion-${String(i + 1).padStart(2, '0')}.mp3`, `pilotos/${id}-titulo.mp3`, `pilotos/${id}.mp3`));
     list.filter((p) => voice.files.has(p)).forEach((p) => load(url(p)));
     load(`${BASE}/musica.mp3`);
@@ -152,6 +191,12 @@ export default function Previa({ onClose: close, raceName, round, session, circu
           await sleep(300, sig);
         }
         await sleep(1200, sig);
+        if (!sig.aborted) setStage('datos');
+      } else if (stage === 'datos') {
+        const t0 = Date.now();
+        await sleep(500, sig);
+        await play([has(`datos/${slug}.mp3`) ? `datos/${slug}.mp3` : 'datos/presentacion.mp3'], sig, 100);
+        await sleep(Math.max(1500, 18000 - (Date.now() - t0)), sig); // que dé tiempo a leer
         if (!sig.aborted) setStage('fin');
       }
     })();
@@ -184,13 +229,6 @@ export default function Previa({ onClose: close, raceName, round, session, circu
     v.play().catch(() => { if (video.current !== v || v.ended) return; v.muted = true; setMute(true); v.play().catch(() => {}); });
   }, []);
   const soundOn = () => { unlockPreviaAudio(); if (video.current) { video.current.muted = false; video.current.play().catch(() => {}); } setMute(false); };
-  // Si se abrió sola, al terminar se cierra sola y queda la vuelta de formación
-  useEffect(() => {
-    if (!auto || stage !== 'fin') return undefined;
-    const t = setTimeout(() => closeRef.current(), 2500);
-    return () => clearTimeout(t);
-  }, [auto, stage]);
-
   const stopAll = () => {
     ctrl.current?.abort(); stopVoice();
     const m = musicSrc.current; musicSrc.current = null;
@@ -201,7 +239,7 @@ export default function Previa({ onClose: close, raceName, round, session, circu
   const next = () => {
     unlockPreviaAudio();
     ctrl.current?.abort(); stopVoice();
-    setStage((s) => (s === 'intro' ? 'titulo' : s === 'titulo' ? 'circuito' : s === 'circuito' ? 'grilla' : 'fin'));
+    setStage((s) => (s === 'intro' ? 'titulo' : s === 'titulo' ? 'circuito' : s === 'circuito' ? 'grilla' : s === 'grilla' ? 'datos' : 'fin'));
     setSkipKey((k) => k + 1);
   };
   const onClose = () => { fadeMusic(0, 350); stopAll(); close(); };
@@ -220,7 +258,7 @@ export default function Previa({ onClose: close, raceName, round, session, circu
   return (
     <div className="previa" role="dialog" aria-label="Previa de la carrera" onPointerDown={unlockPreviaAudio}>
       <div className="previa-bar">
-        <span className="previa-step">{{ intro: 'Intro', titulo: 'Gran Premio', circuito: 'El circuito', grilla: 'Grilla de largada', fin: 'Previa' }[stage]}</span>
+        <span className="previa-step">{{ intro: 'Intro', titulo: 'Gran Premio', circuito: 'El circuito', grilla: 'Grilla de largada', datos: 'Datos de la carrera', fin: 'Previa' }[stage]}</span>
         {voices?.length > 1 && (
           <select value={voice?.id ?? ''} onChange={(e) => pickVoice(e.target.value)} aria-label="Relator">
             {voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
@@ -285,11 +323,13 @@ export default function Previa({ onClose: close, raceName, round, session, circu
         </div>
       )}
 
+      {stage === 'datos' && <RaceData tech={tech ?? circuit} circuit={circuit} weather={weather} title={title} />}
+
       {stage === 'fin' && (
         <div className="previa-gp fin">
           <div className="previa-gp-text">
             <h1>{title}</h1>
-            <p className="previa-circuit">Todo listo para la largada</p>
+            <p className="previa-circuit">{toFormation > 0 && toFormation < 600000 ? <>La vuelta de formación arranca en <b>{Math.floor(Math.ceil(toFormation / 1000) / 60)}:{String(Math.ceil(toFormation / 1000) % 60).padStart(2, '0')}</b></> : 'Todo listo para la largada'}</p>
             <div className="btn-row" style={{ justifyContent: 'center' }}>
               <button type="button" className="btn" onClick={() => { setShown(-1); setStage('titulo'); setSkipKey((k) => k + 1); }}>Ver de nuevo</button>
               <button type="button" className="btn ghost" onClick={onClose}>Ir a la transmisión</button>

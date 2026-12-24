@@ -28,8 +28,8 @@ import { REPLAYABLE } from '../components/DashFeed';
 import { WeatherStrip, BestSectors, GapGraph, CompareCars, shareMapPng, lastLapGif } from '../components/Map2DExtras';
 import BossPanel from '../components/BossPanel';
 import PilotRadio from '../components/PilotRadio';
-const Previa = lazy(() => import('../components/Previa'));
-import { unlockPreviaAudio } from '../lib/previaAudio';
+import { Lights, PreviaHost, usePrevia } from '../components/PreRace';
+import { FORMATION_MS, startGrid, formationCars } from '../lib/prerace';
 import { poll } from '../lib/poll';
 const Map3D = lazy(() => import('../components/Map3D'));
 
@@ -61,24 +61,6 @@ function useFollow() {
   return [follow, toggle];
 }
 
-// ───────────────── Semáforo de largada: se prende una luz por segundo y se apagan todas juntas
-function Lights({ t }) {
-  // Las luces se prenden en los últimos 6 segundos antes de la largada (una por segundo) y se apagan juntas
-  const lit = t - (BROADCAST_DELAY_MS - 6000);
-  const on = t < 0 || lit < 0 ? 0 : t >= BROADCAST_DELAY_MS ? 0 : Math.min(5, Math.floor(lit / 1000) + 1);
-  const out = t >= BROADCAST_DELAY_MS;
-  return (
-    <div className="lights" role="img" aria-label={out ? 'Luces apagadas: largada' : `${on} de 5 luces encendidas`}>
-      <div className="lights-row">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <div key={i} className="light-col"><span className={i < on ? 'on' : ''} /><span className={i < on ? 'on' : ''} /></div>
-        ))}
-      </div>
-      <p>{out ? '¡Luces apagadas y largan!' : on ? 'Atentos…' : 'Vuelta de formación'}</p>
-    </div>
-  );
-}
-
 // ───────────────── Mapa 2D
 // Opciones del mapa 2D (se guardan en el navegador). Por defecto: todo prendido menos el viento y el color de goma.
 const MAP2D_OPTS = [
@@ -101,23 +83,6 @@ function useMap2dPrefs() {
   return [p, set];
 }
 const TYRE_RING = { S: '#ef4444', M: '#facc15', H: '#f8fafc', I: '#22c55e', W: '#38bdf8' };
-
-/** Mismo orden que arma el motor (live.js → initRace) */
-function startGrid(input) {
-  let g = [...input.grid];
-  const teamOf = Object.fromEntries((input.drivers ?? []).map((d) => [d.id, d.team_id]));
-  const ids = Object.keys(teamOf).map(Number).sort((a, b) => a - b);
-  g = g.filter((id) => teamOf[id] != null);
-  for (const id of ids) if (!g.includes(id)) g.push(id);
-  for (const pen of input.grid_penalties ?? []) {
-    for (const id of ids.filter((x) => teamOf[x] === pen.team_id && (pen.driver_id == null || pen.driver_id === x))) {
-      const i = g.indexOf(id);
-      g.splice(i, 1); g.splice(Math.min(g.length, i + pen.places), 0, id);
-    }
-  }
-  const pits = (input.pit_start ?? []).map((x) => x.driver_id);
-  return [...g.filter((id) => !pits.includes(id)), ...g.filter((id) => pits.includes(id))];
-}
 
 function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, prefs, setPref, gridIds = [], myTeam = null, tyreLife = null, totalLaps = 0, lapMs = 90000, pitLossMs = 21000, svgRef, byDriver }) {
   const pathRef = useRef(null);
@@ -163,7 +128,8 @@ function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, p
   const dots = len ? cars.filter((c) => c.status !== 'dnf' || alerts.mech.has(c.id)).filter((c) => !prefs.pitwall || !myTeam || info[c.id]?.team_id === myTeam).map((c) => {
     let prog = c.progress % 1, off = c.pit ? 22 * scale : 0;
     // Antes de la largada: formados en la grilla (8 m entre cada uno, en zigzag)
-    if (preStart && gridPos[c.id] != null) { prog = 1 - ((gridPos[c.id] + 1) * 8) / lengthM; off = (gridPos[c.id] % 2 ? -5 : 5) * scale; }
+    if (c.form) { if (!c.pit) off = c.side * 5 * scale; }
+    else if (preStart && gridPos[c.id] != null) { prog = 1 - ((gridPos[c.id] + 1) * 8) / lengthM; off = (gridPos[c.id] % 2 ? -5 : 5) * scale; }
     // En boxes, cerca de su box: queda parado en el box del equipo
     if (prefs.boxes && c.pit) { const bx = boxAt(info[c.id]?.team_id); const dd = Math.abs(((prog - bx + 1.5) % 1) - 0.5); if (dd < 0.012) prog = bx; }
     const p = trackPoint(pathRef.current, len, prog, off);
@@ -345,15 +311,6 @@ function PositionsChart({ byDriver, info, total, n }) {
   );
 }
 
-// ───────────────── Previa automática
-const FORMATION_MS = 60000; // último minuto antes de la largada: vuelta de formación
-// [abre desde, mínimo que tiene que faltar para la vuelta de formación (ms), pantalla por la que empieza]: entera dura ~2 min 30
-const PREVIA_FROM = [[170000, 145000, 'intro'], [0, 98000, 'titulo'], [0, 80000, 'circuito'], [0, 55000, 'grilla']];
-function useAutoPrevia() {
-  const [on, setOn] = useState(() => { try { return localStorage.getItem('cmsf1-previa-auto') !== '0'; } catch { return true; } });
-  return [on, (v) => { setOn(v); try { localStorage.setItem('cmsf1-previa-auto', v ? '1' : '0'); } catch { /* sin storage */ } }];
-}
-
 // ───────────────── Página
 function RaceLive() {
   const [params] = useSearchParams();
@@ -412,20 +369,9 @@ function RaceLive() {
   const [gifBusy, setGifBusy] = useState(false);
   // Grilla real de largada: la de la clasificación con las sanciones y los que salen desde la calle de boxes (igual que el motor)
   const gridIds = useMemo(() => (Array.isArray(sim?.input?.grid) && sim.input.grid.length ? startGrid(sim.input) : extra.data?.quali?.length ? extra.data.quali.map((q) => q.driver_id) : sim?.input.drivers.map((d) => d.id) ?? []), [extra.data, sim?.id]);
-  const [previaOpen, setPreviaOpen] = useState(false); // false · { auto, from }
-  // La previa se abre sola antes de la vuelta de formación (el último minuto). El que entra tarde la agarra por donde va.
-  const [autoPrevia, setAutoPrevia] = useAutoPrevia();
-  const autoDone = useRef(null);
-  const toFormation = startMs - FORMATION_MS - now;
-  useEffect(() => {
-    if (!sim || phase !== 'pre' || !b || !extra.data || !autoPrevia || autoDone.current === sim.id || toFormation > PREVIA_FROM[0][0]) return;
-    autoDone.current = sim.id;
-    const from = PREVIA_FROM.find(([, min]) => toFormation >= min)?.[2];
-    if (previaOpen || !from) return;
-    unlockPreviaAudio();
-    setPreviaOpen({ auto: true, from });
-  }, [sim?.id, phase, !!b, !!extra.data, autoPrevia, toFormation <= PREVIA_FROM[0][0]]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (previaOpen?.auto && startMs - now < 20000) setPreviaOpen(false); }, [previaOpen, startMs - now < 20000]); // eslint-disable-line react-hooks/exhaustive-deps
+  const previa = usePrevia({ simId: sim?.id, toStart: startMs - now, ready: phase === 'pre' && !!b && !!extra.data });
+  // Vuelta de formación: el último minuto antes de la hora de largada, ya con el mapa y la torre
+  const forming = phase === 'pre' && startMs - now < FORMATION_MS;
   const total = sim?.laps_total ?? 0;
 
   const highlight = useMemo(() => new Set([...follow, ...(me?.team_id ? [me.team_id] : [])]), [follow, me?.team_id]);
@@ -580,31 +526,25 @@ function RaceLive() {
           {phase === 'post' && <span className="tag">Terminada</span>}
           {phase === 'post' && <Link className="btn small" to={`/dashboard/${sim.id}?tab=destacados`}>🎬 Momentos destacados</Link>}
           {phase === 'anulada' && <span className="tag red">Anulada</span>}
-          {phase !== 'anulada' && <button type="button" className="btn small" onClick={() => { unlockPreviaAudio(); setPreviaOpen({ from: 'intro' }); }}>🎬 Ver previa</button>}
+          {phase !== 'anulada' && !forming && <button type="button" className="btn small" onClick={previa.show}>🎬 Ver previa</button>}
           {phase !== 'anulada' && <DashLink simId={sim.id} small />}
         </div>
       </header>
 
-      {previaOpen && (
-        <Suspense fallback={null}>
-          <Previa auto={!!previaOpen.auto} from={previaOpen.from} onClose={() => setPreviaOpen(false)} raceName={sim.races?.name ?? sim.input?.race?.name ?? ''} round={sim.races?.round} session={sim.session}
-            circuit={extra.data?.circuit ?? sim.input?.circuit} grid={gridIds} info={info} />
-        </Suspense>
-      )}
+      <PreviaHost previa={previa} sim={sim} circuit={extra.data?.circuit} grid={gridIds} info={info} />
 
       {phase === 'anulada' && (
         <div className="wrap section"><div className="msg err">Esta simulación se anuló antes de largar. Motivo: {sim.cancel_reason}. La semilla quedó publicada en <Link to={`/verificar?sim=${sim.id}`}>Verificar</Link>.</div></div>
       )}
 
-      {phase === 'pre' && (
+      {phase === 'pre' && !forming && (
         <div className="wrap section">
           <div className="grid side">
             <div>
               <p className="kicker">Largada en</p>
               <Countdown to={sim.starts_at} />
-              {startMs - now < FORMATION_MS && <Lights t={-1} />}
               <label className="check" style={{ marginTop: 14, display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input type="checkbox" checked={autoPrevia} onChange={(e) => setAutoPrevia(e.target.checked)} />
+                <input type="checkbox" checked={previa.auto} onChange={(e) => previa.setAuto(e.target.checked)} />
                 Abrir la previa sola antes de la vuelta de formación
               </label>
               <p className="muted" style={{ marginTop: 14 }}>La carrera ya está simulada y sellada: este es su hash, publicado antes de largar. Cuando termine se publica la semilla y cualquiera la puede <Link to={`/verificar?sim=${sim.id}`}>verificar</Link>.</p>
@@ -627,17 +567,17 @@ function RaceLive() {
         </div>
       )}
 
-      {(phase === 'live' || phase === 'post') && (
+      {(phase === 'live' || phase === 'post' || forming) && (
         <div className="wrap live-grid">
           <div className="live-main">
             <div className="seg map-tabs" role="tablist">
               <button role="tab" aria-selected={tab === '2d'} className={tab === '2d' ? 'on' : ''} onClick={() => setTab('2d')}>Mapa 2D</button>
               <button role="tab" aria-selected={tab === '3d'} className={tab === '3d' ? 'on' : ''} onClick={() => setTab('3d')}>Mapa 3D</button>
             </div>
-            {phase === 'live' && tab === '2d' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
+            {(phase === 'live' || forming) && tab === '2d' && lightsT < BROADCAST_DELAY_MS + 2500 && <Lights t={lightsT} />}
             <RainAlert weather={feed.weather} t={simT} />
             <RainRadar simId={sim.id} compact />
-            {tab === '2d' ? <TrackMap circuit={circuit} cars={mapCars} info={info} highlight={highlight} events={feed.events} t={phase === 'live' && lightsT < BROADCAST_DELAY_MS ? 0 : simT} rain={wx?.rain ?? 0} wx={wx} flag={flag}
+            {tab === '2d' ? <TrackMap circuit={circuit} cars={forming ? formationCars(gridIds, now - startMs, circuit?.length_km, (sim.input.pit_start ?? []).map((x) => x.driver_id)).map((c) => ({ ...c, status: 'run' })) : mapCars} info={info} highlight={highlight} events={feed.events} t={(phase === 'live' && lightsT < BROADCAST_DELAY_MS) || forming ? 0 : simT} rain={wx?.rain ?? 0} wx={wx} flag={flag}
               prefs={map2d} setPref={setMap2d} gridIds={gridIds} myTeam={me?.team_id ?? null} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={total}
               lapMs={sim.input?.circuit?.base_lap_ms ?? 90000} pitLossMs={sim.input?.circuit?.pit_loss_ms ?? 21000} svgRef={map2dSvg} byDriver={byDriver} /> : (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>

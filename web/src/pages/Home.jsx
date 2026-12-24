@@ -17,10 +17,10 @@ function LiveHero({ base, race }) {
   return (
     <section className="live-hero" aria-labelledby="live-title">
       <div className="wrap">
-        <p className="live-pill"><span className="live-dot on" aria-hidden="true" />En vivo</p>
+        <p className="live-pill"><span className="live-dot on" aria-hidden="true" />{race.previa ? 'Por largar' : 'En vivo'}</p>
         <h1 id="live-title">{race.name}</h1>
         <p className="meta">{/^Test de pretemporada/.test(race.name) ? 'Test de pretemporada' : <>{race.seasons?.hidden ? 'Carrera de prueba' : base.season[race.season_id]?.name} · Ronda {race.round}</>}{c ? ` · ${c.name}` : ''}</p>
-        <Link className="btn big" to="/vivo">Mirar la carrera</Link>
+        <Link className="btn big" to="/vivo">{race.previa ? 'Ver la previa y la carrera' : 'Mirar la carrera'}</Link>
       </div>
     </section>
   );

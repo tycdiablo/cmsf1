@@ -347,9 +347,15 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Jefe IA completo** (mig 138): `private.ai_boss_manage()` (cron `cmsf1-ai-boss-manage`, 3 veces por hora, nunca con una sesión en vivo) actúa con la cuenta de jefe de `private.ai_bosses.user_id`
   por las RPC normales: gomas del finde, motor y chasis gastados (sin pasar `pu_limit`), hasta 3 proyectos de I+D. Diario en `private.ai_boss_log` (privado del equipo: no mostrarlo). El setup sigue en
   `ai_boss_tick`. Gasta plata de ese equipo. Para frenarlo: `update private.ai_bosses set enabled = false`.
-- **Transmisión por WebSocket** (mig 139, interruptor `realtime`, APAGADO hasta probarlo en una sesión): `live-tick` manda cada guardado al canal privado `live:<sim>` (sólo lectura, los mismos datos
+- **Transmisión por WebSocket** (mig 139, interruptor `realtime`, PRENDIDO: probado el 24/12 en una práctica real de la temporada oculta, 30 mensajes sin huecos e iguales a la consulta): `live-tick` manda cada guardado al canal privado `live:<sim>` (sólo lectura, los mismos datos
   públicos de `live_positions` + `live_feed`; si se cambia una, cambiar `publicPositions`). En la página: `lib/liveChannel.js` + `lib/feedMerge.js`; si falta un mensaje o se corta, vuelve a consultar.
   Límites del plan gratis: 200 conexiones, 100 mensajes/s, 2 M por mes. Falta el muro (`live_my_cars`).
+- **Antes de largar** (`lib/prerace.js` + `components/PreRace.jsx`, igual en En vivo y en el Dashboard): a T−4:10 se abre sola la previa (intro → cartel → circuito → grilla → **datos**:
+  vueltas que dura cada goma, boxes, DRS, clima), a T−1:00 se corta y va la vuelta de formación con los autos en el mapa 2D (`formationCars`), semáforo y largada. La hora programada es la de largada.
+  El que entra tarde se engancha en la pantalla que toca (`previaStage`). Audio opcional nuevo: `datos/<slug>.mp3` o `datos/presentacion.mp3`. «En vivo» del menú y la portada aparecen 6 min antes (`useLiveRace`, `previa: true`).
+  El Dashboard también tiene lluvia (`RainOverlay`, `RainAlert`), en vivo y en repetición. El 3D no muestra la vuelta de formación.
+- **Placas** (Panel → Placas, `pages/admin/PlacasAdmin.jsx` + `lib/placas.js`): 12 gráficos para redes en 4 formatos, dibujados en un canvas propio (inspirado en f1tools.app, sin copiar nada de ese sitio);
+  con la carrera elegida se completan solos. No guarda nada: se descarga o se comparte; la foto no se sube.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
