@@ -12,7 +12,7 @@
 // Si el modelo está saturado prueba con otros (GEMINI_FALLBACK_MODELS opcional).
 // Secrets: GEMINI_API_KEY (+ GEMINI_MODEL opcional), PEXELS_API_KEY o UNSPLASH_ACCESS_KEY.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
-import { geminiRequest, listModels } from '../_shared/gemini.ts';
+import { geminiRequest, listModels, probeModels } from '../_shared/gemini.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -140,7 +140,9 @@ Deno.serve(async (req) => {
 
     if (kind === 'models') {
       if (!isAdmin) return json({ error: 'Sólo admins.' }, 403);
-      return json({ models: await listModels(Deno.env.get('GEMINI_API_KEY') ?? '') });
+      const key = Deno.env.get('GEMINI_API_KEY') ?? '';
+      if (body.probe) return json({ probe: await probeModels(key, Array.isArray(body.probe) ? body.probe.map(String) : undefined) });
+      return json({ models: await listModels(key) });
     }
 
     if (kind === 'team_tips' || kind === 'team_brief') {

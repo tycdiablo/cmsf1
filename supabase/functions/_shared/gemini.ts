@@ -42,3 +42,18 @@ export async function listModels(key: string): Promise<string[]> {
   const d = await r.json();
   return (d.models ?? []).filter((m: any) => m.supportedGenerationMethods?.includes('generateContent')).map((m: any) => String(m.name).replace('models/', ''));
 }
+
+/** Prueba corta de cada modelo del respaldo: si contesta con esta clave y cuánto tarda. */
+export function probeModels(key: string, models = modelChain()) {
+  return Promise.all(models.slice(0, 8).map(async (model) => {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(35000),
+        body: JSON.stringify({ contents: [{ parts: [{ text: 'Escribí tres oraciones en español sobre una carrera de autos.' }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { texto: { type: 'STRING' } }, required: ['texto'] } } }),
+      });
+      const d = await r.json();
+      return { model, status: r.status, ms: Date.now() - t0, msg: String(d?.error?.message ?? d?.candidates?.[0]?.content?.parts?.at(-1)?.text ?? '').slice(0, 220) };
+    } catch (e) { return { model, status: 0, ms: Date.now() - t0, msg: String(e).slice(0, 120) }; }
+  }));
+}
