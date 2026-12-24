@@ -133,20 +133,10 @@ Notas:
 - Los autos del dashboard salen del mismo cálculo de posiciones del mapa 2D.
 - Sin SVG de circuito se usa el trazado de referencia/provisorio, y también en la vista 3D.
 
-## CMS F1 Simulador (Libre Corsa) — estado al 7/12/2026
-- Hecho: página /simulador, paquete CMS F1 (web/public/paquete-simulador/cmsf1-pack.zip) con las 20 pinturas del LC26
-  generadas por scripts/simulador/build-pack.cjs (re-generar cuando cambien equipos, colores o números:
-  actualizar scripts/simulador/drivers.json desde season_entries+teams+drivers y volver a comprimir el .zip).
-- Límite: la versión web oficial (librecorsa.org) no acepta mods; el paquete se usa en la app de escritorio.
-- Hecho (7/12): simulador PROPIO integrado en /simulador (web/src/components/SimGame.jsx): carrera vista desde arriba
-  sobre el trazado real de cada circuito, física de F1 (la misma de la telemetría), IA con los 20 pilotos de la liga.
-- Libre Corsa no se puede meter en la página: librecorsa.org no deja mostrarse en marcos (frame-ancestors 'self' y un
-  cartel que manda al sitio) y una copia propia no trae autos ni circuitos (están cifrados en su R2). Para integrarlo
-  en 3D hace falta que el creador pase los archivos del LC26 y de los circuitos (o la clave del contenido) o que
-  permita mostrarlo en el dominio de CM'S F1.
-- Siguiente paso (con eso): versión propia "CMS F1 Simulador" en 3D (fork AGPL de github.com/librecorsa/librecorsa,
-  publicado con su código) con las pinturas incluidas de fábrica y los nombres de los pilotos de la liga en los autos
-  de la IA. Es un proyecto aparte (Next.js + Cloudflare, ~150 MB, contenido de pistas alojado aparte).
+## CM'S F1 Simulador — estado al 24/12/2026
+- Publicado: versión propia de LibreCorsa en `/simulador-juego` (código y explicación en `simulador/LEEME.md`), con los 33 circuitos de la liga y las liveries de los equipos.
+- Falta: liveries reales sobre el LC26 (hoy van colores, número y nombre), sonido propio del LC26 (el original no se puede copiar: usa el del LC25), servidor de tiempos de vuelta y probarlo con un volante real.
+- El paquete viejo para la app de escritorio sigue en `web/public/paquete-simulador/` (`scripts/simulador/`).
 
 ## Seguridad — estado al 7/12/2026
 - Revisadas las funciones que la web puede llamar (avisos "SECURITY DEFINER" del asesor de Supabase): todas controlan

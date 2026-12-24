@@ -1,0 +1,247 @@
+{
+ "equipos": [
+  {
+   "id": 1,
+   "nombre": "Cheto Legacy",
+   "patron": "cobalt26",
+   "base": "#1F5BFF",
+   "segundo": "#0A2463",
+   "franja": "#FFFFFF",
+   "franja2": "#7FB0FF"
+  },
+  {
+   "id": 2,
+   "nombre": "Inferno Diablo",
+   "patron": "rosso26",
+   "base": "#E1131F",
+   "segundo": "#17090A",
+   "franja": "#FFFFFF",
+   "franja2": "#FFB400"
+  },
+  {
+   "id": 4,
+   "nombre": "Speed Pasión",
+   "patron": "silver26",
+   "base": "#EBEBEB",
+   "segundo": "#5C5C5C",
+   "franja": "#3A3A3E",
+   "franja2": "#A6A6AA"
+  },
+  {
+   "id": 5,
+   "nombre": "Redonditos F1 Team",
+   "patron": "crest26",
+   "base": "#6B1A2B",
+   "segundo": "#14090C",
+   "franja": "#E8D9C0",
+   "franja2": "#FFFFFF"
+  },
+  {
+   "id": 16,
+   "nombre": "Turbo Tech",
+   "patron": "papaya26",
+   "base": "#ACFD0A",
+   "segundo": "#323232",
+   "franja": "#FFFFFF",
+   "franja2": "#5E8A06"
+  },
+  {
+   "id": 19,
+   "nombre": "Brembo Motors",
+   "patron": "titanium26",
+   "base": "#BE4141",
+   "segundo": "#333333",
+   "franja": "#FFFFFF",
+   "franja2": "#E08A8A"
+  },
+  {
+   "id": 20,
+   "nombre": "RB Boca",
+   "patron": "royal26",
+   "base": "#1026C4",
+   "segundo": "#0005A3",
+   "franja": "#FFD500",
+   "franja2": "#FFFFFF"
+  },
+  {
+   "id": 21,
+   "nombre": "La Banda de Los Cuervos",
+   "patron": "carbon26",
+   "base": "#34363D",
+   "segundo": "#101114",
+   "franja": "#FFFFFF",
+   "franja2": "#9AA0AC"
+  },
+  {
+   "id": 22,
+   "nombre": "Micho Speed",
+   "patron": "bleu26",
+   "base": "#74A7FF",
+   "segundo": "#1E3A6E",
+   "franja": "#FFFFFF",
+   "franja2": "#FFFFFF"
+  },
+  {
+   "id": 23,
+   "nombre": "Careta Speed",
+   "patron": "emerald26",
+   "base": "#00D8DC",
+   "segundo": "#0E3B40",
+   "franja": "#FFFFFF",
+   "franja2": "#FFFFFF"
+  }
+ ],
+ "pilotos": [
+  {
+   "codigo": "ARM",
+   "nombre": "La Armenioneta",
+   "numero": "19",
+   "equipo": 22
+  },
+  {
+   "codigo": "BLM",
+   "nombre": "Boca Locura Mundial",
+   "numero": "",
+   "equipo": 19
+  },
+  {
+   "codigo": "CPO",
+   "nombre": "Cartero Posting",
+   "numero": "27",
+   "equipo": 1
+  },
+  {
+   "codigo": "MED",
+   "nombre": "Medinazo",
+   "numero": "86",
+   "equipo": 4
+  },
+  {
+   "codigo": "MEM",
+   "nombre": "Meme Fútbol",
+   "numero": "10",
+   "equipo": 4
+  },
+  {
+   "codigo": "NAC",
+   "nombre": "Nachoklz",
+   "numero": "66",
+   "equipo": 1
+  },
+  {
+   "codigo": "POU",
+   "nombre": "Pou Soviético",
+   "numero": "33",
+   "equipo": 5
+  },
+  {
+   "codigo": "BLO",
+   "nombre": "Shitposting Bloque",
+   "numero": "44",
+   "equipo": 5
+  },
+  {
+   "codigo": "DIA",
+   "nombre": "TyC Diablo",
+   "numero": "1",
+   "equipo": 2
+  },
+  {
+   "codigo": "MIC",
+   "nombre": "TyC Micho",
+   "numero": "7",
+   "equipo": 22
+  },
+  {
+   "codigo": "MUF",
+   "nombre": "TyC Mufasa",
+   "numero": "95",
+   "equipo": 19
+  },
+  {
+   "codigo": "PAN",
+   "nombre": "TyC Pancho",
+   "numero": "12",
+   "equipo": 1
+  },
+  {
+   "codigo": "REA",
+   "nombre": "TyC Real",
+   "numero": "3",
+   "equipo": 2
+  },
+  {
+   "codigo": "GPT",
+   "nombre": "Chat GPT",
+   "numero": "47",
+   "equipo": 16
+  },
+  {
+   "codigo": "FUT",
+   "nombre": "Futbolero CAI",
+   "numero": "85",
+   "equipo": 19
+  },
+  {
+   "codigo": "GEM",
+   "nombre": "Gemini",
+   "numero": "22",
+   "equipo": 16
+  },
+  {
+   "codigo": "MER",
+   "nombre": "Merentielismo",
+   "numero": "16",
+   "equipo": 20
+  },
+  {
+   "codigo": "CAR",
+   "nombre": "TyC Careta",
+   "numero": "13",
+   "equipo": 23
+  },
+  {
+   "codigo": "CLA",
+   "nombre": "Claude",
+   "numero": "",
+   "equipo": 16
+  },
+  {
+   "codigo": "MUN",
+   "nombre": "Mundo Cuervo",
+   "numero": "77",
+   "equipo": 21
+  },
+  {
+   "codigo": "LUC",
+   "nombre": "Hinchada C.F.C",
+   "numero": "98",
+   "equipo": 21
+  },
+  {
+   "codigo": "POR",
+   "nombre": "Porro Sport",
+   "numero": "67",
+   "equipo": 20
+  },
+  {
+   "codigo": "FUE",
+   "nombre": "TyC Fuego",
+   "numero": "99",
+   "equipo": 23
+  }
+ ],
+ "parrilla": [
+  "DIA",
+  "PAN",
+  "MEM",
+  "POU",
+  "GPT",
+  "BLM",
+  "MER",
+  "MUN",
+  "MIC",
+  "CAR",
+  "REA"
+ ]
+}

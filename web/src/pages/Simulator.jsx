@@ -4,9 +4,13 @@ import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { fmtMs } from '../lib/sim';
 import { Loading } from '../components/ui';
+import { useAuth } from '../lib/auth';
+import SIM from '../lib/simTracks.json';
 import SimGame from '../components/SimGame';
 
-/** El simulador integrado: elegís circuito, piloto y vueltas, y corrés contra los pilotos de la liga. */
+const CIRCUITOS = SIM.circuitos, PILOTOS = SIM.pilotos;
+
+/** La versión simple, vista desde arriba: elegís circuito, piloto y vueltas, y corrés contra los pilotos de la liga. */
 function Play() {
   const base = useBase();
   const sid = base.data?.current?.id;
@@ -60,53 +64,75 @@ function Play() {
   );
 }
 
+const JUEGO = '/simulador-juego/play';
+const slugDe = (c) => ({ montreal: 'gilles-villeneuve', 'jeddah-corniche': 'jeddah', barcelona: 'barcelona-catalunya', 'oscar-y-juan-galvez': 'autodromo-oscar-y-juan-galvez' })[c?.slug] ?? c?.slug;
+
 /**
- * CMS F1 Simulador: manejar los autos de la liga en Libre Corsa, un simulador de carreras libre (AGPL-3.0) que
- * corre en el navegador. Acá se descarga el paquete con las pinturas de los 20 pilotos de la temporada.
+ * El simulador 3D es una versión propia de LibreCorsa (AGPL-3.0) con los circuitos, equipos y pilotos de la liga: se arma con
+ * simulador/ y queda en public/simulador-juego. Se abre como página completa (necesita su propio aislamiento para la física).
  */
 export default function Simulator() {
-  const shots = [['cmsf1-gemini-22', 'Gemini #22 · Turbo Tech'], ['cmsf1-tyc-diablo-1', 'TyC Diablo #1 · Inferno Diablo'], ['cmsf1-merentielismo-16', 'Merentielismo #16 · RB Boca']];
+  const base = useBase();
+  const { me } = useAuth();
+  const b = base.data;
+  const mio = b && me?.driver_id ? b.driver[me.driver_id]?.name : null;
+  const [piloto, setPiloto] = useState(() => { try { return localStorage.getItem('cmsf1-sim-piloto') ?? ''; } catch { return ''; } });
+  const [simple, setSimple] = useState(false);
+  const sid = b?.current?.id;
+  const prox = useQuery(sid ? `sim:prox:${sid}` : null, () => supabase.from('races').select('circuit_id').eq('season_id', sid).gt('starts_at', new Date().toISOString()).order('starts_at').limit(1).then(must), [sid]);
+  const proximo = slugDe(b?.circuit?.[prox.data?.[0]?.circuit_id]);
+  const elegido = piloto || PILOTOS.find((p) => p.nombre === mio)?.livery || PILOTOS[0].livery;
+  const ir = (c) => `${JUEGO}?track=${c.id}&livery=${elegido}`;
+  const lista = [...CIRCUITOS].sort((x, y) => (y.slug === proximo) - (x.slug === proximo));
+  const equipos = [...new Set(PILOTOS.map((p) => p.equipo))];
+  const elegir = (v) => { setPiloto(v); try { localStorage.setItem('cmsf1-sim-piloto', v); } catch { /* sin guardado */ } };
   return (
     <>
       <header className="page-head wrap">
         <p className="kicker">Simulador</p>
-        <h1 className="display h1">CMS F1 Simulador</h1>
-        <p className="lede">Corré con tu piloto en los circuitos de la liga contra los demás pilotos de CM'S F1, acá mismo.</p>
+        <h1 className="display h1">CM'S F1 Simulador</h1>
+        <p className="lede">Manejá los autos de la liga en 3D, en los {CIRCUITOS.length} circuitos del campeonato: solo, contra la IA o en una sala con otros pilotos.</p>
       </header>
       <div className="wrap section" style={{ paddingTop: 16 }}>
-        <Play />
-        <h2 className="h2" style={{ marginTop: 40 }}>Extra: los autos de la liga en Libre Corsa (3D)</h2>
-        <p className="muted">Si querés manejar en 3D con volante, podés usar las pinturas de la liga en <a href="https://librecorsa.org" target="_blank" rel="noreferrer">Libre Corsa</a>, un simulador libre.</p>
-        <div className="grid two">
+        <div className="field" style={{ maxWidth: 360 }}>
+          <label htmlFor="simp">Tu auto</label>
+          <select id="simp" value={elegido} onChange={(e) => elegir(e.target.value)}>
+            {equipos.map((t) => <optgroup key={t} label={t}>{PILOTOS.filter((p) => p.equipo === t).map((p) => <option key={p.livery} value={p.livery}>{p.nombre}</option>)}</optgroup>)}
+          </select>
+        </div>
+        <h2 className="h2" style={{ margin: '24px 0 12px' }}>Elegí el circuito</h2>
+        <ul className="sim-grid">
+          {lista.map((c) => (
+            <li key={c.id}>
+              <a className={`panel sim-card${c.slug === proximo ? ' prox' : ''}`} href={ir(c)}>
+                <svg viewBox="0 0 100 100" aria-hidden="true"><path d={c.d} /></svg>
+                <span><b>{c.nombre}</b><small>{c.pais} · {c.km.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km · {c.curvas} curvas</small>{c.slug === proximo && <small className="sim-prox">Próxima carrera</small>}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="grid two" style={{ marginTop: 32 }}>
           <section className="panel pad">
-            <h2 className="h3" style={{ marginTop: 0 }}>1. Bajá el paquete CMS F1</h2>
-            <p>Trae las pinturas de los <b>20 pilotos de la Temporada 4</b> para el LC26 Prototype (el auto de F1 del juego): colores de cada equipo, número y nombre.</p>
-            <p><a className="btn" href="/paquete-simulador/cmsf1-pack.zip" download>Descargar paquete CMS F1 (.zip)</a></p>
-            <h2 className="h3">2. Instalalo en Libre Corsa</h2>
-            <ol>
-              <li>Instalá la app de escritorio de Libre Corsa (desde <a href="https://librecorsa.org" target="_blank" rel="noreferrer">librecorsa.org</a>, sección de descargas). Los paquetes funcionan en la app, no en la versión del navegador.</li>
-              <li>Abrí el panel <b>Mods</b> → <b>Import .zip</b> y elegí el archivo que bajaste (o dejá la carpeta en <code>Documentos/LibreCorsa/mods/</code>).</li>
-              <li>Elegí el <b>LC26 Prototype</b> y en las pinturas, la de tu piloto (aparecen en <i>Installed mods</i>).</li>
-            </ol>
-            <h2 className="h3">3. A correr</h2>
-            <p>Armá una carrera contra la IA en cualquier circuito, o una sala online privada con los demás pilotos de la liga.</p>
-            <p className="faint" style={{ fontSize: '0.88rem' }}>¿Sólo querés probar? <a href="https://librecorsa.org" target="_blank" rel="noreferrer">Jugá en el navegador</a> (sin instalar nada, con las pinturas de fábrica).</p>
+            <h2 className="h3" style={{ marginTop: 0 }}>Cómo se maneja</h2>
+            <ul>
+              <li><b>Teclado:</b> W acelera, S frena, A y D doblan. C cambia la cámara y Esc abre el menú.</li>
+              <li><b>Volante o joystick:</b> conectalo y configuralo en Ajustes. En Chrome o Edge los volantes compatibles tienen fuerza (force feedback).</li>
+              <li><b>Celular:</b> aparecen los controles en pantalla. Ponelo acostado.</li>
+              <li>Las ayudas (tracción, ABS, línea de carrera), el setup, el clima y las gomas se eligen en el menú del juego.</li>
+              <li>Para correr con otros: Multijugador, crear sala y pasar el código.</li>
+            </ul>
+            <p className="faint">La primera vez descarga unos 25 MB. Necesita aceleración gráfica: si va lento, bajá la calidad en Ajustes.</p>
           </section>
           <section className="panel pad">
-            <h2 className="h3" style={{ marginTop: 0 }}>Las pinturas</h2>
-            <p className="faint" style={{ marginTop: 0 }}>Así se ve la plantilla de cada auto (arriba, los dos costados, trompa, cola y alerón). El juego la proyecta sobre el auto.</p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
-              {shots.map(([id, label]) => (
-                <figure key={id} style={{ margin: 0 }}>
-                  <img src={`/paquete-simulador/cmsf1-pack/skins/${id}/atlas.png`} alt={`Pintura de ${label}`} loading="lazy" style={{ width: '100%', borderRadius: 8 }} />
-                  <figcaption className="faint" style={{ fontSize: '0.8rem' }}>{label}</figcaption>
-                </figure>
-              ))}
-            </div>
-            <h2 className="h3">Créditos</h2>
-            <p style={{ fontSize: '0.9rem' }}>Libre Corsa es software libre (licencia AGPL-3.0) creado por Alp Yalay y su comunidad: <a href="https://github.com/librecorsa/librecorsa" target="_blank" rel="noreferrer">código fuente</a>. El paquete CMS F1 usa el LC26 Prototype con permiso del creador. Las pinturas de CM'S F1 se comparten con licencia CC BY 4.0.</p>
+            <h2 className="h3" style={{ marginTop: 0 }}>De dónde sale</h2>
+            <p>Es una versión modificada de <a href="https://librecorsa.org" target="_blank" rel="noreferrer">LibreCorsa</a>, el simulador de código abierto de Alp Yalay (KhazP). La física, las cámaras y la IA son las originales. Los circuitos, equipos y pilotos son de la liga. No es un producto oficial de LibreCorsa.</p>
+            <p>Licencia AGPL-3.0: <a href="https://github.com/tycdiablo/cmsf1/tree/revision-opus/simulador" target="_blank" rel="noreferrer">código de esta versión</a> · <a href="/simulador-juego/about">créditos y licencias</a>. Trazados y edificios: © colaboradores de OpenStreetMap.</p>
+            <p className="faint">Lo que hagas acá no cambia nada del campeonato.</p>
           </section>
         </div>
+        <h2 className="h2" style={{ marginTop: 32 }}>Versión simple</h2>
+        <p className="muted">Para computadoras o celulares que no pueden con el 3D: una carrera rápida vista desde arriba.</p>
+        {simple ? <Play /> : <button type="button" className="btn ghost" onClick={() => setSimple(true)}>Abrir la versión simple</button>}
       </div>
     </>
   );
