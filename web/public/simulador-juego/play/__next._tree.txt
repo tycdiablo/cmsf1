@@ -9,4 +9,4 @@
 :HL["/simulador-juego/branding/cmsf1-mark.webp","image"]
 2:[["children",{"s":"__PAGE__","h":128}]]
 1:[["children",{"s":"play","h":36,"c":"$Q2"}]]
-0:{"b":"q7Q3pr7vtOisgj8LQr7ax","t":{"t":{"s":"","h":88,"c":"$Q1"}}}
+0:{"b":"BqLDzDBmTlmo01HvcUu4u","t":{"t":{"s":"","h":88,"c":"$Q1"}}}

@@ -125,7 +125,7 @@ export default function Simulator() {
           </section>
           <section className="panel pad">
             <h2 className="h3" style={{ marginTop: 0 }}>De dónde sale</h2>
-            <p>Es una versión modificada de <a href="https://librecorsa.org" target="_blank" rel="noreferrer">LibreCorsa</a>, el simulador de código abierto de Alp Yalay (KhazP). La física, las cámaras y la IA son las originales. Los circuitos, equipos y pilotos son de la liga. No es un producto oficial de LibreCorsa.</p>
+            <p>Es una versión modificada de <a href="https://librecorsa.org" target="_blank" rel="noreferrer">LibreCorsa</a>, el simulador de código abierto de Alp Yalay (KhazP). La física, las cámaras y la IA son las originales; con las ayudas al máximo se suma un control de estabilidad nuestro. Los circuitos, equipos y pilotos son de la liga. No es un producto oficial de LibreCorsa.</p>
             <p>Licencia AGPL-3.0: <a href="https://github.com/tycdiablo/cmsf1/tree/revision-opus/simulador" target="_blank" rel="noreferrer">código de esta versión</a> · <a href="/simulador-juego/about">créditos y licencias</a>. Trazados y edificios: © colaboradores de OpenStreetMap.</p>
             <p className="faint">Lo que hagas acá no cambia nada del campeonato.</p>
           </section>

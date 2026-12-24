@@ -6,6 +6,7 @@ Esta carpeta y ese commit son el **código fuente completo** de lo que se public
 | Archivo | Qué hace |
 | --- | --- |
 | `adaptar.py` | Aplica nuestros cambios sobre una copia limpia: nombre y logo propios (lo exige su `TRADEMARK.md`), equipos y pilotos de la liga, castellano por defecto, menús. **No toca física, cámaras, IA ni force feedback.** |
+| `codigo/estabilidad.ts` | Control de estabilidad **nuestro**: sólo con las ayudas al máximo (preset `assisted`) y sólo para el jugador. Corrige freno por rueda, acelerador y dirección (con volante no toca la dirección). El LC26 original trompeaba frenando a fondo y girando desde 140 km/h. |
 | `liga.json` | Equipos, colores y pilotos. Al cambiar de temporada, editar acá. |
 | `pistas/circuitos.json` | Configuración de cada circuito (ancho, suelo, escapes, tipo…). |
 | `pistas/armar.py` | Arma la pista en 3D con el trazado, el relieve, los edificios y el agua reales (`web/public/previa/mapas/`, de OpenStreetMap) o con puntos propios. |

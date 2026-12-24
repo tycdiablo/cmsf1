@@ -1,7 +1,7 @@
 """Convierte una copia de LibreCorsa (github.com/librecorsa/librecorsa, AGPL-3.0-or-later, commit de VERSION) en el simulador de
 CM'S F1: nombre y logo propios (lo pide su TRADEMARK.md), equipos y pilotos de la liga, nuestras pistas y castellano por defecto.
-NO TOCA la física, las cámaras, la IA ni el volante: lo único que cambia en src/lib/sim es la lista de nombres de los rivales y la
-dirección del sonido. `python adaptar.py <copia>` se puede correr una sola vez sobre una copia limpia."""
+NO TOCA la física, las cámaras, la IA ni el volante: en src/lib/sim sólo cambian la lista de nombres de los rivales, la
+dirección del sonido y una ayuda extra para el jugador con las ayudas al máximo (codigo/estabilidad.ts). `python adaptar.py <copia>` se puede correr una sola vez sobre una copia limpia."""
 import json, os, re, shutil, sys, glob
 HERE = os.path.dirname(os.path.abspath(__file__)); R = sys.argv[1]; NAME = "CM'S F1 Simulador"
 LIGA = json.load(open(f'{HERE}/liga.json', encoding='utf-8')); TRACKS = [c['id'] for c in json.load(open(f'{HERE}/pistas/circuitos.json', encoding='utf-8')).values()]
@@ -69,10 +69,41 @@ def ren(o, k=''):
 for f in glob.glob(f'{R}/src/i18n/messages/*/*.json'):
     raw = open(f, encoding='utf-8').read(); o = ren(json.loads(raw)); loc = f.split('/')[-2]
     if f.endswith('menu.json'):
-        if loc == 'es': o['credits']['intro'] = f"{NAME} es una versión modificada de LibreCorsa, el simulador de código abierto de Alp Yalay (KhazP). La física, las cámaras, la inteligencia de los rivales y el force feedback son los de LibreCorsa, sin cambios; los circuitos, los equipos y los pilotos son de la liga CM'S F1. El código es libre (AGPL-3.0)."; o['loading']['gameBy'] = 'Basado en LibreCorsa, de <name>{maker}</name>'
-        else: o['credits']['intro'] = f'{NAME} is a modified version of LibreCorsa, the open-source simulator by Alp Yalay (KhazP). Its physics, cameras, AI and force feedback are LibreCorsa\'s, unchanged. AGPL-3.0.'
+        if loc == 'es': o['credits']['intro'] = f"{NAME} es una versión modificada de LibreCorsa, el simulador de código abierto de Alp Yalay (KhazP). La física, las cámaras, la inteligencia de los rivales y el force feedback son los de LibreCorsa, sin cambios; los circuitos, los equipos y los pilotos son de la liga CM'S F1. Con las ayudas al máximo suma un control de estabilidad propio. El código es libre (AGPL-3.0)."; o['loading']['gameBy'] = 'Basado en LibreCorsa, de <name>{maker}</name>'
+        else: o['credits']['intro'] = f'{NAME} is a modified version of LibreCorsa, the open-source simulator by Alp Yalay (KhazP). Its physics, cameras, AI and force feedback are LibreCorsa\'s, unchanged, plus our own stability control on the Beginner assist level. AGPL-3.0.'
     if loc == 'es' and f.endswith('game.json'): o['livery']['grid2026'] = "Equipos de CM'S F1"; o['circuitQuality']['sim'] = 'Circuitos de la liga'; o['circuitQuality']['simDetail'] = "Hecho para CM'S F1 con el trazado y el relieve reales de OpenStreetMap."
     open(f, 'w', encoding='utf-8').write(json.dumps(o, ensure_ascii=False, indent=2) + '\n')
+
+sub('src/i18n/messages/es/settings.json', ('"TC y ABS totales, línea de carrera, ayuda de dirección"', '"TC y ABS totales, control de estabilidad, línea de carrera, ayuda de dirección"'))
+
+# ── Control de estabilidad (sólo con las ayudas al máximo y sólo para el jugador)
+shutil.copy(f'{HERE}/codigo/estabilidad.ts', f'{R}/src/lib/sim/estabilidad.ts')
+sub('src/lib/sim/f12026-car/F12026CarSim.ts',
+    ("import { SteeringAssist, type SteeringAssistCarState } from '../steering-assist';", "import { SteeringAssist, type SteeringAssistCarState } from '../steering-assist';\nimport { ControlEstabilidad } from '../estabilidad';"),
+    ("return { ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer: want, drs: false };", "return this.conEstabilidad({ ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer: want, drs: false }, true, h);"),
+    ("    return { ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer, drs: false };\n  }\n", '''    return this.conEstabilidad({ ...this.electronicAids(inputs.throttle, inputs.brake, h, this), steer, drs: false }, false, h);
+  }
+
+  /** CM'S F1: control de estabilidad, sólo con las ayudas al máximo y sólo para el jugador (estabilidad.ts) */
+  private readonly estabilidad = new ControlEstabilidad();
+  private conEstabilidad<T extends { steer: number; ignitionCut: number; brake: number; brakeWheelScale: readonly [number, number, number, number] }>(cmd: T, volante: boolean, h: number): T {
+    if (this.assistPreset !== 'assisted') return cmd;
+    const W = this.vehicle.wheels;
+    const pico = (i: number) => Math.max(0.05, W[i].peakSlipAngleRad || 0.12);
+    return this.estabilidad.aplicar(
+      cmd,
+      {
+        vxMs: this.vxMs,
+        vyMs: this.bodyVy(),
+        yawRad: this.bodyYawRate(),
+        deriva: [W[0].slipAngleRad, W[1].slipAngleRad, W[2].slipAngleRad, W[3].slipAngleRad],
+        pico: [pico(0), pico(1), pico(2), pico(3)],
+      },
+      volante,
+      h
+    );
+  }
+'''))
 
 # ── Logo propio
 rx('src/components/ui/LibreCorsaLogo.tsx', r'const Wordmark = .*?\n\};\n', '''const Wordmark = ({ tone }: { tone: LogoTone }) => {
@@ -122,7 +153,7 @@ export default function AboutPage() {
       <h1 className="lc-h1">{SITE_NAME}</h1>
       <p>
         Es una versión modificada de LibreCorsa, el simulador de carreras de código abierto de Alp Yalay (KhazP), adaptada para la liga CM&apos;S F1. No es un producto oficial de
-        LibreCorsa ni cuenta con su aval. La física, las cámaras, los rivales y el force feedback son los originales, sin cambios. Se modificaron el nombre, el logo, los equipos, los pilotos, los circuitos y los menús.
+        LibreCorsa ni cuenta con su aval. La física, las cámaras, los rivales y el force feedback son los originales, sin cambios. Se agregó un control de estabilidad propio, que actúa sólo con las ayudas al máximo, y se modificaron el nombre, el logo, los equipos, los pilotos, los circuitos y los menús.
       </p>
       <p>
         El programa es software libre: AGPL-3.0-or-later, con los términos adicionales de LibreCorsa, y se entrega sin garantía. El código de esta versión está en{" "}

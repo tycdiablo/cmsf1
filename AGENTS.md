@@ -415,7 +415,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   Comparado en 300 carreras: mismas pasadas, abandonos y tiempos que antes.
 
 - **Simulador manejable** (24/12): copia adaptada de LibreCorsa (AGPL-3.0) en `web/public/simulador-juego/`, que se genera con `simulador/` (leer `simulador/LEEME.md` antes de tocar nada: nombre propio, sello «Powered by LibreCorsa» visible y código
-  publicado son obligaciones de la licencia). **No editar a mano lo que hay en `public/simulador-juego/`** ni tocar la física: es idéntica a la original y se comprueba. Los circuitos se arman con `simulador/pistas/` desde los mapas de la previa. `/simulador`
+  publicado son obligaciones de la licencia). **No editar a mano lo que hay en `public/simulador-juego/`** ni tocar la física: es idéntica a la original y se comprueba. Única ayuda propia: `simulador/codigo/estabilidad.ts` (control de estabilidad del jugador, sólo con las ayudas al máximo). Los circuitos se arman con `simulador/pistas/` desde los mapas de la previa. `/simulador`
   (`pages/Simulator.jsx`) elige piloto y circuito y abre `/simulador-juego/play?track=…&livery=liga_<cod>` como página completa (necesita COOP/COEP, en `netlify.toml`). Al cambiar equipos o pilotos: `liga.json` → `preparar.sh … sin-pistas`.
 
 ## Pendientes pedidos
