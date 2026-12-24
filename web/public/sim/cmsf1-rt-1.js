@@ -41,6 +41,7 @@ PARTS.forEach((n, s) => { for (let i = 0; i < n; i++) { SEC.push(s); INN.push(i)
 const splitOf = (c) => { const x = c.sectors; return Array.isArray(x) && x.length === 3 && x.every((v) => v > 0.1 && v < 0.7) && Math.abs(x[0] + x[1] + x[2] - 1) < 0.002 ? x : SECTOR_SPLIT; };
 const PROG = [...SEC.map((_, k) => (SEC[k] + INN[k] / PARTS[SEC[k]]) / 3), 1];
 const LAST = M - 1; // el último tramo empieza en la entrada de boxes
+const VSC_END = 13, SC_OUT = 14; // tramos de la última vuelta neutralizada: aviso del VSC y entrada del Safety Car a boxes
 /** Rectas de cada tipo de circuito, y los tramos donde se puede intentar pasar (el final de cada recta principal). */
 const LAYOUT = {
   velocidad: { straight: [19, 0, 1, 5, 6, 10, 11, 16], zones: [[0, 1], [10, 11], [5, 6], [16]], pass: [2, 7, 12] },
@@ -331,7 +332,11 @@ function advanceRace(S, input, R, decisions, horizon) {
       if (R.chance(0.75)) { c.limp = true; t += f * X.base * 0.9; c.pend.push(['incident', `💥 ¡Pinchazo de ${cc.name}! Vuelve despacio a boxes con la goma destrozada.`, [c.id]]); }
       else { c.note = 'failure'; c.punctOut = true; }
     }
-    if (!green) t = Math.max(t, X.base * (flag === 'SC' ? 1.38 : 1.3) * f);
+    if (!green) {
+      if (lap === S.flag.untilLap && lap < L) ending(c, cc, k, t0, lap);
+      const N = S.flag, go = N.goT != null && t0 >= N.goT; // relanzada: el líder ya aceleró
+      t = Math.max(t, X.base * (go ? 1.02 : flag === 'SC' ? (N.lead != null && t0 >= N.leadT ? 1.5 : 1.38) : 1.3) * f);
+    }
     // Dejar pasar al compañero: levanta lo justo
     const lp = green && !c.note ? letPass(c, t0, lap) : null;
     if (lp && lp.lifts < 4) {
@@ -358,12 +363,23 @@ function advanceRace(S, input, R, decisions, horizon) {
     if (c.pitThisLap) c.pitThisLap.extra = c.tEnd - Math.round(t0);
   }
 
+  // Última vuelta de la neutralización: se avisa que termina y, con SC, el líder junta la fila y elige dónde acelerar.
+  // El primer auto que llega a cada punto de esa vuelta es siempre el líder.
+  function ending(c, cc, k, t0, lap) {
+    const N = S.flag;
+    if (N.kind === 'VSC') { if (!N.said && k >= VSC_END) { N.said = true; ev(t0, lap, 'vsc_end', '🟡 El Virtual Safety Car termina en esta vuelta.'); } return; }
+    if (!N.said) { N.said = true; N.go = SC_OUT + 1 + Math.floor(R.u() * (LAST - SC_OUT)); ev(t0, lap, 'sc_end', '🟡 El Safety Car se va en esta vuelta. Apaga las luces y entra a boxes.'); }
+    if (k >= SC_OUT && N.lead == null) { N.lead = c.id; N.leadT = Math.round(t0); ev(t0, lap, 'restart', `🏁 El Safety Car entra a boxes: ${cc.name} maneja el ritmo para la relanzada.`, { drivers: [c.id] }); }
+    if (N.goT == null && k >= N.go) N.goT = Math.round(t0);
+  }
+
   function traffic(c, cc, k, f, t0, end, line, w, lap, here, green) {
     const p = cc.profile, inLane = c.pitThisLap || c.inPit, kind = S.flag.kind;
     if (inLane) return end; // por la calle de boxes nadie lo frena
     if (!green) {
       const ref = line.find((x) => { const o = S.cars[x.id]; return !(o.pitThisLap || o.inPit) && (kind === 'SC' ? x.lap === c.laps : x.lap >= c.laps); });
       if (!ref) return end;
+      if (S.flag.goT != null && t0 >= S.flag.goT) return Math.max(end, ref.end + 160 + R.u() * 240); // ya aceleró el líder, pero no se pasa hasta la línea
       return kind === 'SC' ? Math.max(ref.end + 120, end - X.base * 1.38 * f * 0.3) : Math.max(end, ref.end + 150); // con SC se arma la fila; con VSC se mantienen
     }
     let passed = false;
@@ -546,7 +562,7 @@ function advanceRace(S, input, R, decisions, horizon) {
     if (S.finishT !== null) { c.done = true; c.finalT = t1; row.status = 'fin'; }
     out.laps.push(row);
     if (!green && pos === 1 && lap >= S.flag.untilLap) {
-      ev(t1, lap, 'green', S.flag.kind === 'SC' ? '🟢 El Safety Car entra esta vuelta. ¡Relargada!' : '🟢 Termina el VSC. Bandera verde.');
+      if (lap < L) ev(t1, lap, 'green', S.flag.kind === 'SC' ? `🟢 ¡Relargada! ${cc.name} lanza la carrera. Bandera verde.` : '🟢 Terminó el Virtual Safety Car. Bandera verde.', S.flag.kind === 'SC' ? { drivers: [c.id] } : undefined);
       S.flag = { kind: 'verde', untilLap: 0, since: t1 }; if (ph.drs) S.drsFrom = lap + 2;
     }
     if (ph.drs && pos === 1 && S.flag.kind === 'verde' && lap < L && lap + 1 === Math.max(3, S.drsFrom ?? 3) && S.drsSaid !== lap + 1) { S.drsSaid = lap + 1; if (w.wet < 0.2) ev(t1, lap + 1, 'drs', '🟩 DRS habilitado.'); }
@@ -558,6 +574,7 @@ function advanceRace(S, input, R, decisions, horizon) {
     if (kind === 'crash' && r < 0.08 && !(S.rfUntil != null && t < S.rfUntil)) return void raceRed(t, lap, ` por el accidente de ${cc.name}`, 8 + R.u() * 4);
     if ((kind === 'crash' && r < 0.82) || (kind === 'stopped' && r < 0.3)) {
       if (S.flag.kind !== 'SC') ev(t, lap, 'sc', `🟡 Safety Car en pista por ${kind === 'crash' ? 'el accidente' : 'el auto detenido'} de ${cc.name}.`);
+      else if (S.flag.said) ev(t, lap, 'sc', `🟡 El Safety Car sigue en pista por ${kind === 'crash' ? 'el accidente' : 'el auto detenido'} de ${cc.name}.`);
       S.flag = { kind: 'SC', untilLap: Math.max(S.flag.kind === 'SC' ? S.flag.untilLap : 0, lead + 2 + (r < 0.4 ? 1 : 0)), since: t };
     } else if (S.flag.kind !== 'SC') { ev(t, lap, 'vsc', `🟡 Virtual Safety Car: hay un auto detenido (${cc.name}).`); S.flag = { kind: 'VSC', untilLap: Math.max(S.flag.untilLap, lead + 1), since: t }; }
   }

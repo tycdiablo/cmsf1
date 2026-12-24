@@ -291,7 +291,7 @@ export function resolveLeaderboardTrackFlag(
       return {
         type,
         active: true,
-        primaryText: 'SAFETY',
+        primaryText: customSub ? 'VIRTUAL' : 'SAFETY',
         secondaryText: customSub || 'CAR',
         endingBanner: true,
         showFiaLogo: true,

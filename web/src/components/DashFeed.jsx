@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 // Eventos con repetición (en el minuto a minuto aparece ▶ para verlos)
-export const REPLAYABLE = new Set(['overtake', 'crash', 'collision', 'spin', 'error', 'lockup', 'pit', 'penalty', 'limits', 'sc', 'vsc', 'red', 'green', 'fastest', 'finish', 'start', 'dnf', 'blue', 'pit_wait', 'investigation', 'reaction']);
+export const REPLAYABLE = new Set(['overtake', 'crash', 'collision', 'spin', 'error', 'lockup', 'pit', 'penalty', 'limits', 'sc', 'vsc', 'restart', 'red', 'green', 'fastest', 'finish', 'start', 'dnf', 'blue', 'pit_wait', 'investigation', 'reaction']);
 
 /** Categorías del minuto a minuto (por tipo de evento del motor). */
 export const FEED_CATS = [
@@ -10,7 +10,7 @@ export const FEED_CATS = [
   ['pit', 'Boxes', ['pit', 'pit_wait']],
   ['inc', 'Incidentes', ['crash', 'collision', 'spin', 'error', 'lockup', 'dnf', 'incident']],
   ['pen', 'Sanciones', ['penalty', 'limits', 'investigation']],
-  ['flag', 'Banderas', ['sc', 'vsc', 'red', 'green', 'drs', 'blue', 'finish', 'start', 'session', 'weather', 'fastest']],
+  ['flag', 'Banderas', ['sc', 'vsc', 'sc_end', 'vsc_end', 'restart', 'red', 'green', 'drs', 'blue', 'finish', 'start', 'session', 'weather', 'fastest']],
   ['radio', 'Radios', ['radio']],
 ];
 
@@ -60,7 +60,7 @@ export function RaceSummary({ events, t, lapAt, mmss, info }) {
     ['Sanciones', pick(['penalty']), 'Sin sanciones.'],
     ['Paradas en boxes', pick(['pit']), 'Todavía nadie paró.'],
     ['Abandonos', pick(['dnf', 'crash']), 'Sin abandonos.'],
-    ['Banderas y Safety Car', pick(['sc', 'vsc', 'red', 'green']), 'Bandera verde toda la carrera.'],
+    ['Banderas y Safety Car', pick(['sc', 'vsc', 'sc_end', 'vsc_end', 'restart', 'red', 'green']), 'Bandera verde toda la carrera.'],
     ['Límites de pista', pick(['limits']), 'Sin avisos.'],
   ];
   const fastest = shown.filter((e) => e.kind === 'fastest').at(-1);

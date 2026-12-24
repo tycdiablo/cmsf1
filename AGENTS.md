@@ -410,6 +410,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 
 - **Orden de las noticias** (24/12): destacada primero y el resto por `newsDate` (`lib/data.js`): las de IA por cuándo se escribieron (al terminar la sesión), no por cuándo se aprobaron. La fecha que se muestra es la misma.
 
+- **Fin del Safety Car y del VSC** (24/12, `ending()` en `rt.js`): cuando el líder empieza la última vuelta neutralizada sale `sc_end` («se va en esta vuelta»); con el VSC, `vsc_end` al 65 % de esa vuelta. Al 70 % el SC
+  entra a boxes (`restart`): el líder junta la fila, elige al azar dónde acelerar (`flag.go`) y nadie pasa hasta la bandera verde en la línea. Son tipos nuevos: el que mire banderas (`sc`, `vsc`, `red`, `green`) tiene que decidir qué hace con ellos.
+  Comparado en 300 carreras: mismas pasadas, abandonos y tiempos que antes.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

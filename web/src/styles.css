@@ -613,7 +613,7 @@ select.inline {
 .cond > * { background: var(--panel); }
 .cond .flag { display: grid; place-items: center; padding: 8px 14px; font-weight: 700; font-size: 0.85rem; }
 .flag.f-verde { background: #12823b; color: #fff; }
-.flag.f-SC, .flag.f-VSC { background: #f5c400; color: #15151e; }
+.flag.f-SC, .flag.f-VSC, .flag.f-SC-fin, .flag.f-VSC-fin, .flag.f-SC-lider { background: #f5c400; color: #15151e; }
 .flag.f-fin { background: repeating-conic-gradient(#fff 0 25%, #15151e 0 50%) 0 0 / 12px 12px; color: transparent; min-width: 64px; }
 .flag.f-fin span { background: #15151e; color: #fff; padding: 2px 6px; }
 .cond dl { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; }
@@ -1853,3 +1853,14 @@ body.previa-on .previa { visibility: visible; }
 .shot-img { position: relative; aspect-ratio: 3 / 4; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: repeating-conic-gradient(#d9d9e0 0 25%, #f1f1f5 0 50%) 0 0 / 20px 20px; }
 .shot-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .shot-img span { background: var(--panel); padding: 2px 8px; border-radius: 6px; }
+
+/* Simulador: tarjetas de los circuitos */
+.sim-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+.sim-card { display: flex; align-items: center; gap: 14px; padding: 12px 14px; height: 100%; color: inherit; text-decoration: none; }
+.sim-card svg { width: 64px; height: 64px; flex: none; }
+.sim-card path { fill: none; stroke: currentColor; stroke-width: 4; stroke-linejoin: round; }
+.sim-card span { display: grid; gap: 2px; min-width: 0; }
+.sim-card small { color: var(--muted); }
+.sim-card:hover, .sim-card.prox { border-color: var(--red); }
+.sim-card:hover path { stroke: var(--red); }
+.sim-card .sim-prox { color: var(--red); font-weight: 700; }

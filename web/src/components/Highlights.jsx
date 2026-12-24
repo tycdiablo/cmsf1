@@ -8,7 +8,7 @@ import { useMemo } from 'react';
 const KINDS = {
   start: ['🚦', 'Largada'], reaction: ['⏱️', 'Reacción'], crash: ['💥', 'Accidente'], collision: ['⚠️', 'Toque'], spin: ['🌀', 'Trompo'],
   error: ['↪️', 'Error'], lockup: ['🔒', 'Bloqueo'], sc: ['🚨', 'Safety Car'], vsc: ['🟡', 'VSC'], red: ['🟥', 'Bandera roja'],
-  green: ['🟢', 'Relargada'], penalty: ['🟨', 'Sanción'], dnf: ['🔧', 'Abandono'], overtake: ['🔄', 'Adelantamiento'],
+  green: ['🟢', 'Relargada'], restart: ['🏁', 'Relanzada'], penalty: ['🟨', 'Sanción'], dnf: ['🔧', 'Abandono'], overtake: ['🔄', 'Adelantamiento'],
   fastest: ['🟣', 'Vuelta rápida'], finish: ['🏁', 'Llegada'],
 };
 
@@ -23,6 +23,7 @@ export function pickHighlights(events, totalLaps) {
   const step = Math.max(1, Math.ceil(mid.length / 8));
   const keepOt = new Set([...ots.filter((e) => e.lap <= 2 || e.lap > L - 5).slice(0, 14), ...mid.filter((_, i) => i % step === 0)].map((e) => e.seq));
   for (const e of evs) {
+    if (e.kind === 'green' && evs.some((x) => x.kind === 'restart' && x.t < e.t && e.t - x.t < 90000)) continue; // ya está la relanzada, que la muestra entera
     if (e.kind === 'overtake' && !keepOt.has(e.seq)) continue;
     if (e.kind === 'fastest' && e !== lastFastest) continue;
     if (e.kind === 'green' && !/Safety Car|relargada/i.test(e.text ?? '')) continue;

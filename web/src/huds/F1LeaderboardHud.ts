@@ -468,7 +468,7 @@ export class F1LeaderboardHud {
             <span class="f1-lb-flag-sc-l2">${escapeAttr(flag.secondaryText)}</span>
           </div>
         </div>
-        ${flag.endingBanner ? `<div class="f1-lb-flag-sc-ending">ENDING</div>` : ''}`;
+        ${flag.endingBanner ? `<div class="f1-lb-flag-sc-ending">TERMINA</div>` : ''}`;
     } else if (flag.type === 'red_flag') {
       this.trackFlagEl.title = '';
       this.trackFlagEl.className = 'f1-lb-flag-banner is-red-flag';

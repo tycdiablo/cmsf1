@@ -7,6 +7,7 @@ import { usePosChanges, PosArrow } from '../lib/posChanges';
 
 const FLAG = {
   verde: ['Pista libre', 'green'], sc: ['Safety Car', 'yellow'], vsc: ['Virtual Safety Car', 'yellow'],
+  sc_end: ['SC: se va en esta vuelta', 'yellow'], vsc_end: ['VSC: termina en esta vuelta', 'yellow'], restart: ['Relanzada: manda el líder', 'yellow'],
   red: ['Bandera roja', 'red'], finish: ['Bandera a cuadros', 'chequered'],
 };
 const STATUS = { out: 'OUT', in: 'IN', crash: 'STOP', stopped: 'STOP', dnf: 'RET', fin: 'FIN' };
@@ -19,7 +20,7 @@ export function trackStatus(events, t) {
   let st = 'verde';
   for (const e of events) {
     if (e.t > t) continue; // los avisos vienen por orden de publicación, no siempre por hora
-    if (e.kind === 'sc' || e.kind === 'vsc' || e.kind === 'red') st = e.kind;
+    if (['sc', 'vsc', 'red', 'sc_end', 'vsc_end', 'restart'].includes(e.kind)) st = e.kind;
     else if (e.kind === 'green' || (e.kind === 'session' && /arranca/i.test(e.text))) st = 'verde';
     else if (e.kind === 'finish') st = 'finish';
   }
@@ -183,7 +184,7 @@ function liveCells(r, live) {
 /** Dirección de carrera (banderas, sanciones, límites) y radios por separado, como en el live timing. */
 export function RaceControl({ events, t, mmss }) {
   const shown = events.filter((e) => e.t <= t);
-  const rc = shown.filter((e) => ['sc', 'vsc', 'red', 'green', 'drs', 'penalty', 'limits', 'session', 'finish', 'start', 'weather'].includes(e.kind)).reverse().slice(0, 40);
+  const rc = shown.filter((e) => ['sc', 'vsc', 'sc_end', 'vsc_end', 'restart', 'red', 'green', 'drs', 'penalty', 'limits', 'session', 'finish', 'start', 'weather'].includes(e.kind)).reverse().slice(0, 40);
   const radios = shown.filter((e) => e.kind === 'radio').reverse().slice(0, 30);
   return (
     <div className="lt-rc">

@@ -139,3 +139,23 @@ for (const [i, cfg] of [{}, { rain: 95 }, { kind: 'lento' }, { kind: 'velocidad'
   }
   ok('sectores y rectas reales: cada sector dura lo del circuito y la vuelta de cada auto no cambia');
 }
+// Fin del Safety Car y del VSC: siempre se avisa antes, el líder maneja la relanzada y nadie pasa hasta la bandera verde
+{
+  let sc = 0, vsc = 0;
+  for (let i = 0; i < 60; i++) {
+    const o = runAll(makeInput({ laps: 14, kind: ['mixto', 'lento', 'velocidad'][i % 3] }), rnd(900 + i), []), E = [...o.events].sort((a, b) => a.t - b.t || a.seq - b.seq);
+    let open = null, end = null, lead = null;
+    for (const e of E) {
+      if (e.kind === 'sc' || e.kind === 'vsc') { open = e.kind; end = lead = null; } else if (e.kind === 'red') open = null;
+      else if (e.kind === 'sc_end' || e.kind === 'vsc_end') { if (e.kind !== `${open}_end`) fail('aviso de fin sin neutralización'); end = e; } else if (e.kind === 'restart') lead = e;
+      else if (e.kind === 'overtake' && lead) fail(`pasada antes de la bandera verde: ${e.text}`);
+      else if (e.kind === 'green' && open) {
+        if (!end || end.t >= e.t || end.lap !== e.lap) fail(`${open} terminó sin aviso en la misma vuelta`);
+        if (open === 'sc') { if (!lead || lead.t <= end.t || lead.t >= e.t) fail('la relanzada no la maneja el líder'); sc++; } else vsc++;
+        open = end = lead = null;
+      }
+    }
+  }
+  if (sc < 5 || vsc < 5) fail(`pocos casos (${sc} SC, ${vsc} VSC)`);
+  ok(`fin de Safety Car (${sc}) y VSC (${vsc}): avisado antes y relanzada con el líder`);
+}

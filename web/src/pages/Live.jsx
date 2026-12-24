@@ -142,12 +142,12 @@ function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, p
   const start = len ? pathRef.current.getPointAtLength(0) : null;
   // Safety Car: un poco adelante del líder
   const leader = cars.filter((c) => c.status !== 'dnf' && !c.pit).sort((a, b) => (a.pos ?? 99) - (b.pos ?? 99))[0];
-  const scPt = prefs.sc && flag === 'SC' && leader && len ? trackPoint(pathRef.current, len, (lapFrac(leader.progress, split) + 0.025) % 1) : null;
+  const scPt = prefs.sc && (flag === 'SC' || flag === 'SC-fin') && leader && len ? trackPoint(pathRef.current, len, (lapFrac(leader.progress, split) + 0.025) % 1) : null;
   // Tramo amarillo donde hubo un incidente en los últimos 10 s (alrededor del auto involucrado)
   const yellow = prefs.yellow && len ? recent(['crash', 'spin', 'collision', 'error'], 10000).map((e) => cars.find((c) => c.id === (e.drivers ?? [])[0])).filter(Boolean).slice(0, 3) : [];
   const yellowPts = (c) => { const pts = []; for (let k = -6; k <= 6; k++) { const q = trackPoint(pathRef.current, len, (((lapFrac(c.progress, split) + k * 0.004) % 1) + 1) % 1); pts.push(`${q.x},${q.y}`); } return pts.join(' '); };
   // Último cartel de dirección de carrera (6 s)
-  const rcMsg = prefs.rc ? recent(['penalty', 'limits', 'sc', 'vsc', 'red', 'green', 'drs', 'investigation'], 6000).at(-1) : null;
+  const rcMsg = prefs.rc ? recent(['penalty', 'limits', 'sc', 'vsc', 'sc_end', 'vsc_end', 'restart', 'red', 'green', 'drs', 'investigation'], 6000).at(-1) : null;
   const windDir = wx?.wind_dir ?? null;
   // Zoom: al auto elegido (botón 🔍) o a la meta en la llegada
   const finishNow = prefs.finishZoom && recent(['finish'], 12000).length > 0;
@@ -282,7 +282,7 @@ function Tower({ rows, info, highlight, mode, setMode, fastestId, collapsed, set
 
 // ───────────────── Condiciones
 function Conditions({ wx, lap, total, flag }) {
-  const flagLabel = { verde: 'Bandera verde', SC: 'Safety Car', VSC: 'Virtual Safety Car', roja: 'Bandera roja', fin: 'Bandera a cuadros' }[flag] ?? flag;
+  const flagLabel = { verde: 'Bandera verde', SC: 'Safety Car', VSC: 'Virtual Safety Car', 'SC-fin': 'El Safety Car se va en esta vuelta', 'VSC-fin': 'El VSC termina en esta vuelta', 'SC-lider': 'Relanzada: el líder maneja el ritmo', roja: 'Bandera roja', fin: 'Bandera a cuadros' }[flag] ?? flag;
   const dir = wx ? ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(wx.wind_dir / 45) % 8] : '';
   return (
     <section className="cond" aria-label="Condiciones">
@@ -442,9 +442,7 @@ function RaceLive() {
   const leaderLap = towerRows[0] ? Math.max(1, Math.ceil(towerRows[0].progress || 1)) : 1;
   const wx = feed.weather.filter((w) => w.lap <= leaderLap).at(-1) ?? null;
   const shown = feed.events.filter((e) => phase === 'post' || e.t <= simT);
-  const flag = phase === 'post' ? 'fin' : shown.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'sc' ? 'SC'
-    : shown.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'vsc' ? 'VSC'
-    : shown.filter((e) => ['sc', 'vsc', 'red', 'green'].includes(e.kind)).at(-1)?.kind === 'red' ? 'roja' : 'verde';
+  const flag = phase === 'post' ? 'fin' : ({ sc: 'SC', vsc: 'VSC', sc_end: 'SC-fin', vsc_end: 'VSC-fin', restart: 'SC-lider', red: 'roja' })[shown.filter((e) => ['sc', 'vsc', 'sc_end', 'vsc_end', 'restart', 'red', 'green'].includes(e.kind)).at(-1)?.kind] ?? 'verde';
   const fastestId = shown.filter((e) => e.kind === 'fastest').at(-1)?.drivers?.[0] ?? null;
 
   // Minuto a minuto + resúmenes cada N vueltas

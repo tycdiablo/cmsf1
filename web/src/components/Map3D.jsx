@@ -1076,8 +1076,8 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
       {
         const evs = props.current.events ?? [], st = props.current.simT;
         let fl = null;
-        if (st != null) for (const e of evs) if (e.t <= st && ['sc', 'vsc', 'red', 'green'].includes(e.kind)) fl = e;
-        const scOn = fl?.kind === 'sc';
+        if (st != null) for (const e of evs) if (e.t <= st && ['sc', 'vsc', 'sc_end', 'vsc_end', 'restart', 'red', 'green'].includes(e.kind)) fl = e;
+        const scOn = fl?.kind === 'sc' || fl?.kind === 'sc_end', scAway = fl?.kind === 'restart';
         const leadId = Object.keys(posOf).find((id) => posOf[id] === 1);
         const lp = leadId != null ? place[leadId] : null;
         if (scOn && !scCar.mesh) {
@@ -1095,8 +1095,10 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
           scCar.s = ((scCar.s + Math.max(0, wrapD(want - scCar.s, Lm)) * Math.min(1, dt * 1.5)) % Lm + Lm) % Lm;
           scCar.leaving = false; scCar.until = 0;
         } else if (!scOn && scCar.s != null) {
-          if (!scCar.until) scCar.until = now + 7000;
-          scCar.s = (scCar.s + 30 * dt) % Lm; scCar.leaving = true;
+          // En la relanzada se adelanta y entra a boxes al final de la vuelta; si no, sale enseguida
+          const far = scAway && !scCar.until && scCar.s / Lm < 0.93;
+          if (!far && !scCar.until) scCar.until = now + 7000;
+          scCar.s = (scCar.s + (far ? 68 : 30) * dt) % Lm; scCar.leaving = !far;
           if (now > scCar.until) scCar.s = null;
         }
         if (scCar.mesh) {
@@ -1331,9 +1333,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
         {
           const evs = props.current.events ?? [], st = props.current.simT;
           let fl = null;
-          if (st != null) for (const e of evs) if (e.t <= st && ['sc', 'vsc', 'red', 'green'].includes(e.kind)) fl = e;
-          const ft = !fl ? 'none' : fl.kind === 'sc' ? 'safety_car' : fl.kind === 'vsc' ? 'vsc' : fl.kind === 'red' ? 'red_flag' : st - fl.t < 8000 ? 'green_flag' : 'none';
-          if (ft !== loop.flagType) { loop.flagType = ft; try { H.board.setTrackFlag(ft === 'none' ? null : { type: ft }); } catch { /* sin bandera */ } }
+          if (st != null) for (const e of evs) if (e.t <= st && ['sc', 'vsc', 'sc_end', 'vsc_end', 'restart', 'red', 'green'].includes(e.kind)) fl = e;
+          const ft = !fl ? 'none' : fl.kind === 'sc' ? 'safety_car' : fl.kind === 'vsc' ? 'vsc' : fl.kind === 'vsc_end' ? 'vsc_end' : ['sc_end', 'restart'].includes(fl.kind) ? 'safety_car_ending' : fl.kind === 'red' ? 'red_flag' : st - fl.t < 8000 ? 'green_flag' : 'none';
+          if (ft !== loop.flagType) { loop.flagType = ft; try { H.board.setTrackFlag(ft === 'none' ? null : ft === 'vsc_end' ? { type: 'safety_car_ending', subtext: 'Safety Car' } : { type: ft }); } catch { /* sin bandera */ } }
         }
         // Pelea: el auto seguido a menos de 1 s del de adelante (verde si achica, amarillo si se aleja)
         {
