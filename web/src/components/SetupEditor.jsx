@@ -139,14 +139,16 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
           </div>
         ))}
       </div>
-      {fb && !fb.available && <p className="muted">El piloto todavía no probó el auto: su opinión se habilita después de la primera práctica.</p>}
-      {fb?.available && <p className="muted">Sensación general con el setup guardado: <strong>{fb.band}</strong>.</p>}
+      {fb && !fb.available && !fb.limite && <p className="muted">El piloto todavía no probó el auto: su opinión se habilita después de la primera práctica.</p>}
+      {fb?.limite && <p className="muted">Ya usaste las consultas de {drivers.find((x) => x.id === Number(driver))?.name ?? 'este piloto'}: se suma una con cada práctica.{fb.available ? ' Esto es lo último que dijo, sobre el setup que tenía en ese momento.' : ''}</p>}
+      {fb?.available && <p className="muted">Sensación general {fb.limite ? 'en esa consulta' : 'con el setup guardado'}: <strong>{fb.band}</strong>.{!fb.limite && fb.left != null ? ` Consultas que te quedan: ${fb.left}.` : ''}</p>}
       {ai && <div className={'msg ' + (ai.fallback ? 'err' : 'ok') + ' setup-ai'}><strong>🤖 Asistente de setup:</strong> {ai.text}{!ai.fallback && <> <em className="faint">Revisalo y guardalo si te convence.</em></>}</div>}
       <div className="btn-row">
         <button className="btn" disabled={busy || bad} onClick={save}>{changed() ? 'Guardar cambios' : 'Guardar setup'}</button>
         {isBoss(me) && <button className="btn ghost" disabled={busy} onClick={askAi}>{busy ? 'Pensando…' : 'Pedir ayuda a la IA'}</button>}
         <button className="btn ghost" disabled={busy} onClick={feedback}>Pedir opinión al piloto</button>
       </div>
+      <p className="faint">El piloto opina sobre el setup guardado una vez por cada práctica (las que no uses se acumulan). Guardá los cambios antes de preguntarle. La ayuda de la IA también usa esa opinión.</p>
     </div>
   );
 }

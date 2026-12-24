@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261225000149_muro_por_websocket.sql`, aplicada el 24/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261225000150_limite_opinion_setup.sql`, aplicada el 24/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -417,6 +417,9 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Simulador manejable** (24/12): copia adaptada de LibreCorsa (AGPL-3.0) en `web/public/simulador-juego/`, que se genera con `simulador/` (leer `simulador/LEEME.md` antes de tocar nada: nombre propio, sello «Powered by LibreCorsa» visible y código
   publicado son obligaciones de la licencia). **No editar a mano lo que hay en `public/simulador-juego/`** ni tocar la física: es idéntica a la original y se comprueba. Única ayuda propia: `simulador/codigo/estabilidad.ts` (control de estabilidad del jugador, sólo con las ayudas al máximo; frena por rueda y corta el acelerador, **nunca toca la dirección**). Mods: habilitados también en la página (`adaptar.py`); cada uno importa su `.zip` y queda en su navegador, no publicar pistas ni autos de Assetto Corsa. Los circuitos se arman con `simulador/pistas/` desde los mapas de la previa. `/simulador`
   (`pages/Simulator.jsx`) elige piloto y circuito y abre `/simulador-juego/play?track=…&livery=liga_<cod>` como página completa (necesita COOP/COEP, en `netlify.toml`). Al cambiar equipos o pilotos: `liga.json` → `preparar.sh … sin-pistas`.
+
+- **Límite a la opinión del piloto** (24/12, mig 150): `setup_feedback` da una por auto por cada práctica ya arrancada (`private.setup_opinions`; las no usadas se acumulan, repetir con el mismo setup no gasta, sin consultas
+  devuelve la última con `limite: true`). El jefe IA ajusta el setup con esa misma cuenta. Pedido por el usuario: no volver a dejarlo sin límite.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
