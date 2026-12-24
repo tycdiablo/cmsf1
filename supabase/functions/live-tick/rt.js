@@ -312,11 +312,11 @@ function advanceRace(S, input, R, decisions, horizon) {
       if (c.brk > 78) mul *= 1 + (c.brk - 78) / 25;
       if (c.tt < (TUNE.tyreOpt[c.tyre] ?? 100) - 14) mul *= 1.25;
       if (lap > L - 5) mul *= 1.25;
-      if (R.chance(p.errorRate * mul * (1 + 3 * w.wet) * (lap === 1 ? 2.5 : 1) / M)) {
+      if (R.chance(p.errorRate * mul * (1 + 1.5 * w.wet) * (lap === 1 ? 2.5 : 1) / M)) {
         const r = R.u();
         if (r < 0.62) { t += 900 + R.u() * 2600; c.note = 'error'; } else if (r < 0.9) { t += 5500 + R.u() * 7000; c.note = 'spin'; } else c.note = 'crash';
       } else if (R.chance((0.006 + w.wet * 0.01) / M)) c.note = 'limits';
-      else if (R.chance(0.0105 * mul * (1 + 2 * w.wet) * (lap === 1 ? 2 : 1) * (130 - p.consistency) / 60 / M)) { t += 300 + R.u() * 700; c.note = 'lockup'; }
+      else if (R.chance(0.0105 * mul * (1 + 0.9 * w.wet) * (lap === 1 ? 2 : 1) * (130 - p.consistency) / 60 / M)) { t += 300 + R.u() * 700; c.note = 'lockup'; }
     }
     const pu = input.pu_wear?.[c.id], puMul = F.pu_wear_v1 ? puRiskMul(pu) : 1;
     if (!c.note && R.chance((0.018 + (100 - cc.car.reliability) * 0.0006) / L / M * puMul)) { c.note = 'failure'; if (puMul > 1 && R.chance((puMul - 1) / puMul)) c.puPart = worstPu(pu); }
@@ -383,7 +383,7 @@ function advanceRace(S, input, R, decisions, horizon) {
       if (A - end > 2200 && (o.note === 'spin' || o.note === 'error')) { done(); continue; } // se fue afuera: pasa solo
       c.held += Math.max(0, A - end);
       if (tryIt) {
-        if (R.chance(0.004 * (1 + w.wet * 2) + (lap === 1 ? 0.007 : 0))) {
+        if (R.chance(0.0034 * (1 + w.wet * 0.5) + (lap === 1 ? 0.006 : 0))) {
           c.pend.push(['collision', `⚠️ Toque entre ${cc.name} y ${nm(ref.id)} en ${corner(R, X.circuit)}.`, [c.id, ref.id]]);
           c.damage += 150 + Math.round(R.u() * 300); end = A + 1500 + R.u() * 2000;
           if (R.chance(0.6)) { const pen = R.chance(0.75) ? 5000 : 10000; c.penPend = (c.penPend ?? 0) + pen; c.pend.push(['penalty', `🟨 Penalización de ${pen / 1000} segundos para ${cc.name} por provocar una colisión.`, [c.id]]); }
