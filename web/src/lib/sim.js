@@ -265,7 +265,7 @@ export function useLivePositions(sim, active) {
       const { data, error } = await supabase.rpc('live_positions', { p_sim: sim.id });
       if (!alive) return;
       over = !data && !error; // terminó (o no arrancó): no hay datos que esperar
-      if (data && cast.data(Number(data.h), simNow())) setPos(data);
+      if (data && cast.data(Number(data.h), simNow())) setPos((p) => keepTrails(p, data));
       timer = setTimeout(tick, pollWait(data ? cast.wait(simNow(), 3000) : 3000, Date.now() - t0));
     };
     const clock = setInterval(() => { if (!over && !document.hidden) BROADCAST_DELAY_MS = cast.step(simNow()); }, 40);
@@ -274,7 +274,7 @@ export function useLivePositions(sim, active) {
     tick();
     const off = onLive(sim.id, (m) => {
       if (m.done) { timer && clearTimeout(timer); timer = setTimeout(tick, 8000); return; }
-      if (m.pos && cast.data(Number(m.h), simNow())) { over = false; setPos({ ...m.pos, h: m.h }); }
+      if (m.pos && cast.data(Number(m.h), simNow())) { over = false; setPos((p) => keepTrails(p, { ...m.pos, h: m.h })); }
     });
     return () => { off(); alive = false; clearTimeout(timer); clearInterval(clock); document.removeEventListener('visibilitychange', onShow); };
   }, [sim?.id, sim?.live, active]);
@@ -284,7 +284,7 @@ export function useLivePositions(sim, active) {
 const SPLIT = [0.33, 0.35, 0.32];
 const LAP_MUL = { out: 1.25, in: 1.2, cool: 1.14 };
 export { freezeT, timingTower, liveTower } from './timing';
-import { freezeT } from './timing';
+import { freezeT, trailAt, keepTrails } from './timing';
 
 /**
  * Vuelta en curso de un auto en la transmisión (motor en vivo): sectores ya cerrados de ESTA vuelta con su tiempo
@@ -314,8 +314,13 @@ export function liveLap(car, t) {
  * vuelta anterior en vez de quedarse quieto; cuando llega el dato nuevo, se corrige sin saltos grandes.
  */
 export function livePlace(car, t, lastSecs, baseMs, pitOutAt = null) {
-  if (car.w !== 'track' || car.t0 == null) return null;
   const kind = car.k === 'out' ? 'out' : car.k === 'in' ? 'in' : 'fly';
+  if (car.tr?.length && (car.w === 'track' || car.w === 'fin')) { // motor paso a paso: el camino exacto, sin estimar
+    const x = trailAt(car.tr, t);
+    if (!x) return car.k ? null : { progress: ((car.tr[0][0] % 1) + 1) % 1, laps: car.tr[0][0], kind };
+    return { progress: ((x.p % 1) + 1) % 1, laps: x.p, kind, ...(x.mark === 1 ? { pit: true } : {}), ...(x.mark === 2 ? { drs: true } : {}) };
+  }
+  if (car.w !== 'track' || car.t0 == null) return null;
   const mul = LAP_MUL[car.k] ?? 1;
   const est = (k) => Number(car.sm?.[k]) || (lastSecs?.[k] ?? baseMs * SPLIT[k]) * mul;
   const s = car.s ?? 0, t0 = Number(car.t0);

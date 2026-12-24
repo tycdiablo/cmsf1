@@ -238,10 +238,10 @@ function DashboardInner({ sim, flags }) {
     }
     if (positions && !replay) {
       const list = positions.cars.map((c) => {
-        if (c.w === 'out' || c.w === 'fin') return isRace ? { id: c.id, frac: 0, laps: c.lap, kind: c.w === 'out' ? 'dnf' : 'fin', lap: c.lap } : null;
+        if (c.w === 'out' || (c.w === 'fin' && !(c.tr?.length && t < c.tr.at(-1)[1]))) return isRace ? { id: c.id, frac: 0, laps: c.lap, kind: c.w === 'out' ? 'dnf' : 'fin', lap: c.lap } : null;
         const at = livePlace(c, freezeT(positions, t), lastSecs[c.id]?.secs, baseMs, isRace ? pitOut[c.id] ?? null : null);
         if (!at) return null;
-        return { id: c.id, frac: at.progress, laps: c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: c.lap + 1, pit: !!at.pit, s: c.s ?? 0, t0: c.t0 != null ? Number(c.t0) : null };
+        return { id: c.id, frac: at.progress, laps: isRace && at.laps != null ? at.laps : c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: isRace && at.laps != null ? Math.floor(at.laps) + 1 : c.lap + 1, pit: !!at.pit, s: c.s ?? 0, t0: c.t0 != null ? Number(c.t0) : null };
       }).filter(Boolean);
       // Bandera roja (carrera): en el mapa esperan formados en la calle de boxes, en el orden de carrera
       if (isRace && redFlagNow(feed.events, t)) {

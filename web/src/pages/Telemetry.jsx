@@ -137,6 +137,7 @@ function BossWall({ sim, info }) {
               <div><dt>Le quedan</dt><dd>{c.laps_left ?? '—'} v</dd></div>
               <div><dt>Batería</dt><dd>{v.battery ?? '—'} % {v.ers ? <small className="faint">({{ attack: 'ataque', balanced: 'balanceado', recharge: 'recarga' }[v.ers] ?? v.ers})</small> : null}</dd></div>
               <div><dt>Frenos</dt><dd>{v.brakes != null ? `${v.brakes} %` : '—'}</dd></div>
+              {v.tyre_c != null && <div><dt>Goma</dt><dd>{v.tyre_c} °C</dd></div>}
               <div><dt>Ritmo</dt><dd>{{ push: 'Atacar', conserve: 'Cuidar', normal: 'Normal' }[v.pace ?? c.pace] ?? c.pace}</dd></div>
               <div><dt>Paradas</dt><dd>{c.pits}</dd></div>
               <div><dt>Estado</dt><dd>{c.is_out ? 'Afuera' : c.on_track ? 'En pista' : 'En boxes'}{c.box_pending ? ' · entra a boxes' : ''}</dd></div>

@@ -7,6 +7,7 @@ import { useLiveWall } from '../lib/liveWall';
 import SealedStrategy from './SealedStrategy';
 
 const TYRES = { S: ['Blando', '#e10600'], M: ['Medio', '#ffd400'], H: ['Duro', '#f4f4f7'], I: ['Intermedio', '#39b54a'], W: ['Lluvia', '#2b7bd8'] };
+const TYRE_OPT = { S: 95, M: 100, H: 105, I: 72, W: 62 }; // temperatura ideal de cada compuesto (igual que TUNE.tyreOpt en src/sim/rt.js)
 const ERS = { recharge: 'Recargar', balanced: 'Balanceado', attack: 'Ataque' };
 const PACE = [['push', 'Atacar'], ['normal', 'Normal'], ['conserve', 'Cuidar gomas']];
 
@@ -21,7 +22,7 @@ function Tyre({ t }) {
  * manda: en carrera, cuándo para y con qué compuesto y el ritmo; en prácticas, tests y qualy, cuándo sale,
  * con qué goma (nueva, usada o la que tiene puesta), qué tanda hace y cuándo entra: en "Lo decido yo" el auto no entra
  * solo a boxes. Con la goma pasada de vida puede pinchar. Puede volver a automático cuando quiera.
- * Las órdenes valen desde el sector siguiente y quedan en el registro público que se revela al final.
+ * Las órdenes valen a los pocos segundos (en las sesiones del motor anterior, desde el sector siguiente) y quedan en el registro público que se revela al final.
  */
 export default function BossPanel({ sim, info }) {
   const { me } = useAuth();
@@ -39,10 +40,12 @@ export default function BossPanel({ sim, info }) {
   // Datos al ritmo de la transmisión y continuos (batería, frenos y desgaste se interpolan dentro de cada sector)
   const wall = useLiveWall(sim, running && canSee);
   const cars = wall.cars;
+  const fast = String(sim.input?.engine ?? '').startsWith('cmsf1-rt'); // motor paso a paso: 20 tramos por vuelta
+  const when = fast ? 'a los pocos segundos' : 'desde el sector siguiente';
 
   if (!on || !running || !canSee || !cars?.length) return null;
 
-  const send = async (driver, kind, value = null, ok = 'Orden enviada: vale desde el sector siguiente.') => {
+  const send = async (driver, kind, value = null, ok = `Orden enviada: vale ${when}.`) => {
     setBusy(true); setMsg({ t: '⏳ Enviando la orden… esperá la confirmación, no la repitas.' });
     const { error } = await supabase.rpc('live_decide', { p_sim: sim.id, p_driver: driver, p_kind: kind, p_value: value });
     setBusy(false);
@@ -81,7 +84,7 @@ export default function BossPanel({ sim, info }) {
     <section className="panel pad boss-panel" aria-labelledby="boss-h">
       <h2 id="boss-h" className="h3" style={{ marginTop: 0 }}>Muro de boxes</h2>
       <p className="faint" style={{ margin: '0 0 10px', fontSize: '0.85rem' }}>
-        Cada piloto va en automático hasta que elegís <b>Lo decido yo</b>. Las órdenes valen desde el sector siguiente y quedan registradas.
+        Cada piloto va en automático hasta que elegís <b>Lo decido yo</b>. Las órdenes valen {when} y quedan registradas.
         {sim.session.startsWith('clasificacion') && <> En la qualy, con <b>Lo decido yo</b> tenés que mandarlo a pista en <b>cada tanda (Q1, Q2 y Q3)</b>: si no, se queda en boxes.</>}
       </p>
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}</div>}
@@ -120,6 +123,7 @@ export default function BossPanel({ sim, info }) {
                 <p className="boss-sets">
                   {c.battery != null && <span title="Batería del ERS"><span className="bar mini" aria-hidden="true"><i style={{ width: `${now.battery ?? 0}%`, background: '#2b7bd8' }} /></span> 🔋 {now.battery}%{now.ers ? ` · ${ERS[now.ers] ?? now.ers}` : ''}</span>}
                   {c.brakes != null && <span title="Temperatura de frenos (más de 70 pierde frenada)" style={{ color: now.brakes > 80 ? 'var(--red)' : undefined }}><span className="bar mini" aria-hidden="true"><i style={{ width: `${now.brakes ?? 0}%`, background: now.brakes > 80 ? 'var(--red)' : now.brakes > 70 ? '#ffb000' : '#ff8a00' }} /></span> 🛑 Frenos {now.brakes}%</span>}
+                  {now.tyre_c != null && c.on_track && <span title="Temperatura de la goma. Fría no agarra; pasada de temperatura patina y se gasta más." style={{ color: now.tyre_c - TYRE_OPT[c.tyre] > 7 ? 'var(--red)' : now.tyre_c - TYRE_OPT[c.tyre] < -8 ? '#4aa3ff' : undefined }}>🌡 Goma {now.tyre_c} °C{now.tyre_c - TYRE_OPT[c.tyre] > 7 ? ' (caliente)' : now.tyre_c - TYRE_OPT[c.tyre] < -8 ? ' (fría)' : ''}</span>}
                   {c.drs && <span>DRS</span>}
                 </p>
               )}

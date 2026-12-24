@@ -5,8 +5,13 @@
 // avanza todo lo atrasado y la base ignora lo que ya estaba (no hay eventos duplicados).
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { initState, advance, replay, outputHash, commitHash, ENGINE_VERSION, weatherPlan } from './live.js';
+import * as rt from './rt.js';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+// Motor paso a paso (cmsf1-rt): el azar se sortea en el momento y no se guarda ninguna semilla de la carrera. `plan_seed` sólo fija
+// el pronóstico inicial y el plan del automático, para que sean los mismos que ya se vieron antes de largar.
+const isRt = (input: any) => input?.engine === rt.ENGINE_VERSION;
+const rtInput = (L: any) => ({ ...L.input, plan_seed: L.seed });
 const SAFETY_MS = 800; // margen para que una orden recién enviada ya esté guardada antes de usarla (latencia mínima)
 
 // ── Transmisión por WebSocket (Realtime): lo mismo que ya devuelven live_positions y live_feed (público), una sola vez para
@@ -30,7 +35,7 @@ function publicPositions(st: any) {
       id: Number(id),
       w: c.out ? 'out' : c.done ? 'fin' : c.elim ? 'elim' : st.kind === 'session' && c.where != null && c.where !== 'track' ? 'garage' : 'track',
       k: c.lapKind ?? null, s: num(c.sec), t0: num(c.tStart), te: num(c.tEnd), ls: num(c.lapStart), sm: c.secMs ?? null,
-      lap: Number(c.laps ?? 0), tyre: c.tyre ?? null, pin: !!c.pitThisLap && typeof c.pitThisLap === 'object' && !Array.isArray(c.pitThisLap), drs: !!c.drs,
+      lap: Number(c.laps ?? 0), tyre: c.tyre ?? null, ...(Array.isArray(c.tr) && !c.out && !c.elim && !(st.kind === 'session' && c.where !== 'track') ? { tr: c.nx ? [...c.tr, c.nx] : c.tr } : {}), pin: !!c.pitThisLap && typeof c.pitThisLap === 'object' && !Array.isArray(c.pitThisLap), drs: !!c.drs,
     })).sort((a, b) => a.id - b.id),
   };
 }
@@ -67,6 +72,10 @@ Deno.serve(async (req) => {
     const { data: pend } = await admin.rpc('live_forecast_pending');
     for (const { sim_id } of pend ?? []) {
       const { data: L } = await admin.rpc('live_load', { p_sim: sim_id });
+      if (L?.input && L.seed && isRt(L.input)) {
+        if (!L.state) await admin.rpc('live_update_radar', { p_sim: sim_id, p_plan: rt.radar(rt.initState(rtInput(L)), L.input), p_base: Math.round(Number(L.input.circuit?.base_lap_ms) || 90000) });
+        continue;
+      }
       if (!L?.input || !L.seed || L.input?.engine !== ENGINE_VERSION) continue;
       await admin.rpc('live_save_forecast', { p_sim: sim_id, p_plan: weatherPlan(L.input, L.seed), p_base: Math.round(Number(L.input.circuit?.base_lap_ms) || 90000) });
     }
@@ -77,8 +86,8 @@ Deno.serve(async (req) => {
     const { data: pend } = await admin.rpc('live_plans_pending');
     for (const { sim_id } of pend ?? []) {
       const { data: L } = await admin.rpc('live_load', { p_sim: sim_id });
-      if (!L?.input || !L.seed || L.input?.engine !== ENGINE_VERSION) continue;
-      const cars = Object.values(initState(L.input, L.seed).cars ?? {}) as any[];
+      if (!L?.input || !L.seed || (L.input?.engine !== ENGINE_VERSION && !isRt(L.input))) continue;
+      const cars = Object.values((isRt(L.input) ? rt.initState(rtInput(L)) : initState(L.input, L.seed)).cars ?? {}) as any[];
       await admin.rpc('live_save_plans', { p_sim: sim_id, p_plans: cars.map((c) => ({ driver_id: c.id, tyre: c.tyre, stints: c.plan })) });
     }
   } catch { /* no frena la transmisión */ }
@@ -91,6 +100,12 @@ Deno.serve(async (req) => {
   for (const r of due ?? []) {
     try {
       const pub = { ...r.input, resume: { at: r.cut_ms, seed: r.seed, lap: r.lap, sim: r.from_sim } }, full = { ...pub, ...r.hidden };
+      if (isRt(full)) { // el estado exacto quedó guardado: sigue desde ahí con suerte nueva
+        if (!r.state) throw new Error('No está guardado el estado de ese momento.');
+        const { data: id, error: e } = await admin.rpc('live_resume_store', { p: { id: r.id, input: pub, hidden: r.hidden, seed: r.seed, input_hash: await commitHash(r.seed, full), state: r.state, laps: r.laps, events: r.events, weather: r.weather } });
+        if (e) throw new Error(e.message);
+        resumed.push({ from: r.from_sim, sim_id: id }); continue;
+      }
       if (full.engine !== ENGINE_VERSION) throw new Error(`Motor ${full.engine} no es ${ENGINE_VERSION}.`);
       const seed = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
       const state = initState(full, seed), got = advance(state, full, seed, r.decisions, r.cut_ms);
@@ -107,11 +122,13 @@ Deno.serve(async (req) => {
     try {
       const { data: L, error: e1 } = await admin.rpc('live_load', { p_sim: sim_id });
       if (e1 || !L) throw new Error(e1?.message ?? 'No pude leer la sesión.');
-      if (L.input?.engine !== ENGINE_VERSION) throw new Error(`Motor ${L.input?.engine} no es ${ENGINE_VERSION}.`);
+      const step = isRt(L.input);
+      if (L.input?.engine !== ENGINE_VERSION && !step) throw new Error(`Motor ${L.input?.engine} no es ${ENGINE_VERSION}.`);
       const horizon = Math.floor(Number(L.now_ms) - SAFETY_MS);
       if (horizon <= Number(L.horizon_ms)) { report.push({ sim_id, skip: true }); continue; }
-      const state = L.state ?? initState(L.input, L.seed);
-      const got = advance(state, L.input, L.seed, L.decisions, horizon);
+      const input = step ? rtInput(L) : L.input, rnd = step ? rt.cryptoRnd() : null;
+      const state = L.state ?? (step ? rt.initState(input, rnd) : initState(input, L.seed));
+      const got = step ? rt.advance(state, input, rnd, L.decisions, horizon) : advance(state, input, L.seed, L.decisions, horizon);
       let mismatch: string | null = null;
       const payload: any = {
         sim_id, prev_horizon: Number(L.horizon_ms), horizon, state,
@@ -119,7 +136,8 @@ Deno.serve(async (req) => {
       };
       if (state.done) {
         // Resultado oficial y huella: se recalcula todo desde la semilla y el registro (lo mismo que hará /verificar)
-        const full = replay(L.input, L.seed, L.decisions);
+        // (el motor paso a paso no se recalcula: lo que se transmitió ES el resultado)
+        const full = step ? rt.toOutput(state, got) : replay(L.input, L.seed, L.decisions);
         payload.results = full.results;
         payload.fastest = full.fastest;
         payload.quali = full.quali; // prácticas y clasificación: tabla oficial
@@ -139,6 +157,7 @@ Deno.serve(async (req) => {
       }
       const { data: r, error: e2 } = await admin.rpc('live_commit', { p: payload });
       if (e2) throw new Error(e2.message);
+      if (r === 'ok' && step && !state.done && Math.floor(horizon / 30000) !== Math.floor(Number(L.horizon_ms) / 30000)) await admin.rpc('live_update_radar', { p_sim: sim_id, p_plan: rt.radar(state, L.input), p_base: Math.round(Number(L.input.circuit?.base_lap_ms) || 90000) });
       let cast: unknown = null;
       if (r === 'ok') { try { if (await realtimeOn(admin)) cast = await castTick(sim_id, Number(L.horizon_ms), horizon, state, got); } catch (e) { cast = (e as Error).message; } }
       if (mismatch) await admin.rpc('live_error', { p_sim: sim_id, p_msg: mismatch });

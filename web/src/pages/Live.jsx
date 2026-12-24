@@ -424,8 +424,8 @@ function RaceLive() {
       if (c.w === 'out') return { ...(pos[c.id] ?? {}), id: c.id, status: 'dnf', progress: c.lap };
       if (red && c.w !== 'fin') return { ...(pos[c.id] ?? {}), id: c.id, status: 'run', progress: c.lap + pitParkFrac(pos[c.id]?.pos), pit: true, red: true };
       const at = livePlace(c, freezeT(livePos, simT), lastSecs[c.id]?.secs, sim.input.circuit.base_lap_ms, pitOut[c.id] ?? null);
-      return { ...(pos[c.id] ?? {}), id: c.id, status: c.w === 'fin' ? 'fin' : 'run', progress: c.lap + (at?.progress ?? 0), pit: !!at?.pit,
-        drs: !!c.drs && c.s === 0 && simT >= Number(c.t0) && !at?.pit };
+      return { ...(pos[c.id] ?? {}), id: c.id, status: c.w === 'fin' ? 'fin' : 'run', progress: at?.laps ?? c.lap + (at?.progress ?? 0), pit: !!at?.pit,
+        drs: c.tr ? !!at?.drs : !!c.drs && c.s === 0 && simT >= Number(c.t0) && !at?.pit };
     });
   }, [livePos, towerRows, feed.laps, Math.floor(simT / 200)]); // eslint-disable-line react-hooks/exhaustive-deps
 

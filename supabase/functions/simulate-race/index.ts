@@ -7,6 +7,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { simulate, commitHash, outputHash, ENGINE_VERSION } from './engine.js';
 
 const LIVE_ENGINE = 'cmsf1-sim/9'; // motor en tiempo real (web/src/sim/live.js), lo corre la función live-tick
+const STEP_ENGINE = 'cmsf1-rt/1'; // motor paso a paso (web/src/sim/rt.js), con el interruptor rt_engine
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -157,6 +158,8 @@ Deno.serve(async (req) => {
     // Motor en tiempo real (flag live_engine): carreras, sprints, prácticas, tests y clasificación "en vivo".
     // Las sesiones "de una" (instantáneas) siguen con el sellado previo del motor v8.
     const live = !!liveFlag?.enabled && (isRace || mode === 'progresiva');
+    const { data: stepFlag } = await admin.from('feature_flags').select('enabled').eq('key', 'rt_engine').maybeSingle();
+    const liveEngine = stepFlag?.enabled ? STEP_ENGINE : LIVE_ENGINE;
     if (!circuit) return fail('La carrera no tiene circuito.');
     // Versión del trazado con la que se corre esta sesión (editar el circuito después no la cambia)
     const { data: cv } = await admin.from('circuit_versions').select('id').eq('circuit_id', circuit.id).order('version', { ascending: false }).limit(1).maybeSingle();
@@ -252,7 +255,7 @@ Deno.serve(async (req) => {
 
     // Entradas congeladas (todo esto entra al hash)
     const input = {
-      engine: live ? LIVE_ENGINE : ENGINE_VERSION,
+      engine: live ? liveEngine : ENGINE_VERSION,
       race: { id: race.id, name: race.name, round: race.round, sprint: session === 'sprint', session },
       format,
       grid,
@@ -313,7 +316,7 @@ Deno.serve(async (req) => {
       const maxEnd = new Date(startsAt.getTime() + Math.round(laps * baseLap * 3) + 30 * 60000); // tope: la hora real de fin la pone el motor
       const { data: simId, error } = await admin.rpc('store_race_sim', {
         p: {
-          race_id: race.id, session, engine_version: LIVE_ENGINE, input: publicInput, hidden, input_hash: inputHash, output_hash: 'pendiente',
+          race_id: race.id, session, engine_version: liveEngine, input: publicInput, hidden, input_hash: inputHash, output_hash: 'pendiente',
           seed, laps_total: laps, starts_at: startsAt.toISOString(), ends_at: maxEnd.toISOString(),
           live_scale: 1, quali_reveal_at: startsAt.toISOString(), created_by: actor.id ?? '', created_by_name: actor.name,
           results: [], fastest: null, quali: [], laps: [], events: [], weather: [],

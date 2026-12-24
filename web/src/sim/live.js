@@ -1786,3 +1786,7 @@ export function toOutput(state, all) {
     fastest: state.fastest?.id ? { driver_id: state.fastest.id, lap: state.fastest.lap, ms: state.fastest.ms } : null, laps_total: state.kind === 'session' ? 0 : state.L,
     ...(Object.values(state.cars).some((c) => c.bag) ? { tyres: Object.values(state.cars).filter((c) => c.bag).map(bagLeft).sort((a, b) => a.driver_id - b.driver_id) } : {}) };
 }
+
+// Piezas que comparte el motor en tiempo real nuevo (rt.js)
+export const kit = { DRY, SECTOR_SPLIT, TYRE_WINDOW, KIND_WEIGHTS, PU_REASON, worstPu, wearMs, raceWearPerLap, wearPerLap, lapScaleOf, usedWearIn, tyreLifeOf, wetPenalty, bestTyreFor, SET_ORDER, tyreBag, canNew, takeSet, returnSet, bagLeft,
+  pick, corner, bagSets, bestRest, toPlan, autoPlan, knowledge, prepF, activeDecisions, isSession, KIND_MUL, sessionSegments, autoRuns, brainPractice, KEEP_NEW, clamp };

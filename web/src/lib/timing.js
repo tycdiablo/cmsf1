@@ -7,6 +7,37 @@ export function freezeT(positions, t) {
 }
 
 /**
+ * Camino exacto de un auto (motor paso a paso): puntos [avance, ms, marca] cada ~4,5 s. Donde hay camino no se estima nada.
+ * En carrera el avance son vueltas recorridas; en prácticas y clasificación, el de la vuelta en curso.
+ */
+export function trailAt(tr, t) {
+  if (!Array.isArray(tr) || !tr.length || t < tr[0][1]) return null;
+  let i = tr.length - 1;
+  while (i > 0 && tr[i][1] > t) i -= 1;
+  const a = tr[i], b = tr[i + 1];
+  if (b) return { p: a[0] + (b[0] - a[0]) * Math.min(1, (t - a[1]) / Math.max(1, b[1] - a[1])), mark: a[2] ?? 0 };
+  // Pasó lo último que se sabe: sigue un poco al mismo ritmo hasta que llegue el dato siguiente
+  const z = tr[i - 1], v = z && a[1] > z[1] ? (a[0] - z[0]) / (a[1] - z[1]) : 0;
+  return { p: a[0] + Math.min(0.03, v * (t - a[1])), mark: z?.[2] ?? 0 };
+}
+/** Cuándo pasó por ese punto (null si el camino guardado no llega). */
+export function trailTime(tr, p) {
+  if (!Array.isArray(tr) || !tr.length || p < tr[0][0] || p > tr[tr.length - 1][0]) return null;
+  for (let i = 1; i < tr.length; i++) if (tr[i][0] >= p) { const a = tr[i - 1], b = tr[i]; return b[0] > a[0] ? a[1] + (b[1] - a[1]) * (p - a[0]) / (b[0] - a[0]) : b[1]; }
+  return tr[0][1];
+}
+/** Suma lo nuevo del camino a lo que ya se había recibido (carrera), para medir diferencias grandes con el mismo detalle. */
+export function keepTrails(prev, next) {
+  if (!prev?.cars || next?.kind !== 'race') return next;
+  const old = new Map(prev.cars.map((c) => [c.id, c.tr]));
+  return { ...next, cars: next.cars.map((c) => {
+    const o = old.get(c.id);
+    if (!c.tr?.length || !o?.length) return c;
+    return { ...c, tr: [...o.filter((x) => x[1] < c.tr[0][1] && x[0] <= c.tr[0][0]), ...c.tr].slice(-90) };
+  }) };
+}
+
+/**
  * Cronometraje en vivo como en la F1: posiciones y diferencias en cada línea de cronometraje (el final de cada sector,
  * 3 por vuelta). La diferencia de un auto es cuánto después que el otro pasó por la última línea que cruzó.
  * Usa las vueltas ya transmitidas (con sus parciales) y el estado en vivo de la vuelta en curso (inicio y parciales).
@@ -103,6 +134,10 @@ export function liveTower(positions, byDriver, t) {
       const row = (byDriver.get(c.id) ?? []).find((r) => r.lap === c.lap);
       if (row && row.total_ms <= tt) { list.push({ id: c.id, fin: true, p: c.lap ?? 0, at: row.total_ms, c }); continue; }
     }
+    if (c.tr?.length) { // camino exacto
+      const p = trailAt(c.tr, tt)?.p ?? c.tr[0][0], g3 = Math.floor(p * 3 + 1e-6);
+      list.push({ id: c.id, p, g: g3, f: Math.max(0, p * 3 - g3), c }); continue;
+    }
     // Sector en el que está para el que mira (el motor puede ir unos segundos adelante)
     let g = 3 * (c.lap ?? 0) + (c.s ?? 0);
     if (c.w === 'fin') g = 3 * (c.lap ?? 0) - 1;
@@ -116,6 +151,8 @@ export function liveTower(positions, byDriver, t) {
   list.sort((x, y) => (x.out - y.out) || (y.p - x.p) || ((x.at ?? 0) - (y.at ?? 0)));
   const lead = list[0];
   const timeAt = (ref, g, f) => {
+    const exact = trailTime(ref.c.tr, (g + f) / 3);
+    if (exact != null) return exact;
     const a = lineAt(ref.c, g), b = lineAt(ref.c, g + 1);
     if (a == null) return null;
     return b != null && b > a ? a + f * (b - a) : a;

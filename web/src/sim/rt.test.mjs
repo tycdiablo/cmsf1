@@ -1,0 +1,101 @@
+// Pruebas del motor en tiempo real paso a paso (cmsf1-rt/1).  Uso: node src/sim/rt.test.mjs
+import { makeRng } from './live.js';
+import { initState, advance, runAll, toOutput, makeRnd, pathOf, radar, ENGINE_VERSION } from './rt.js';
+
+import { liveTower, keepTrails, trailAt } from '../lib/timing.js';
+
+const fail = (m) => { console.error('✗ ' + m); process.exit(1); };
+const ok = (m) => console.log('✓ ' + m);
+const rnd = (n) => makeRnd(makeRng((n * 7919 + 99).toString(16).padStart(32, 'c3d4')).u);
+const physics = { brakes: true, tyre: true, ers: true, drs: true, dirty: true, evo: true };
+export function makeInput({ session = 'carrera', n = 20, laps = 20, rain = 0, kind = 'mixto', sprint = false, extra = {} } = {}) {
+  const drivers = [...Array(n)].map((_, i) => ({ id: i + 1, name: 'Piloto ' + (i + 1), team_id: (i >> 1) + 1, rating: 90 - i, number: i + 1 })), teams = [...new Set(drivers.map((d) => d.team_id))];
+  return { engine: ENGINE_VERSION, race: { id: 1, name: 'GP de Prueba', round: 1, sprint, session }, grid: drivers.map((d) => d.id), physics, features: { team_orders: true, team_radios: true, defend_v2: true, box_v2: true },
+    circuit: { slug: 'x', name: 'X', laps, real_laps: 53, base_lap_ms: 88000, kind, overtaking: 55, pit_loss_ms: 21000, corners: ['la 1'], turns: 14, drs_zones: 2, tyre_life: { S: 0.3, M: 0.5, H: 0.72 } },
+    format: session.startsWith('practica') ? { duration_ms: 1500000 } : session.startsWith('clasificacion') ? { q1_ms: 480000, q2_ms: 420000, q3_ms: 360000, break_ms: 60000 } : undefined,
+    tyre_sets: { default: { S: 8, M: 3, H: 2, I: 4, W: 3 } }, weather: { air_c: 22, track_c: 33, wind_kmh: 6, wind_dir: 90, humidity: 50, rain_prob: rain }, teams: teams.map((id) => ({ id, name: 'Equipo ' + id })), drivers,
+    cars: teams.map((id) => ({ team_id: id, power: 60, drag: 45, downforce: 60, grip: 60, efficiency: 55, tyre_wear: 55, reliability: 60, pit_crew: 60 })), ...extra };
+}
+/** Como lo corre el servidor: cada ~3 s, guardando el estado como JSON y con las órdenes que llegaron hasta ese momento. */
+function live(input, seed, decisions, onTick) {
+  const R = rnd(seed); let st = JSON.parse(JSON.stringify(initState(input, R)));
+  const all = { laps: [], events: [], weather: [] }; let h = 0, steps = 0;
+  while (!st.done && steps++ < 20000) {
+    h += 3000;
+    const got = advance(st, input, R, decisions.filter((d) => d.t <= h), h);
+    for (const x of got.laps) if (x.total_ms > h) fail(`vuelta del futuro (${x.total_ms} > ${h})`);
+    for (const x of got.events) if (x.t > h && !/reanuda/.test(x.text)) fail(`evento del futuro (${x.t} > ${h}): ${x.text}`);
+    for (const k of ['laps', 'events', 'weather']) all[k].push(...got[k]);
+    for (const c of Object.values(st.cars)) {
+      const p = pathOf(st, c); if (!p) continue;
+      for (let i = 1; i < p.length; i++) if (p[i][0] < p[i - 1][0] - 1e-6 || p[i][1] < p[i - 1][1]) fail(`camino para atrás del auto ${c.id}: ${JSON.stringify(p)}`);
+    }
+    onTick?.(st, h);
+    st = JSON.parse(JSON.stringify(st));
+  }
+  if (!st.done) fail('no terminó');
+  return { ...toOutput(st, all), state: st };
+}
+const base = (o) => { if (new Set(o.events.map((e) => e.seq)).size !== o.events.length) fail('seq repetido'); for (const c of Object.values(o.state?.cars ?? {})) for (const k of ['wear', 'bat', 'brk', 'tt']) if (c[k] != null && !Number.isFinite(c[k])) fail(`${k} inválido`); };
+
+// 1) De a pedacitos (como el servidor) = de una, y nada del futuro
+for (const [i, cfg] of [{}, { rain: 95 }, { kind: 'lento' }, { kind: 'velocidad', laps: 12, sprint: true, session: 'sprint' }, { session: 'practica1' }, { session: 'practica2', rain: 90 }, { session: 'clasificacion' }, { session: 'clasificacion', rain: 95 }].entries()) {
+  const input = makeInput(cfg), a = live(input, i + 1, []), b = runAll(input, rnd(i + 1), []); base(a);
+  if (JSON.stringify(a.results) !== JSON.stringify(b.results) || a.events.length !== b.events.length) fail(`caso ${i}: de a pedacitos ≠ de una`);
+  if (a.results.length !== 20 || new Set(a.results.map((r) => r.driver_id)).size !== 20) fail('faltan autos en el resultado');
+  ok(`${input.race.session}${cfg.rain ? ' con lluvia' : ''} (${cfg.kind ?? 'mixto'}): ${a.laps.length} vueltas, ${a.events.length} eventos`);
+}
+// 2) Parada pedida, cancelada y cambio de goma
+{
+  const input = makeInput({ laps: 14 }); let seen = 0;
+  const lapAt = (seed, id, lap) => runAll(input, rnd(seed), []).laps.find((l) => l.driver_id === id && l.lap === lap)?.total_ms;
+  for (const seed of [21, 22, 23, 24, 25]) {
+    const t4 = lapAt(seed, 5, 4), man = { id: 1, t: 10, driver_id: 5, kind: 'manual' }; if (!t4) continue;
+    const box = { id: 2, t: t4 + 30000, driver_id: 5, kind: 'box', value: { tyre: 'H' } }, A = live(input, seed, [man, box]), B = live(input, seed, [man, box, { id: 3, t: t4 + 50000, driver_id: 5, kind: 'cancel_box' }]);
+    const pits = (o) => o.events.filter((e) => e.kind === 'pit' && e.drivers[0] === 5);
+    if (!A.state.cars[5].out && (pits(A).length !== 1 || !/duro/.test(pits(A)[0].text))) fail(`semilla ${seed}: la orden de boxes no se cumplió una sola vez (${pits(A).length})`);
+    if (B.events.some((e) => e.kind === "incident" && e.drivers[0] === 5)) continue; // pinchó por no parar: entra igual
+    if (pits(B).length) fail(`semilla ${seed}: paró igual después de cancelar: ${pits(B).map((e) => `${e.lap} ${e.text}`)} · ${B.events.filter((e) => e.drivers?.includes(5)).map((e) => e.lap + e.kind)}`);
+    seen++;
+  }
+  ok(`boxes: la orden se cumple una vez y la cancelación vale (${seen} casos)`);
+}
+// 3) Las órdenes pegan enseguida: batería, frenos y ritmo a mitad de vuelta
+{
+  const input = makeInput({ laps: 14 }), at = {};
+  live(input, 31, [{ id: 1, t: 100000, driver_id: 8, kind: 'ers', value: 'attack' }, { id: 2, t: 100000, driver_id: 8, kind: 'pace', value: 'push' }, { id: 3, t: 400000, driver_id: 8, kind: 'pace', value: 'conserve' }, { id: 4, t: 400000, driver_id: 8, kind: 'ers', value: 'recharge' }], (st, h) => { at[h] = { ...st.cars[8] }; });
+  if (!(at[111000].ers === 'attack' && at[111000].pace === 'push')) fail('la orden no se aplicó en 10 s');
+  if (!(at[111000].bat < at[99000].bat)) fail('atacar no gastó batería');
+  if (!(at[492000].brk < at[399000].brk - 15)) fail(`los frenos no se enfriaron en una vuelta (${at[399000].brk} → ${at[492000].brk})`);
+  ok(`frenos: ${at[399000].brk} % atacando → ${at[492000].brk} % una vuelta después de cuidar; batería ${at[399000].bat} % → ${at[492000].bat} %`);
+}
+// 4) Bandera roja a mano, retiro, dejar pasar, defender y órdenes rotas: no se cuelga
+{
+  const input = makeInput({ laps: 12, extra: { grid_penalties: [{ team_id: 1, places: 5, driver_id: 1 }], pit_start: [{ driver_id: 2 }] } });
+  const o = live(input, 41, [{ id: 1, t: 200000, driver_id: 0, kind: 'red', value: { minutes: 2 } }, { id: 2, t: 500000, driver_id: 9, kind: 'retire' }, { id: 3, t: 450000, driver_id: 3, kind: 'let_pass', value: { for: 4 } }, { id: 4, t: 450000, driver_id: 6, kind: 'defend', value: {} },
+    { id: 5, t: 100000, driver_id: 7, kind: 'plan', value: { stints: [{ tyre: 'X' }, null, { tyre: 'H', until: 'a' }] } }, { id: 6, t: 100000, driver_id: 8, kind: 'box', value: null }]);
+  if (o.results.find((r) => r.driver_id === 9).status !== 'dnf') fail('no retiró el auto'); if (o.state.grid.at(-1) !== 2) fail('el de boxes no largó último');
+  ok('bandera roja, retiro, sanción sólo al auto sancionado y órdenes inválidas');
+}
+{ // sin autos o sin grilla
+  runAll(makeInput({ n: 0 }), rnd(1)); runAll(makeInput({ n: 0, session: 'clasificacion' }), rnd(1)); runAll(makeInput({ n: 1, laps: 5 }), rnd(1)); const i = makeInput(); delete i.grid; runAll(i, rnd(2)); ok('sesiones vacías o sin grilla no rompen');
+  const s = initState(makeInput({ rain: 95 }), rnd(3)), r = radar(s, makeInput()); if (!Array.isArray(r) || r.length < 5) fail('radar'); ok('radar');
+}
+// 5) La transmisión (7 s atrasada): nadie va para atrás ni salta, y el orden en la meta es el oficial
+{
+  const input = makeInput({ laps: 8 }), by = new Map(); let pos = null; const last = {}; let jump = 0, checked = 0, bad = 0;
+  const R = rnd(51), st = initState(input, R), all = { laps: [], events: [], weather: [] }; let h = 0;
+  const cars = () => Object.values(st.cars).map((c) => ({ id: c.id, w: c.out ? 'out' : c.done ? 'fin' : 'track', s: c.sec, t0: c.tStart, te: c.tEnd, ls: c.lapStart, sm: c.secMs, lap: c.laps, ...(c.out ? {} : { tr: c.nx ? [...c.tr, c.nx] : c.tr }) }));
+  while (!st.done) {
+    h += 3000; const g = advance(st, input, R, [], h);
+    for (const l of g.laps) { if (l.lap_ms == null) continue; if (!by.has(l.driver_id)) by.set(l.driver_id, []); by.get(l.driver_id).push(l); }
+    pos = keepTrails(pos, JSON.parse(JSON.stringify({ kind: 'race', cars: cars() })));
+    for (let t = Math.max(0, h - 10000); t < h - 7000; t += 250) {
+      const tw = liveTower(pos, by, t);
+      for (const [id, x] of tw) { if (x.out) continue; if (last[id] != null) { if (x.p < last[id] - 1e-6) fail(`auto ${id} para atrás en ${t}: ${last[id]} → ${x.p}`); jump = Math.max(jump, x.p - last[id]); } last[id] = x.p; if (x.intMs != null && x.intMs > 60000) bad++; }
+      checked++;
+    }
+  }
+  if (jump > 0.02) fail(`salto de ${(jump * 100).toFixed(1)} % de vuelta en un cuarto de segundo`); if (bad) fail(`${bad} diferencias absurdas`);
+  ok(`transmisión continua: ${checked} cuadros sin saltos (máximo ${(jump * 100).toFixed(2)} % de vuelta por cuadro)`);
+}
