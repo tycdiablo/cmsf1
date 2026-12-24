@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261223000137_menos_carga_en_vivo.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261224000139_transmision_websocket.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -339,6 +339,17 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   (150 un piloto con permisos) y ahora ~1–3. Regla: en lo que se consulta en vivo, calcular los autos propios una vez con `private.sim_drivers_for(sim, permisos)`, nunca
   `can_order` por fila, y preferir plpgsql a SQL `security definer` (guarda el plan). En la página: `useQuery` conserva lo que ya estaba en pantalla si un refresco falla
   (antes un solo timeout desmontaba la transmisión y todos recargaban), reintenta solo y comparte pedidos iguales; `me` no se vuelve a pedir al cambiar de pestaña.
+
+## Cambios del 24/12/2026
+- **Automático inteligente** (`auto_brain_v1` en `live.js`, sólo sesiones nuevas): sin estrategia del jefe calcula el plan óptimo con el desgaste real (`bestRest`), con Safety Car / VSC
+  para sólo si gana tiempo, cambia antes de que reviente la goma y reparte los juegos (`brainSet`): en práctica usa los usados y guarda blandos para la Q3 (`KEEP_NEW`). En «Lo decido yo», si
+  nadie sacó el auto y no tiene tiempo en el segmento, sale solo al final. Respeta la estrategia del jefe y el límite de gomas nuevas.
+- **Jefe IA completo** (mig 138): `private.ai_boss_manage()` (cron `cmsf1-ai-boss-manage`, 3 veces por hora, nunca con una sesión en vivo) actúa con la cuenta de jefe de `private.ai_bosses.user_id`
+  por las RPC normales: gomas del finde, motor y chasis gastados (sin pasar `pu_limit`), hasta 3 proyectos de I+D. Diario en `private.ai_boss_log` (privado del equipo: no mostrarlo). El setup sigue en
+  `ai_boss_tick`. Gasta plata de ese equipo. Para frenarlo: `update private.ai_bosses set enabled = false`.
+- **Transmisión por WebSocket** (mig 139, interruptor `realtime`, APAGADO hasta probarlo en una sesión): `live-tick` manda cada guardado al canal privado `live:<sim>` (sólo lectura, los mismos datos
+  públicos de `live_positions` + `live_feed`; si se cambia una, cambiar `publicPositions`). En la página: `lib/liveChannel.js` + `lib/feedMerge.js`; si falta un mensaje o se corta, vuelve a consultar.
+  Límites del plan gratis: 200 conexiones, 100 mensajes/s, 2 M por mes. Falta el muro (`live_my_cars`).
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
