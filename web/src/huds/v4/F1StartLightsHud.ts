@@ -199,6 +199,9 @@ export class F1StartLightsHud {
   }
 
   dispose(): void {
+    this.soundHooks = {};
+    this.running = false;
+    this.onLightsOutCb = undefined;
     this.cleanupOwnership();
     this.root.remove();
   }

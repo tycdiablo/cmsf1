@@ -311,6 +311,7 @@ export class F1FastestLapHud {
   }
 
   dispose(): void {
+    this.soundHooks = {};
     this.unsubscribeLogos();
     this.cleanupOwnership();
     this.root.remove();

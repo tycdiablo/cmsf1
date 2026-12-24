@@ -3,6 +3,7 @@
 // Saca el interior, tapa insignias y logos (sin marcas reales), simplifica y comprime con meshopt.
 // Uso: NODE_PATH=<carpeta con @gltf-transform y meshoptimizer> node build_safety_car.mjs entrada.glb ../../web/public/models/safety-car.glb
 import { createRequire } from 'module';
+if (!process.env.NODE_PATH || !process.argv[3]) { console.error('Uso: NODE_PATH=<carpeta con @gltf-transform y meshoptimizer> node build_safety_car.mjs entrada.glb salida.glb'); process.exit(1); }
 const require = createRequire(process.env.NODE_PATH.split(':')[0] + '/');
 const { NodeIO } = require('@gltf-transform/core');
 const { ALL_EXTENSIONS } = require('@gltf-transform/extensions');

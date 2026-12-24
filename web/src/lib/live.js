@@ -21,7 +21,9 @@ export function useLiveRace() {
   useEffect(() => {
     let alive = true;
     const check = async () => {
-      const [{ data, error }, pre] = await fetchLive();
+      let r;
+      try { r = await fetchLive(); } catch (e) { shared = { at: 0, p: null }; throw e; } // una falla de red no queda guardada 45 s
+      const [{ data, error }, pre] = r;
       if (error) { shared.p = null; return; } // sin respuesta: se queda como estaba
       const seen = (r) => !r.seasons.hidden || r.show_live;
       const soon = (pre?.data ?? []).map((x) => ({ ...x.races, previa: true })).find(seen);

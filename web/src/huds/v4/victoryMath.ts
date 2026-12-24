@@ -1,4 +1,4 @@
-import {F1_TEAMS, type F1TeamId} from '../f1TeamLogos';
+import {escapeAttr, F1_TEAMS, safeColor, type F1TeamId} from '../f1TeamLogos';
 
 export interface VictoryCardInput {
   /** Driver first name (e.g. 'Max', 'Carlos', 'Lando') */
@@ -105,10 +105,10 @@ export function renderCountryFlagHtml(
   width = 34,
   height = 22,
 ): string {
-  if (customFlagUrl && customFlagUrl.trim().length > 0) {
-    return `<img class="f1-flag-img" src="${customFlagUrl.trim().replace(/"/g, '&quot;')}" alt="${(countryCode || 'FLAG').toUpperCase()}" width="${width}" height="${height}" referrerpolicy="no-referrer" />`;
+  if (customFlagUrl && /^(https?:\/\/|\/|\.\/|data:image\/)/i.test(customFlagUrl.trim())) {
+    return `<img class="f1-flag-img" src="${escapeAttr(customFlagUrl.trim())}" alt="${escapeAttr((countryCode || 'FLAG').toUpperCase())}" width="${width}" height="${height}" referrerpolicy="no-referrer" />`;
   }
-  const code = (countryCode || 'F1').trim().toUpperCase();
+  const code = (countryCode || 'F1').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
   let inner = '';
   switch (code) {
     case 'NL':
@@ -188,11 +188,12 @@ export function renderDriverSilhouetteFallbackHtml(
   initials: string,
   teamColor: string,
 ): string {
-  const safeInitials = (initials || 'F1').toUpperCase().slice(0, 2);
-  return `<div class="f1-driver-photo-fallback" style="--driver-accent:${teamColor}">
+  const safeInitials = escapeAttr((initials || 'F1').toUpperCase().slice(0, 2));
+  const accent = safeColor(teamColor);
+  return `<div class="f1-driver-photo-fallback" style="--driver-accent:${accent}">
     <svg viewBox="0 0 80 90" width="100%" height="100%" aria-hidden="true">
       <path d="M40 12c-10 0-17 7.5-17 18.5 0 9.8 6.8 18 17 18s17-8.2 17-18C57 19.5 50 12 40 12z" fill="rgba(226,232,240,0.92)" />
-      <path d="M12 88c2-18 13-29 28-29s26 11 28 29H12z" fill="${teamColor}" />
+      <path d="M12 88c2-18 13-29 28-29s26 11 28 29H12z" fill="${accent}" />
       <path d="M23 59l17 12 17-12" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="2" />
     </svg>
     <span class="f1-driver-photo-initials">${safeInitials}</span>

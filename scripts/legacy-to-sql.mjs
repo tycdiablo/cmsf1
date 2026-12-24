@@ -78,20 +78,21 @@ out.push(`create function pg_temp.s(int) returns smallint language sql as $$ sel
 create function pg_temp.d(text) returns smallint language sql as $$ select id from public.drivers where slug = $1 $$;
 create function pg_temp.t(text) returns smallint language sql as $$ select id from public.teams where slug = $1 $$;
 create function pg_temp.c(text) returns smallint language sql as $$ select id from public.circuits where slug = $1 $$;
-create function pg_temp.res(p_season int, p_round int, p_session public.session_kind, p_fin text[], p_dnf text[], p_dns text[], p_fl text)
+create function pg_temp.res(p_season int, p_round int, p_session public.session_kind, p_fin text[], p_dnf text[], p_dns text[], p_dsq text[], p_fl text)
 returns void language sql as $$
   insert into public.race_results (race_id, session, driver_id, team_id, position, status, fastest_lap)
   select r.id, p_session, d.id,
          (select e.team_id from public.season_entries e where e.season_id = r.season_id and e.driver_id = d.id limit 1),
-         case when x.st = 'fin' then x.ord end, x.st::public.result_status, d.slug = p_fl
+         case when x.st = 'fin' then x.ord end, x.st::public.result_status, coalesce(d.slug = p_fl, false)
   from (select r.id, r.season_id from public.races r join public.seasons s on s.id = r.season_id
         where s.number = p_season and r.round = p_round) r
   cross join lateral (
     select u.slug, u.ord, 'fin' as st from unnest(p_fin) with ordinality u(slug, ord)
     union all select u.slug, null, 'dnf' from unnest(p_dnf) u(slug)
-    union all select u.slug, null, 'dns' from unnest(p_dns) u(slug)) x
+    union all select u.slug, null, 'dns' from unnest(p_dns) u(slug)
+    union all select u.slug, null, 'dsq' from unnest(p_dsq) u(slug)) x
   join public.drivers d on d.slug = x.slug
-$$;
+$$;`);
 
 const sid = (n) => `pg_temp.s(${n})`;
 const did = (n) => `pg_temp.d(${q(slug(canon(n)))})`;
@@ -113,16 +114,16 @@ for (const [num, tk, rk, pk] of [[1, 'teamsSeason1', 'racesDataT1', 'driverPoint
     for (const [session, list] of [['carrera', r.results], ['sprint', r.sprintResults]]) {
       if (!list?.length) continue;
       const seen = new Set();
-      const fin = [], dnf = [], dns = [];
+      const fin = [], dnf = [], dns = [], dsq = [];
       for (const x of list) {
         const n = canon(x.driver);
         if (seen.has(n)) continue;
         seen.add(n);
-        (typeof x.pos === 'number' ? fin : x.pos === 'DNP' ? dns : dnf).push(slug(n));
+        (typeof x.pos === 'number' ? fin : ['DNP', 'DNS'].includes(x.pos) ? dns : x.pos === 'DSQ' ? dsq : dnf).push(slug(n));
       }
       const arr = (a) => `'{${a.join(',')}}'`;
       const fl = session === 'carrera' && r.fastLap ? q(slug(canon(r.fastLap))) : 'null';
-      out.push(`select pg_temp.res(${num}, ${r.round}, '${session}', ${arr(fin)}, ${arr(dnf)}, ${arr(dns)}, ${fl});`);
+      out.push(`select pg_temp.res(${num}, ${r.round}, '${session}', ${arr(fin)}, ${arr(dnf)}, ${arr(dns)}, ${arr(dsq)}, ${fl});`);
     }
   }
   out.push('insert into public.historic_standings (season_id, driver_id, points) values\n' +

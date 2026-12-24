@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261225000148_valoraciones_por_bloque.sql`, aplicada el 24/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261225000149_muro_por_websocket.sql`, aplicada el 24/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -350,7 +350,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   `ai_boss_tick`. Gasta plata de ese equipo. Para frenarlo: `update private.ai_bosses set enabled = false`.
 - **Transmisión por WebSocket** (mig 139, interruptor `realtime`, PRENDIDO: probado el 24/12 en una práctica real de la temporada oculta, 30 mensajes sin huecos e iguales a la consulta): `live-tick` manda cada guardado al canal privado `live:<sim>` (sólo lectura, los mismos datos
   públicos de `live_positions` + `live_feed`; si se cambia una, cambiar `publicPositions`). En la página: `lib/liveChannel.js` + `lib/feedMerge.js`; si falta un mensaje o se corta, vuelve a consultar.
-  Límites del plan gratis: 200 conexiones, 100 mensajes/s, 2 M por mes. Falta el muro (`live_my_cars`).
+  Límites del plan gratis: 200 conexiones, 100 mensajes/s, 2 M por mes. El muro va por su propio canal (mig 149, abajo).
 - **Antes de largar** (`lib/prerace.js` + `components/PreRace.jsx`, igual en En vivo y en el Dashboard): a T−4:10 se abre sola la previa (intro → cartel → circuito → grilla → **datos**:
   vueltas que dura cada goma, boxes, DRS, clima), a T−1:00 se corta y va la vuelta de formación con los autos en el mapa 2D (`formationCars`), semáforo y largada. La hora programada es la de largada.
   El que entra tarde se engancha en la pantalla que toca (`previaStage`). Audio opcional nuevo: `datos/<slug>.mp3` o `datos/presentacion.mp3`. «En vivo» del menú y la portada aparecen 6 min antes (`useLiveRace`, `previa: true`).
@@ -385,6 +385,12 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   eliminados de la Q1 (y la Q2 en el viejo) se clasificaban por número de id: ahora por tiempo. Los resultados viejos no se tocaron.
 - **Páginas por partes** (`lib/lazyPage.js`): una página nueva va con `lazyPage(() => import(...))` en `App.jsx`; si se publica con la pestaña abierta, se recarga sola una vez. No importar cosas sueltas desde una página pesada
   (para eso `lib/carAttrs.js`, `components/PressLink.jsx`). `components/PageBoundary.jsx` muestra un aviso si una página falla. `useQuery` ya no muestra datos de la clave anterior y sólo vale la última respuesta.
+
+- **Muro de boxes por WebSocket** (24/12, mig 149): canal privado `muro:<sim>:<autos>:<versión>` con sólo los autos propios. La página abre con `live_wall_open` (autos + canal; repetirlo cada
+  minuto avisa que sigue mirando, `private.wall_watch`), `live-tick` manda lo de `live_wall_cast` y sólo a los canales que alguien mira. Quién escucha: `private.can_hear_wall` (mismos permisos que
+  `live_wall`); al cambiar un permiso cambia la versión y el canal viejo deja de recibir. Si se corta, `useLiveWall` vuelve a preguntar cada 3 s. Nunca poner datos del muro en `live:<sim>`.
+- **Auditoría, fase 5** (24/12): textos y colores de los HUD escapados (`escapeAttr`, `safeColor` en `huds/f1TeamLogos.ts`), arreglos en `web/src/lib/` y `scripts/`. Por pedido del usuario NO se tocó
+  nada que se vea o se escuche en el 3D: quedan pendientes los sonidos que faltan en `hudAudio.ts`, unificar los dos `leaderboardMath.ts`, sus textos y los ids de SVG repetidos.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

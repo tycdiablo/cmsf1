@@ -226,6 +226,7 @@ export class F1VictoryHud {
   }
 
   dispose(): void {
+    this.soundHooks = {};
     this.unsubscribeLogos();
     this.cleanupOwnership();
     this.root.remove();

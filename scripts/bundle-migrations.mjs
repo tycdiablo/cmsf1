@@ -12,10 +12,17 @@ if (!files.length) {
   process.exit(1);
 }
 
+// Sólo nombres de migraciones de esa carpeta (nada de rutas a otros archivos)
+const raros = files.filter((f) => !/^\d{14}_[a-z0-9_]+\.sql$/i.test(f));
+if (raros.length) {
+  console.error(`No son migraciones: ${raros.join(', ')}`);
+  process.exit(1);
+}
+
 const stamp = files[0].slice(0, 8);
 const out = join(root, 'docs', `aplicar-migraciones-${stamp}.sql`);
 const partes = files.map((f) => {
-  const sql = readFileSync(join(dir, f), 'utf8').trimEnd();
+  const sql = readFileSync(join(dir, f), 'utf8').trimEnd().replace(/;$/, ''); // el punto y coma lo pone la unión
   return `-- ─────────────────────────────────────────────────────────────\n-- ${f}\n-- ─────────────────────────────────────────────────────────────\n${sql}`;
 });
 
@@ -29,5 +36,5 @@ const cabecera = [
   '',
 ].join('\n');
 
-writeFileSync(out, `${cabecera}${partes.join('\n;\n\n')}\n`, 'utf8');
+writeFileSync(out, `${cabecera}${partes.join('\n;\n\n')}\n;\n`, 'utf8');
 console.log(`Listo: ${basename(out)}`);

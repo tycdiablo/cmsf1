@@ -1,3 +1,4 @@
+import {escapeAttr, safeColor} from '../f1TeamLogos';
 import {hudAudio, type HudSoundHooks} from '../hudAudio';
 import {attachHudOwnershipPixels} from './hudOwnership';
 import {
@@ -71,8 +72,8 @@ function buildTopDownF1CarSvg(): string {
 function buildCompoundBadgeSvg(compound: TyreCompoundCode, color: string): string {
   return `<svg viewBox="0 0 32 32" width="26" height="26" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <circle cx="16" cy="16" r="14.5" fill="#0c0f16"/>
-    <circle cx="16" cy="16" r="11.5" stroke="${color}" stroke-width="2.6" stroke-dasharray="15.5 3.2" stroke-linecap="round" transform="rotate(-18 16 16)"/>
-    <text x="16" y="20.5" text-anchor="middle" fill="#ffffff" font-family="'Formula1','Titillium Web',sans-serif" font-size="13.5" font-weight="700">${compound}</text>
+    <circle cx="16" cy="16" r="11.5" stroke="${safeColor(color, '#ffffff')}" stroke-width="2.6" stroke-dasharray="15.5 3.2" stroke-linecap="round" transform="rotate(-18 16 16)"/>
+    <text x="16" y="20.5" text-anchor="middle" fill="#ffffff" font-family="'Formula1','Titillium Web',sans-serif" font-size="13.5" font-weight="700">${escapeAttr(compound)}</text>
   </svg>`;
 }
 
@@ -314,6 +315,7 @@ export class F1TyrePerformanceHud {
   }
 
   dispose(): void {
+    this.soundHooks = {};
     this.cleanupOwnership();
     this.root.remove();
   }

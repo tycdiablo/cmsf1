@@ -64,7 +64,7 @@ export function describe(e, base) {
   const changes = Object.keys(e.new_data ?? {})
     .filter((k) => !SKIP.has(k) && JSON.stringify(e.new_data[k]) !== JSON.stringify(e.old_data?.[k]))
     .map((k) => `${FIELD[k] ?? k}: ${show(k, e.old_data?.[k], base)} → ${show(k, e.new_data[k], base)}`);
-  if (e.table_name === 'drivers' && changes.length === 1 && 'rating' in e.new_data && e.old_data.rating !== e.new_data.rating) {
+  if (e.table_name === 'drivers' && changes.length === 1 && e.old_data && 'rating' in e.new_data && e.old_data.rating !== e.new_data.rating) {
     return { text: `${e.actor_name} modificó la valoración de ${row.name}: ${e.old_data.rating} → ${e.new_data.rating}` };
   }
   return { text: `${e.actor_name} modificó ${what}`, changes };

@@ -1,4 +1,4 @@
-import {renderTeamLogoHtml, subscribeHudLogos} from './f1TeamLogos';
+import {escapeAttr, renderTeamLogoHtml, safeColor, subscribeHudLogos} from './f1TeamLogos';
 import {hudAudio, type HudSoundHooks} from './hudAudio';
 import {
   resolveStartAnalysisState,
@@ -17,7 +17,7 @@ function createMiniCarNoseSvg(teamColor: string): string {
       <path d="M30 11 L35 11 L38.5 15 L35 19 L30 19 L33.5 15 Z" opacity="1"/>
     </g>
     <!-- Miniature F1 front chassis & nose silhouette in team livery -->
-    <path d="M44 17.5 L50 11.5 L62 8.8 L76 11.5 L82 14.5 L82 17.5 Z" fill="${teamColor}"/>
+    <path d="M44 17.5 L50 11.5 L62 8.8 L76 11.5 L82 14.5 L82 17.5 Z" fill="${safeColor(teamColor)}"/>
     <path d="M47 13.5 L63 10.5 L75 13 L75 15.5 L47 15.5 Z" fill="rgba(10,12,18,0.45)"/>
     <!-- Front wing -->
     <path d="M74 16.5 L83.5 16.5 L82 18.8 L73 18.8 Z" fill="#e2e8f0"/>
@@ -25,7 +25,7 @@ function createMiniCarNoseSvg(teamColor: string): string {
     <circle cx="62" cy="15.4" r="5.1" fill="#0f1218" stroke="#cbd5e1" stroke-width="1.35"/>
     <circle cx="62" cy="15.4" r="2.2" fill="#334155"/>
     <!-- Rear edge / sidepod -->
-    <rect x="42" y="13.8" width="9" height="4.2" rx="1" fill="${teamColor}"/>
+    <rect x="42" y="13.8" width="9" height="4.2" rx="1" fill="${safeColor(teamColor)}"/>
   </svg>`;
 }
 
@@ -144,7 +144,7 @@ export class F1StartAnalysisHud {
     const state = resolveStartAnalysisState(input);
     this.lastState = state;
 
-    this.titleEl.innerHTML = `<span class="f1-start-title-l1">${state.titleLine1}</span><span class="f1-start-title-l2">${state.titleLine2}</span>`;
+    this.titleEl.innerHTML = `<span class="f1-start-title-l1">${escapeAttr(state.titleLine1)}</span><span class="f1-start-title-l2">${escapeAttr(state.titleLine2)}</span>`;
     this.subtitleEl.textContent = state.subtitle;
 
     this.listEl.innerHTML = '';
@@ -174,7 +174,7 @@ export class F1StartAnalysisHud {
       const valEl = document.createElement('span');
       valEl.className = 'f1-start-time';
       const numPart = driver.reactionTimeText.replace(/s$/i, '');
-      valEl.innerHTML = `${numPart}<span class="f1-start-time-unit">s</span>`;
+      valEl.innerHTML = `${escapeAttr(numPart)}<span class="f1-start-time-unit">s</span>`;
 
       const carEl = document.createElement('span');
       carEl.className = 'f1-start-car-graphic';

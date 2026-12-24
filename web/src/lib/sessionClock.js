@@ -3,7 +3,8 @@
  * Banderas rojas ya transmitidas (hasta el tiempo t): [{ a: empieza, b: se reanuda }]. Como en el motor, el reloj se
  * detiene: la tanda en curso y las que siguen terminan más tarde.
  */
-export function redPeriods(events, t) {
+export function redPeriods(list, t) {
+  const events = [...(list ?? [])].sort((x, y) => x.t - y.t); // por WebSocket pueden llegar desordenados
   const out = [];
   for (const e of events) {
     if (e.kind !== 'red' || e.t > t) continue;

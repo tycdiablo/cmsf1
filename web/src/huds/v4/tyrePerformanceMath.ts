@@ -141,7 +141,7 @@ export function resolveTyrePerformanceState(
     mode,
     titleLine1: 'NEUMÁTICOS',
     titleLine2: mode === 'condition' ? 'ESTADO' : 'RENDIMIENTO',
-    driverName: input.driverName.trim().toUpperCase().slice(0, 14) || 'DRIVER',
+    driverName: String(input.driverName ?? '').trim().toUpperCase().slice(0, 14) || 'DRIVER',
     teamId: team.id,
     teamColor: input.teamColor ?? team.color,
     compound: input.compound,

@@ -1,7 +1,7 @@
 // Imágenes de Supabase Storage servidas por el CDN de imágenes de Netlify (achicadas, en WebP/AVIF y guardadas en
 // la caché de Netlify). Antes la página bajaba los originales de Supabase (logos de 300 KB–2 MB para verlos a 24 px,
 // noticias de hasta 4 MB) y se pasaba de la cuota de transferencia del plan gratis. En desarrollo usa el original.
-const SB = import.meta.env.VITE_SUPABASE_URL;
+const SB = import.meta.env.VITE_SUPABASE_URL?.replace(/\/+$/, '');
 const PREFIX = SB ? `${SB}/storage/v1/object/public/` : null;
 
 /** url de la imagen con un ancho máximo en px (sin ancho: mismo tamaño, sólo cambia el formato) */

@@ -111,6 +111,11 @@ sus autos**, medidos en el instante `at_ms`:
 
 Interpolá entre dos mediciones igual que con `tr`, usando `at_ms`. Consultalo cada 3 s como máximo.
 
+**Mejor, por WebSocket:** `rpc live_wall_open(p_sim)` devuelve `{ cars, topic, at }`. Con la sesión del jefe iniciada, conectate al canal **privado**
+`topic` (evento `tick`): cada ~3 s llega `{ at, cars }` con las mismas filas. Volvé a llamar a `live_wall_open` una vez por minuto (si no, el motor deja
+de mandar) y también si pasan 8 s sin mensajes: el `topic` puede haber cambiado. Descartá lo que venga con un `at` menor que el último. Si `topic`
+es `null`, seguí con la consulta. El canal sólo acepta a quien maneja esos autos.
+
 Las órdenes se mandan con `rpc live_decide(p_sim, p_driver, p_kind, p_value)`; la base controla los permisos.
 
 ## 7. Cómo reacciona el auto (para los efectos)

@@ -323,6 +323,7 @@ export class F1SectorTimingHud {
   }
 
   dispose(): void {
+    this.soundHooks = {};
     this.unsubscribeLogos();
     this.cleanupOwnership();
     this.root.remove();

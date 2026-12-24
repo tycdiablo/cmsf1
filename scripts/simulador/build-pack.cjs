@@ -53,8 +53,9 @@ function svg(d) {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 2048, height: 2048 }, deviceScaleFactor: 1 });
   const skins = [];
+  try {
+  const page = await browser.newPage({ viewport: { width: 2048, height: 2048 }, deviceScaleFactor: 1 });
   for (const d of drivers) {
     const id = `cmsf1-${slugify(d.driver)}-${d.num ?? 'x'}`;
     const dir = path.join(OUT, 'skins', id);
@@ -63,7 +64,7 @@ function svg(d) {
     await page.screenshot({ path: path.join(dir, 'atlas.png'), clip: { x: 0, y: 0, width: 2048, height: 2048 } });
     skins.push({ car: 'lc26', id, name: `${d.driver} #${d.num ?? ''} · ${d.team}`.slice(0, 80), swatch: [paint(d.c1), paint(d.c2 || d.c1)], atlas: 'atlas.png' });
   }
-  await browser.close();
+  } finally { await browser.close(); } // aunque falle una pintura, el navegador se cierra
   const mod = {
     format: 1, id: 'cmsf1.temporada', name: "CM'S F1 — pinturas de la temporada", version: new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
     description: "Las pinturas de los 20 pilotos de la liga CM'S F1 en el LC26 Prototype: colores de cada equipo, número y nombre.",

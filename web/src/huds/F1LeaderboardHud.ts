@@ -8,6 +8,7 @@ import {
   renderFiaLogoHtml,
   renderTeamLogoHtml,
   subscribeHudLogos,
+  escapeAttr,
 } from './f1TeamLogos';
 import {hudAudio, type HudSoundHooks} from './hudAudio';
 import {
@@ -447,10 +448,10 @@ export class F1LeaderboardHud {
         ? 'Clic para cambiar sector de Yellow Flag (S1 / S2 / S3 / Hazard)'
         : '';
       this.trackFlagEl.innerHTML = `
-        <div class="f1-lb-flag-yf-top">${flag.primaryText}</div>
+        <div class="f1-lb-flag-yf-top">${escapeAttr(flag.primaryText)}</div>
         <div class="f1-lb-flag-yf-bot">
           <span class="f1-lb-flag-yf-icon">${getCrossedFlagsSvg(20, 12, '#0a0d12')}</span>
-          <span class="f1-lb-flag-yf-sub">${flag.secondaryText}</span>
+          <span class="f1-lb-flag-yf-sub">${escapeAttr(flag.secondaryText)}</span>
         </div>`;
     } else if (
       flag.type === 'safety_car' ||
@@ -463,8 +464,8 @@ export class F1LeaderboardHud {
         <div class="f1-lb-flag-sc-main">
           <span class="f1-lb-flag-sc-fia">${renderFiaLogoHtml(42, 29, 'dark')}</span>
           <div class="f1-lb-flag-sc-text">
-            <span class="f1-lb-flag-sc-l1">${flag.primaryText}</span>
-            <span class="f1-lb-flag-sc-l2">${flag.secondaryText}</span>
+            <span class="f1-lb-flag-sc-l1">${escapeAttr(flag.primaryText)}</span>
+            <span class="f1-lb-flag-sc-l2">${escapeAttr(flag.secondaryText)}</span>
           </div>
         </div>
         ${flag.endingBanner ? `<div class="f1-lb-flag-sc-ending">ENDING</div>` : ''}`;
@@ -475,17 +476,17 @@ export class F1LeaderboardHud {
       const l1 = parts.length > 1 ? parts[0] : '';
       const l2 = parts.length > 1 ? parts.slice(1).join(' ') : flag.secondaryText;
       this.trackFlagEl.innerHTML = `
-        <div class="f1-lb-flag-rf-top">${flag.primaryText}</div>
+        <div class="f1-lb-flag-rf-top">${escapeAttr(flag.primaryText)}</div>
         <div class="f1-lb-flag-rf-bot">
-          ${l1 ? `<span class="f1-lb-flag-rf-sub1">${l1}</span>` : ''}
-          <span class="f1-lb-flag-rf-sub2">${l2}</span>
+          ${l1 ? `<span class="f1-lb-flag-rf-sub1">${escapeAttr(l1)}</span>` : ''}
+          <span class="f1-lb-flag-rf-sub2">${escapeAttr(l2)}</span>
         </div>`;
     } else if (flag.type === 'green_flag') {
       this.trackFlagEl.title = '';
       this.trackFlagEl.className = 'f1-lb-flag-banner is-green-flag';
       this.trackFlagEl.innerHTML = `
-        <div class="f1-lb-flag-gf-top">${flag.primaryText}</div>
-        <div class="f1-lb-flag-gf-bot">${flag.secondaryText}</div>`;
+        <div class="f1-lb-flag-gf-top">${escapeAttr(flag.primaryText)}</div>
+        <div class="f1-lb-flag-gf-bot">${escapeAttr(flag.secondaryText)}</div>`;
     }
 
     // Trigger crisp broadcast kinetic reveal or sector-flip pulse
@@ -529,10 +530,10 @@ export class F1LeaderboardHud {
         ? renderBrandHeaderLogoHtml(96, 24, 'race')
         : renderBrandHeaderLogoHtml(134, 40, 'lockup');
       if (state.isRaceSession) {
-        this.sessionBtn.innerHTML = `<span class="f1-lb-lap-prefix">${state.headerPrimary}</span> <strong class="f1-lb-lap-num">${state.headerLapBold}</strong> <span class="f1-lb-lap-total">${state.headerLapSuffix}</span>`;
+        this.sessionBtn.innerHTML = `<span class="f1-lb-lap-prefix">${escapeAttr(state.headerPrimary)}</span> <strong class="f1-lb-lap-num">${escapeAttr(state.headerLapBold)}</strong> <span class="f1-lb-lap-total">${escapeAttr(state.headerLapSuffix)}</span>`;
         this.sessionBtn.classList.remove('is-quali');
       } else {
-        this.sessionBtn.innerHTML = `<span class="f1-lb-quali-tag">${state.headerPrimary}</span> <strong class="f1-lb-quali-clock">${state.headerLapBold}</strong>`;
+        this.sessionBtn.innerHTML = `<span class="f1-lb-quali-tag">${escapeAttr(state.headerPrimary)}</span> <strong class="f1-lb-quali-clock">${escapeAttr(state.headerLapBold)}</strong>`;
         this.sessionBtn.classList.add('is-quali');
       }
     }
@@ -559,7 +560,7 @@ export class F1LeaderboardHud {
     // Hide battle header by default; placed dynamically at the exact cumulative Y above `battle.startIndex`
     if (battle) {
       this.battleHeaderEl.classList.remove('hidden');
-      this.battleHeaderEl.innerHTML = `${battle.headerOrdinalPrefix}<sup class="f1-lb-battle-ord">${battle.headerOrdinalSuffix}</sup>`;
+      this.battleHeaderEl.innerHTML = `${escapeAttr(battle.headerOrdinalPrefix)}<sup class="f1-lb-battle-ord">${escapeAttr(battle.headerOrdinalSuffix)}</sup>`;
     } else {
       this.battleHeaderEl.classList.add('hidden');
     }

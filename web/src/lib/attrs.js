@@ -28,7 +28,7 @@ export const hasAttrs = (driver) => Object.values(attrsOf(driver)).some((v) => v
 // quedaban topeados en 100 en la simulación.
 export function effectiveRating(rating, attrs) {
   const a = attrs ?? {};
-  const g = (k) => (Number.isFinite(Number(a[k])) && a[k] != null ? Number(a[k]) : rating);
+  const g = (k) => (Number.isFinite(Number(a[k])) && a[k] !== '' && a[k] != null ? Number(a[k]) : rating);
   if (!Object.keys(a).length) return rating;
   const delta = (g('pace') - rating) * 0.35 + (g('qualy') - rating) * 0.1 + (g('consistency') - rating) * 0.1 + (g('overtaking') - rating) * 0.05;
   return clamp(rating + delta, 1, 100);

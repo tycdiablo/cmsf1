@@ -61,11 +61,12 @@ export function testStatus(t, now = Date.now()) {
   const sim = testSim(t);
   if (sim) {
     if (sim.status === 'terminada') return 'terminada';
-    if (new Date(sim.ends_at).getTime() <= now) return 'terminada';
-    if (sim.status === 'en_vivo' || new Date(sim.starts_at).getTime() <= now) return 'en_vivo';
+    if (sim.ends_at && new Date(sim.ends_at).getTime() <= now) return 'terminada';
+    if (sim.status === 'en_vivo' || (sim.starts_at && new Date(sim.starts_at).getTime() <= now)) return 'en_vivo';
     return 'programada';
   }
-  return new Date(t.starts_at).getTime() + t.duration_min * 60000 < now ? 'sin_simular' : 'programada';
+  if (!t.starts_at) return 'programada';
+  return new Date(t.starts_at).getTime() + (Number(t.duration_min) || 60) * 60000 < now ? 'sin_simular' : 'programada';
 }
 
 /** Tests de una temporada (o de todas), por fecha. Si todavía no existe la tabla, devuelve []. */

@@ -20,7 +20,7 @@ const DEFAULT_TEAM: F1TeamMeta = {id: 'liga', name: "CM'S F1", color: '#e10600',
 const teamRegistry: Record<string, F1TeamMeta> = {};
 /** Equipo por id; si no está registrado devuelve el genérico de la liga (también para F1_TEAMS.redbull, etc.). */
 export const F1_TEAMS: Record<string, F1TeamMeta> = new Proxy(teamRegistry, {
-  get: (t, k) => (typeof k === 'string' ? t[k] ?? DEFAULT_TEAM : undefined),
+  get: (t, k) => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(t, k) ? t[k] : typeof k === 'string' ? DEFAULT_TEAM : undefined),
 });
 
 const lighten = (hex: string, k = 0.35): string => {
@@ -110,12 +110,20 @@ export function subscribeHudLogos(listener: LogoChangeListener): () => void {
   };
 }
 
-function escapeAttr(val: string): string {
-  return val
+/** Texto que va adentro de un innerHTML o de un atributo: nunca como código. */
+export function escapeAttr(val: unknown): string {
+  return String(val ?? '')
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+/** Un color sólo si es un #hex válido (lo que llega de afuera puede ser cualquier cosa). */
+export function safeColor(val: unknown, fallback = '#e10600'): string {
+  const v = String(val ?? '').trim();
+  return /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) ? v : fallback;
 }
 
 function renderCustomLogoAsset(
@@ -128,8 +136,8 @@ function renderCustomLogoAsset(
   const trimmed = source.trim();
   if (!trimmed) return null;
   if (/^<svg[\s>]/i.test(trimmed)) {
-    const safeSvg = trimmed.replace(/<script[\s\S]*?<\/script>/gi, '');
-    return `<span class="${className}-svg" style="display:inline-flex;align-items:center;justify-content:center;max-width:${maxWidthPx}px;max-height:${maxHeightPx}px;">${safeSvg}</span>`;
+    // Como imagen (no pegado en la página): así el navegador no ejecuta nada de lo que traiga adentro
+    return `<img src="data:image/svg+xml,${encodeURIComponent(trimmed).replace(/'/g, '%27')}" alt="${escapeAttr(alt)}" class="${className}" style="max-width:${maxWidthPx}px;max-height:${maxHeightPx}px;width:auto;height:auto;object-fit:contain;display:block;" />`;
   }
   if (/^(https?:\/\/|\/|\.\/|data:image\/)/i.test(trimmed)) {
     return `<img src="${escapeAttr(trimmed)}" alt="${escapeAttr(alt)}" referrerpolicy="no-referrer" class="${className}" style="max-width:${maxWidthPx}px;max-height:${maxHeightPx}px;width:auto;height:auto;object-fit:contain;display:block;" />`;

@@ -13,7 +13,9 @@ for (const n of root.listNodes()) if (/stitch/i.test(n.getName())) n.dispose();
 await doc.transform(prune({ keepAttributes: true }), flatten());
 // el giro y la escala de cada nodo pasan a los vértices (si no, el ajuste de abajo se aplica en otros ejes)
 for (const n of root.listNodes()) {
-  const m = n.getMesh(); if (!m) continue;
+  let m = n.getMesh(); if (!m) continue;
+  // Si dos piezas comparten la misma malla, cada una con su copia (si no, se le aplicaban los dos giros a la misma)
+  if (root.listNodes().some((o) => o !== n && o.getMesh() === m)) { m = m.clone(); n.setMesh(m); }
   transformMesh(m, n.getWorldMatrix());
   n.setTranslation([0, 0, 0]).setRotation([0, 0, 0, 1]).setScale([1, 1, 1]);
 }
@@ -22,8 +24,8 @@ let normalTex = null;
 for (const m of root.listMaterials()) { if (keepNormal === '1' && m.getNormalTexture()) normalTex = m.getNormalTexture(); }
 if (normalTex) {
   const sharp = (await import('sharp')).default;
-  const img = await sharp(Buffer.from(normalTex.getImage())).resize(1024, 1024).jpeg({ quality: 88 }).toBuffer();
-  normalTex.setImage(new Uint8Array(img)).setMimeType('image/jpeg');
+  const img = await sharp(Buffer.from(normalTex.getImage())).resize(1024, 1024).png({ compressionLevel: 9 }).toBuffer(); // sin pérdida: el JPEG ensucia el relieve
+  normalTex.setImage(new Uint8Array(img)).setMimeType('image/png');
   tela.setNormalTexture(normalTex);
 }
 // Piezas que usaban texturas distintas: cada una a su cuadrante de la plantilla (si no, se pisan al unirlas)

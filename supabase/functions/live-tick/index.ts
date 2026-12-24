@@ -39,6 +39,20 @@ function publicPositions(st: any) {
     })).sort((a, b) => a.id - b.id),
   };
 }
+async function broadcast(messages: any[]) {
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/realtime/v1/api/broadcast`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ messages }), signal: AbortSignal.timeout(1500),
+  });
+  return r.status;
+}
+/** Muro de boxes: a cada jefe que lo está mirando, sus autos y nada más, por su canal privado (qué y a quién lo decide la base). */
+async function castWall(admin: any, sim_id: number) {
+  const { data, error } = await admin.rpc('live_wall_cast', { p_sim: sim_id });
+  if (error || !data?.length) return error?.message ?? 0;
+  return await broadcast(data.map((m: any) => ({ topic: m.topic, event: 'tick', payload: m.payload, private: true })));
+}
 async function castTick(sim_id: number, prev: number, h: number, state: any, got: any) {
   const payload = {
     h, prev, done: !!state.done, pos: state.done ? null : publicPositions(state),
@@ -46,12 +60,7 @@ async function castTick(sim_id: number, prev: number, h: number, state: any, got
     events: got.events.map((e: any) => ({ ...pick(e, ['seq', 't', 'lap', 'kind', 'text', 'radio']), drivers: e.drivers ?? [] })),
     weather: got.weather.map(({ t: _t, ...w }: any) => w),
   };
-  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-  const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/realtime/v1/api/broadcast`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', apikey: key, Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ messages: [{ topic: `live:${sim_id}`, event: 'tick', payload, private: true }] }), signal: AbortSignal.timeout(1500),
-  });
-  return r.status;
+  return await broadcast([{ topic: `live:${sim_id}`, event: 'tick', payload, private: true }]);
 }
 
 Deno.serve(async (req) => {
@@ -158,12 +167,20 @@ Deno.serve(async (req) => {
       const { data: r, error: e2 } = await admin.rpc('live_commit', { p: payload });
       if (e2) throw new Error(e2.message);
       if (r === 'ok' && step && !state.done && Math.floor(horizon / 30000) !== Math.floor(Number(L.horizon_ms) / 30000)) await admin.rpc('live_update_radar', { p_sim: sim_id, p_plan: rt.radar(state, L.input), p_base: Math.round(Number(L.input.circuit?.base_lap_ms) || 90000) });
-      let cast: unknown = null;
-      if (r === 'ok') { try { if (await realtimeOn(admin)) cast = await castTick(sim_id, Number(L.horizon_ms), horizon, state, got); } catch (e) { cast = (e as Error).message; } }
+      let cast: unknown = null, wall: unknown = null;
+      if (r === 'ok') {
+        try {
+          if (await realtimeOn(admin)) {
+            // Por separado: si falla el muro, la transmisión sale igual (y al revés)
+            const safe = (p: Promise<unknown>) => p.catch((e) => (e as Error).message);
+            [cast, wall] = await Promise.all([safe(castTick(sim_id, Number(L.horizon_ms), horizon, state, got)), state.done ? null : safe(castWall(admin, sim_id))]);
+          }
+        } catch (e) { cast = (e as Error).message; }
+      }
       if (mismatch) await admin.rpc('live_error', { p_sim: sim_id, p_msg: mismatch });
       // Juegos de neumáticos que le quedan a cada piloto para el resto del fin de semana
       if (state.done && r === 'ok' && payload.tyres_left?.length) await admin.rpc('live_save_tyres', { p_sim: sim_id, p_tyres: payload.tyres_left });
-      report.push({ sim_id, horizon, laps: got.laps.length, events: got.events.length, done: !!state.done, commit: r, cast });
+      report.push({ sim_id, horizon, laps: got.laps.length, events: got.events.length, done: !!state.done, commit: r, cast, wall });
     } catch (e) {
       const msg = (e as Error).message ?? String(e);
       await admin.rpc('live_error', { p_sim: sim_id, p_msg: msg });

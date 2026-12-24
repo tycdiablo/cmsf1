@@ -15,9 +15,10 @@ const out = ['-- Generado por scripts/t3-to-sql.mjs. Temporada 3 (FGC), suspendi
 
 // Equipos que faltan (sólo corrieron la T3)
 const missing = Object.keys(t3.teams).filter((n) => !['Cheto Legacy', 'Inferno Diablo', 'Real Racing', 'Speed Pasión', 'Unión Pouviética', 'Micho Speed', 'SyA Speed'].includes(n));
-out.push('insert into public.teams (slug, name, principal_name, color_primary, color_secondary, active) values');
-out.push(missing.map((n) => {
+if (missing.length) out.push('insert into public.teams (slug, name, principal_name, color_primary, color_secondary, active) values');
+if (missing.length) out.push(missing.map((n) => {
   const info = legacy.allTeamDetails[TEAM_ALIAS[n] ?? n];
+  if (!info) throw new Error(`Falta el equipo «${n}» en los datos del sitio anterior.`);
   const c1 = hex(info.color);
   return `  (${q(slug(n))}, ${q(n)}, ${q(info.principal.replace(/\s*\(.*\)/, ''))}, ${q(c1)}, ${q(darker(c1))}, false)`;
 }).join(',\n') + '\non conflict (slug) do nothing;');
@@ -53,6 +54,7 @@ out.push(`insert into public.seasons (number, name, status, source, suspended, n
 out.push('insert into public.season_entries (season_id, driver_id, team_id) values\n' + Object.entries(t3.teams)
   .flatMap(([t, ds]) => ds.map((n) => `  (pg_temp.s(3), pg_temp.d(${q(slug(n))}), pg_temp.t(${q(slug(t))}))`)).join(',\n') + ';');
 
+const state = (pos) => (typeof pos === 'number' ? 'fin' : ['DNP', 'DNS'].includes(pos) ? 'dns' : pos === 'DSQ' ? 'dsq' : 'dnf');
 const row = (n, pos, st, grid, fl) => [slug(n), pos, st, grid, !!fl];
 const race = (round, name, track, sprint, pole, dotd) =>
   `insert into public.races (season_id, round, name, circuit_id, sprint, status, pole_driver_id, driver_of_day_id) values (pg_temp.s(3), ${round}, ${q(name)}, pg_temp.c(${q(slug(track))}), ${sprint}, 'terminada', ${pole ? `pg_temp.d(${q(slug(pole))})` : 'null'}, ${dotd ? `pg_temp.d(${q(slug(dotd))})` : 'null'});`;
@@ -62,7 +64,7 @@ for (const r of legacy.racesDataT3.filter((x) => x.status === 'COMPLETADA')) {
   out.push(race(r.round, r.circuit, r.track, !!r.sprint, r.pole, null));
   for (const [session, list] of [['carrera', r.results], ['sprint', r.sprintResults]]) {
     if (!list?.length) continue;
-    const rows = list.map((x) => row(x.driver, typeof x.pos === 'number' ? x.pos : null, typeof x.pos === 'number' ? 'fin' : 'dnf', null, session === 'carrera' && x.driver === r.fastLap));
+    const rows = list.map((x) => row(x.driver, typeof x.pos === 'number' ? x.pos : null, state(x.pos), null, session === 'carrera' && x.driver === r.fastLap));
     out.push(`select pg_temp.res(3, ${r.round}, '${session}', '${JSON.stringify(rows).replace(/'/g, "''")}');`);
   }
 }
@@ -71,8 +73,8 @@ for (const r of t3.races) {
   out.push(race(r.round, r.name, r.track, false, r.pole, r.dotd));
   const rows = [
     ...r.fin.map(([n, g], i) => row(n, i + 1, 'fin', g, n === r.fl)),
-    ...r.dnf.map(([n, g]) => row(n, null, 'dnf', g, false)),
-    ...r.dsq.map(([n, g]) => row(n, null, 'dsq', g, false)),
+    ...(r.dnf ?? []).map(([n, g]) => row(n, null, 'dnf', g, false)),
+    ...(r.dsq ?? []).map(([n, g]) => row(n, null, 'dsq', g, false)),
   ];
   out.push(`select pg_temp.res(3, ${r.round}, 'carrera', '${JSON.stringify(rows).replace(/'/g, "''")}');`);
 }

@@ -1,5 +1,5 @@
-import sys, json, struct, numpy as np
-sys.path.insert(0, '.')
+import os, sys, json, struct, numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from load import load
 CELL = float(sys.argv[1]) if len(sys.argv) > 1 else 14.0
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'out.glb'
@@ -53,7 +53,7 @@ VR = (uk[:, 0] % 3).astype(np.int8)  # vista de cada vértice
 # Coordenadas de textura (convención glTF: u a la derecha, v hacia abajo) en una imagen de 2048 × 2048
 TEX, MARG = 2048, 70
 xmin, xmax = V[:, 0].min(), V[:, 0].max(); ymin, ymax = V[:, 1].min(), V[:, 1].max(); zmin, zmax = V[:, 2].min(), V[:, 2].max()
-SC = (TEX - 2 * MARG) / (xmax - xmin)                      # píxeles por mm
+SC = (TEX - 2 * MARG) / max(xmax - xmin, 2 * (zmax - zmin) + (ymax - ymin))  # píxeles por mm (que entren las tres vistas a lo alto)
 HS, HT = (zmax - zmin) * SC, (ymax - ymin) * SC            # alto de las vistas de costado y de arriba
 GAP = (TEX - 2 * MARG - 2 * HS - HT) / 2
 BANDS = [MARG, MARG + HS + GAP, MARG + HS + GAP + HT + GAP]  # arriba de cada banda (px)

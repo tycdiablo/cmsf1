@@ -66,7 +66,7 @@ export function timingTower(positions, byDriver, t) {
     }
     if (start == null) return null;
     let at = start;
-    for (let j = 0; j < k; j++) { const v = Number(secs?.[j]); if (!Number.isFinite(v)) return null; at += v; }
+    for (let j = 0; j < k; j++) { const v = secs?.[j] == null ? NaN : Number(secs[j]); if (!Number.isFinite(v)) return null; at += v; }
     return at <= tt ? at : null;
   };
   const list = [];
@@ -157,7 +157,7 @@ export function liveTower(positions, byDriver, t, grid = null) {
     else if (L === cur - 1 && (c.s ?? 0) === 0 && c.ls != null && Array.isArray(c.sm)) { secs = c.sm; start = Number(c.ls) - c.sm.reduce((a, v) => a + (Number(v) || 0), 0); }
     else { if (k === 0) { const p = rows.find((r) => r.lap === L - 1); return L === 1 ? 0 : p?.total_ms ?? null; } return null; }
     let at = start;
-    for (let j = 0; j < k; j++) { const v = Number(secs?.[j]); if (!Number.isFinite(v)) return null; at += v; }
+    for (let j = 0; j < k; j++) { const v = secs?.[j] == null ? NaN : Number(secs[j]); if (!Number.isFinite(v)) return null; at += v; }
     return at;
   };
   const list = [];

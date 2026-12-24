@@ -6,17 +6,19 @@ import { supabase } from './supabase';
  * Si no conecta o se corta, no pasa nada: quien lo usa sigue preguntando como siempre (ver `fresh`).
  * Mensaje: { h, prev, pos, laps, events, weather, done } — `prev` es el `h` del mensaje anterior: si no coincide, faltó uno.
  */
-const open = new Map(); // simId → { ch, subs, last }
+const open = new Map(); // canal → { ch, subs, last }
+const sane = (p) => !!p && (p.h != null || p.at != null);
 
-export function onLive(simId, fn) {
-  let c = open.get(simId);
+/** Escucha un canal privado. Varios que pidan el mismo comparten la conexión. Devuelve la función para dejar de escuchar. */
+export function onTopic(topic, fn) {
+  let c = open.get(topic);
   if (!c) {
     c = { subs: new Set(), last: 0, ch: null };
-    open.set(simId, c);
+    open.set(topic, c);
     try {
-      c.ch = supabase.channel(`live:${simId}`, { config: { private: true } })
+      c.ch = supabase.channel(topic, { config: { private: true } })
         .on('broadcast', { event: 'tick' }, ({ payload }) => {
-          if (!payload || payload.h == null) return;
+          if (!sane(payload)) return;
           c.last = Date.now();
           for (const f of [...c.subs]) { try { f(payload); } catch { /* que uno falle no corta al resto */ } }
         });
@@ -26,8 +28,10 @@ export function onLive(simId, fn) {
   c.subs.add(fn);
   return () => {
     c.subs.delete(fn);
-    if (!c.subs.size && open.get(simId) === c) { open.delete(simId); if (c.ch) supabase.removeChannel(c.ch); }
+    if (!c.subs.size && open.get(topic) === c) { open.delete(topic); if (c.ch) supabase.removeChannel(c.ch); }
   };
 }
+export const onLive = (simId, fn) => onTopic(`live:${simId}`, fn);
 /** ¿Está llegando la transmisión por WebSocket? (el motor manda algo cada 3 s) */
-export const fresh = (simId, ms = 7500) => Date.now() - (open.get(simId)?.last ?? 0) < ms;
+export const freshTopic = (topic, ms = 7500) => Date.now() - (open.get(topic)?.last ?? 0) < ms;
+export const fresh = (simId, ms) => freshTopic(`live:${simId}`, ms);

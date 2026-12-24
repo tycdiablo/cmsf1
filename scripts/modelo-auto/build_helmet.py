@@ -16,8 +16,13 @@ for ni, pi, p, wp, tri in prims(j, b):
     nor = acc(j, b, p['attributes']['NORMAL']).astype(np.float64)
     uv = acc(j, b, p['attributes']['TEXCOORD_0']).astype(np.float64)
     # La cáscara venía con la textura en espejo (lo que se escribía en la plantilla se leía al revés): se da vuelta en u
-    if p['material'] == 0: uv[:, 0] = 1 - uv[:, 0]
-    parts[p['material']] = (wp, nor, uv, tri)
+    if p.get('material', 0) == 0: uv[:, 0] = 1 - uv[:, 0]
+    k = p.get('material', 0)
+    if k in parts:  # varias piezas con el mismo material: se suman (antes quedaba sólo la última)
+        a = parts[k]; parts[k] = (np.vstack([a[0], wp]), np.vstack([a[1], nor]), np.vstack([a[2], uv]), np.vstack([a[3].reshape(-1, 3), tri.reshape(-1, 3) + len(a[0])]))
+    else:
+        parts[k] = (wp, nor, uv, tri)
+if not {0, 1, 2} <= set(parts): sys.exit('El modelo no tiene los tres materiales esperados (cáscara, visera y detalles).')
 allP = np.vstack([v[0] for v in parts.values()]); mn, mx = allP.min(0), allP.max(0)
 c = (mn + mx) / 2; S = 0.29 / (mx[2] - mn[2])
 NAMES = {0: 'helmet_shell', 1: 'helmet_visor', 2: 'helmet_trim'}

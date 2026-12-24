@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { poll } from './poll';
+import { onTopic, freshTopic } from './liveChannel';
 import { BROADCAST_DELAY_MS } from './sim';
 
+const BEAT_MS = 60000; // con el WebSocket andando, sólo se avisa cada minuto que alguien sigue mirando
+
 /**
- * Datos del muro de boxes (live_my_cars) al ritmo de la TRANSMISIÓN y continuos.
+ * Datos del muro de boxes (live_wall_open) al ritmo de la TRANSMISIÓN y continuos.
  * El motor va unos segundos adelantado y cambia batería, frenos y desgaste una vez por sector (al empezarlo ya sabe cómo va a
  * terminar). Acá se guarda lo de cada sector y, para el instante que se está viendo, se interpola entre el valor con
  * el que empezó el sector y el valor con el que termina. Así se mueve todo el tiempo y coincide con lo que se ve.
  * Con el motor paso a paso (`at_ms`) cada dato es el valor real en un instante exacto, unas 20 veces por vuelta.
+ * Llegan por WebSocket en un canal privado que sólo trae los autos propios (mig 149). Si se corta, vuelve a preguntar cada 3 s.
  * Devuelve { cars, at(driverId) → { battery, brakes, wear_pct, ers, pace }, t }.
  */
 export function useLiveWall(sim, enabled, { offset = 0, everyMs = 3000 } = {}) {
@@ -19,10 +23,25 @@ export function useLiveWall(sim, enabled, { offset = 0, everyMs = 3000 } = {}) {
     if (!enabled || !sim?.id) return undefined;
     let alive = true;
     hist.current = new Map(); setCars(null); // otra sesión: no se mezclan los datos
+    let topic = null, off = null, last = 0, asked = 0, force = false;
+    const listen = (tp) => {
+      if (tp === topic) return;
+      off?.(); topic = tp;
+      off = tp ? onTopic(tp, (m) => { if (alive && Array.isArray(m.cars)) take(m.cars, Number(m.at)); }) : null;
+    };
     const load = async () => {
-      const { data, error } = await supabase.rpc('live_wall', { p_sim: sim.id });
-      if (!alive || error) return; // si falla un pedido, queda lo último que se vio
-      for (const c of data ?? []) {
+      if (!force && topic && freshTopic(topic) && Date.now() - asked < BEAT_MS) return; // llega por WebSocket: no hace falta preguntar
+      force = false; asked = Date.now();
+      const { data, error } = await supabase.rpc('live_wall_open', { p_sim: sim.id });
+      if (!alive || error) { if (error) asked = 0; return; } // si falla un pedido, queda lo último que se vio
+      listen(data?.topic ?? null);
+      take(data?.cars ?? [], Number(data?.at));
+    };
+    // `at` = cuándo se leyó en la base: un mensaje leído antes que el último mostrado se descarta (borraría una orden recién dada)
+    const take = (data, stamp) => {
+      if (stamp < last) return;
+      last = stamp || last;
+      for (const c of data) {
         const h = hist.current.get(c.driver_id) ?? [];
         const ts = c.at_ms != null ? Number(c.at_ms) : c.sector_started_at != null ? Number(c.sector_started_at) : null;
         const row = { ts, battery: c.battery, brakes: c.brakes, wear: c.wear_pct, ers: c.ers, pace: c.pace, age: c.age, tyre: c.tyre, tyreC: c.tyre_c, exact: c.at_ms != null };
@@ -31,12 +50,12 @@ export function useLiveWall(sim, enabled, { offset = 0, everyMs = 3000 } = {}) {
         else if (!h.length || ts > h[h.length - 1].ts) h.push(row);
         hist.current.set(c.driver_id, h.slice(-120));
       }
-      setCars(data ?? []);
+      setCars(data);
     };
     const stop = poll(load, everyMs);
-    const h = () => stop.now();
+    const h = () => { force = true; stop.now(); };
     window.addEventListener('cmsf1-boss-refresh', h);
-    return () => { alive = false; stop(); window.removeEventListener('cmsf1-boss-refresh', h); };
+    return () => { alive = false; stop(); off?.(); window.removeEventListener('cmsf1-boss-refresh', h); };
   }, [sim?.id, enabled, everyMs]);
   // Reloj propio (4 veces por segundo) para que los números se muevan solos
   useEffect(() => {

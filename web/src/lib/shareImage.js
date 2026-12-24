@@ -63,7 +63,7 @@ export async function resultsImage(spec) {
   ctx.font = `700 20px ${body}`;
   ctx.fillStyle = '#6c6c82';
   ctx.textAlign = 'right';
-  cols.forEach((c, i) => ctx.fillText(c.toUpperCase(), colX[i], head - 14));
+  cols.forEach((c, i) => ctx.fillText(String(c ?? '').toUpperCase(), colX[i], head - 14));
   ctx.textAlign = 'left';
 
   // Filas
@@ -84,7 +84,7 @@ export async function resultsImage(spec) {
     ctx.fillStyle = r.color || '#888888';
     ctx.fillRect(PAD + 64, y + 12, 8, ROW - 24);
     // Piloto y equipo
-    const valuesW = cols.length ? cols.length * 190 + 20 : (r.values?.length ?? 0) * 190 + 20;
+    const valuesW = Math.max(cols.length, r.values?.length ?? 0) * 190 + 20;
     const maxName = W - PAD * 2 - 90 - valuesW;
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 28px ${body}`;

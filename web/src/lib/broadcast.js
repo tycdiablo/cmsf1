@@ -12,7 +12,7 @@ export function createBroadcast() {
   return {
     get delay() { return s.delay; },
     get horizon() { return s.h; },
-    reset() { s.delay = DELAY_BASE; s.h = null; s.needs = []; s.last = null; },
+    reset() { s.delay = DELAY_BASE; s.h = null; s.needs = []; s.last = null; s.muteUntil = 0; s.lag = 1100; s.miss = 0; },
     /** Al volver a mirar la pestaña: lo que no se pidió mientras estaba tapada no es culpa de la base. */
     mute(simNow) { s.muteUntil = simNow + 5000; s.needs = []; },
     /** Llegó un estado calculado hasta `h` (ms de sesión); `simNow` = ms desde la largada según el servidor. Devuelve si es nuevo. */
