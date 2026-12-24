@@ -196,15 +196,15 @@ begin
   select * into p from public.rating_proposals where id = p_id for update;
   if p.id is null then raise exception 'No existe esa propuesta.'; end if;
   if p.status <> 'pendiente' then raise exception 'Esta propuesta ya fue revisada.'; end if;
-  if p_status = 'aprobada' and p.kind in ('bloque', 'recalculo') then
+  if p_status = 'aprobada' and p.kind in ('bloque', 'recalculo', 'ajuste') then
     for it in select * from jsonb_array_elements(p.proposals) loop
       if coalesce(it ->> 'driver_id', '') !~ '^[0-9]+$' then continue; end if;
       select id, rating, coalesce(rating_exact, rating) as ex, coalesce(attrs, '{}'::jsonb) as attrs into cur
       from public.drivers where id = (it ->> 'driver_id')::smallint for update;
       if cur.id is null then continue; end if;
-      if p.kind = 'recalculo' then
+      if p.kind in ('recalculo', 'ajuste') then
         ne := (it ->> 'final')::numeric; na := coalesce(it -> 'a_final', cur.attrs);
-        why := 'Recálculo de la temporada por bloques: ' || coalesce(it ->> 'summary', '');
+        why := case when p.kind = 'ajuste' then 'Ajuste de los admins: ' else 'Recálculo de la temporada por bloques: ' end || coalesce(it ->> 'summary', '');
       else
         ne := greatest(1, least(99, cur.ex + coalesce((it ->> 'delta')::numeric, 0)));
         na := cur.attrs;
@@ -221,7 +221,7 @@ begin
       if ne is null then continue; end if;
       update public.drivers set rating_exact = round(ne, 2), rating = round(ne)::smallint, attrs = na where id = cur.id;
       insert into public.driver_rating_log (driver_id, race_id, session, delta, old_value, new_value, reason)
-      values (cur.id, p.race_id, p.kind, round(ne)::int - cur.rating, cur.rating, round(ne)::int,
+      values (cur.id, p.race_id, case when p.kind = 'ajuste' then 'ajuste_admins' else p.kind end, round(ne)::int - cur.rating, cur.rating, round(ne)::int,
               left(format('%s → %s. %s', round(cur.ex, 2), round(ne, 2), why), 2000))
       on conflict (driver_id, race_id, session) do update
         set delta = excluded.delta, old_value = excluded.old_value, new_value = excluded.new_value, reason = excluded.reason, at = now();

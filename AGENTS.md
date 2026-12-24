@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261224000144_reparacion_un_solo_cobro.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261225000148_valoraciones_por_bloque.sql`, aplicada el 24/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -378,9 +378,9 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Un solo cobro por reparación** (mig 144): si los dos admins aprobaban el mismo informe con la lista vieja en pantalla, salían dos cobros. `review_repair` ahora rechaza un informe ya aprobado
   (sólo deja anotarle su `charge_id`, una vez). Los tres duplicados de Mónaco (#116, #118 y #121) se devolvieron con asientos 'ajuste'.
 
-- **Auditoría, fases 2, 3 y 4** (24/12). **Las migraciones 145 a 148 están en el repo y probadas en una base local pero SIN APLICAR** (esperan aprobación): 145 reglas y permisos, 146 piezas y sanciones por auto
+- **Auditoría, fases 2, 3 y 4** (24/12). Migraciones 145 a 148, aplicadas el 24/12 (como reemplazos sobre la función vigente, verificadas iguales al archivo): 145 reglas y permisos, 146 piezas y sanciones por auto
   (`sanctions.effective_team_id`; el repuesto y el choque sólo tocan el auto de ese piloto; la sanción de grilla sólo a ese piloto), 147 subastas, reloj y estadísticas, 148 valoraciones por bloque.
-  Antes de aplicarlas, comparar las funciones de producción con las de las migraciones (redefinen la función completa).
+  Antes de aplicar una migración que redefine una función, compararla con la de producción (sin espacios ni comentarios): la 148 casi borra el tipo 'ajuste' de la 124.
 - **Posiciones del Dashboard**: `replayPositions` + `liveTower` para carreras y `sessionTower` para prácticas y clasificación (cada eliminado con su tanda); En vivo y repetición usan el mismo cálculo. En el motor, los
   eliminados de la Q1 (y la Q2 en el viejo) se clasificaban por número de id: ahora por tiempo. Los resultados viejos no se tocaron.
 - **Páginas por partes** (`lib/lazyPage.js`): una página nueva va con `lazyPage(() => import(...))` en `App.jsx`; si se publica con la pestaña abierta, se recarga sola una vez. No importar cosas sueltas desde una página pesada
