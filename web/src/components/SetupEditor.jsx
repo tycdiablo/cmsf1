@@ -91,7 +91,7 @@ export default function SetupEditor({ raceId, drivers, circuit, compact = false 
     // Un reintento ante fallos de red del gateway (la generación puede tardar y saturar el modelo)
     let data = null, error = null;
     for (let intento = 0; intento < 2 && !data; intento++) {
-      ({ data, error } = await supabase.functions.invoke('smooth-task', { body: { kind: 'setup_help', race_id: raceId, driver_id: Number(driver), current: vals } }));
+      ({ data, error } = await supabase.functions.invoke('ai-assist', { body: { kind: 'setup_help', race_id: raceId, driver_id: Number(driver), current: vals } }));
       if (!error && !data?.error) break;
       if (error && !String(error.message || '').includes('Failed to send')) break;
       data = null;

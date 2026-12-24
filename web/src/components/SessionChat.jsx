@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 
+const PRIVATE = 'equipo:';
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' });
 
 /** Redimensiona una imagen en el navegador. square=true devuelve un cuadrado (stickers). */
@@ -24,22 +25,39 @@ async function shrink(file, max, { square = false, type = 'image/jpeg', quality 
   return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('No se pudo procesar la imagen.'))), type, quality));
 }
 
-async function uploadChat(uid, blob, ext, contentType) {
-  const path = `${uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await supabase.storage.from('chat').upload(path, blob, { cacheControl: '31536000', contentType, upsert: false });
+/** Con `team`, el archivo va al depósito privado del equipo y se guarda como "equipo:<ruta>" (se abre con dirección firmada). */
+async function uploadChat(uid, blob, ext, contentType, team = null) {
+  const bucket = team ? 'chat-equipo' : 'chat';
+  const path = `${team ? team + '/' : ''}${uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from(bucket).upload(path, blob, { cacheControl: '31536000', contentType, upsert: false });
   if (error) throw error;
+  if (team) return PRIVATE + path;
   return supabase.storage.from('chat').getPublicUrl(path).data.publicUrl;
 }
 
+function useMediaUrl(raw) {
+  const priv = raw?.startsWith(PRIVATE);
+  const [url, setUrl] = useState(priv ? null : raw);
+  useEffect(() => {
+    if (!priv) { setUrl(raw); return undefined; }
+    let alive = true;
+    supabase.storage.from('chat-equipo').createSignedUrl(raw.slice(PRIVATE.length), 6 * 3600)
+      .then(({ data }) => { if (alive) setUrl(data?.signedUrl ?? null); }, () => {});
+    return () => { alive = false; };
+  }, [raw, priv]);
+  return url;
+}
+
 function Bubble({ m, mine, canDelete, onDelete }) {
+  const url = useMediaUrl(m.media_url);
   return (
     <li className={'chat-msg' + (mine ? ' mine' : '')}>
       <div className="chat-meta"><strong>{m.user_name}</strong><span className="faint"> · {hhmm(m.created_at)}</span>
         {canDelete && <button className="chat-del" onClick={() => onDelete(m)} aria-label="Borrar mensaje">×</button>}</div>
       {m.kind === 'texto' && <p>{m.body}</p>}
-      {m.kind === 'imagen' && <a href={m.media_url} target="_blank" rel="noreferrer"><img className="chat-img" src={img(m.media_url, 800)} alt="Foto del chat" loading="lazy" /></a>}
+      {m.kind === 'imagen' && url && <a href={url} target="_blank" rel="noreferrer"><img className="chat-img" src={url === m.media_url ? img(url, 800) : url} alt="Foto del chat" loading="lazy" /></a>}
       {m.kind === 'sticker' && <img className="chat-sticker" src={img(m.media_url, 320)} alt="Sticker" loading="lazy" />}
-      {m.kind === 'audio' && <audio controls preload="none" src={m.media_url} />}
+      {m.kind === 'audio' && url && <audio controls preload="none" src={url} />}
       {m.kind !== 'texto' && m.body && <p>{m.body}</p>}
     </li>
   );
@@ -57,13 +75,15 @@ export default function SessionChat({ raceId, session }) {
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(0);
   const [canal, setCanal] = useState('sesion'); // 'sesion' (público) o 'equipo' (privado)
-  const [myTeam, setMyTeam] = useState(me?.team_id ?? null);
-  const [teamReady, setTeamReady] = useState(!!me?.team_id);
-  const [canTeam, setCanTeam] = useState(true);
+  const [myTeam, setMyTeam] = useState(me?.role === 'piloto' ? null : me?.team_id ?? null);
+  const [teamReady, setTeamReady] = useState(!!me?.team_id && me.role !== 'piloto');
   const lastId = useRef(0);
   const loadingRef = useRef(false);
   const list = useRef(null);
   const recorder = useRef(null);
+
+  // Si se va de la página grabando, se apaga el micrófono y no se manda nada
+  useEffect(() => () => { const mr = recorder.current; if (mr?.state === 'recording') { mr.discard = true; mr.stop(); } }, []);
 
   // Otros botones de la página (por ejemplo el del dashboard) pueden abrir el chat
   useEffect(() => { const h = () => setOpen(true); window.addEventListener('cmsf1-open-chat', h); return () => window.removeEventListener('cmsf1-open-chat', h); }, []);
@@ -71,12 +91,12 @@ export default function SessionChat({ raceId, session }) {
   // Equipo propio para el canal privado: el perfil del jefe ya lo trae; el del piloto puede venir sin team_id
   useEffect(() => {
     let alive = true;
-    if (me?.team_id) { setMyTeam(me.team_id); setTeamReady(true); return undefined; }
+    if (me?.team_id && me.role !== 'piloto') { setMyTeam(me.team_id); setTeamReady(true); return undefined; }
     if (!me?.driver_id) { setTeamReady(true); return undefined; }
     supabase.from('season_entries').select('team_id, seasons!inner(status)').eq('driver_id', me.driver_id).eq('seasons.status', 'activa').limit(1)
       .then(({ data }) => { if (alive) { setMyTeam(data?.[0]?.team_id ?? null); setTeamReady(true); } }, () => { if (alive) setTeamReady(true); });
     return () => { alive = false; };
-  }, [me?.id, me?.team_id, me?.driver_id]);
+  }, [me?.id, me?.role, me?.team_id, me?.driver_id]);
 
   const canalTeam = canal === 'equipo' ? myTeam : null;
   const load = useCallback(async () => {
@@ -90,9 +110,7 @@ export default function SessionChat({ raceId, session }) {
         ? await q.gt('id', lastId.current).order('id').limit(100)
         : await q.order('id', { ascending: false }).limit(80).then((r) => ({ data: (r.data ?? []).reverse(), error: r.error }));
       if (error) {
-        // Si la migración del canal privado todavía no está aplicada, se queda solo el chat público
-        if (canal === 'equipo') { setCanTeam(false); setCanal('sesion'); }
-        return;
+        return; // corte de red: se vuelve a pedir en el próximo refresco
       }
       if (data?.length) {
         lastId.current = Math.max(lastId.current, data[data.length - 1].id);
@@ -142,7 +160,7 @@ export default function SessionChat({ raceId, session }) {
     try {
       setBusy(true);
       const blob = await shrink(file, 1280);
-      const url = await uploadChat(auth.user.id, blob, 'jpg', 'image/jpeg');
+      const url = await uploadChat(auth.user.id, blob, 'jpg', 'image/jpeg', canalTeam);
       await send({ kind: 'imagen', media_url: url });
     } catch (x) { setErr(x.message); setBusy(false); }
   };
@@ -168,14 +186,15 @@ export default function SessionChat({ raceId, session }) {
       mr.ondataavailable = (ev) => chunks.push(ev.data);
       mr.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop());
-        clearTimeout(recorder.current?.timer);
+        clearTimeout(mr.timer);
+        if (mr.discard) return;
         setRec(null);
         const type = (mr.mimeType || 'audio/webm').split(';')[0];
         const blob = new Blob(chunks, { type });
         if (blob.size < 800) return;
         try {
           setBusy(true);
-          const url = await uploadChat(auth.user.id, blob, type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm', type);
+          const url = await uploadChat(auth.user.id, blob, type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm', type, canalTeam);
           await send({ kind: 'audio', media_url: url });
         } catch (x) { setErr(x.message); setBusy(false); }
       };
@@ -205,7 +224,7 @@ export default function SessionChat({ raceId, session }) {
     {open && (
     <section className="chat panel chat-float" aria-label="Chat de la sesión">
       <h2 className="h3 chat-title">Chat</h2>
-      {canTeam && teamReady && myTeam && (
+      {teamReady && myTeam && (
         <div className="seg chat-canal" role="tablist" aria-label="Canal del chat">
           <button type="button" role="tab" aria-selected={canal === 'sesion'} className={canal === 'sesion' ? 'on' : ''} onClick={() => setCanal('sesion')}>Sesión</button>
           <button type="button" role="tab" aria-selected={canal === 'equipo'} className={canal === 'equipo' ? 'on' : ''} onClick={() => setCanal('equipo')}>Mi equipo</button>

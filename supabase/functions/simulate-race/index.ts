@@ -29,6 +29,15 @@ function effectiveRating(rating: number, attrs: Record<string, number> | null) {
   return Math.max(1, Math.min(100, Math.round(rating + delta)));
 }
 
+// Lo que es de cada equipo nunca va en la parte pública de la sesión (race_sims.input la lee cualquiera)
+const SECRET = ['cars', 'strategies', 'custom_strategies', 'auto_new', 'plans', 'prep', 'practice', 'pu_wear'];
+function splitInput(input: any) {
+  const publicInput: any = {}, hidden: any = { drivers: input.drivers };
+  for (const [k, v] of Object.entries(input)) if (v !== undefined) (SECRET.includes(k) ? hidden : publicInput)[k] = v;
+  publicInput.drivers = input.drivers.map(({ rating: _r, ...d }: any) => d); // la valoración de la sesión incluye el setup
+  return { publicInput, hidden };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
@@ -300,8 +309,7 @@ Deno.serve(async (req) => {
       // Tiempo real: NO se simula nada ahora. Se publica el hash (semilla + entradas) y la función live-tick
       // la va calculando mientras pasa. La semilla y el registro de órdenes se publican con el resultado oficial.
       const inputHash = await commitHash(seed, input);
-      const { cars: secretCars, strategies: secretStrategies, custom_strategies: secretCustom, auto_new: secretAuto, ...publicInput } = input as any;
-      const hidden = { cars: secretCars, ...(secretStrategies ? { strategies: secretStrategies } : {}), ...(secretCustom ? { custom_strategies: secretCustom } : {}), ...(secretAuto ? { auto_new: secretAuto } : {}) };
+      const { publicInput, hidden } = splitInput(input);
       const maxEnd = new Date(startsAt.getTime() + Math.round(laps * baseLap * 3) + 30 * 60000); // tope: la hora real de fin la pone el motor
       const { data: simId, error } = await admin.rpc('store_race_sim', {
         p: {
@@ -342,8 +350,7 @@ Deno.serve(async (req) => {
 
     // Autos y estrategias son secretos hasta que termina la sesión: se publican junto con la semilla.
     // El hash publicado ahora ya los incluye, así que no se pueden cambiar.
-    const { cars: secretCars, strategies: secretStrategies, custom_strategies: secretCustom, ...publicInput } = input as any;
-    const hidden = { cars: secretCars, ...(secretStrategies ? { strategies: secretStrategies } : {}), ...(secretCustom ? { custom_strategies: secretCustom } : {}) };
+    const { publicInput, hidden } = splitInput(input);
     const { data: simId, error } = await admin.rpc('store_race_sim', {
       p: {
         race_id: race.id, session, engine_version: ENGINE_VERSION, input: publicInput, hidden, input_hash: inputHash, output_hash: outHash,

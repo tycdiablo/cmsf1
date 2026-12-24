@@ -5,8 +5,11 @@ import { useAuth } from '../lib/auth';
 import { useQuery, must, invalidate } from '../lib/useQuery';
 import { ai } from '../lib/ai';
 
+const TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 async function uploadTeamPhoto(slug, file) {
-  const ext = file.name.split('.').pop().toLowerCase();
+  const ext = TYPES[file.type];
+  if (!ext) throw new Error(`${file.name}: subila en JPG, PNG, WEBP o GIF.`);
+  if (file.size > 8 * 1024 * 1024) throw new Error(`${file.name}: pesa más de 8 MB.`);
   const path = `teams/${slug}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await supabase.storage.from('media').upload(path, file, { cacheControl: '31536000', contentType: file.type });
   if (error) throw error;
@@ -53,7 +56,7 @@ export default function TeamAssistant({ team }) {
           ))}
         </div>
         <label className="btn small dark" style={{ cursor: 'pointer', marginTop: 10, display: 'inline-flex' }}>
-          {busy ? 'Subiendo…' : 'Subir fotos'}<input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { add([...e.target.files]); e.target.value = ''; }} />
+          {busy ? 'Subiendo…' : 'Subir fotos'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy} multiple className="sr-only" onChange={(e) => { add([...e.target.files]); e.target.value = ''; }} />
         </label>
       </section>
       <section className="section">

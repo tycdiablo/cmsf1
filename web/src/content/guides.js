@@ -13,15 +13,14 @@ Es un campeonato de Fórmula 1 simulado entre community managers. Las carreras n
 
 La pregunta lógica es: *¿y quién me asegura que un admin no toca el resultado?* Acá va la respuesta honesta.
 
-*No decimos "imposible". Decimos "verificable".*
-El dueño de la base de datos técnicamente podría intentar una trampa. Lo que armamos es un sistema en el que *cualquier trampa queda a la vista*. Estas son las piezas:
+*No decimos "imposible". Decimos "a la vista".*
+El dueño de la base de datos técnicamente podría intentar una trampa. Lo que armamos es un sistema en el que nadie la puede hacer desde la página y en el que los cambios quedan anotados. Estas son las piezas:
 
-*1. La carrera se sella antes de largar* 🔒
-Antes de la largada, el servidor congela todo: pilotos, valoraciones, autos, estrategias, circuito y clima. Genera una *semilla* al azar y simula la carrera completa.
-En ese momento publica dos *huellas* (hash): una de la semilla con los datos, y otra del resultado. Son como un sobre cerrado con firma: si alguien cambia una coma después, la huella ya no coincide.
+*1. La carrera la corre el servidor* 🖥️
+Usa los pilotos, los autos, los setups y las estrategias de cada equipo. No hay ninguna pantalla para elegir un resultado.
 
-*2. Se puede comprobar desde tu celular* ✅
-Cuando termina la transmisión se publica la semilla. En la página *Verificar* tu navegador vuelve a correr la carrera entera, con el mismo código del servidor, y la compara vuelta por vuelta con lo que se transmitió y con el resultado oficial. Si algo no da, aparece una ✗ roja para todos.
+*2. Lo tuyo es tuyo* 🔒
+Tu auto, tus mejoras, tu setup y tus estrategias no se publican ni antes ni después de la carrera. Los otros equipos ven sólo lo que se ve en la transmisión.
 
 *3. Nadie ve la carrera antes* 👀
 Las vueltas se guardan en una tabla que nadie puede leer desde la página, ni los admins. El servidor entrega cada vuelta recién cuando le toca en la transmisión. Los resultados y los puntos se cargan solos al terminar.
@@ -42,9 +41,9 @@ Cada cambio en la base (resultados, equipos, pilotos, ajustes, reglamento) queda
 Las noticias, los resultados y la tabla del campeonato se actualizan recién cuando la carrera termina en la transmisión. Las notas escritas con IA no se publican solas: un admin las lee y las aprueba.
 
 *En resumen*
-No te pedimos que confíes en nosotros: te damos las herramientas para comprobarlo. Si alguna vez una carrera no se puede verificar, se va a ver.
+No te pedimos que confíes en nosotros: los cambios quedan escritos y los puede leer cualquiera.
 
-👉 Verificá cualquier carrera en la página, sección *Verificar*.`,
+👉 Está todo en la página, sección *Transparencia*.`,
   },
   {
     slug: 'guia-jefes-y-pilotos',

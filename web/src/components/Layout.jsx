@@ -109,7 +109,7 @@ export default function Layout() {
             <div style={{ width: 120 }}><Logo full /></div>
             <p style={{ maxWidth: '52ch' }}>
               CM&#8217;S F1 es un campeonato simulado de la comunidad. No tiene relación con la Fórmula 1 ni con la FIA.
-              Todo cambio queda en el <Link to="/transparencia">registro público</Link> y cada carrera se puede <Link to="/verificar">verificar</Link>.
+              Todo cambio queda en el <Link to="/transparencia">registro público</Link>.
             </p>
           </div>
           <div className="foot-links">

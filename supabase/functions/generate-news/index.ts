@@ -7,8 +7,8 @@
 // se puede cambiar con el secret GEMINI_MODEL. Si ese modelo está saturado, prueba con otros automáticamente. Si no hay clave, se arma un borrador con plantilla,
 // sin IA, para que los admins lo completen.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
+import { geminiRequest } from '../_shared/gemini.ts';
 
-const DEFAULT_MODEL = 'gemini-flash-latest';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -47,54 +47,14 @@ const SCHEMA = {
 };
 
 
-// ───────────── Gemini con respaldo: si el modelo está saturado (503/429/500), prueba con los otros.
-// Orden: GEMINI_MODEL (si está) → los de esta lista → los de GEMINI_FALLBACK_MODELS (secret opcional, separados por coma).
-const FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
-const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function modelChain(): string[] {
-  const extra = (Deno.env.get('GEMINI_FALLBACK_MODELS') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-  return [...new Set([Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL, ...FALLBACK_MODELS, ...extra])];
-}
-
-/** Llama a generateContent probando modelo por modelo. Devuelve la respuesta ya leída y el modelo que contestó. */
-async function geminiRequest(key: string, body: unknown): Promise<{ data: any; model: string }> {
-  const models = modelChain();
-  let lastMsg = 'error desconocido';
-  for (let round = 0; round < 2; round++) {
-    for (const model of models) {
-      let res: Response;
-      try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(40000),
-        });
-      } catch (e) {
-        lastMsg = `${model}: no respondió a tiempo`;
-        continue; // timeout o corte de red: sigue con el próximo modelo
-      }
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) return { data, model };
-      const msg = data?.error?.message ?? 'error desconocido';
-      lastMsg = `${model} respondió ${res.status}: ${msg}`;
-      // Saturado, límite de uso o modelo que ya no existe → próximo modelo. Cualquier otro error (clave, pedido mal armado) corta.
-      const overloaded = RETRY_STATUS.has(res.status) || res.status === 404 || /overload|high demand|unavailable|quota/i.test(msg);
-      if (!overloaded) throw new Error(`Gemini respondió ${res.status}: ${msg}`);
-    }
-    if (round === 0) await wait(2000); // una segunda vuelta por todos, por si se liberó alguno
-  }
-  throw new Error(`Gemini está saturado en todos sus modelos ahora (${lastMsg}). Probá de nuevo en unos minutos.`);
-}
-
-async function writeWithGemini(key: string, _model: string, prompt: string) {
+async function writeWithGemini(key: string, prompt: string) {
   const { data, model } = await geminiRequest(key, {
     systemInstruction: { parts: [{ text: SYSTEM }] },
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.8, maxOutputTokens: 8192 },
-  });
+  }, 75000);
   if (data?.promptFeedback?.blockReason) throw new Error(`Gemini bloqueó el pedido (${data.promptFeedback.blockReason}).`);
   const cand = data?.candidates?.[0];
   if (!cand) throw new Error('Gemini no devolvió ninguna nota.');
@@ -184,7 +144,7 @@ Deno.serve(async (req) => {
     if (key) {
       let r: { parsed: any; model: string } | null = null;
       try {
-        r = await writeWithGemini(key, Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL,
+        r = await writeWithGemini(key,
           `Tipo de nota: ${KINDS[kind]}\n\nDatos (JSON):\n${JSON.stringify(facts)}\n\nEscribí la nota.`);
       } catch (e) {
         // Si Gemini está saturado en todos sus modelos, la crónica no se pierde: queda el borrador con plantilla.
@@ -298,7 +258,6 @@ async function gatherFacts(admin: any, season: any, raceId: number | null, kind:
       if (last[l.driver_id] !== l.tyre) { (stints[dName(l.driver_id)] ??= []).push(`${l.tyre} desde V${l.lap}`); last[l.driver_id] = l.tyre; }
     }
     facts.estrategias = stints;
-    facts.planes_elegidos_por_jefes = (sim.input?.strategies ?? []).map((s: any) => ({ piloto: dName(s.driver_id), plan: s.plan }));
   }
   const { data: r2 } = await admin.from('races').select('driver_of_day_id').eq('id', raceId).single();
   if (r2?.driver_of_day_id) facts.piloto_del_dia = dName(r2.driver_of_day_id);
@@ -355,6 +314,11 @@ async function stockPhoto(query: string): Promise<string | null> {
   return null;
 }
 
+/** Sólo imágenes guardadas en la página: nada de direcciones externas ni de la red interna. */
+function ownImage(u: string) {
+  try { const x = new URL(u); return x.protocol === 'https:' && [new URL(Deno.env.get('SUPABASE_URL')!).host, 'cms-f1.netlify.app'].includes(x.host); } catch { return false; }
+}
+
 async function generateNewsImage(admin: any, facts: any, kind: string, simId: number | null): Promise<{ url: string | null; reason: string | null }> {
   try {
     const { data: flag } = await admin.from('feature_flags').select('enabled').eq('key', 'news_images').maybeSingle();
@@ -369,9 +333,9 @@ async function generateNewsImage(admin: any, facts: any, kind: string, simId: nu
     // Referencia: la livery cargada del equipo si existe; si no, se genera con sus colores
     let refBytes: Uint8Array | null = null;
     let mime = 'image/png';
-    if (team.livery_url) {
+    if (team.livery_url && ownImage(team.livery_url)) {
       try {
-        const imgRes = await fetch(team.livery_url, { signal: AbortSignal.timeout(20000) });
+        const imgRes = await fetch(team.livery_url, { redirect: 'error', signal: AbortSignal.timeout(20000) });
         if (imgRes.ok) {
           const b = new Uint8Array(await imgRes.arrayBuffer());
           if (b.length && b.length <= 10 * 1024 * 1024) {

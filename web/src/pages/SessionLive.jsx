@@ -164,7 +164,6 @@ export default function SessionLive({ sim }) {
           <div className="panel pad" style={{ marginBottom: 16 }}>
             <p className="kicker">Empieza en</p>
             <Countdown to={sim.starts_at} />
-            <p className="muted" style={{ marginTop: 12 }}>Sesión ya simulada y sellada: <span className="code hash">{sim.input_hash}</span></p>
           </div>
         )}
         {phase === 'pre' && <RainRadar simId={sim.id} />}
@@ -248,7 +247,6 @@ export default function SessionLive({ sim }) {
             </section>
           </div>
         )}
-        <p className="faint" style={{ marginTop: 20 }}>¿Querés comprobar que no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificar sesión</Link>.</p>
         {phase === 'post' && <TyreSets simId={sim.id} info={info} />}
         <SessionChat raceId={sim.race_id} session={sim.session} />
       </div>

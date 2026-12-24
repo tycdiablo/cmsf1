@@ -48,11 +48,19 @@ Deno.serve(async (req) => {
     const email = String(body.email ?? '').trim().toLowerCase();
     const displayName = String(body.display_name ?? '').trim().slice(0, 80);
     const role = String(body.role ?? 'fan');
-    const teamId = body.team_id ? Number(body.team_id) : null;
+    let teamId = body.team_id ? Number(body.team_id) : null;
+    const driverId = body.driver_id ? Number(body.driver_id) : null;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'El email no es válido.' }, 400);
     if (!displayName) return json({ error: 'Ponele un nombre visible a la cuenta.' }, 400);
-    if (!['fan', 'jefe', 'admin'].includes(role)) return json({ error: 'Rol inválido.' }, 400);
+    if (!['fan', 'jefe', 'piloto', 'admin'].includes(role)) return json({ error: 'Rol inválido.' }, 400);
     if (role === 'jefe' && !teamId) return json({ error: 'Un jefe de equipo necesita su equipo.' }, 400);
+    if (role === 'piloto') {
+      const { data: d } = driverId ? await admin.from('drivers').select('id, team_id').eq('id', driverId).maybeSingle() : { data: null };
+      if (!d) return json({ error: 'Elegí qué piloto es.' }, 400);
+      const { count } = await admin.from('profiles').select('id', { count: 'exact', head: true }).eq('driver_id', driverId);
+      if (count) return json({ error: 'Ese piloto ya tiene una cuenta.' }, 400);
+      teamId = d.team_id;
+    }
 
     const password = String(body.password ?? '').trim() || tempPassword();
     if (password.length < 8) return json({ error: 'La contraseña tiene que tener al menos 8 caracteres.' }, 400);
@@ -66,9 +74,12 @@ Deno.serve(async (req) => {
     if (error || !created?.user) return json({ error: error?.message ?? 'No se pudo crear la cuenta.' }, 400);
 
     const { error: updErr } = await admin.from('profiles')
-      .update({ display_name: displayName, role, team_id: role === 'jefe' ? teamId : null })
+      .update({ display_name: displayName, role, team_id: role === 'jefe' || role === 'piloto' ? teamId : null, ...(role === 'piloto' ? { driver_id: driverId } : {}) })
       .eq('id', created.user.id);
-    if (updErr) return json({ error: `Cuenta creada (${created.user.id}) pero no se pudo asignar el rol: ${updErr.message}` }, 500);
+    if (updErr) {
+      await admin.auth.admin.deleteUser(created.user.id); // sin rol no sirve: se deshace para poder probar de nuevo con el mismo mail
+      return json({ error: `No se pudo asignar el rol, así que la cuenta no se creó: ${updErr.message}` }, 500);
+    }
 
     return json({ id: created.user.id, email, password, role });
   } catch (e) {

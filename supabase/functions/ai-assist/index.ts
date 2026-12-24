@@ -12,8 +12,8 @@
 // Si el modelo está saturado prueba con otros (GEMINI_FALLBACK_MODELS opcional).
 // Secrets: GEMINI_API_KEY (+ GEMINI_MODEL opcional), PEXELS_API_KEY o UNSPLASH_ACCESS_KEY.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
+import { geminiRequest, listModels } from '../_shared/gemini.ts';
 
-const DEFAULT_MODEL = 'gemini-flash-latest';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -27,47 +27,6 @@ Escribís en español rioplatense (vos, tenés). No inventes hechos: usá sólo 
 Las cifras de rendimiento de los autos y los atributos internos son secretos: no des números, como mucho tendencias.`;
 
 
-// ───────────── Gemini con respaldo: si el modelo está saturado (503/429/500), prueba con los otros.
-// Orden: GEMINI_MODEL (si está) → los de esta lista → los de GEMINI_FALLBACK_MODELS (secret opcional, separados por coma).
-const FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
-const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504]);
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-function modelChain(): string[] {
-  const extra = (Deno.env.get('GEMINI_FALLBACK_MODELS') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-  return [...new Set([Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL, ...FALLBACK_MODELS, ...extra])];
-}
-
-/** Llama a generateContent probando modelo por modelo. Devuelve la respuesta ya leída y el modelo que contestó. */
-async function geminiRequest(key: string, body: unknown): Promise<{ data: any; model: string }> {
-  const models = modelChain();
-  let lastMsg = 'error desconocido';
-  for (let round = 0; round < 2; round++) {
-    for (const model of models) {
-      let res: Response;
-      try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(40000),
-        });
-      } catch (e) {
-        lastMsg = `${model}: no respondió a tiempo`;
-        continue; // timeout o corte de red: sigue con el próximo modelo
-      }
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) return { data, model };
-      const msg = data?.error?.message ?? 'error desconocido';
-      lastMsg = `${model} respondió ${res.status}: ${msg}`;
-      // Saturado, límite de uso o modelo que ya no existe → próximo modelo. Cualquier otro error (clave, pedido mal armado) corta.
-      const overloaded = RETRY_STATUS.has(res.status) || res.status === 404 || /overload|high demand|unavailable|quota/i.test(msg);
-      if (!overloaded) throw new Error(`Gemini respondió ${res.status}: ${msg}`);
-    }
-    if (round === 0) await wait(2000); // una segunda vuelta por todos, por si se liberó alguno
-  }
-  throw new Error(`Gemini está saturado en todos sus modelos ahora (${lastMsg}). Probá de nuevo en unos minutos.`);
-}
 
 async function gemini(prompt: string, schema?: unknown, temperature = 0.8): Promise<any> {
   const key = Deno.env.get('GEMINI_API_KEY');
@@ -165,7 +124,7 @@ Deno.serve(async (req) => {
     if (cronSecret) {
       const { data: ok } = await admin.rpc('check_cron_secret', { p: cronSecret });
       if (!ok) return json({ error: 'Secreto inválido.' }, 403);
-      if (kind !== 'race_ratings') return json({ error: 'Secreto inválido para este pedido.' }, 403);
+      if (!['race_ratings', 'models'].includes(kind)) return json({ error: 'Secreto inválido para este pedido.' }, 403);
       serverMode = true;
       isAdmin = true;
     }
@@ -177,6 +136,11 @@ Deno.serve(async (req) => {
       const { data: p2 } = await admin.from('profiles').select('role, team_id, display_name').eq('id', u.user.id).single();
       prof = p2;
       isAdmin = prof?.role === 'admin';
+    }
+
+    if (kind === 'models') {
+      if (!isAdmin) return json({ error: 'Sólo admins.' }, 403);
+      return json({ models: await listModels(Deno.env.get('GEMINI_API_KEY') ?? '') });
     }
 
     if (kind === 'team_tips' || kind === 'team_brief') {
@@ -242,7 +206,7 @@ Si hay opinión del piloto, priorizala. Si no, partí del tipo de circuito. Devo
       const [{ data: drvs }, { data: teams }, { data: logs }] = await Promise.all([
         admin.from('drivers').select('id, name, rating').in('id', drvIds),
         admin.from('teams').select('id, name'),
-        admin.from('driver_rating_log').select('driver_id, delta, at').in('driver_id', drvIds).order('at', { ascending: false }).limit(200),
+        admin.from('driver_rating_log').select('driver_id, delta, at').in('driver_id', drvIds).order('at', { ascending: false }).limit(1000),
       ]);
       const ratingOf = Object.fromEntries((drvs ?? []).map((d: any) => [d.id, d.rating]));
       const nameOf = Object.fromEntries((drvs ?? []).map((d: any) => [d.id, d.name]));

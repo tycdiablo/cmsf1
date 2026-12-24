@@ -361,6 +361,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   **Fotos de los pilotos** (mig 140, `drivers.placa_photos`, `PlacasFotos.jsx`): cuerpo, cabeza, izquierda y derecha (hacia dónde mira), recortes en `media/placas/`. Cada placa pide la que le queda
   mejor (`side` en `person()`, `ORDER` en `placasF1.js`) y si falta usa otra; el fondo liso se saca solo al cargar (`wipe`). Sin fotos se dibuja con casco y buzo del equipo.
 
+- **Privacidad entre equipos** (mig 141, `20261224000141_privacidad_entre_equipos.sql`: **escrita, FALTA APLICARLA**; el front y las funciones de esta tanda van a `revision-opus` recién después):
+  `race_sims.input` ya no publica autos, estrategias, planes, desgaste ni órdenes, tampoco al terminar (quedan en `private.race_sim_secrets.hidden`), y se eliminó Verificar. Un dato nuevo por equipo en
+  la entrada del motor va en `SECRET` de `simulate-race`. Setup ideal con clave al azar en `private.app_secrets`. Chat de equipo: archivos en el bucket privado `chat-equipo` (`equipo:<ruta>` en
+  `media_url`). Gemini compartido en `supabase/functions/_shared/gemini.ts` (con tope de tiempo total).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

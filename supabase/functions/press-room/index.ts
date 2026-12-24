@@ -5,8 +5,8 @@
 // Un admin puede pedir regenerarla (force) mientras nadie haya contestado.
 // La clave de Gemini vive como secret de Supabase (GEMINI_API_KEY). Sin clave: preguntas de plantilla.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
+import { geminiRequest } from '../_shared/gemini.ts';
 
-const DEFAULT_MODEL = 'gemini-flash-latest';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -55,47 +55,6 @@ const SCHEMA = {
 
 
 
-// ───────────── Gemini con respaldo: si el modelo está saturado (503/429/500), prueba con los otros.
-// Orden: GEMINI_MODEL (si está) → los de esta lista → los de GEMINI_FALLBACK_MODELS (secret opcional, separados por coma).
-const FALLBACK_MODELS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
-const RETRY_STATUS = new Set([408, 429, 500, 502, 503, 504]);
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-function modelChain(): string[] {
-  const extra = (Deno.env.get('GEMINI_FALLBACK_MODELS') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-  return [...new Set([Deno.env.get('GEMINI_MODEL') || DEFAULT_MODEL, ...FALLBACK_MODELS, ...extra])];
-}
-
-/** Llama a generateContent probando modelo por modelo. Devuelve la respuesta ya leída y el modelo que contestó. */
-async function geminiRequest(key: string, body: unknown): Promise<{ data: any; model: string }> {
-  const models = modelChain();
-  let lastMsg = 'error desconocido';
-  for (let round = 0; round < 2; round++) {
-    for (const model of models) {
-      let res: Response;
-      try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(40000),
-        });
-      } catch (e) {
-        lastMsg = `${model}: no respondió a tiempo`;
-        continue; // timeout o corte de red: sigue con el próximo modelo
-      }
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) return { data, model };
-      const msg = data?.error?.message ?? 'error desconocido';
-      lastMsg = `${model} respondió ${res.status}: ${msg}`;
-      // Saturado, límite de uso o modelo que ya no existe → próximo modelo. Cualquier otro error (clave, pedido mal armado) corta.
-      const overloaded = RETRY_STATUS.has(res.status) || res.status === 404 || /overload|high demand|unavailable|quota/i.test(msg);
-      if (!overloaded) throw new Error(`Gemini respondió ${res.status}: ${msg}`);
-    }
-    if (round === 0) await wait(2000); // una segunda vuelta por todos, por si se liberó alguno
-  }
-  throw new Error(`Gemini está saturado en todos sus modelos ahora (${lastMsg}). Probá de nuevo en unos minutos.`);
-}
 
 async function askGemini(key: string, prompt: string) {
   const { data, model } = await geminiRequest(key, {
@@ -146,8 +105,11 @@ Deno.serve(async (req) => {
         retake = true;
       }
       if (!retake) return json({ status: room?.status ?? 'generando' });
+      // Dos pedidos a la vez: sólo sigue el que cambia la fila que leyó (si no, las preguntas salían duplicadas)
+      const { data: won } = await admin.from('press_rooms').update({ status: 'generando', error: null, created_at: new Date().toISOString() })
+        .eq('sim_id', sim.id).eq('status', room!.status).eq('created_at', room!.created_at).select('sim_id');
+      if (!won?.length) return json({ status: 'generando' });
       await admin.from('press_questions').delete().eq('sim_id', sim.id);
-      await admin.from('press_rooms').update({ status: 'generando', error: null, created_at: new Date().toISOString() }).eq('sim_id', sim.id);
     }
 
     const facts = await gatherFacts(admin, sim);

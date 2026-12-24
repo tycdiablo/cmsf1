@@ -7,7 +7,7 @@ import { fmtDateTime } from '../../lib/format';
 import { Loading } from '../../components/ui';
 import { useSaver, Field } from './shared';
 
-const STATUS = { programada: 'Sellada, por empezar', en_vivo: 'En vivo', terminada: 'Terminada', anulada: 'Anulada' };
+const STATUS = { programada: 'Lista, por empezar', en_vivo: 'En vivo', terminada: 'Terminada', anulada: 'Anulada' };
 const LABEL = { practica1: 'Práctica 1', practica2: 'Práctica 2', practica3: 'Práctica 3', practica4: 'Práctica 4', practica5: 'Práctica 5', clasificacion_sprint: 'Clasificación sprint', sprint: 'Sprint', clasificacion: 'Clasificación', carrera: 'Carrera' };
 const ALL = ['practica1', 'practica2', 'practica3', 'practica4', 'practica5', 'clasificacion_sprint', 'sprint', 'clasificacion', 'carrera'];
 const baseSessions = (r) => (r.sprint ? ['practica1', 'clasificacion_sprint', 'sprint', 'clasificacion', 'carrera'] : ['practica1', 'practica2', 'practica3', 'clasificacion', 'carrera']);
@@ -167,7 +167,7 @@ export default function SimAdmin() {
   const active = (raceId, session) => q.data.sims.find((x) => x.race_id === raceId && x.session === session && x.status !== 'anulada');
 
   const seal = async (race, session) => {
-    const r = await s.run(() => invoke({ race_id: race.id, session }), `${LABEL[session]} simulada y sellada. El hash ya es público.`);
+    const r = await s.run(() => invoke({ race_id: race.id, session }), `${LABEL[session]} armada.`);
     if (r) q.reload();
   };
   const runTest = async (e) => {
@@ -178,7 +178,7 @@ export default function SimAdmin() {
   };
   const doCancel = async (e) => {
     e.preventDefault();
-    const ok = await s.run(() => supabase.rpc('cancel_race_sim', { p_sim: cancel.id, p_reason: cancel.reason }), 'Simulación anulada. Queda en el registro con el motivo y su semilla.');
+    const ok = await s.run(() => supabase.rpc('cancel_race_sim', { p_sim: cancel.id, p_reason: cancel.reason }), 'Simulación anulada. Queda en el registro con el motivo.');
     if (ok) { setCancel(null); q.reload(); }
   };
 
@@ -230,7 +230,7 @@ export default function SimAdmin() {
       {cancel && (
         <form className="panel pad form" onSubmit={doCancel}>
           <h2 className="h3">Anular la simulación de {cancel.name}</h2>
-          <Field id="cr" label="Motivo (público)" hint="Se publica junto con la semilla de la carrera anulada."><input id="cr" required minLength={5} value={cancel.reason} onChange={(e) => setCancel({ ...cancel, reason: e.target.value })} /></Field>
+          <Field id="cr" label="Motivo (público)" hint="Lo ve todo el mundo."><input id="cr" required minLength={5} value={cancel.reason} onChange={(e) => setCancel({ ...cancel, reason: e.target.value })} /></Field>
           <div className="btn-row"><button className="btn" disabled={s.busy}>Anular</button><button type="button" className="btn ghost" onClick={() => setCancel(null)}>Volver</button></div>
         </form>
       )}
@@ -273,7 +273,6 @@ export default function SimAdmin() {
               </span>
               <span className="btn-row">
                 <Link className="btn small ghost" to={`/vivo?sim=${x.id}`}>Ver</Link>
-                <Link className="btn small ghost" to={`/verificar?sim=${x.id}`}>Verificar</Link>
               </span>
             </div>
           ))}

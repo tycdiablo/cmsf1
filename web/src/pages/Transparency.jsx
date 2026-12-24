@@ -94,13 +94,10 @@ function AuditLog({ base }) {
         'catálogo de I+D (rd_catalog), sesiones de simulación (race_sims) y role_changes.',
         'NO está en este archivo, por ser privado de cada equipo: dinero, cobros y contratos de motor,',
         'mejoras e I+D, atributos del auto y estrategias. Tampoco están los mensajes',
-        'de chat, detalle vuelta por vuelta de las carreras (tabla privada) ni la semilla de cada',
-        'carrera (se publica en la página "Verificar" de cada simulación).',
+        'de chat ni el detalle vuelta por vuelta de las carreras (tabla privada).',
         '',
         'CONTEXTO PARA ENTENDERLO',
-        '- Las carreras se simulan con un motor determinista: antes de largar se publica un hash',
-        '  (huella) de semilla+datos; al terminar se publica la semilla y cualquiera puede re-simular',
-        '  la carrera y comprobar que el resultado no se tocó (página /verificar).',
+        '- Las carreras las corre el servidor, sin que nadie pueda ver ni tocar el resultado antes.',
         '- Después de cada carrera/sprint puede haber una entrada UPDATE en drivers cambiando la',
         '  "valoración" (rating): es la valoración dinámica automática (o propuesta de IA aprobada',
         '  por un admin). Topes: ±2 por carrera y ±5 en tres carreras seguidas.',
@@ -115,8 +112,8 @@ function AuditLog({ base }) {
         '4. Cambios de rol en profiles o en settings (reglamento) sin motivo aparente.',
         '5. Secuencias raras: misma persona propone y aprueba un ajuste (el sistema lo impide:',
         '   debe aprobar el otro admin), o cambios repetidos sobre el mismo piloto en poco tiempo.',
-        'La ausencia de una entrada en una tabla NO auditada no prueba nada: cruzá con /verificar',
-        '(huella de cada carrera), /sanciones y el historial de valoraciones de cada piloto.',
+        'La ausencia de una entrada en una tabla NO auditada no prueba nada: cruzá con',
+        '/sanciones y el historial de valoraciones de cada piloto.',
         '',
         '═══════ ENTRADAS (orden cronológico) ═══════',
         ...(all.length ? all.map(entrada) : ['(sin entradas en este rango)']),
@@ -186,8 +183,7 @@ export default function Transparency() {
   return (
     <>
       <PageHead title="Transparencia">
-        <p className="lede">Cómo se controla que nadie toque nada: ajustes con doble firma, registro inmodificable y carreras verificables.</p>
-        <div className="btn-row" style={{ marginTop: 12 }}><Link className="btn small" to="/verificar">Verificar una carrera</Link></div>
+        <p className="lede">Cómo se controla que nadie toque nada: ajustes con doble firma, y registro inmodificable.</p>
       </PageHead>
       <div className="wrap" style={{ paddingTop: 8 }}>
         <section className="section" id="ajustes" aria-labelledby="aj">

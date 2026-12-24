@@ -20,7 +20,7 @@ export default function Guides() {
   return (
     <>
       <PageHead title="Guías">
-        <p className="lede">Qué es CM'S F1, por qué es verificable y cómo se usa la página.</p>
+        <p className="lede">Qué es CM'S F1, por qué no se puede amañar y cómo se usa la página.</p>
       </PageHead>
       <div className="wrap section" style={{ paddingTop: 16 }}>
         <nav className="seg" aria-label="Guías" style={{ marginBottom: 20, flexWrap: 'wrap' }}>

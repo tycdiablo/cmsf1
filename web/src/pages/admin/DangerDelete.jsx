@@ -49,7 +49,7 @@ export default function DangerDelete({ kind, id, onClose, onDone }) {
             <ul className="danger-list">
               {kind !== 'race' && <li>{n(info.races, 'carrera', 'carreras')} ({info.finished} terminadas)</li>}
               <li>{n(info.results, 'resultado', 'resultados')} cargados</li>
-              <li>{n(info.sims, 'simulación', 'simulaciones')} con sus vueltas, eventos y verificación</li>
+              <li>{n(info.sims, 'simulación', 'simulaciones')} con sus vueltas y eventos</li>
               <li>{n(info.predictions, 'pronóstico', 'pronósticos')} del Prode y {n(info.votes, 'voto', 'votos')} a Piloto del Día</li>
               <li>{n(info.chat, 'mensaje', 'mensajes')} del chat de sesión</li>
               {kind === 'season' && <li>{n(info.entries, 'inscripción', 'inscripciones')} de pilotos en la temporada (los pilotos no se borran)</li>}

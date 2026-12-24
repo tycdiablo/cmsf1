@@ -10,7 +10,7 @@ const ROLE_LABEL = { admin: 'Admin', jefe: 'Jefe de equipo', piloto: 'Piloto', f
 /** Cuentas de la organización: las crea un admin (vía Edge Function) y entrega la contraseña temporal. */
 export default function OrgAccounts() {
   const base = useBase();
-  const [form, setForm] = useState({ name: '', email: '', role: 'fan', team_id: '' });
+  const [form, setForm] = useState({ name: '', email: '', role: 'fan', team_id: '', driver_id: '' });
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -26,6 +26,7 @@ export default function OrgAccounts() {
       body: {
         email: form.email.trim(), display_name: form.name.trim(), role: form.role,
         team_id: form.role === 'jefe' && form.team_id ? Number(form.team_id) : null,
+        driver_id: form.role === 'piloto' && form.driver_id ? Number(form.driver_id) : null,
       },
     });
     setBusy(false);
@@ -36,7 +37,7 @@ export default function OrgAccounts() {
       return;
     }
     setCreated(data);
-    setForm({ name: '', email: '', role: 'fan', team_id: '' });
+    setForm({ name: '', email: '', role: 'fan', team_id: '', driver_id: '' });
     q.reload();
   };
 
@@ -45,8 +46,10 @@ export default function OrgAccounts() {
   };
 
   const resetPw = async (p) => {
-    setMsg(null); setCreated(null); setCopied(false);
+    if (!confirm(`¿Cambiarle la contraseña a ${p.display_name}? La actual deja de funcionar en el momento.`)) return;
+    setBusy(true); setMsg(null); setCreated(null); setCopied(false);
     const { data, error } = await supabase.functions.invoke('admin-users', { body: { action: 'set_password', user_id: p.id } });
+    setBusy(false);
     if (error) {
       let detail = error.message;
       try { detail = (await error.context?.json())?.error ?? detail; } catch { /* sin detalle */ }
@@ -70,9 +73,18 @@ export default function OrgAccounts() {
             <select id="oa-role" value={form.role} onChange={(e) => set('role', e.target.value)}>
               <option value="fan">Miembro</option>
               <option value="jefe">Jefe de equipo</option>
+              <option value="piloto">Piloto</option>
               <option value="admin">Admin</option>
             </select>
           </div>
+          {form.role === 'piloto' && base.data && (
+            <div className="field"><label htmlFor="oa-driver">Piloto</label>
+              <select id="oa-driver" required value={form.driver_id} onChange={(e) => set('driver_id', e.target.value)}>
+                <option value="">Elegí un piloto…</option>
+                {base.data.drivers.filter((d) => d.team_id).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </div>
+          )}
           {form.role === 'jefe' && base.data && (
             <div className="field"><label htmlFor="oa-team">Equipo</label>
               <select id="oa-team" required value={form.team_id} onChange={(e) => set('team_id', e.target.value)}>
@@ -101,7 +113,7 @@ export default function OrgAccounts() {
               <span><strong>{p.display_name}</strong> <span className="tag">{ROLE_LABEL[p.role] ?? p.role}</span>
                 {p.team_id && base.data.team[p.team_id] && <span className="faint"> · <Stripe team={base.data.team[p.team_id]} />{base.data.team[p.team_id].name}</span>}
                 <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>Creada {fmtDateTime(p.created_at)}</span></span>
-              <button type="button" className="btn small ghost" onClick={() => resetPw(p)}>Restablecer contraseña</button>
+              <button type="button" className="btn small ghost" disabled={busy} onClick={() => resetPw(p)}>Restablecer contraseña</button>
             </div>
           ))}
         </div>

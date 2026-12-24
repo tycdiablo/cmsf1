@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
 import Home from './pages/Home';
 import Calendar from './pages/Calendar';
@@ -17,7 +17,6 @@ import History from './pages/History';
 import Rules from './pages/Rules';
 import MyTeam from './pages/MyTeam';
 import Live from './pages/Live';
-import Verify from './pages/Verify';
 import Prode from './pages/Prode';
 import Guides from './pages/Guides';
 import Account from './pages/Account';
@@ -70,7 +69,7 @@ export default function App() {
         <Route path="comunidad/equipos/:slug" element={<Community />} />
         <Route path="expedientes" element={<Expedientes />} />
         <Route path="historia" element={<History />} />
-        <Route path="verificar" element={<Verify />} />
+        <Route path="verificar" element={<Navigate to="/transparencia" replace />} />
         <Route path="prode" element={<Prode />} />
         <Route path="mercado" element={<Market />} />
         <Route path="telemetria" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Telemetry /></Suspense>} />

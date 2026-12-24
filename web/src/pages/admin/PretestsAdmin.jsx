@@ -12,7 +12,7 @@ import { useSaver, Field } from './shared';
 const toArg = (iso) => (iso ? new Date(new Date(iso).getTime() - 3 * 3600000).toISOString().slice(0, 16) : '');
 const fromArg = (v) => (v ? new Date(`${v}:00-03:00`).toISOString() : null);
 
-const SIM_STATUS = { programada: 'Sellado, por empezar', en_vivo: 'En vivo', terminada: 'Terminado' };
+const SIM_STATUS = { programada: 'Listo, por empezar', en_vivo: 'En vivo', terminada: 'Terminado' };
 
 async function invoke(body) {
   const { data, error } = await supabase.functions.invoke('simulate-race', { body });
@@ -118,7 +118,7 @@ export default function PretestsAdmin() {
   };
 
   const seal = async (t) => {
-    const ok = await s.run(() => invoke({ race_id: t.race_id, session: 'practica1' }), 'Test simulado y sellado. El hash ya es público.');
+    const ok = await s.run(() => invoke({ race_id: t.race_id, session: 'practica1' }), 'Test armado.');
     if (ok) reload();
   };
   // Empezar ahora: lo adelanta (2 minutos si es en vivo, de una si es instantáneo) y lo sella.
@@ -147,7 +147,7 @@ export default function PretestsAdmin() {
   };
   const doCancelSim = async (e) => {
     e.preventDefault();
-    const ok = await s.run(() => supabase.rpc('cancel_race_sim', { p_sim: cancel.id, p_reason: cancel.reason }), 'Simulación anulada. Queda en el registro con el motivo y su semilla.');
+    const ok = await s.run(() => supabase.rpc('cancel_race_sim', { p_sim: cancel.id, p_reason: cancel.reason }), 'Simulación anulada. Queda en el registro con el motivo.');
     if (ok) { setCancel(null); reload(); }
   };
 
@@ -204,7 +204,7 @@ export default function PretestsAdmin() {
       {cancel && (
         <form className="panel pad form" onSubmit={doCancelSim}>
           <h2 className="h3">Anular la simulación de {cancel.name}</h2>
-          <Field id="tcr" label="Motivo (público)" hint="Se publica junto con la semilla. Después podés editar el test y volver a sellarlo."><input id="tcr" required minLength={5} value={cancel.reason} onChange={(e) => setCancel({ ...cancel, reason: e.target.value })} /></Field>
+          <Field id="tcr" label="Motivo (público)" hint="Lo ve todo el mundo. Después podés editar el test y volver a armarlo."><input id="tcr" required minLength={5} value={cancel.reason} onChange={(e) => setCancel({ ...cancel, reason: e.target.value })} /></Field>
           <div className="btn-row"><button className="btn" disabled={s.busy}>Anular</button><button type="button" className="btn ghost" onClick={() => setCancel(null)}>Volver</button></div>
         </form>
       )}

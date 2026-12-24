@@ -534,7 +534,7 @@ function RaceLive() {
       <PreviaHost previa={previa} sim={sim} circuit={extra.data?.circuit} grid={gridIds} info={info} />
 
       {phase === 'anulada' && (
-        <div className="wrap section"><div className="msg err">Esta simulación se anuló antes de largar. Motivo: {sim.cancel_reason}. La semilla quedó publicada en <Link to={`/verificar?sim=${sim.id}`}>Verificar</Link>.</div></div>
+        <div className="wrap section"><div className="msg err">Esta simulación se anuló antes de largar. Motivo: {sim.cancel_reason}.</div></div>
       )}
 
       {phase === 'pre' && !forming && (
@@ -547,8 +547,6 @@ function RaceLive() {
                 <input type="checkbox" checked={previa.auto} onChange={(e) => previa.setAuto(e.target.checked)} />
                 Abrir la previa sola antes de la vuelta de formación
               </label>
-              <p className="muted" style={{ marginTop: 14 }}>La carrera ya está simulada y sellada: este es su hash, publicado antes de largar. Cuando termine se publica la semilla y cualquiera la puede <Link to={`/verificar?sim=${sim.id}`}>verificar</Link>.</p>
-              <p className="code hash">{sim.input_hash}</p>
               <h2 className="h2" style={{ marginTop: 28 }}>Clasificación</h2>
               {extra.data?.quali?.length ? <QualiTable quali={extra.data.quali} info={info} /> : <p className="muted">Se publica 5 minutos antes de la largada.</p>}
             </div>
@@ -657,7 +655,6 @@ function RaceLive() {
             <section className="live-strats">
               <h2 className="h2">Posiciones vuelta a vuelta</h2>
               <PositionsChart byDriver={byDriver} info={info} total={total} n={gridIds.length} />
-              <p className="muted">¿Querés comprobar que la carrera no se tocó? <Link to={`/verificar?sim=${sim.id}`}>Verificala acá</Link>.</p>
             </section>
           )}
         </div>
