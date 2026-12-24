@@ -11,6 +11,7 @@
     "sync:engine": "(echo '// COPIA GENERADA de web/src/sim/engine.js — no editar acá (npm run sync:engine).'; cat src/sim/engine.js) > ../supabase/functions/simulate-race/engine.js && (echo '// COPIA GENERADA de web/src/sim/live.js — no editar acá (npm run sync:engine).'; cat src/sim/live.js) > ../supabase/functions/live-tick/live.js && node scripts/publish-engine.mjs"
   },
   "dependencies": {
+    "@fontsource/mr-dafoe": "^5.3.1",
     "@fontsource/titillium-web": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "gifenc": "^1.0.3",

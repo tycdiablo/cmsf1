@@ -24,12 +24,12 @@ export function loadImage(src) {
   return imgs.get(src);
 }
 
-const rgb = (hex) => { const n = parseInt(/^#[0-9a-f]{6}$/i.test(hex ?? '') ? hex.slice(1) : 'e10600', 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
-const rgba = (hex, a) => `rgba(${rgb(hex).join(',')},${a})`;
-const lum = (hex) => { const [r, g, b] = rgb(hex); return (r * 299 + g * 587 + b * 114) / 1000; };
-const ink = (hex) => (lum(hex) > 150 ? '#101016' : '#ffffff');
+export const rgb = (hex) => { const n = parseInt(/^#[0-9a-f]{6}$/i.test(hex ?? '') ? hex.slice(1) : 'e10600', 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+export const rgba = (hex, a) => `rgba(${rgb(hex).join(',')},${a})`;
+export const lum = (hex) => { const [r, g, b] = rgb(hex); return (r * 299 + g * 587 + b * 114) / 1000; };
+export const ink = (hex) => (lum(hex) > 150 ? '#101016' : '#ffffff');
 /** El color del equipo, aclarado si es tan oscuro que no se lee sobre el fondo negro */
-const bright = (hex) => { const m = Math.max(...rgb(hex)); if (m > 150) return hex; const k = 0.35 + (150 - m) / 400; return '#' + rgb(hex).map((v) => Math.round(v + (255 - v) * k).toString(16).padStart(2, '0')).join(''); };
+export const bright = (hex) => { const m = Math.max(...rgb(hex)); if (m > 150) return hex; const k = 0.35 + (150 - m) / 400; return '#' + rgb(hex).map((v) => Math.round(v + (255 - v) * k).toString(16).padStart(2, '0')).join(''); };
 
 function wrap(ctx, text, max) {
   const out = [];
@@ -44,7 +44,7 @@ function wrap(ctx, text, max) {
   return out;
 }
 /** Texto en varios renglones que se achica hasta entrar. `y` es la base del último renglón si `up`, si no el techo. Devuelve el alto. */
-function block(ctx, text, { x, y, w, h, size, min = 22, weight = 900, font, color = '#fff', align = 'left', up = false, lh = 1.06, upper = false }) {
+export function block(ctx, text, { x, y, w, h, size, min = 22, weight = 900, font, color = '#fff', align = 'left', up = false, lh = 1.06, upper = false }) {
   if (!String(text ?? '').trim()) return 0;
   const str = upper ? String(text).toUpperCase() : String(text);
   let s = size, lines;
@@ -66,7 +66,7 @@ function cover(ctx, im, x, y, w, h, { zoom = 1, dx = 0, dy = 0, top = false } = 
   ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
   ctx.drawImage(im, x + (w - iw) / 2 + dx * w, y + (top ? 0 : (h - ih) / 2) + dy * h, iw, ih); ctx.restore();
 }
-const contain = (ctx, im, x, y, w, h) => { const k = Math.min(w / im.width, h / im.height); ctx.drawImage(im, x + (w - im.width * k) / 2, y + (h - im.height * k) / 2, im.width * k, im.height * k); };
+export const contain = (ctx, im, x, y, w, h) => { const k = Math.min(w / im.width, h / im.height); ctx.drawImage(im, x + (w - im.width * k) / 2, y + (h - im.height * k) / 2, im.width * k, im.height * k); };
 
 /**
  * d = { type, format, f: {campos}, people: [{ name, num, team, color, logo, photo }], color, photo, zoom, dx, dy, track: { d, viewBox }, event, sponsor }

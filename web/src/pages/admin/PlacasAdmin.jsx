@@ -8,12 +8,27 @@ import { fmtDateTime } from '../../lib/format';
 import { fmtLap } from '../../sim/live';
 import { Loading } from '../../components/ui';
 import { Field } from './shared';
+import PlacasF1 from './PlacasF1';
 import { FORMATS, PLACAS, drawPlaca } from '../../lib/placas';
 
 const defaults = (type) => Object.fromEntries(PLACAS[type].fields.map(([k, , v]) => [k, v]));
 
-/** Panel → Placas: gráficos para redes con los pilotos, equipos y carreras de la liga. No guarda nada: se descarga o se comparte. */
+/** Panel → Placas: dos grupos, las del estilo de la F1 y las propias de la liga */
 export default function PlacasAdmin() {
+  const [group, setGroup] = useState('f1');
+  return (
+    <>
+      <div className="btn-row placas-groups" role="group" aria-label="Grupo de placas">
+        <button type="button" className={`btn small ${group === 'f1' ? '' : 'ghost'}`} aria-pressed={group === 'f1'} onClick={() => setGroup('f1')}>Estilo F1</button>
+        <button type="button" className={`btn small ${group === 'cm' ? '' : 'ghost'}`} aria-pressed={group === 'cm'} onClick={() => setGroup('cm')}>Estilo CM&apos;S F1</button>
+      </div>
+      {group === 'f1' ? <PlacasF1 /> : <PlacasCm />}
+    </>
+  );
+}
+
+/** Gráficos para redes con los pilotos, equipos y carreras de la liga. No guarda nada: se descarga o se comparte. */
+function PlacasCm() {
   const base = useBase();
   const b = base.data;
   const races = useRaces(b?.current?.id);

@@ -356,6 +356,9 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   El Dashboard también tiene lluvia (`RainOverlay`, `RainAlert`), en vivo y en repetición. El 3D no muestra la vuelta de formación.
 - **Placas** (Panel → Placas, `pages/admin/PlacasAdmin.jsx` + `lib/placas.js`): 12 gráficos para redes en 4 formatos, dibujados en un canvas propio (inspirado en f1tools.app, sin copiar nada de ese sitio);
   con la carrera elegida se completan solos. No guarda nada: se descarga o se comparte; la foto no se sube.
+- **Placas «Estilo F1»** (`pages/admin/PlacasF1.jsx` + `lib/placasF1.js`, grupo aparte; las 12 de arriba no se tocan): 35 composiciones iguales a las de las cuentas de la F1 (dibujo propio, logo de la liga,
+  sin fotos ni logos de F1/FIA), 1080 × 1350, títulos en inglés o español (`ES`). Se completan con resultados, clasificación, campeonato, votos, calendario, vida de gomas y paradas (`live_feed`).
+  Foto del piloto: PNG sin fondo, guardada en IndexedDB del navegador (`cmsf1-placas`) o `drivers.photo_url`; sin foto se dibuja con casco y buzo del equipo.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
