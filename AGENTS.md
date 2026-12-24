@@ -404,6 +404,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 
 - **Relato de neumáticos**: `datos/portimao.mp3` (15,7 s). La previa automática abre 3 min 16 s antes de la vuelta de formación (`PREVIA_MS`), para que entren 11 filas de grilla.
 
+- **Fotos de las noticias con IA** (24/12, `supabase/functions/_shared/newsImage.ts`): toda nota generada sale con foto del auto del equipo protagonista (livery de referencia, por el CDN de Netlify a 500 px) en el circuito
+  (`LOOK` describe cada uno; un circuito nuevo se agrega ahí). FLUX.2 klein de Cloudflare (9b y de respaldo 4b), gratis hasta 10.000 neuronas por día; secrets `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`. Gemini no tiene
+  cupo gratis de imágenes. Sin IA queda la foto de la livery. Panel → Noticias → «Foto IA» / «Otra foto IA» (`photo_for`). Mínimo pedido por el usuario: 3 fotos por día. Las hechas con IA llevan el aviso en la nota.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

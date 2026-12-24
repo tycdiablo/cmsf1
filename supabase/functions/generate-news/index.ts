@@ -8,6 +8,7 @@
 // sin IA, para que los admins lo completen.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { geminiRequest } from '../_shared/gemini.ts';
+import { newsImage } from '../_shared/newsImage.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -47,8 +48,6 @@ const SCHEMA = {
 };
 
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 async function writeWithGemini(key: string, prompt: string) {
   const { data, model } = await geminiRequest(key, {
     systemInstruction: { parts: [{ text: SYSTEM }] },
@@ -83,6 +82,19 @@ Deno.serve(async (req) => {
       if (!u?.user) return json({ error: 'Tenés que iniciar sesión.' }, 401);
       const { data: prof } = await admin.from('profiles').select('role').eq('id', u.user.id).single();
       if (prof?.role !== 'admin') return json({ error: 'Sólo los admins pueden generar notas.' }, 403);
+    }
+
+    // «Foto IA»: genera (o cambia) la foto de una nota que ya existe. Si la IA falla no pisa la foto que tenga.
+    if (body.photo_for) {
+      const { data: n } = await admin.from('news').select('id, kind, team_id, source, image_url, images').eq('id', body.photo_for).maybeSingle();
+      if (!n) return json({ error: 'No existe esa nota.' }, 404);
+      const r = await newsImage(admin, n.source ?? {}, n.kind, n.team_id);
+      if (r.url && (r.ai || !n.image_url)) {
+        const rest = (n.images ?? []).filter((u: string) => u !== n.image_url);
+        const { error } = await admin.from('news').update({ image_url: r.url, ...((n.images ?? []).length ? { images: [r.url, ...rest] } : {}) }).eq('id', n.id);
+        if (error) throw error;
+      }
+      return json({ news_id: n.id, image_url: r.url, image_ai: r.ai, image_error: r.reason });
     }
 
     const kind: string = KINDS[body.kind] ? body.kind : 'cronica';
@@ -126,7 +138,7 @@ Deno.serve(async (req) => {
       if (dup?.length) {
         if (dup[0].image_url || (kind !== 'sesion' && kind !== 'cronica')) return json({ skipped: 'Ya existe la noticia de esta sesión.', news_id: dup[0].id });
         const f2 = await gatherFacts(admin, season, raceId, kind, body.team_id ?? null, simId, simSession);
-        const imgRes = await generateNewsImage(admin, f2, kind, simId);
+        const imgRes = await newsImage(admin, f2, kind, body.team_id ?? null);
         if (imgRes.url) {
           const { error: uerr } = await admin.from('news').update({ image_url: imgRes.url }).eq('id', dup[0].id);
           if (uerr) return json({ skipped: 'Ya existía sin foto: se generó la imagen pero no se pudo guardar.', news_id: dup[0].id, image_url: null, image_error: `no se pudo guardar la imagen: ${uerr.message}` });
@@ -165,7 +177,7 @@ Deno.serve(async (req) => {
       ({ title, dek, paragraphs } = kind === 'sesion' ? templateSesion(facts) : templateCronica(facts));
     }
 
-    const imgRes = (kind === 'sesion' || kind === 'cronica') ? await generateNewsImage(admin, facts, kind, simId) : { url: null, reason: null as string | null };
+    const imgRes = await newsImage(admin, facts, kind, body.team_id ?? null);
     const imageUrl = imgRes.url;
     const suffix = crypto.getRandomValues(new Uint32Array(1))[0].toString(36).slice(0, 5);
     const { data: news, error } = await admin.from('news').insert({
@@ -176,7 +188,7 @@ Deno.serve(async (req) => {
       author_name: ai ? 'Redacción CM\'S F1 (IA)' : 'Borrador automático',
     }).select('id, slug').single();
     if (error) throw error;
-    return json({ news_id: news.id, slug: news.slug, ai, image_url: imageUrl, image_error: imgRes.reason });
+    return json({ news_id: news.id, slug: news.slug, ai, image_url: imageUrl, image_ai: imgRes.ai, image_error: imgRes.reason });
   } catch (e) {
     return json({ error: (e as Error).message ?? String(e) }, 500);
   }
@@ -262,147 +274,6 @@ async function gatherFacts(admin: any, season: any, raceId: number | null, kind:
   const { data: r2 } = await admin.from('races').select('driver_of_day_id').eq('id', raceId).single();
   if (r2?.driver_of_day_id) facts.piloto_del_dia = dName(r2.driver_of_day_id);
   return facts;
-}
-
-// ── Foto automática: el auto del equipo protagonista con SU livery como referencia, en el circuito de la nota
-const NIGHT_SLUGS = new Set(['jeddah', 'jeddah-corniche', 'marina-bay', 'singapur', 'singapore', 'las-vegas', 'losail']);
-const TZ_BY_COUNTRY: Record<string, string> = {
-  'Arabia Saudita': 'Asia/Riyadh', 'Bahréin': 'Asia/Bahrain', 'Catar': 'Asia/Qatar',
-  'Singapur': 'Asia/Singapore', 'Emiratos Árabes Unidos': 'Asia/Dubai', 'Estados Unidos': 'America/New_York',
-};
-function isNightRace(facts: any, startsAt: string | null): boolean {
-  const slug = String(facts.carrera?.slug ?? '').toLowerCase();
-  if (NIGHT_SLUGS.has(slug)) return true;
-  if (!startsAt) return false;
-  try {
-    const tz = TZ_BY_COUNTRY[facts.carrera?.pais ?? ''] ?? 'UTC';
-    const h = Number(new Intl.DateTimeFormat('en-US', { hour: '2-digit', hour12: false, timeZone: tz }).format(new Date(startsAt)));
-    return h >= 18 || h < 5;
-  } catch { return false; }
-}
-function bytesToB64(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-function b64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-async function stockPhoto(query: string): Promise<string | null> {
-  try {
-    const px = Deno.env.get('PEXELS_API_KEY');
-    if (px) {
-      const r = await fetch(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=6&orientation=landscape`, { headers: { Authorization: px }, signal: AbortSignal.timeout(15000) });
-      if (r.ok) {
-        const d: any = await r.json().catch(() => ({}));
-        const p = d.photos?.[0];
-        if (p?.src) return p.src.large2x ?? p.src.large ?? null;
-      }
-    }
-    const un = Deno.env.get('UNSPLASH_ACCESS_KEY');
-    if (un) {
-      const r = await fetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=6&orientation=landscape`, { headers: { Authorization: `Client-ID ${un}` }, signal: AbortSignal.timeout(15000) });
-      if (r.ok) {
-        const d: any = await r.json().catch(() => ({}));
-        return d.results?.[0]?.urls?.regular ?? null;
-      }
-    }
-  } catch (e) { console.log('imagen: stock falló', (e as Error).message); }
-  return null;
-}
-
-/** Sólo imágenes guardadas en la página: nada de direcciones externas ni de la red interna. */
-function ownImage(u: string) {
-  try { const x = new URL(u); return x.protocol === 'https:' && [new URL(Deno.env.get('SUPABASE_URL')!).host, 'cms-f1.netlify.app'].includes(x.host); } catch { return false; }
-}
-
-async function generateNewsImage(admin: any, facts: any, kind: string, simId: number | null): Promise<{ url: string | null; reason: string | null }> {
-  try {
-    const { data: flag } = await admin.from('feature_flags').select('enabled').eq('key', 'news_images').maybeSingle();
-    if (flag && !flag.enabled) return { url: null, reason: 'las fotos automáticas están apagadas (news_images)' };
-    const key = Deno.env.get('GEMINI_API_KEY');
-    if (!key) return { url: null, reason: 'falta la clave de Gemini (GEMINI_API_KEY)' };
-    const lead = kind === 'sesion' ? facts.sesion?.tabla?.[0] : facts.resultado?.[0];
-    const teamId = lead?.equipo_id ?? null;
-    if (!teamId) return { url: null, reason: 'no se identificó el equipo protagonista' };
-    const { data: team } = await admin.from('teams').select('name, livery_url, color_primary, color_secondary').eq('id', teamId).single();
-    if (!team) return { url: null, reason: 'no se encontró el equipo protagonista' };
-    // Referencia: la livery cargada del equipo si existe; si no, se genera con sus colores
-    let refBytes: Uint8Array | null = null;
-    let mime = 'image/png';
-    if (team.livery_url && ownImage(team.livery_url)) {
-      try {
-        const imgRes = await fetch(team.livery_url, { redirect: 'error', signal: AbortSignal.timeout(20000) });
-        if (imgRes.ok) {
-          const b = new Uint8Array(await imgRes.arrayBuffer());
-          if (b.length && b.length <= 10 * 1024 * 1024) {
-            refBytes = b;
-            mime = imgRes.headers.get('content-type')?.split(';')[0] || mime;
-          }
-        } else console.log(`imagen: no se pudo bajar la livery (${imgRes.status}), sigo con los colores`);
-      } catch (e) { console.log('imagen: error bajando la livery, sigo con los colores:', (e as Error).message); }
-    } else {
-      console.log(`imagen: ${team.name} no tiene livery cargada, genero con sus colores`);
-    }
-    let startsAt: string | null = facts.carrera?.largada ?? null;
-    if (simId) {
-      const { data: srow } = await admin.from('race_sims').select('starts_at').eq('id', simId).maybeSingle();
-      if (srow?.starts_at) startsAt = srow.starts_at;
-    }
-    const night = isNightRace(facts, startsAt);
-    const wet = (facts.sesion?.momentos ?? []).some((m: string) => /lluvia|mojad/i.test(m)) || (facts.momentos ?? []).some((m: string) => /lluvia|mojad/i.test(m));
-    const scene = `racing on track at ${facts.carrera?.circuito ?? 'a grand prix circuit'} (${facts.carrera?.pais ?? ''}) ${night ? 'at night under floodlights, dark sky, brightly lit track' : 'in daylight'}, ${wet ? 'wet track surface' : 'dry track'}, ${kind === 'sesion' ? 'during a practice session' : 'during a race'}, dynamic panning shot, speed sensation, professional sports photography, no text, no watermark.`;
-    const prompt = refBytes
-      ? `Photorealistic motorsport photo: a Formula 1 car with the exact same livery (colors and design) as the reference image, ${scene} No logos or liveries different from the reference.`
-      : `Photorealistic motorsport photo: a Formula 1 car painted in the racing livery of team ${team.name} (main color ${team.color_primary ?? 'red'}, secondary color ${team.color_secondary ?? 'black'}), ${scene}`;
-    const parts: any[] = [{ text: prompt }];
-    if (refBytes) parts.push({ inlineData: { mimeType: mime, data: bytesToB64(refBytes) } });
-    const model = Deno.env.get('GEMINI_IMAGE_MODEL') || 'gemini-2.5-flash-image';
-    let b64: string | undefined;
-    let lastErr = 'Gemini no devolvió imagen.';
-    for (let attempt = 0; attempt < 3 && !b64; attempt++) {
-      if (attempt > 0) await wait(attempt === 1 ? 6000 : 15000);
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: { temperature: 0.7 },
-        }),
-        signal: AbortSignal.timeout(45000),
-      });
-      const resText = await res.text().catch(() => '');
-      if (!res.ok) {
-        console.log(`imagen: Gemini ${model} respondió ${res.status}: ${resText.slice(0, 300)}`);
-        let apiMsg = '';
-        try { apiMsg = JSON.parse(resText)?.error?.message ?? ''; } catch { /* sin detalle */ }
-        lastErr = `Gemini respondió ${res.status}${apiMsg ? ': ' + String(apiMsg).slice(0, 120) : ''}`;
-        if (res.status !== 429) break;
-        continue;
-      }
-      let data: any = {};
-      try { data = JSON.parse(resText); } catch { /* sin JSON */ }
-      const cand = data?.candidates?.[0];
-      const part = (cand?.content?.parts ?? []).find((p: any) => p.inline_data?.data || p.inlineData?.data);
-      b64 = part?.inline_data?.data ?? part?.inlineData?.data;
-      if (!b64) console.log('imagen: Gemini no devolvió imagen', model, cand?.finishReason ?? '', (cand?.content?.parts ?? []).map((p: any) => Object.keys(p).join('+')).join(','));
-    }
-    if (!b64) {
-      const stockUrl = await stockPhoto(`Formula 1 ${facts.carrera?.circuito ?? 'racing'} ${night ? 'night' : ''}`);
-      if (stockUrl) { console.log('imagen: uso foto de stock'); return { url: stockUrl, reason: null }; }
-      return { url: null, reason: lastErr };
-    }
-    const path = `news-auto/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
-    const { error } = await admin.storage.from('media').upload(path, b64ToBytes(b64), { contentType: 'image/png', upsert: false });
-    if (error) { console.log('imagen: error subiendo', error.message); return { url: null, reason: `no se pudo guardar la imagen: ${error.message}` }; }
-    return { url: admin.storage.from('media').getPublicUrl(path).data.publicUrl, reason: null };
-  } catch (e) {
-    console.log('imagen: error inesperado', (e as Error).message);
-    return { url: null, reason: (e as Error).message };
-  }
 }
 
 // Borrador sin IA (sesión): tabla de tiempos ordenada para que un admin lo complete

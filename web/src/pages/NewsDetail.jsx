@@ -1,5 +1,5 @@
 import NewsImage from '../components/NewsImage';
-import { img } from '../lib/img';
+import { img, isAiImage } from '../lib/img';
 import { Link, useParams } from 'react-router-dom';
 import { useBase } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
@@ -27,6 +27,7 @@ export default function NewsDetail() {
       <h1 className="h1" style={{ fontSize: 'clamp(1.8rem,5vw,3rem)' }}>{n.title}</h1>
       {n.dek && <p className="lede" style={{ fontSize: '1.25rem' }}>{n.dek}</p>}
       <div className="news-hero-img"><NewsImage news={n} team={team} /></div>
+      {isAiImage(n.image_url) && <p className="ai-note">Imagen ilustrativa generada con IA.</p>}
       <div className="body prose">{paragraphs(n.body).map((p, i) => <p key={i}>{p}</p>)}</div>
       {(n.images ?? []).filter((u) => u !== n.image_url).length > 0 && (
         <div className="news-gallery" aria-label="Más imágenes de la nota">

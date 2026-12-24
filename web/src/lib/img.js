@@ -13,3 +13,6 @@ export function img(url, w) {
   p.set('q', '80');
   return `/.netlify/images?${p}`;
 }
+
+/** Fotos de noticias hechas con IA (las guarda generate-news en media/news-auto/) */
+export const isAiImage = (url) => typeof url === 'string' && url.includes('/media/news-auto/');

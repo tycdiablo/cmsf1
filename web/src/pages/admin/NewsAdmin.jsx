@@ -5,6 +5,7 @@ import { useBase } from '../../lib/data';
 import { useQuery, must } from '../../lib/useQuery';
 import { slugify, fmtStamp } from '../../lib/format';
 import { ErrorBox, Loading } from '../../components/ui';
+import { img, isAiImage } from '../../lib/img';
 import { useSaver, Field, clean } from './shared';
 import { ImagesInput, TopicGenerator } from './NewsExtras';
 
@@ -82,10 +83,22 @@ export default function NewsAdmin() {
   const base = useBase();
   const list = useQuery('news:admin', async () => supabase.from('news').select('*').order('created_at', { ascending: false }).then(must));
   const [edit, setEdit] = useState(null);
+  const [photoFor, setPhotoFor] = useState(null);
   const s = useSaver();
   if (!base.data || !list.data) return (base.error || list.error) ? <ErrorBox error={base.error || list.error} /> : <Loading />;
   const b = base.data;
   const set = (k) => (e) => setEdit({ ...edit, [k]: e.target ? e.target.value : e });
+
+  // Pide (o cambia) la foto: el auto del equipo protagonista en el circuito de la nota
+  const photo = async (n) => {
+    if (n.image_url && !isAiImage(n.image_url) && !/\/liveries\//.test(n.image_url) && !window.confirm('Esta nota ya tiene una foto cargada. ¿La cambio por una hecha con IA?')) return;
+    setPhotoFor(n.id);
+    let r = null;
+    await s.run(async () => { r = await generate({ photo_for: n.id }); }, 'Foto generada con IA.');
+    setPhotoFor(null);
+    if (r && !r.image_ai) s.setMsg({ err: true, t: `No salió la foto con IA: ${r.image_error}.${n.image_url ? ' Quedó la que tenía.' : r.image_url ? ' Mientras tanto quedó la foto del auto.' : ''}` });
+    if (r) list.reload();
+  };
 
   const save = async (e) => {
     e.preventDefault();
@@ -147,14 +160,15 @@ export default function NewsAdmin() {
       <div className="list-admin">
         {list.data.map((n) => (
           <div key={n.id}>
-            <span style={{ minWidth: 0 }}>
+            {n.image_url && <img src={img(n.image_url, 240)} alt="" loading="lazy" style={{ width: 120, aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: 6 }} />}
+            <span style={{ minWidth: 0, flex: 1 }}>
               <strong>{n.title}</strong> <span className="tag">{STATUS[n.status]}</span> {n.featured && <span className="tag red">Destacada</span>} {n.ai_generated && <span className="tag red">IA</span>} {n.kind && n.kind !== 'manual' && <span className="tag">{KINDS[n.kind]}</span>}
               <span className="faint" style={{ display: 'block', fontSize: '0.85rem' }}>{fmtStamp(n.created_at)}{n.author_name ? ` · ${n.author_name}` : ''}{n.reviewed_by_name ? ` · revisó ${n.reviewed_by_name}` : ''}</span>
             </span>
             <span className="btn-row">
               <a className="btn small ghost" href={`/noticias/${n.slug}`} target="_blank" rel="noreferrer">Ver</a>
               <button className="btn small dark" onClick={() => setEdit({ ...n, team_id: n.team_id ?? '', publish_at: toLocal(n.publish_at) })}>Editar</button>
-              {n.sim_id && !n.image_url && <button className="btn small ghost" onClick={async () => { let serverData = null; const res = await s.run(async () => { const { data, error } = await supabase.functions.invoke('generate-news', { body: { sim_id: n.sim_id, kind: n.kind === 'cronica' ? 'cronica' : 'sesion' } }); if (error) { let d = error.message; try { d = (await error.context?.json())?.error ?? d; } catch { /* sin detalle */ } throw new Error(d); } if (data?.error) throw new Error(data.error); serverData = data; return data; }, 'Foto generada con IA.'); if (serverData?.image_error) s.setMsg({ err: true, t: `La foto falló: ${serverData.image_error}` }); if (res) list.reload(); }}>Foto IA</button>}
+              {n.status !== 'descartada' && <button className="btn small ghost" disabled={s.busy} onClick={() => photo(n)}>{photoFor === n.id ? 'Generando foto…' : n.image_url ? 'Otra foto IA' : 'Foto IA'}</button>}
               {n.status === 'publicada' && !n.featured && <button className="btn small ghost" onClick={async () => { if (await s.run(() => supabase.from('news').update({ featured: true }).eq('id', n.id), 'Quedó como destacada.')) list.reload(); }}>Destacar</button>}
               {n.featured && <button className="btn small ghost" onClick={async () => { if (await s.run(() => supabase.from('news').update({ featured: false }).eq('id', n.id), 'Ya no es destacada.')) list.reload(); }}>Quitar destacada</button>}
               {n.status !== 'publicada' && n.status !== 'descartada' && <button className="btn small" onClick={() => quick(n, 'publicada')}>Publicar</button>}
