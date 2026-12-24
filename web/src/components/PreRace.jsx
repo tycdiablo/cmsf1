@@ -67,7 +67,7 @@ export function PreviaHost({ previa, sim, circuit, grid, info }) {
     <Suspense fallback={null}>
       <Previa auto={!!previa.open.auto} from={previa.open.from} toFormation={previa.toFormation} onClose={previa.close}
         raceName={sim.races?.name ?? sim.input?.race?.name ?? ''} round={sim.races?.round} session={sim.session}
-        circuit={circuit ?? sim.input?.circuit} tech={sim.input?.circuit} weather={sim.input?.weather} grid={grid} info={info} />
+        circuit={circuit ?? sim.input?.circuit} tech={sim.input?.circuit} weather={sim.input?.weather} grid={grid} info={info} seasonId={sim.races?.season_id} />
     </Suspense>
   );
 }

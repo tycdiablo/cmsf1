@@ -105,7 +105,7 @@ function noBox(key, img) {
  * d = { type, f, people: [{ name, num, team, color, color2, logo, photos: { cuerpo, cabeza, izquierda, derecha }, pose, zoom, dx, dy }], rows: [{ name, num, team, color, logo, photos, v, x }], photo, zoom, dx, dy, track, color, page }
  */
 export async function drawPlacaF1(cv, d) {
-  const spec = PLACAS_F1[d.type], h = spec.h ?? H, f = d.f ?? {};
+  const spec = PLACAS_F1[d.type] ?? { people: 1 }, h = spec.h ?? H, f = d.f ?? {};
   await loadFonts();
   const pp = (d.people ?? []).slice(0, Math.max(spec.people, 0)), rows = d.rows ?? [];
   const im = new Map();
@@ -389,6 +389,8 @@ export async function drawPlacaF1(cv, d) {
       const B = (t, o) => block(c, t, { font: 'Arial, Helvetica, sans-serif', weight: 400, color: '#111', size: 23, min: 13, lh: 1.32, ...o }); let y = 384; y += B('Los comisarios, habiendo recibido un informe del director de carrera, analizaron lo siguiente y determinan:', { x: 82, y, w: 916, h: 80 }) + 22;
       [['Piloto', p0 ? `${p0.num ?? ''}${p0.num != null ? ' - ' : ''}${p0.name}` : ''], ['Equipo', p0?.team], ['Sesión', f.ses], ['Hecho', f.fact], ['Infracción', f.rule], ['Decisión', f.decision], ['Motivo', f.reason]].forEach(([a, b]) => { if (!b) return; R(a, 82, y + 20, 23, { weight: 700 }); y += B(b, { x: 230, y, w: 768, h: a === 'Motivo' ? Math.max(60, 1080 - y) : 130, weight: 400 }) + 14; }); B('Los equipos tienen derecho a apelar las decisiones de los comisarios según el reglamento de la liga.', { x: 230, y: Math.min(y + 6, 1090), w: 768, h: 60, size: 20, color: '#444' }); String(f.sign).split('\n').slice(0, 6).forEach((t, i) => R(t, i % 2 ? 580 : 82, 1200 + Math.floor(i / 2) * 44, 22, { weight: 700, w: 420 }));
     },
+    // Sólo el piloto, sin fondo (grilla de la previa)
+    retrato() { person(p0, 0, 40, W, h - 40, { side: d.side ?? 'cuerpo' }); },
     number() {
       rect(0, 0, W, h, '#101016'); dots('rgba(255,255,255,.035)', 18, 2); const n = String(f.big || p0?.num || ''); c.save(); c.transform(1, 0, -0.18, 1, 120, 0); c.font = `900 700px ${BLACK}`; const k = Math.min(1, 860 / c.measureText(n).width); c.font = `900 ${700 * k}px ${BLACK}`; c.textAlign = 'center'; const y = H / 2 + 250 * k; c.lineJoin = 'round'; c.strokeStyle = acc; c.lineWidth = 30 * k; c.strokeText(n, W / 2, y); c.fillStyle = '#fff'; c.fillText(n, W / 2, y); c.restore(); line(p0?.name, W / 2, 1240, 54, { align: 'center', w: 900 }); mark(462, 60, 156);
     },

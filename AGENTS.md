@@ -392,6 +392,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Auditoría, fase 5** (24/12): textos y colores de los HUD escapados (`escapeAttr`, `safeColor` en `huds/f1TeamLogos.ts`), arreglos en `web/src/lib/` y `scripts/`. Por pedido del usuario NO se tocó
   nada que se vea o se escuche en el 3D: quedan pendientes los sonidos que faltan en `hudAudio.ts`, unificar los dos `leaderboardMath.ts`, sus textos y los ids de SVG repetidos.
 
+- **Previa nueva en 3D** (24/12, `web/src/lib/previa3d/`, reemplaza los carteles de `Previa.jsx`): después del video, cartel del GP → globo con las fechas → maqueta del circuito (sectores, DRS, detección, curvas) →
+  neumáticos → «Grilla de largada» y las filas de a dos, **del último a la pole**. Es la puesta de f1tools.app/race-intro-video hecha con código y dibujos propios (logo de la liga, textos en castellano). Cada escena es una
+  función del tiempo (`frame(t, D, ui, W, H)`) y `Previa.jsx` la maneja con la duración del relato. Mapas reales de 30 circuitos en `public/previa/mapas/` (`scripts/previa-3d/LEEME.md`); el resto se arma con el trazado.
+  Crédito de OpenStreetMap obligatorio en esa escena. Retratos: `placa_photos` (o casco y buzo del equipo). Sin WebGL va una versión plana. Horarios de entrada tarde en `PREVIA_FROM`. Audios de Portimão: `gp/portimao-*.mp3`.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
