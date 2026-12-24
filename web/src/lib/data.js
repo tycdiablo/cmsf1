@@ -119,11 +119,14 @@ export function driverIn(driver, seasonNumber) {
 }
 
 /**
- * Orden de las noticias: destacadas primero y después la más nueva arriba. Las automáticas de una sesión (sim_id)
- * van por cuándo pasó la sesión (se escriben al terminar), no por cuándo las aprobó un admin: si se aprueban
- * varias juntas, igual quedan en el orden en que pasaron. Las manuales, por la fecha de publicación.
+ * Fecha de una noticia, la misma para ordenarlas y para mostrarla. Las redactadas con IA (sesiones, carreras) van por
+ * cuándo se escribieron, que es al terminar la sesión: si un admin aprueba varias juntas días después, igual quedan
+ * en el orden en que pasaron. Las escritas a mano, por la fecha de publicación.
  */
+export const newsDate = (n) => ((n.sim_id || n.ai_generated) && n.created_at) || n.published_at || n.created_at;
+
+/** Destacada primero y después de la más nueva a la más vieja */
 export function sortNews(rows) {
-  const at = (n) => new Date((n.sim_id ? n.created_at : null) ?? n.published_at ?? n.created_at ?? 0).getTime();
+  const at = (n) => new Date(newsDate(n) ?? 0).getTime();
   return [...(rows ?? [])].sort((a, b) => Number(!!b.featured) - Number(!!a.featured) || at(b) - at(a));
 }

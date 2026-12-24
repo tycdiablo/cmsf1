@@ -408,6 +408,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   (`LOOK` describe cada uno; un circuito nuevo se agrega ahí). FLUX.2 klein de Cloudflare (9b y de respaldo 4b), gratis hasta 10.000 neuronas por día; secrets `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_API_TOKEN`. Gemini no tiene
   cupo gratis de imágenes. Sin IA queda la foto de la livery. Panel → Noticias → «Foto IA» / «Otra foto IA» (`photo_for`). Mínimo pedido por el usuario: 3 fotos por día. Las hechas con IA llevan el aviso en la nota.
 
+- **Orden de las noticias** (24/12): destacada primero y el resto por `newsDate` (`lib/data.js`): las de IA por cuándo se escribieron (al terminar la sesión), no por cuándo se aprobaron. La fecha que se muestra es la misma.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

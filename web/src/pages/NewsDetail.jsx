@@ -1,7 +1,7 @@
 import NewsImage from '../components/NewsImage';
 import { img, isAiImage } from '../lib/img';
 import { Link, useParams } from 'react-router-dom';
-import { useBase } from '../lib/data';
+import { useBase, newsDate } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { fmtDate, paragraphs, safeUrl, teamVars } from '../lib/format';
@@ -20,7 +20,7 @@ export default function NewsDetail() {
   return (
     <article className="wrap section article">
       <p className="news-meta">
-        <Link to="/noticias">Noticias</Link> · {fmtDate(n.published_at, { year: 'numeric' })}
+        <Link to="/noticias">Noticias</Link> · {fmtDate(newsDate(n), { year: 'numeric' })}
         {team && <> · <Link to={`/equipos/${team.slug}`}>{team.name}</Link></>}
         {n.status !== 'publicada' && <span className="tag red" style={{ marginLeft: 8 }}>{n.status}</span>}
       </p>

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useBase, useRaces, useStandings, championsOf, teamIn, sortNews } from '../lib/data';
+import { useBase, useRaces, useStandings, championsOf, teamIn, sortNews, newsDate } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { fmtDateTime, fmtDate } from '../lib/format';
@@ -79,7 +79,7 @@ function Champions({ base }) {
 
 function LatestNews({ base }) {
   const { data } = useQuery('news:home', async () =>
-    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at, created_at, sim_id, featured').eq('status', 'publicada').order('featured', { ascending: false }).order('published_at', { ascending: false }).limit(15).then(must).then((r) => sortNews(r).slice(0, 5)));
+    supabase.from('news').select('id, slug, title, dek, image_url, team_id, published_at, created_at, sim_id, featured, ai_generated').eq('status', 'publicada').order('featured', { ascending: false }).order('created_at', { ascending: false }).limit(30).then(must).then((r) => sortNews(r).slice(0, 5)));
   if (!data) return <div className="wrap section"><Loading rows={4} /></div>;
   if (!data.length) return null;
   const [lead, ...rest] = data;
@@ -91,14 +91,14 @@ function LatestNews({ base }) {
         <div className="txt">
           <h3>{lead.title}</h3>
           {lead.dek && <p className="muted">{lead.dek}</p>}
-          <div className="news-meta">{fmtDate(lead.published_at)}</div>
+          <div className="news-meta">{fmtDate(newsDate(lead))}</div>
         </div>
       </Link>
       <div className="news-side">
         {rest.map((n) => (
           <Link key={n.id} to={`/noticias/${n.slug}`} className="news-card">
             <div className="img"><NewsImage news={n} team={base.team[n.team_id]} /></div>
-            <div><h4>{n.title}</h4><div className="news-meta">{fmtDate(n.published_at)}</div></div>
+            <div><h4>{n.title}</h4><div className="news-meta">{fmtDate(newsDate(n))}</div></div>
           </Link>
         ))}
         <Link className="more" to="/noticias">Todas las noticias</Link>
