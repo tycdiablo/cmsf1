@@ -238,11 +238,11 @@ function advanceRace(S, input, R, decisions, horizon) {
   }
   function autoErs(c, k, gapA, gapB, pace) {
     const st = X.isStraight[k];
-    if (c.bat <= 6 || pace === 'conserve') return 'recharge';
+    if (c.bat <= 6 || c.limp || (pace === 'conserve' && c.bat < 60)) return 'recharge';
     if (st && ((gapA != null && gapA < 1100 && c.bat > 14) || (gapB != null && gapB < 900 && c.bat > 20))) return 'attack';
     if (L - c.laps <= 2 && c.bat > 20) return 'attack';
-    if (st && c.bat > 55) return 'attack';
-    if (!st && c.bat < 45) return 'recharge';
+    if (st && c.bat > 32) return 'attack'; // la energía guardada no sirve de nada en la meta
+    if (!st && c.bat < 40) return 'recharge';
     return 'balanced';
   }
 
@@ -279,7 +279,7 @@ function advanceRace(S, input, R, decisions, horizon) {
     if (INN[k] === 0 || dec.pace !== c.paceDec) c.pace = dec.pace ?? (dec.manual ? 'normal' : autoPace(c, cc, lap, gapA, gapB, w));
     c.paceDec = dec.pace;
     let ers = 'balanced';
-    if (ph.ers) { ers = dec.ers ?? autoErs(c, k, gapA, gapB, c.pace); if (ers === 'attack' && c.bat <= 0.5) ers = 'balanced'; c.ers = ers; }
+    if (ph.ers) { ers = dec.ers ?? autoErs(c, k, gapA, gapB, c.pace); if ((ers === 'attack' && c.bat <= 0.5) || (ers === 'recharge' && c.bat >= 99.5)) ers = 'balanced'; c.ers = ers; }
 
     // Forma del piloto: va cambiando vuelta a vuelta y siempre tiende a su nivel
     if (k === 0) c.form = Math.round((c.form * 0.88 + R.n() * X.base * 0.00055) * 10) / 10;

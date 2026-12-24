@@ -14,11 +14,12 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `src/components/DriverSuggestionsReview.jsx` — bandeja del jefe para aprobar/rechazar lo que propone cada piloto.
   - `src/components/SocialPost.jsx` — posteo con me gusta, favoritos y comentarios.
   - `src/lib/sessionClock.js` — reloj de prácticas/qualy con banderas rojas (el reloj se detiene).
-  - `src/sim/live.js` — **motor de simulación** (determinista). Después de tocarlo: `npm run sync:engine`.
+  - `src/sim/rt.js` — **motor en tiempo real paso a paso** (`cmsf1-rt/1`, el que usan las sesiones nuevas con el interruptor `rt_engine`) y `src/sim/live.js` —
+    motor anterior (`cmsf1-sim/9`), del que rt.js toma piezas (`kit`). Después de tocar cualquiera: `npm run sync:engine`.
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261224000141_privacidad_entre_equipos.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261224000143_aviso_antes_de_largar.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -365,6 +366,14 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   `race_sims.input` ya no publica autos, estrategias, planes, desgaste ni órdenes, tampoco al terminar (quedan en `private.race_sim_secrets.hidden`), y se eliminó Verificar. Un dato nuevo por equipo en
   la entrada del motor va en `SECRET` de `simulate-race`. Setup ideal con clave al azar en `private.app_secrets`. Chat de equipo: archivos en el bucket privado `chat-equipo` (`equipo:<ruta>` en
   `media_url`). Gemini compartido en `supabase/functions/_shared/gemini.ts` (con tope de tiempo total; orden hydrogen → flash → flash-lite → helium; `ai-assist` con `kind: 'models'` lista los modelos de la clave y con `probe` los prueba).
+
+- **Motor en tiempo real paso a paso** (migs 142 y 143, interruptor `rt_engine`; `web/src/sim/rt.js`): 20 tramos por vuelta (~4,5 s). NADA se decide antes: el azar
+  se sortea en el momento (`cryptoRnd`), no hay semilla de carrera ni recálculo final (lo transmitido es el resultado). Cambian en cada tramo goma (desgaste y °C, `tt`), frenos,
+  batería y clima; las órdenes valen desde el tramo siguiente. El automático maneja ritmo, batería, relevo con el compañero y cuándo parar. Pasadas, errores, abandonos y SC están **calibrados para dar
+  lo mismo que el motor anterior** (`TUNE.pass`/`reach`): si se toca algo de ritmo, volver a comparar con muchas carreras. `plan_seed` (la semilla guardada) sólo fija el pronóstico inicial y el plan del
+  automático, para que coincidan con lo mostrado antes de largar. Se publica `tr` (camino real de cada auto) en `live_positions` y en el WebSocket; la página lo usa en `lib/timing.js` (`trailAt`, `keepTrails`).
+  Muro: `live_wall` (= `live_my_cars` + `tyre_c` + `at_ms`). Reanudar una carrera usa la foto guardada por vuelta (`private.live_snapshots`, 10 días). Volver atrás: apagar `rt_engine` (vale para las
+  sesiones que se armen después). Pruebas: `node src/sim/rt.test.mjs`. Contrato para el visor de Unreal: `MOTOR-TIEMPO-REAL.md`.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

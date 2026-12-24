@@ -48,16 +48,20 @@ for (const [i, cfg] of [{}, { rain: 95 }, { kind: 'lento' }, { kind: 'velocidad'
 // 2) Parada pedida, cancelada y cambio de goma
 {
   const input = makeInput({ laps: 14 }); let seen = 0;
-  const lapAt = (seed, id, lap) => runAll(input, rnd(seed), []).laps.find((l) => l.driver_id === id && l.lap === lap)?.total_ms;
-  for (const seed of [21, 22, 23, 24, 25]) {
-    const t4 = lapAt(seed, 5, 4), man = { id: 1, t: 10, driver_id: 5, kind: 'manual' }; if (!t4) continue;
-    const box = { id: 2, t: t4 + 30000, driver_id: 5, kind: 'box', value: { tyre: 'H' } }, A = live(input, seed, [man, box]), B = live(input, seed, [man, box, { id: 3, t: t4 + 50000, driver_id: 5, kind: 'cancel_box' }]);
-    const pits = (o) => o.events.filter((e) => e.kind === 'pit' && e.drivers[0] === 5);
-    if (!A.state.cars[5].out && (pits(A).length !== 1 || !/duro/.test(pits(A)[0].text))) fail(`semilla ${seed}: la orden de boxes no se cumplió una sola vez (${pits(A).length})`);
-    if (B.events.some((e) => e.kind === "incident" && e.drivers[0] === 5)) continue; // pinchó por no parar: entra igual
-    if (pits(B).length) fail(`semilla ${seed}: paró igual después de cancelar: ${pits(B).map((e) => `${e.lap} ${e.text}`)} · ${B.events.filter((e) => e.drivers?.includes(5)).map((e) => e.lap + e.kind)}`);
+  for (const seed of [21, 22, 23, 24, 25, 26]) for (const cancel of [false, true]) {
+    // Como un jefe: pide la parada al empezar la vuelta 5 y, si cancela, lo hace a mitad de esa vuelta
+    const dec = [{ id: 1, t: 10, driver_id: 5, kind: 'manual' }]; let asked = null, off = false;
+    const o = live(input, seed, dec, (st, h) => {
+      const c = st.cars[5]; if (c.out || c.done || c.laps < 4) return;
+      if (!asked && !c.limp && c.k < 6) { asked = c.laps + 1; dec.push({ id: 2, t: h, driver_id: 5, kind: 'box', value: { tyre: 'H' } }); } else if (cancel && asked && !off) { if (c.laps + 1 !== asked || c.k >= 18) fail('la prueba canceló tarde'); off = true; dec.push({ id: 3, t: h, driver_id: 5, kind: 'cancel_box' }); }
+    });
+    const pits = o.events.filter((e) => e.kind === 'pit' && e.drivers[0] === 5);
+    if (!asked || o.state.cars[5].out || o.events.some((e) => e.kind === 'incident' && e.drivers[0] === 5)) continue; // abandonó o pinchó: entra igual
+    if (pits.some((e) => /bandera roja/.test(e.text))) continue;
+    if (cancel ? pits.length : pits.length !== 1 || !/duro/.test(pits[0].text) || pits[0].lap !== asked) fail(`semilla ${seed}: ${cancel ? 'paró igual después de cancelar' : 'la orden no se cumplió una sola vez'} (${pits.map((e) => e.lap + ' ' + e.text)})`);
     seen++;
   }
+  if (seen < 4) fail('muy pocos casos de boxes');
   ok(`boxes: la orden se cumple una vez y la cancelación vale (${seen} casos)`);
 }
 // 3) Las órdenes pegan enseguida: batería, frenos y ritmo a mitad de vuelta
