@@ -144,7 +144,7 @@ export default function RepairsAdmin() {
     if (status === 'aprobado') {
       // Primero aprueba el servidor (consume repuestos y fija el total real), recién ahí se crea el cobro por ese total
       const { error } = await supabase.rpc('review_repair', { p_id: r.id, p_status: 'aprobado', p_items: items, p_note: note });
-      if (error) { setBusy(false); setMsg({ err: true, t: error.message }); return; }
+      if (error) { setBusy(false); setMsg({ err: true, t: error.message }); q.reload(); return; } // p. ej. ya lo aprobó el otro admin
       let chargeId = null;
       if (makeCharge) {
         const { data: rep } = await supabase.from('repair_reports').select('total').eq('id', r.id).single();
@@ -155,7 +155,8 @@ export default function RepairsAdmin() {
           const { data, error: cerr } = await supabase.rpc('propose_charge', { p_season: r.season_id, p_from: r.team_id, p_to: null, p_amount: total, p_reason: reason.slice(0, 500) });
           if (cerr) { setBusy(false); setMsg({ err: true, t: `Aprobado, pero no se pudo crear el cobro a ${team?.name}: ${cerr.message}` }); q.reload(); return; }
           chargeId = data;
-          await supabase.rpc('review_repair', { p_id: r.id, p_status: 'aprobado', p_items: items, p_note: note, p_charge: chargeId });
+          const { error: lerr } = await supabase.rpc('review_repair', { p_id: r.id, p_status: 'aprobado', p_items: items, p_note: note, p_charge: chargeId });
+          if (lerr) { setBusy(false); setMsg({ err: true, t: `Se creó el cobro #${chargeId}, pero no quedó anotado en el informe: ${lerr.message}` }); q.reload(); return; }
         }
       }
       setBusy(false);

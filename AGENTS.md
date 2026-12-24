@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261224000143_aviso_antes_de_largar.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261224000144_reparacion_un_solo_cobro.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -374,6 +374,9 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   automático, para que coincidan con lo mostrado antes de largar. Se publica `tr` (camino real de cada auto) en `live_positions` y en el WebSocket; la página lo usa en `lib/timing.js` (`trailAt`, `keepTrails`).
   Muro: `live_wall` (= `live_my_cars` + `tyre_c` + `at_ms`). Reanudar una carrera usa la foto guardada por vuelta (`private.live_snapshots`, 10 días). Volver atrás: apagar `rt_engine` (vale para las
   sesiones que se armen después). Pruebas: `node src/sim/rt.test.mjs`. Contrato para el visor de Unreal: `MOTOR-TIEMPO-REAL.md`.
+
+- **Un solo cobro por reparación** (mig 144): si los dos admins aprobaban el mismo informe con la lista vieja en pantalla, salían dos cobros. `review_repair` ahora rechaza un informe ya aprobado
+  (sólo deja anotarle su `charge_id`, una vez). Los tres duplicados de Mónaco (#116, #118 y #121) se devolvieron con asientos 'ajuste'.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
