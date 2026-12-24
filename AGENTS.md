@@ -18,7 +18,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261224000139_transmision_websocket.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261224000140_fotos_de_pilotos_para_placas.sql`, aplicada; de la 100 a la 117 están aplicadas, de la 89 a la 99 figuraban pendientes al 12/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -358,7 +358,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   con la carrera elegida se completan solos. No guarda nada: se descarga o se comparte; la foto no se sube.
 - **Placas «Estilo F1»** (`pages/admin/PlacasF1.jsx` + `lib/placasF1.js`, grupo aparte; las 12 de arriba no se tocan): 35 composiciones iguales a las de las cuentas de la F1 (dibujo propio, logo de la liga,
   sin fotos ni logos de F1/FIA), 1080 × 1350, títulos en inglés o español (`ES`). Se completan con resultados, clasificación, campeonato, votos, calendario, vida de gomas y paradas (`live_feed`).
-  Foto del piloto: PNG sin fondo, guardada en IndexedDB del navegador (`cmsf1-placas`) o `drivers.photo_url`; sin foto se dibuja con casco y buzo del equipo.
+  **Fotos de los pilotos** (mig 140, `drivers.placa_photos`, `PlacasFotos.jsx`): cuerpo, cabeza, izquierda y derecha (hacia dónde mira), recortes en `media/placas/`. Cada placa pide la que le queda
+  mejor (`side` en `person()`, `ORDER` en `placasF1.js`) y si falta usa otra; el fondo liso se saca solo al cargar (`wipe`). Sin fotos se dibuja con casco y buzo del equipo.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

@@ -9,31 +9,16 @@ import { trackFor } from '../../lib/track';
 import { fmtLap } from '../../sim/live';
 import { Loading } from '../../components/ui';
 import { Field } from './shared';
-import { PLACAS_F1, defaultsF1, drawPlacaF1 } from '../../lib/placasF1';
+import { DriverShots, prepare } from './PlacasFotos';
+import { PLACAS_F1, SHOTS, defaultsF1, drawPlacaF1 } from '../../lib/placasF1';
 
 const SESSIONS = { practica1: ['Practice 1', 'Práctica 1'], practica2: ['Practice 2', 'Práctica 2'], practica3: ['Practice 3', 'Práctica 3'], clasificacion_sprint: ['Sprint qualifying', 'Clasificación sprint'], clasificacion: ['Qualifying', 'Clasificación'] };
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' }) : '');
 
-// Fotos recortadas de los pilotos: quedan guardadas sólo en este navegador (IndexedDB), no se suben a ningún lado
+// Fotos que se cargaron cuando todavía quedaban sólo en el navegador (24/12): se siguen usando si el piloto no tiene otra
 const db = () => new Promise((ok, no) => { const r = indexedDB.open('cmsf1-placas', 1); r.onupgradeneeded = () => r.result.createObjectStore('fotos'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const loadPhotos = async () => { const s = (await db()).transaction('fotos').objectStore('fotos'); const get = (q) => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); const [k, v] = await Promise.all([get(s.getAllKeys()), get(s.getAll())]); return Object.fromEntries(k.map((x, i) => [x, v[i]])); };
-const savePhoto = async (id, data) => { const s = (await db()).transaction('fotos', 'readwrite').objectStore('fotos'); if (data) s.put(data, id); else s.delete(id); };
-/** Achica la foto y le saca los bordes transparentes, así el piloto queda del mismo tamaño en todas las placas */
-async function prepare(file, trim) {
-  const url = URL.createObjectURL(file);
-  try {
-    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
-    const k = Math.min(1, 1500 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-    const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
-    if (!trim) return c.toDataURL('image/webp', 0.9);
-    const p = x.getImageData(0, 0, c.width, c.height).data; let x0 = c.width, x1 = 0, y0 = c.height, y1 = 0;
-    for (let y = 0; y < c.height; y += 2) for (let q = 0; q < c.width; q += 2) if (p[(y * c.width + q) * 4 + 3] > 24) { if (q < x0) x0 = q; if (q > x1) x1 = q; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    if (x1 <= x0 || y1 <= y0) return c.toDataURL('image/webp', 0.9);
-    const o = document.createElement('canvas'); o.width = x1 - x0 + 2; o.height = y1 - y0 + 2; o.getContext('2d').drawImage(c, -x0, -y0); return o.toDataURL('image/webp', 0.92);
-  } finally { URL.revokeObjectURL(url); }
-}
-
 /** Placas «Estilo F1»: las composiciones de las cuentas de la F1, con los datos de la liga. Se completan solas y se puede cambiar todo. */
 export default function PlacasF1() {
   const base = useBase(), b = base.data, season = b?.current?.id;
@@ -48,8 +33,8 @@ export default function PlacasF1() {
   const [qses, setQses] = useState('clasificacion');
   const [color, setColor] = useState('');
   const [bg, setBg] = useState(null);
-  const [bgPos, setBgPos] = useState({ zoom: 1, dx: 0, dy: 0 });
-  const [adj, setAdj] = useState([{ zoom: 1, dx: 0, dy: 0 }, { zoom: 1, dx: 0, dy: 0 }]);
+  const [bgPos, setBgPos] = useState({ zoom: 1, dx: 0, dy: 0, pose: '' });
+  const [adj, setAdj] = useState([{ zoom: 1, dx: 0, dy: 0, pose: '' }, { zoom: 1, dx: 0, dy: 0, pose: '' }]);
   const [page, setPage] = useState(0);
   const [photos, setPhotos] = useState({});
   const [state, setState] = useState('');
@@ -79,7 +64,7 @@ export default function PlacasF1() {
     return [...best.entries()].sort((x, y) => x[1] - y[1]);
   }, [type, raceId, session]);
 
-  const pick = (t) => { setType(t); setF(defaultsF1(t, lang)); setPage(0); setAdj([{ zoom: 1, dx: 0, dy: 0 }, { zoom: 1, dx: 0, dy: 0 }]); setTeamId(''); };
+  const pick = (t) => { setType(t); setF(defaultsF1(t, lang)); setPage(0); setAdj([{ zoom: 1, dx: 0, dy: 0, pose: '' }, { zoom: 1, dx: 0, dy: 0, pose: '' }]); setTeamId(''); };
   const pickLang = (l) => { setLang(l); setF(defaultsF1(type, l)); };
 
   const raceTeam = useMemo(() => new Map((all.data ?? []).filter((x) => x.race_id === Number(raceId)).map((x) => [x.driver_id, x.team_id])), [all.data, raceId]);
@@ -129,7 +114,8 @@ export default function PlacasF1() {
     if (who) setIds([0, 1].map((i) => String(who[i] ?? '')));
   }, [type, lang, raceId, session, qses, !!b, all.data, rq.data, pits.data, standings.data, races.data, type === 'fight' ? f.from : null]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pack = (d, team, extra) => { const t = teamIn(team, b.current?.number); return { name: d?.name ?? t?.name, num: d?.number ?? null, team: t?.name ?? '', color: t?.color_primary ?? '#e10600', color2: t?.color_secondary, logo: img(t?.logo_url, 400), photo: d ? photos[d.id] ?? img(d.photo_url, 1000) : null, isTeam: !d, ...extra }; };
+  const shotsOf = (d) => { const o = Object.fromEntries(Object.entries(d.placa_photos ?? {}).map(([k, v]) => [k, img(v, 1200)])); if (!Object.keys(o).length && (photos[d.id] || d.photo_url)) o.cuerpo = photos[d.id] ?? img(d.photo_url, 1000); return o; };
+  const pack = (d, team, extra) => { const t = teamIn(team, b.current?.number); return { name: d?.name ?? t?.name, num: d?.number ?? null, team: t?.name ?? '', color: t?.color_primary ?? '#e10600', color2: t?.color_secondary, logo: img(t?.logo_url, 400), photos: d ? shotsOf(d) : {}, isTeam: !d, ...extra }; };
   const people = !b ? [] : ids.slice(0, spec.people).map((id, i) => { const d = b.driver[id], team = b.team[(i === 0 && teamId) || d?.team_id]; return d ? pack(d, team, adj[i]) : null; });
   const byName = useMemo(() => { const m = new Map(); if (!b) return m; b.teams.forEach((t) => m.set(norm(t.name), { t })); b.drivers.forEach((d) => m.set(norm(d.name), { d })); return m; }, [b]);
   const rowsKind = spec.fields.some(([, , , k]) => k === 'rows');
@@ -142,7 +128,7 @@ export default function PlacasF1() {
   const best = String(f.best ?? '').split('|').map((x) => x.trim());
   const data = { type, f, lang, people: spec.optional ? people.filter(Boolean) : people, rows, best: b && best[0] ? toRow(best) : null, color, photo: bg, ...bgPos, track: spec.track ? track : null, page: rows.length > 10 ? page : 0 };
   const cut = (s) => (s?.startsWith?.('data:') ? s.length + s.slice(-30) : s);
-  const key = JSON.stringify({ ...data, photo: cut(bg), people: data.people.map((x) => x && { ...x, photo: cut(x.photo) }), rows: rows.map((x) => ({ ...x, photo: cut(x.photo) })) });
+  const key = JSON.stringify({ ...data, photo: cut(bg) });
   useEffect(() => {
     if (!b) return undefined;
     const n = ++turn.current;
@@ -161,8 +147,6 @@ export default function PlacasF1() {
       setState('Imagen descargada.');
     } catch (e) { if (e?.name !== 'AbortError') setState('No se pudo armar la imagen.'); }
   };
-  const putPhoto = async (id, file) => { if (!file?.type.startsWith('image/')) return; try { const v = await prepare(file, true); setPhotos((o) => ({ ...o, [id]: v })); savePhoto(id, v).catch(() => {}); } catch { setState('No se pudo leer esa imagen.'); } };
-  const dropPhoto = (id) => { setPhotos((o) => { const n = { ...o }; delete n[id]; return n; }); savePhoto(id, null).catch(() => {}); };
   const setAt = (i, v) => setAdj((o) => o.map((x, k) => (k === i ? { ...x, ...v } : x)));
   if (!b) return <Loading rows={6} />;
   const drivers = [...b.drivers].sort((x, y) => (y.active ? 1 : 0) - (x.active ? 1 : 0) || x.name.localeCompare(y.name, 'es'));
@@ -179,16 +163,24 @@ export default function PlacasF1() {
         {Array.from({ length: spec.people }, (_, i) => {
           const d = b.driver[ids[i]];
           return (
-            <Field key={i} label={spec.people > 1 ? (i ? 'Segundo piloto' : 'Primer piloto') : 'Piloto'} id={`pf-d${i}`} hint={i === 0 && !spec.noFace ? 'La foto tiene que ser un PNG sin fondo. Queda guardada en este navegador; sin foto va dibujado con el casco y el buzo del equipo.' : undefined}>
+            <Field key={i} label={spec.people > 1 ? (i ? 'Segundo piloto' : 'Primer piloto') : 'Piloto'} id={`pf-d${i}`} hint={i === 0 && !spec.noFace ? 'Sin fotos cargadas va dibujado con el casco y el buzo del equipo.' : undefined}>
               <select id={`pf-d${i}`} value={ids[i]} onChange={(e) => setIds((o) => o.map((x, k) => (k === i ? e.target.value : x)))}><option value="">Ninguno</option>{drivers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-              {d && !spec.noFace && <div className="placas-foto"><input type="file" accept="image/png,image/webp" aria-label={`Foto de ${d.name}`} onChange={(e) => { putPhoto(d.id, e.target.files?.[0]); e.target.value = ''; }} />{photos[d.id] && <button type="button" className="btn small ghost" onClick={() => dropPhoto(d.id)}>Sacar la foto</button>}<label>Tamaño <input type="range" min="0.6" max="2" step="0.02" value={adj[i].zoom} onChange={(e) => setAt(i, { zoom: Number(e.target.value) })} /></label></div>}
+              {d && !spec.noFace && (
+                <>
+                  <div className="placas-foto">
+                    <label>Foto <select value={adj[i].pose ?? ''} onChange={(e) => setAt(i, { pose: e.target.value })}><option value="">La que mejor queda</option>{Object.entries(SHOTS).map(([k, l]) => <option key={k} value={k} disabled={!d.placa_photos?.[k]}>{l}{d.placa_photos?.[k] ? '' : ' (sin cargar)'}</option>)}</select></label>
+                    <label>Tamaño <input type="range" min="0.6" max="2" step="0.02" value={adj[i].zoom} onChange={(e) => setAt(i, { zoom: Number(e.target.value) })} /></label>
+                  </div>
+                  <details className="placas-det"><summary>Cargar fotos de {d.name}</summary><DriverShots driver={d} /></details>
+                </>
+              )}
             </Field>
           );
         })}
         {spec.people > 0 && <Field label="Equipo" id="pf-team" hint="Para un fichaje: el equipo nuevo."><select id="pf-team" value={teamId} onChange={(e) => setTeamId(e.target.value)}><option value="">El del piloto</option>{b.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
         {spec.fields.map(([k, l, , kind]) => <Field key={k} label={l} id={`pf-${k}`} hint={kind === 'rows' ? (unknown.length ? `No encontré a: ${unknown.slice(0, 3).join(', ')}. Escribí el nombre igual que en la página.` : type === 'power' ? 'El puntaje es una sugerencia según cómo largó y llegó: cambialo a gusto.' : 'Uno por renglón, separado con |.') : undefined}>{kind ? <textarea id={`pf-${k}`} rows={kind === 'rows' ? 6 : k === 'rows' ? 5 : 2} value={f[k] ?? ''} onChange={(e) => setF((o) => ({ ...o, [k]: e.target.value }))} /> : <input id={`pf-${k}`} value={f[k] ?? ''} onChange={(e) => setF((o) => ({ ...o, [k]: e.target.value }))} />}</Field>)}
         {spec.photo && <Field label="Foto de fondo (opcional)" id="pf-bg" hint="Reemplaza al piloto dibujado. No se sube a ningún lado.">
-          <input id="pf-bg" type="file" accept="image/*" onChange={async (e) => { const x = e.target.files?.[0]; if (!x?.type.startsWith('image/')) return; try { setBg(await prepare(x, false)); setBgPos({ zoom: 1, dx: 0, dy: 0 }); } catch { setState('No se pudo leer esa imagen.'); } }} />
+          <input id="pf-bg" type="file" accept="image/*" onChange={async (e) => { const x = e.target.files?.[0]; if (!x?.type.startsWith('image/')) return; try { setBg(await prepare(x, false).then((r) => r.url)); setBgPos({ zoom: 1, dx: 0, dy: 0, pose: '' }); } catch { setState('No se pudo leer esa imagen.'); } }} />
           {bg && <div className="placas-foto"><label>Tamaño <input type="range" min="1" max="3" step="0.02" value={bgPos.zoom} onChange={(e) => setBgPos((o) => ({ ...o, zoom: Number(e.target.value) }))} /></label><button type="button" className="btn small ghost" onClick={() => setBg(null)}>Sacar la foto</button></div>}
         </Field>}
         <Field label="Color" id="pf-color"><div className="btn-row" style={{ alignItems: 'center' }}><input id="pf-color" type="color" value={color || people[0]?.color || '#e10600'} onChange={(e) => setColor(e.target.value)} style={{ width: 64, height: 38, padding: 2 }} />{color && <button type="button" className="btn small ghost" onClick={() => setColor('')}>Usar el del equipo</button>}</div></Field>

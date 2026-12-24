@@ -1,7 +1,7 @@
 // Convierte una fila de audit_log en una frase legible.
 const FIELD = {
   name: 'nombre', full_name: 'nombre completo', slug: 'dirección', rating: 'valoración', number: 'número', code: 'código',
-  nationality: 'nacionalidad', team_id: 'equipo', active: 'activo', photo_url: 'foto', helmet_url: 'casco', bio: 'biografía',
+  nationality: 'nacionalidad', team_id: 'equipo', active: 'activo', photo_url: 'foto', placa_photos: 'fotos para placas', helmet_url: 'casco', bio: 'biografía',
   principal_name: 'jefe de equipo', color_primary: 'color principal', color_secondary: 'color secundario', logo_url: 'logo',
   base: 'base', founded: 'fundación', history: 'historia', livery_url: 'livery', suit_url: 'traje', sponsor_title: 'patrocinador',
   starts_at: 'largada', sprint_at: 'sprint', laps: 'vueltas', sprint: 'sprint', status: 'estado', round: 'ronda', circuit_id: 'circuito',

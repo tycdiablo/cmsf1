@@ -50,6 +50,19 @@ export const PLACAS_F1 = {
 const ES = { 'Winner': 'Ganador', 'Race\nWinner': 'Ganador de\nla carrera', 'Pole': 'Pole', 'Driver\nof the\nday': 'Piloto\ndel\ndía', 'Did not finish': 'Abandono', 'Driver standings': 'Campeonato de pilotos', 'Team standings': 'Constructores', 'The grid': 'La grilla', 'Fastest': 'Más rápidos', 'Free practice 1': 'Práctica 1', 'Practice 1 - Classification': 'Práctica 1 - Clasificación', 'Championship': 'Campeonato', 'Leader': 'Líder', 'For the first time': 'Por primera vez', 'Fight for P2': 'Pelea por el 2°', 'All to drive for': 'Todo por ganar', 'Front\nrow': 'Primera\nfila', 'Points': 'Puntos', 'Point\ngap': 'Puntos de\ndiferencia', 'Last five winners': 'Últimos cinco ganadores', 'Career pole positions': 'Poles en su carrera', 'Power\nrankings': 'Power\nranking', 'Fastest pit stop award': 'Parada más rápida', 'Speed\nmaster': 'El más\nveloz', 'Start': 'Largó', 'Finish': 'Llegó', 'Tyre compounds': 'Neumáticos', 'Article': 'Nota', 'World': 'Campeón', 'Champion': 'del mundo', 'Season 4': 'Temporada 4', 'I would love to race more with Real': 'Me encantaría correr más con Real', 'There was a big gap, so I went for it': 'Había un hueco enorme y me tiré', "I didn't see him at the apex": 'No lo vi en el vértice', "The car feels alive now. Let's go and get them.": 'El auto está vivo. Vamos a buscarlos.', '320 | Points\n84 | Points lead\n183 | Points remaining': '320 | Puntos\n84 | De ventaja\n183 | En juego', 'Breaking': 'Último momento', Round: 'Fecha', 'Grand Prix': 'Gran Premio', Driver: 'Piloto', Team: 'Equipo', 'Ascari': 'Ascari', 'has his heir': 'tiene heredero', 'Season\nbest': 'Mejor del\naño', Dry: 'Seco', Hard: 'Duro', Medium: 'Medio', Soft: 'Blando', 'Wet weather options': 'Con lluvia', Intermediate: 'Intermedio', 'Full wet': 'Lluvia', 'Sprint race': 'Carrera sprint' };
 export const defaultsF1 = (type, lang) => Object.fromEntries(PLACAS_F1[type].fields.map(([k, , v]) => [k, lang === 'es' ? ES[v] ?? v : v]));
 
+/** Las cuatro fotos que se pueden cargar de cada piloto */
+export const SHOTS = { cuerpo: 'Cuerpo completo', cabeza: 'Sólo cabeza', izquierda: 'De costado, mirando a la izquierda', derecha: 'De costado, mirando a la derecha' };
+// Qué foto va en cada lugar: la ideal y, si falta, la que mejor la reemplaza (de costado con la otra dada vuelta, como último recurso)
+const ORDER = {
+  cabeza: ['cabeza', 'cuerpo', 'derecha', 'izquierda'], cuerpo: ['cuerpo', 'derecha', 'izquierda', 'cabeza'],
+  izquierda: ['izquierda', 'cuerpo', '-derecha', 'cabeza'], derecha: ['derecha', 'cuerpo', '-izquierda', 'cabeza'],
+};
+function shot(p, want) {
+  const ph = p?.photos ?? {}, own = p?.pose && ph[p.pose] ? [p.pose] : [];
+  for (const k of [...own, ...ORDER[want]]) { const kind = k.replace('-', ''); if (ph[kind]) return { url: ph[kind], kind, flip: k[0] === '-' }; }
+  return null;
+}
+
 let fonts = null;
 const loadFonts = () => (fonts ??= (async () => {
   try { const f = new FontFace('F1 Ancha', "url('/fonts/hud/Formula1-Wide.woff2')"); document.fonts.add(await f.load()); } catch { /* va la común */ }
@@ -62,6 +75,16 @@ const names = (n) => { const w = String(n ?? '').trim().split(/\s+/); return w.l
 /** El color del equipo para fondos: el negro y los grises muy oscuros se aclaran para que se vea la forma */
 const teamBg = (c) => (Math.max(...rgb(c)) < 60 ? '#3a3a46' : c);
 
+/** Borra un fondo liso desde los bordes hacia adentro (lo del mismo color encerrado en el dibujo no se toca). D = ImageData; false si el fondo no es liso */
+export function wipe(D, corners, tol = 26) {
+  const p = D.data, w = D.width, h = D.height, cs = corners.map(([x, y]) => (y * w + x) * 4), b = [p[cs[0]], p[cs[0] + 1], p[cs[0] + 2]];
+  const far = (i) => Math.max(Math.abs(p[i] - b[0]), Math.abs(p[i + 1] - b[1]), Math.abs(p[i + 2] - b[2]));
+  if (!cs.every((i) => p[i + 3] > 240 && far(i) < tol)) return false;
+  const seen = new Uint8Array(w * h), st = []; for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x); for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
+  while (st.length) { const n = st.pop(); if (seen[n]) continue; seen[n] = 1; const v = far(n * 4); if (v > tol + 34) continue; p[n * 4 + 3] = v < tol ? 0 : Math.round(((v - tol) / 34) * 255); const x = n % w; if (x > 0) st.push(n - 1); if (x < w - 1) st.push(n + 1); if (n >= w) st.push(n - w); if (n < w * (h - 1)) st.push(n + w); }
+  return true;
+}
+
 // Muchos logos vienen con un recuadro de color liso detrás: se le saca (se cachea por logo)
 const boxes = new Map();
 function noBox(key, img) {
@@ -69,14 +92,8 @@ function noBox(key, img) {
   let out = img;
   try {
     const k = Math.min(1, 500 / img.width), t = document.createElement('canvas'), w = (t.width = Math.round(img.width * k)), h = (t.height = Math.round(img.height * k)), q = t.getContext('2d'); q.drawImage(img, 0, 0, w, h);
-    const D = q.getImageData(0, 0, w, h), p = D.data, at = (x, y) => (y * w + x) * 4, cs = [at(2, 2), at(w - 3, 2), at(2, h - 3), at(w - 3, h - 3)], b = [p[cs[0]], p[cs[0] + 1], p[cs[0] + 2]];
-    const far = (i) => Math.max(Math.abs(p[i] - b[0]), Math.abs(p[i + 1] - b[1]), Math.abs(p[i + 2] - b[2]));
-    if (cs.every((i) => p[i + 3] > 240 && far(i) < 26)) {
-      // Se borra desde los bordes hacia adentro: lo del mismo color que queda encerrado en el dibujo no se toca
-      const seen = new Uint8Array(w * h), st = []; for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x); for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
-      while (st.length) { const n = st.pop(); if (seen[n]) continue; seen[n] = 1; const v = far(n * 4); if (v > 60) continue; p[n * 4 + 3] = v < 26 ? 0 : Math.round(((v - 26) / 34) * 255); const x = n % w; if (x > 0) st.push(n - 1); if (x < w - 1) st.push(n + 1); if (n >= w) st.push(n - w); if (n < w * (h - 1)) st.push(n + w); }
-      q.putImageData(D, 0, 0); out = t;
-    }
+    const D = q.getImageData(0, 0, w, h), p = D.data, at = (x, y) => (y * w + x) * 4;
+    if (wipe(D, [[2, 2], [w - 3, 2], [2, h - 3], [w - 3, h - 3]])) { q.putImageData(D, 0, 0); out = t; }
     // y se recorta el aire transparente, para que todos los logos se vean del mismo tamaño
     let x0 = w, x1 = -1, y0 = h, y1 = -1; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (p[at(x, y) + 3] > 30) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 > x0 && y1 > y0) { q.putImageData(D, 0, 0); const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(t, -x0, -y0); out = o; }
@@ -85,16 +102,16 @@ function noBox(key, img) {
 }
 
 /**
- * d = { type, f, people: [{ name, num, team, color, color2, logo, photo, zoom, dx, dy }], rows: [{ name, num, team, color, logo, photo, v, x }], photo, zoom, dx, dy, track, color, page }
+ * d = { type, f, people: [{ name, num, team, color, color2, logo, photos: { cuerpo, cabeza, izquierda, derecha }, pose, zoom, dx, dy }], rows: [{ name, num, team, color, logo, photos, v, x }], photo, zoom, dx, dy, track, color, page }
  */
 export async function drawPlacaF1(cv, d) {
   const spec = PLACAS_F1[d.type], h = spec.h ?? H, f = d.f ?? {};
   await loadFonts();
   const pp = (d.people ?? []).slice(0, Math.max(spec.people, 0)), rows = d.rows ?? [];
   const im = new Map();
-  const want = [d.photo, '/logo-cmsf1.webp', ...[...pp, ...rows].filter(Boolean).flatMap((p) => [p.photo, p.logo])].filter(Boolean);
+  const want = [d.photo, '/logo-cmsf1.webp', d.best?.logo, ...pp.filter(Boolean).flatMap((p) => [p.logo, ...Object.values(p.photos ?? {})]), ...rows.flatMap((p, i) => [p.logo, shot(p, 'cabeza')?.url, i < 3 ? shot(p, 'cuerpo')?.url : null])].filter(Boolean);
   await Promise.all([...new Set(want)].map(async (s) => im.set(s, await loadImage(s))));
-  for (const p of [...pp, ...rows]) if (p?.logo && im.get(p.logo)) im.set(p.logo, noBox(p.logo, im.get(p.logo)));
+  for (const p of [...pp, ...rows, d.best]) if (p?.logo && im.get(p.logo)) im.set(p.logo, noBox(p.logo, im.get(p.logo)));
   const off = document.createElement('canvas'); off.width = W; off.height = h;
   const c = off.getContext('2d');
   const logo = im.get('/logo-cmsf1.webp'), photo = im.get(d.photo);
@@ -131,19 +148,23 @@ export async function drawPlacaF1(cv, d) {
   const cover = (img, x, y, w, hh, o = {}) => clip(x, y, w, hh, () => { const k = Math.max(w / img.width, hh / img.height) * (o.zoom ?? 1); c.drawImage(img, x + (w - img.width * k) / 2 + (o.dx ?? 0) * w, y + (hh - img.height * k) / 2 + (o.dy ?? 0) * hh, img.width * k, img.height * k); });
   const cut = (hh, s = DARK, from = 0.6, end = 0.86) => { rect(0, h * from, W, h * (1 - from) + 1, lin(0, h * from, 0, h, [0, rgba(s, 0)], [Math.min(1, (end - from) / (1 - from)), s], [1, s])); };
 
-  /** Un piloto en la caja (x, y, w, h): su foto (PNG sin fondo, apoyada abajo) o, si no hay, dibujado con casco y buzo del equipo. */
-  function person(p, x, y, w, hh, { head = false } = {}) {
+  /**
+   * Un piloto en la caja (x, y, w, h): su foto (PNG sin fondo) o, si no hay, dibujado con casco y buzo del equipo.
+   * side: 'izquierda' / 'derecha' si ahí conviene que mire para ese lado. Si sólo hay foto de la cabeza, va sobre el buzo dibujado.
+   */
+  function person(p, x, y, w, hh, { head = false, side = 'cuerpo' } = {}) {
     if (!p) return;
-    const g = im.get(p.photo), z = p.zoom ?? 1, ox = (p.dx ?? 0) * w, oy = (p.dy ?? 0) * hh;
-    if (g) {
-      const k = Math.max(hh / g.height, (w * 0.75) / g.width) * z * (head ? 1.7 : 1);
-      c.drawImage(g, x + (w - g.width * k) / 2 + ox, y + oy, g.width * k, g.height * k); return;
+    const S = shot(p, head ? 'cabeza' : side), g = im.get(S?.url), z = p.zoom ?? 1, ox = (p.dx ?? 0) * w, oy = (p.dy ?? 0) * hh, bust = g && !head && S.kind === 'cabeza';
+    if (g && !bust) {
+      const k = (head ? (S.kind === 'cabeza' ? (hh * 1.02) / g.height : Math.max(hh / g.height, (w * (S.kind === 'cuerpo' ? 2.1 : 1.35)) / g.width)) : Math.max(hh / g.height, (w * 0.75) / g.width)) * z;
+      c.save(); c.translate(x + w / 2 + ox, y + oy + (head ? hh * 0.05 : 0)); if (S.flip) c.scale(-1, 1); c.drawImage(g, (-g.width * k) / 2, 0, g.width * k, g.height * k); c.restore(); return;
     }
     const k = (head ? Math.max(w / 44, hh / 48) : Math.max(hh / 125, (w * 0.8) / 100)) * z;
     c.save(); c.translate(x + w / 2 + ox, y + oy); c.scale(k, k); c.translate(-50, head ? -3 : 0);
     const a = teamBg(p.color ?? '#888888'), b = p.color2 && Math.abs(lum(p.color2) - lum(a)) > 40 ? p.color2 : ink(a) === '#ffffff' ? '#f2f2f5' : '#15151e';
     const suit = lum(a) > 60 ? mix(a, '#0b0b12', 0.86) : mix(a, '#0b0b12', 0.5);
     const P = (path, s) => { c.fillStyle = s; c.fill(new Path2D(path)); };
+    if (bust) { const q = Math.min(47 / g.height, 40 / g.width); c.drawImage(g, 50 - (g.width * q) / 2, 47.5 - g.height * q, g.width * q, g.height * q); }
     // Buzo
     P('M50 40C43 40 41 42.5 34 45C22 48.5 14 52 11 62C7 76 5 96 4 126L96 126C95 96 93 76 89 62C86 52 78 48.5 66 45C59 42.5 57 40 50 40Z', lin(4, 0, 96, 0, [0, mix(suit, '#000000', 0.5)], [0.28, mix(suit, '#ffffff', 0.1)], [0.5, suit], [0.75, mix(suit, '#ffffff', 0.07)], [1, mix(suit, '#000000', 0.55)]));
     P('M34 45C22 48.5 14 52 11 62C10 66 9 71 8.2 77L21 80C21.5 68 24 60 36 54L41 43Z', a); P('M66 45C78 48.5 86 52 89 62C90 66 91 71 91.8 77L79 80C78.5 68 76 60 64 54L59 43Z', a);
@@ -152,6 +173,7 @@ export async function drawPlacaF1(cv, d) {
     P('M39 41C42 47 58 47 61 41L62.5 46.5C58 53 42 53 37.5 46.5Z', mix(suit, '#000000', 0.45)); P('M37.5 46.5C42 53 58 53 62.5 46.5L62.8 47.6C58 54.4 42 54.4 37.2 47.6Z', b);
     if (im.get(p.logo)) { contain(c, im.get(p.logo), 34, 88, 32, 13); contain(c, im.get(p.logo), 31, 60, 14, 9); }
     c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = `9px ${NUM}`; if (p.num != null) c.fillText(String(p.num), 62, 68);
+    if (bust) { c.restore(); return; }
     // Casco
     const hel = 'M33.5 28C32.5 13.5 40 6 50 6C60 6 67.5 13.5 66.5 28C66.3 34 64.5 40 61 42.5C54 45.5 46 45.5 39 42.5C35.5 40 33.7 34 33.5 28Z';
     c.save(); c.clip(new Path2D(hel)); rect(30, 4, 40, 44, a); P('M46.5 4L53.5 4L52.5 24L47.5 24Z', b); P('M32 33C40 38 60 38 68 33L68 38C60 43 40 43 32 38Z', b); P('M32 14L42 4L38 4L31 11Z M68 14L58 4L62 4L69 11Z', b);
@@ -268,7 +290,7 @@ export async function drawPlacaF1(cv, d) {
     },
     champion() {
       rect(0, 0, W, h, rad(W / 2, 420, 950, [0, mix(col, '#ffffff', 0.25)], [0.4, col], [1, deep(col, 0.85)])); c.save(); c.globalCompositeOperation = 'screen'; for (let i = 0; i < 70; i++) { const x = (i * 379) % W, y = (i * 211) % 900, r = 2 + ((i * 7) % 9); fill(rad(x, y, r * 3, [0, 'rgba(255,240,190,.9)'], [1, 'rgba(255,240,190,0)'])); c.fillRect(x - r * 3, y - r * 3, r * 6, r * 6); } c.restore();
-      if (p0) { c.save(); c.globalAlpha = 0.9; person({ ...p0, dx: 0, dy: 0 }, -90, 190, 560, 900); person({ ...p0, dx: 0, dy: 0 }, 610, 190, 560, 900); c.restore(); } person(p0, 150, 40, 780, 1180); cut(0, '#07090e', 0.5, 0.92); mark(480, 700, 120);
+      if (p0) { c.save(); c.globalAlpha = 0.9; person({ ...p0, dx: 0, dy: 0 }, -90, 190, 560, 900, { side: 'derecha' }); person({ ...p0, dx: 0, dy: 0 }, 610, 190, 560, 900, { side: 'izquierda' }); c.restore(); } person(p0, 150, 40, 780, 1180); cut(0, '#07090e', 0.5, 0.92); mark(480, 700, 120);
       line(p0?.name, W / 2, 872, 58, { align: 'center', w: 900, shadow: 0.7 }); line(f.title, W / 2, 1040, 190, { align: 'center', w: 880, stretch: true, color: gold(900, 1045), shadow: 0.7 }); line(f.t2, W / 2, 1196, 170, { align: 'center', w: 950, stretch: true, color: lin(0, 1070, 0, 1200, [0, '#fff'], [0.45, '#cfd6de'], [0.55, '#7d8894'], [0.7, '#e8edf2'], [1, '#aab3bd']), shadow: 0.7 }); line(f.sub, W / 2, 1284, 40, { font: REG, weight: 400, sp: 0.18, align: 'center', w: 960 });
     },
     fight() {
@@ -277,34 +299,34 @@ export async function drawPlacaF1(cv, d) {
       rows.slice(0, 5).forEach((r, i) => { const y = 846 + i * 90; rect(90, y, 111, 84, 'rgba(24,10,16,.9)'); line(from + i, 145, y + 56, 40, { font: REG, weight: 400, color: '#e0190f', align: 'center' }); bar(r, 201, y, 600, 84, { logoW: 0.17, faceAt: 0.21, faceW: 0.14, nameAt: 0.4, size: 0.45 }); rect(801, y, 130, 84, lin(801, 0, 931, 0, [0, '#ff1a0c'], [1, '#c90500'])); line(r.v, 866, y + 58, 46, { font: REG, weight: 700, align: 'center', w: 116 }); rect(931, y, 89, 84, '#12131f'); change(r.x, 976, y + 55, 28); rect(90, y + 85, 930, 2, RED); });
     },
     frontrow() {
-      const a = teamBg(p0?.color ?? '#00d2be'), b = teamBg(p1?.color ?? '#1e2b6b'); rect(0, 0, W, h, lin(0, 0, W, 0, [0, a], [0.45, deep(a, 0.7)], [0.55, deep(b, 0.7)], [1, b])); rect(0, 0, W, h, rad(W / 2, 500, 800, [0, 'rgba(8,10,18,.75)'], [1, 'rgba(8,10,18,0)'])); clip(0, 0, W, h, () => { person(p0, im.get(p0?.photo) ? -300 : -400, 90, 980, 1500); person(p1, im.get(p1?.photo) ? 400 : 490, 60, 1000, 1540); }); cut(0, '#12131d', 0.42, 0.95);
+      const a = teamBg(p0?.color ?? '#00d2be'), b = teamBg(p1?.color ?? '#1e2b6b'); rect(0, 0, W, h, lin(0, 0, W, 0, [0, a], [0.45, deep(a, 0.7)], [0.55, deep(b, 0.7)], [1, b])); rect(0, 0, W, h, rad(W / 2, 500, 800, [0, 'rgba(8,10,18,.75)'], [1, 'rgba(8,10,18,0)'])); clip(0, 0, W, h, () => { person(p0, shot(p0, 'derecha') ? -300 : -400, 90, 980, 1500, { side: 'derecha' }); person(p1, shot(p1, 'izquierda') ? 400 : 490, 60, 1000, 1540, { side: 'izquierda' }); }); cut(0, '#12131d', 0.42, 0.95);
       [[250, 415], [665, 830]].forEach(([x, u]) => { poly([[x + 12, 40], [u + 12, 40], [u - 12, 66], [x - 12, 66]], '#fff'); }); mark(470, 26, 140); line(f.over, W / 2, 514, 22, { font: REG, weight: 700, sp: 0.42, align: 'center', w: 420 }); line(round, W / 2, 806, 26, { font: REG, weight: 700, sp: 0.2, align: 'center' }); line(ev, W / 2, 844, 30, { font: REG, weight: 400, sp: 0.3, align: 'center', w: 700 });
       const [t, u] = String(f.title).split('\n'); line(t, W / 2, 1060, 230, { align: 'center', w: 810, stretch: true, shadow: 0.4 }); line(u, W / 2, 1268, 300, { align: 'center', w: 810, stretch: 1.08, shadow: 0.4 }); line(p0?.name, 116, 1328, 22, { font: REG, weight: 700, sp: 0.22, w: 420 }); line(p1?.name, W - 116, 1328, 22, { font: REG, weight: 700, sp: 0.22, align: 'right', w: 420 });
     },
     h2h() {
-      [p0, p1].forEach((p, i) => { const a = teamBg(p?.color ?? '#00b3a0'), x = i * 540; rect(x, 0, 540, h, lin(0, 0, 0, h, [0, mix(a, '#0a0a12', 0.18)], [0.5, a], [1, '#10111a'])); clip(x, 0, 540, h, () => person(p, x - 60, 50, 660, 1010)); }); cut(0, '#10111a', 0.5, 0.76); rect(539, 0, 2, 1250, 'rgba(0,0,0,.4)'); mark(52, 40, 150);
+      [p0, p1].forEach((p, i) => { const a = teamBg(p?.color ?? '#00b3a0'), x = i * 540; rect(x, 0, 540, h, lin(0, 0, 0, h, [0, mix(a, '#0a0a12', 0.18)], [0.5, a], [1, '#10111a'])); clip(x, 0, 540, h, () => person(p, x - 60, 50, 660, 1010, { side: i ? 'izquierda' : 'derecha' })); }); cut(0, '#10111a', 0.5, 0.76); rect(539, 0, 2, 1250, 'rgba(0,0,0,.4)'); mark(52, 40, 150);
       [p0, p1].forEach((p, i) => { const x = i ? 638 : 48, [m, n] = names(p?.name), a = bright(p?.color ?? '#00d2be'); line(m, x + 150, 950, 84, { font: SCRIPT, weight: 400, up: false, color: a, w: 280 }); line(n, x + 8, 1002, 58, { color: a, w: 385 }); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.strokeRect(x, 1022, 396, 246); line(i ? f.b : f.a, x + 198, 1186, 170, { align: 'center', w: 362 }); line(f.unit, x + 198, 1242, 28, { font: REG, weight: 700, sp: 0.2, align: 'center', w: 350 }); });
       line(f.gap, W / 2, 1136, 78, { align: 'center', w: 150, color: gold(1080, 1140) }); T(f.gapl, { x: W / 2, y: 1152, w: 150, h: 60, size: 22, font: REG, weight: 700, align: 'center', color: '#dcb65a', lh: 1.15 });
     },
     quotes() {
-      [[p0, f.a, 0], [p1 ?? p0, f.b, 1]].forEach(([p, q, i]) => { const a = teamBg(p?.color ?? '#ff8000'), y = i * 676, fx = i ? 540 : 0, tx = i ? 0 : 540; rect(fx, y, 540, 674, deep(a, 0.5)); clip(fx, y, 540, 674, () => person(p, fx - 20, y + 40, 580, 760)); clip(tx, y, 540, 674, () => { rect(tx, y, 540, 674, a); [[-120, 90], [40, 150], [330, 60], [470, 160]].forEach(([o, t]) => poly([[tx + o + 674, y], [tx + o + 674 + t, y], [tx + o + t, y + 674], [tx + o, y + 674]], 'rgba(255,255,255,.1)')); }); const hh = T(q, { x: tx + 70, y: y + 100, w: 410, h: 370, size: 62, font: REG, weight: 700, color: ink(a), lh: 1.04 }); T(names(p?.name).filter(Boolean).join('\n'), { x: tx + 70, y: y + 100 + hh + 40, w: 400, h: 90, size: 42, color: ink(a), lh: 0.92 }); });
+      [[p0, f.a, 0], [p1 ?? p0, f.b, 1]].forEach(([p, q, i]) => { const a = teamBg(p?.color ?? '#ff8000'), y = i * 676, fx = i ? 540 : 0, tx = i ? 0 : 540; rect(fx, y, 540, 674, deep(a, 0.5)); clip(fx, y, 540, 674, () => person(p, fx - 20, y + 40, 580, 760, { side: i ? 'izquierda' : 'derecha' })); clip(tx, y, 540, 674, () => { rect(tx, y, 540, 674, a); [[-120, 90], [40, 150], [330, 60], [470, 160]].forEach(([o, t]) => poly([[tx + o + 674, y], [tx + o + 674 + t, y], [tx + o + t, y + 674], [tx + o, y + 674]], 'rgba(255,255,255,.1)')); }); const hh = T(q, { x: tx + 70, y: y + 100, w: 410, h: 370, size: 62, font: REG, weight: 700, color: ink(a), lh: 1.04 }); T(names(p?.name).filter(Boolean).join('\n'), { x: tx + 70, y: y + 100 + hh + 40, w: 400, h: 90, size: 42, color: ink(a), lh: 0.92 }); });
       rect(0, 672, W, 8, DARK); poly([[470, 638], [656, 638], [610, 712], [424, 712]], DARK); mark(484, 650, 112);
     },
     keystats() {
-      rect(0, 0, W, h, DARK); rect(0, 0, W, h, rad(330, 520, 700, [0, col], [0.5, deep(col, 0.5)], [1, rgba(DARK, 0)])); rect(0, 0, 420, 420, rad(80, 60, 400, [0, 'rgba(255,225,200,.28)'], [1, 'rgba(255,225,200,0)'])); person(p0, -90, 130, 800, 1330); cut(0, DARK, 0.62, 0.99); rect(560, 0, 520, h, lin(560, 0, 760, 0, [0, rgba(DARK, 0)], [1, rgba(DARK, 0.75)]));
+      rect(0, 0, W, h, DARK); rect(0, 0, W, h, rad(330, 520, 700, [0, col], [0.5, deep(col, 0.5)], [1, rgba(DARK, 0)])); rect(0, 0, 420, 420, rad(80, 60, 400, [0, 'rgba(255,225,200,.28)'], [1, 'rgba(255,225,200,0)'])); person(p0, -90, 130, 800, 1330, { side: 'derecha' }); cut(0, DARK, 0.62, 0.99); rect(560, 0, 520, h, lin(560, 0, 760, 0, [0, rgba(DARK, 0)], [1, rgba(DARK, 0.75)]));
       String(f.rows).split('\n').map((l) => l.split('|').map((x) => x.trim())).filter((l) => l[0]).slice(0, 3).forEach(([n, l], i) => { const y = 330 + i * 254; line(n, 820, y, 172, { align: 'center', w: 420, color: metal(y - 125, y) }); T(l, { x: 820, y: y + 22, w: 440, h: 80, size: 32, font: REG, weight: 700, align: 'center', lh: 1.2 }); });
       line(fst, 640, 1150, 84, { font: SCRIPT, weight: 400, up: false, color: acc, w: 380 }); line(lst, 1020, 1192, 66, { align: 'right', w: 420 }); mark(475, 1230, 130);
     },
     lastfive() {
-      rect(0, 0, W, h, lin(0, 0, W, 0, [0, '#101014'], [1, '#2c2c30'])); person(p0, 380, 100, 860, 1330); rect(0, 70, 540, 1212, 'rgba(12,12,16,.72)'); fill('rgba(255,255,255,.45)'); [[0, 70, 541, 2], [540, 70, 2, 1212], [0, 1281, 541, 2]].forEach((r) => c.fillRect(...r)); T(f.title, { x: 60, y: 128, w: 460, h: 400, size: 74, lh: 0.94 });
+      rect(0, 0, W, h, lin(0, 0, W, 0, [0, '#101014'], [1, '#2c2c30'])); person(p0, 380, 100, 860, 1330, { side: 'izquierda' }); rect(0, 70, 540, 1212, 'rgba(12,12,16,.72)'); fill('rgba(255,255,255,.45)'); [[0, 70, 541, 2], [540, 70, 2, 1212], [0, 1281, 541, 2]].forEach((r) => c.fillRect(...r)); T(f.title, { x: 60, y: 128, w: 460, h: 400, size: 74, lh: 0.94 });
       rows.slice(0, 5).forEach((r, i) => { const y = 600 + i * 94, a = teamBg(r.color); rect(60, y, 288, 66, a); teamLogo(r, 74, y + 12, 58, 42); line(r.name, 246, y + 45, 34, { color: ink(a), align: 'center', w: 190 }); line(r.v, 368, y + 47, 44, { font: REG, weight: 400, w: 160 }); if (i < 4) rect(0, y + 79, 541, 2, 'rgba(255,255,255,.4)'); }); mark(210, 1160, 130);
     },
     milestone() {
-      rect(0, 0, W, h, rad(W * 0.6, 420, 1000, [0, mix(col, '#ffffff', 0.08)], [0.5, mix(col, '#0a0a14', 0.35)], [1, mix(col, '#0a0a14', 0.7)])); person(p0, 330, 20, 900, 1480); rect(0, 0, 640, h, lin(0, 0, 640, 0, [0, rgba(mix(col, '#0a0a14', 0.6), 0.8)], [1, rgba(col, 0)])); cut(0, mix(col, '#0a0a14', 0.7), 0.7, 1.05); mark(52, 48, 150); line(f.big || p0?.num, 52, 500, 320, { w: 500, stretch: true, color: lin(0, 260, 0, 500, [0, '#ffffff'], [1, '#cfd3e6']), shadow: 0.35 }); T(f.title, { x: 54, y: 546, w: 500, h: 220, size: 50, font: REG, weight: 400, lh: 1.12 });
+      rect(0, 0, W, h, rad(W * 0.6, 420, 1000, [0, mix(col, '#ffffff', 0.08)], [0.5, mix(col, '#0a0a14', 0.35)], [1, mix(col, '#0a0a14', 0.7)])); person(p0, 330, 20, 900, 1480, { side: 'izquierda' }); rect(0, 0, 640, h, lin(0, 0, 640, 0, [0, rgba(mix(col, '#0a0a14', 0.6), 0.8)], [1, rgba(col, 0)])); cut(0, mix(col, '#0a0a14', 0.7), 0.7, 1.05); mark(52, 48, 150); line(f.big || p0?.num, 52, 500, 320, { w: 500, stretch: true, color: lin(0, 260, 0, 500, [0, '#ffffff'], [1, '#cfd3e6']), shadow: 0.35 }); T(f.title, { x: 54, y: 546, w: 500, h: 220, size: 50, font: REG, weight: 400, lh: 1.12 });
     },
     points() {
       const a = mix(col, '#ffffff', 0.12), k = lum(col) > 120 ? deep(col, 0.65) : '#0a1830'; rect(0, 0, W, h, a); c.save(); c.translate(W / 2, H / 2); c.rotate(-0.36); const s = `${String(f.title || 'points').toUpperCase()}`.repeat(6); c.font = `900 96px ${BLACK}`; c.textAlign = 'center'; for (let i = -10; i <= 10; i++) { const y = i * 88, x = i % 2 ? 90 : -60; if (i % 2) { c.fillStyle = k; c.fillText(s, x, y); } else { c.strokeStyle = rgba(k, 0.75); c.lineWidth = 2.5; c.strokeText(s, x, y); } } c.restore(); c.textAlign = 'left'; rect(0, 0, W, h, lin(0, 700, 0, h, [0, 'rgba(6,14,28,0)'], [1, 'rgba(6,14,28,.5)']));
-      person(p0, -80, 60, 960, 1380); line([round, ev].filter(Boolean).join('   //   '), 30, 46, 22, { font: REG, weight: 700, sp: 0.18, w: 900 }); line(p0?.name, 640, 506, 26, { font: REG, weight: 700, sp: 0.14, w: 420, shadow: 0.8 }); line(p0?.team, 640, 540, 26, { font: REG, weight: 700, sp: 0.14, w: 420, shadow: 0.8 }); mark(900, 1222, 140);
+      person(p0, -80, 60, 960, 1380, { side: 'derecha' }); line([round, ev].filter(Boolean).join('   //   '), 30, 46, 22, { font: REG, weight: 700, sp: 0.18, w: 900 }); line(p0?.name, 640, 506, 26, { font: REG, weight: 700, sp: 0.14, w: 420, shadow: 0.8 }); line(p0?.team, 640, 540, 26, { font: REG, weight: 700, sp: 0.14, w: 420, shadow: 0.8 }); mark(900, 1222, 140);
     },
     power() {
       rect(0, 0, W, h, '#0b0e18'); rows.slice(0, 2).forEach((r, i) => { const y = i * 675, a = teamBg(r.color); clip(0, y, 470, 675, () => { rect(0, y, 470, 675, lin(0, y, 470, y, [0, a], [1, deep(a, 0.45)])); line(r.name, 24, y + 92, 88, { color: 'rgba(255,255,255,.75)', w: 620 }); line(`${i + 1}`, 350, y + 240, 190, { color: 'rgba(40,255,90,.35)' }); person(r, 20, y + 110, 430, 620); }); }); for (let y = 8; y < h; y += 15) for (let x = 400; x < 640; x += 15) { const q = 6 * (1 - Math.abs(x - 470) / 175); if (q > 0.4) { fill(x < 470 ? 'rgba(11,14,24,.85)' : 'rgba(120,230,210,.35)'); c.beginPath(); c.arc(x, y, q, 0, 7); c.fill(); } }
@@ -321,12 +343,12 @@ export async function drawPlacaF1(cv, d) {
       else line('cms-f1.netlify.app', 1020, 1296, 24, { font: REG, weight: 400, align: 'right', up: false, color: 'rgba(255,255,255,.6)' });
     },
     speed() {
-      const g2 = lum(col) > 25 ? acc : '#1fb6d8'; rect(0, 0, W, h, lin(0, 0, W, h, [0, '#0f5a1c'], [0.22, '#0a1420'], [0.6, '#0a1424'], [1, deep(g2, 0.25)])); [[-380, 60], [-220, 10], [-60, 90], [160, 8], [260, 40], [520, 6], [680, 70], [900, 8]].forEach(([x, t], i) => diag(x, h * 0.75, t, i % 3 ? 'rgba(60,255,70,.16)' : 'rgba(120,190,255,.09)')); person(p0, 400, 20, 780, 1330); cut(0, deep(g2, 0.35), 0.7, 1.12); rect(0, 860, 620, 490, lin(0, 0, 620, 0, [0, 'rgba(6,14,24,.75)'], [1, 'rgba(6,14,24,0)']));
+      const g2 = lum(col) > 25 ? acc : '#1fb6d8'; rect(0, 0, W, h, lin(0, 0, W, h, [0, '#0f5a1c'], [0.22, '#0a1420'], [0.6, '#0a1424'], [1, deep(g2, 0.25)])); [[-380, 60], [-220, 10], [-60, 90], [160, 8], [260, 40], [520, 6], [680, 70], [900, 8]].forEach(([x, t], i) => diag(x, h * 0.75, t, i % 3 ? 'rgba(60,255,70,.16)' : 'rgba(120,190,255,.09)')); person(p0, 400, 20, 780, 1330, { side: 'izquierda' }); cut(0, deep(g2, 0.35), 0.7, 1.12); rect(0, 860, 620, 490, lin(0, 0, 620, 0, [0, 'rgba(6,14,24,.75)'], [1, 'rgba(6,14,24,0)']));
       T(f.title, { x: 96, y: 280, w: 540, h: 210, size: 108, font: REG, weight: 700, lh: 0.98 }); const L = line(`${round}${round && ev ? ' // ' : ''}`, 96, 538, 34, { font: REG, weight: 700, color: '#35f03e' }); line(ev, 96 + L, 538, 34, { font: REG, weight: 700, color: '#3aa9dd', w: 400 }); c.save(); c.shadowColor = 'rgba(60,255,70,.8)'; c.shadowBlur = 34; line(f.big, 96, 834, 190, { font: REG, weight: 700, w: 430 }); c.restore(); const q = line(f.unit, 96, 908, 62, { font: REG, weight: 400 }); rect(0, 882, 66, 6, '#35f03e'); rect(96 + q + 18, 882, 100, 6, '#35f03e');
       teamLogo(p0, 96, 1040, 110, 82); line(fst, 96, 1192, 60, { font: REG, weight: 400, w: 520 }); line(lst, 94, 1266, 82, { w: 560, shadow: 0.4 });
     },
     startfinish() {
-      rect(0, 0, W, h, lin(0, 0, 0, 900, [0, '#eef0f5'], [1, '#d6dae4'])); [0, 1].forEach((i) => clip(i * 540, 0, 540, h, () => person(i ? pp[1] ?? p0 : p0, i * 540 - 60, 60, 660, 1050))); rect(539, 0, 2, 900, 'rgba(60,80,160,.5)'); const a = lum(col) > 200 ? deep(col, 0.2) : col; rect(0, 780, W, 570, lin(0, 780, 0, 1010, [0, rgba(a, 0)], [1, a])); [[100, 3], [420, 3], [700, 3], [980, 3]].forEach(([x, t]) => diag(x - 200, h, t, 'rgba(255,255,255,.18)', 900)); teamLogo(p0, 460, 860, 160, 130); const t = ink(a);
+      rect(0, 0, W, h, lin(0, 0, 0, 900, [0, '#eef0f5'], [1, '#d6dae4'])); [0, 1].forEach((i) => clip(i * 540, 0, 540, h, () => person(i ? pp[1] ?? p0 : p0, i * 540 - 60, 60, 660, 1050, { side: i ? 'izquierda' : 'derecha' }))); rect(539, 0, 2, 900, 'rgba(60,80,160,.5)'); const a = lum(col) > 200 ? deep(col, 0.2) : col; rect(0, 780, W, 570, lin(0, 780, 0, 1010, [0, rgba(a, 0)], [1, a])); [[100, 3], [420, 3], [700, 3], [980, 3]].forEach(([x, t]) => diag(x - 200, h, t, 'rgba(255,255,255,.18)', 900)); teamLogo(p0, 460, 860, 160, 130); const t = ink(a);
       [[f.a, f.al, 271], [f.b, f.bl, 811]].forEach(([n, l, x]) => { line(n, x, 1182, 190, { align: 'center', w: 440, color: t, shadow: t === '#ffffff' ? 0.3 : 0 }); rect(x - 170, 1220, 340, 68, t); line(l, x, 1272, 48, { align: 'center', color: t === '#ffffff' ? '#0b0b12' : '#fff', w: 310 }); }); mark(470, 22, 140, DARK);
     },
     statement() {
@@ -351,7 +373,7 @@ export async function drawPlacaF1(cv, d) {
     },
     article() {
       const a = col, b = teamBg(p1?.color ?? deep(a, 0.5)); rect(0, 0, W, h, lin(0, 0, W, 0, [0, mix(a, '#2a2230', 0.35)], [0.5, mix(a, '#4a4658', 0.6)], [1, b])); diag(200, 700, 90, 'rgba(255,255,255,.08)'); diag(520, 700, 200, 'rgba(255,255,255,.06)');
-      if (photo) cover(photo, 30, 0, W - 30, h, d); else if (p1) { person(p1, 500, 150, 640, 1030); person(p0, 30, 130, 640, 1050); } else person(p0, 160, 110, 760, 1100);
+      if (photo) cover(photo, 30, 0, W - 30, h, d); else if (p1) { person(p1, 500, 150, 640, 1030, { side: 'izquierda' }); person(p0, 30, 130, 640, 1050, { side: 'derecha' }); } else person(p0, 160, 110, 760, 1100);
       cut(0, '#060608', 0.42, 0.8); rect(0, 0, 30, h, acc); mark(78, 58, 160); let y = 1160; y -= T(f.title, { x: 78, y, w: 940, h: 380, size: 104, up: true, lh: 0.95 });
       const q = (x, yy, flip) => { c.save(); c.translate(x, yy); if (flip) { c.translate(94, 74); c.rotate(Math.PI); } c.strokeStyle = acc; c.lineWidth = 9; [0, 52].forEach((o) => { c.beginPath(); c.moveTo(o + 42, 5); c.lineTo(o + 14, 5); c.quadraticCurveTo(o + 5, 5, o + 5, 16); c.lineTo(o + 5, 69); c.lineTo(o + 42, 69); c.moveTo(o + 42, 23); c.lineTo(o + 23, 23); c.lineTo(o + 23, 51); c.lineTo(o + 42, 51); c.stroke(); }); c.restore(); }; q(78, y - 104); if (f.tag) { c.font = `700 30px ${REG}`; const w = c.measureText(f.tag.toUpperCase()).width + 62; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.roundRect(220, y - 100, w, 66, 8); c.stroke(); line(f.tag, 251, y - 56, 30, { font: REG, weight: 700 }); }
       q(78, 1204, true); line(f.who || p0?.name, 206, 1240, 38, { color: acc, w: 780 }); line(f.sub, 206, 1276, 28, { font: REG, weight: 400, italic: true, w: 780 });
