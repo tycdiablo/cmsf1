@@ -40,6 +40,9 @@ export default function PlacasF1() {
   const [bgPos, setBgPos] = useState({ zoom: 1, dx: 0, dy: 0, pose: '' });
   const [adj, setAdj] = useState([FREE, FREE]);
   const [accent, setAccent] = useState('');
+  const [over, setOver] = useState(false);
+  const [plain, setPlain] = useState(false);
+  const [flat, setFlat] = useState(false);
   const [page, setPage] = useState(0);
   const [photos, setPhotos] = useState({});
   const [state, setState] = useState('');
@@ -132,7 +135,7 @@ export default function PlacasF1() {
     return pack(hit.d, hit.d ? b.team[raceTeam.get(hit.d.id) ?? hit.d.team_id] : hit.t, { v, x });
   }
   const best = String(f.best ?? '').split('|').map((x) => x.trim());
-  const data = { type, f, lang, people: spec.optional ? people.filter(Boolean) : people, rows, best: b && best[0] ? toRow(best) : null, color, accent, photo: bg, ...bgPos, track: spec.track ? track : null, page: rows.length > 10 ? page : 0 };
+  const data = { type, f, lang, people: spec.optional ? people.filter(Boolean) : people, rows, best: b && best[0] ? toRow(best) : null, color, accent, over, plain, flat, photo: bg, ...bgPos, track: spec.track ? track : null, page: rows.length > 10 ? page : 0 };
   const cut = (s) => (s?.startsWith?.('data:') ? s.length + s.slice(-30) : s);
   const key = JSON.stringify({ ...data, photo: cut(bg) });
   useEffect(() => {
@@ -188,23 +191,25 @@ export default function PlacasF1() {
         })}
         {spec.people > 0 && <Field label="Equipo" id="pf-team" hint="Para un fichaje: el equipo nuevo."><select id="pf-team" value={teamId} onChange={(e) => setTeamId(e.target.value)}><option value="">El del piloto</option>{b.teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
         {spec.fields.map(([k, l, , kind]) => <Field key={k} label={l} id={`pf-${k}`} hint={kind === 'rows' ? (unknown.length ? `No encontré a: ${unknown.slice(0, 3).join(', ')}. Escribí el nombre igual que en la página.` : type === 'power' ? 'El puntaje es una sugerencia según cómo largó y llegó: cambialo a gusto.' : 'Uno por renglón, separado con |.') : undefined}>{kind ? <textarea id={`pf-${k}`} rows={kind === 'rows' ? 6 : k === 'rows' ? 5 : 2} value={f[k] ?? ''} onChange={(e) => setF((o) => ({ ...o, [k]: e.target.value }))} /> : <input id={`pf-${k}`} value={f[k] ?? ''} onChange={(e) => setF((o) => ({ ...o, [k]: e.target.value }))} />}</Field>)}
-        {spec.photo && <Field label="Foto de fondo (opcional)" id="pf-bg" hint="Reemplaza al piloto dibujado. No se sube a ningún lado.">
+        {spec.photo && <Field label="Foto de fondo (opcional)" id="pf-bg" hint={`${type === 'breaking' && people[0] ? 'Va recortada en el hueco de la placa, en lugar del piloto. Si es sólo un fondo, tildá «Poner al piloto adelante».' : 'Reemplaza al piloto dibujado.'} No se sube a ningún lado.`}>
           <input id="pf-bg" type="file" accept="image/*" onChange={async (e) => { const x = e.target.files?.[0]; if (!x?.type.startsWith('image/')) return; try { setBg(await prepare(x, false).then((r) => r.url)); setBgPos({ zoom: 1, dx: 0, dy: 0, pose: '' }); } catch { setState('No se pudo leer esa imagen.'); } }} />
           {bg && <div className="placas-foto"><label>Tamaño <input type="range" min="1" max="3" step="0.02" value={bgPos.zoom} onChange={(e) => setBgPos((o) => ({ ...o, zoom: Number(e.target.value) }))} /></label><button type="button" className="btn small ghost" onClick={() => setBg(null)}>Sacar la foto</button></div>}
+          {type === 'breaking' && people[0] && (bg ? <label style={{ display: 'flex', gap: 8 }}><input type="checkbox" checked={over} onChange={(e) => setOver(e.target.checked)} /> Poner al piloto adelante</label> : <label style={{ display: 'flex', gap: 8 }}><input type="checkbox" checked={plain} onChange={(e) => setPlain(e.target.checked)} /> Sin fondo gris (el color del equipo)</label>)}
         </Field>}
+        {type === 'breaking' && people[0]?.logo && <label style={{ display: 'flex', gap: 8 }}><input type="checkbox" checked={flat} onChange={(e) => setFlat(e.target.checked)} /> Escudo de un solo color (si no se lee sobre el fondo)</label>}
         <Field label="Color" id="pf-color"><div className="btn-row" style={{ alignItems: 'center' }}><input id="pf-color" type="color" value={color || people[0]?.color || '#e10600'} onChange={(e) => setColor(e.target.value)} style={{ width: 64, height: 38, padding: 2 }} />{color && <button type="button" className="btn small ghost" onClick={() => setColor('')}>Usar el del equipo</button>}</div></Field>
         <Field label={type === 'winner' ? 'Color de las líneas y el logo de arriba' : 'Color del logo de CM\'S F1'} id="pf-accent"><div className="btn-row" style={{ alignItems: 'center' }}><input id="pf-accent" type="color" value={accent || '#ffffff'} onChange={(e) => setAccent(e.target.value)} style={{ width: 64, height: 38, padding: 2 }} /><button type="button" className="btn small dark" onClick={() => setAccent('#ffffff')}>Blanco</button><button type="button" className="btn small dark" onClick={() => setAccent('#15151e')}>Negro</button>{accent && <button type="button" className="btn small ghost" onClick={() => setAccent('')}>Automático</button>}</div></Field>
       </section>
       <section className="placas-view">
         <canvas ref={cv} role="img" aria-label={`Vista previa: ${spec.name}`} className={movable ? 'can-drag' : ''}
-          onPointerDown={(e) => { if (!movable) return; e.currentTarget.setPointerCapture(e.pointerId); const r = e.currentTarget.getBoundingClientRect(), i = people[1] && e.clientX - r.left > r.width / 2 ? 1 : 0; const useBg = bg && spec.photo; drag.current = { x: e.clientX, y: e.clientY, i: useBg ? -1 : i, from: useBg ? bgPos : adj[i] }; }}
+          onPointerDown={(e) => { if (!movable) return; e.currentTarget.setPointerCapture(e.pointerId); const r = e.currentTarget.getBoundingClientRect(), i = people[1] && e.clientX - r.left > r.width / 2 ? 1 : 0; const useBg = bg && spec.photo && !(over && type === 'breaking' && people[0]); drag.current = { x: e.clientX, y: e.clientY, i: useBg ? -1 : i, from: useBg ? bgPos : adj[i] }; }}
           onPointerMove={(e) => { const s = drag.current; if (!s) return; const r = e.currentTarget.getBoundingClientRect(), v = { dx: s.from.dx + (e.clientX - s.x) / r.width, dy: s.from.dy + (e.clientY - s.y) / r.height }; if (s.i < 0) setBgPos((o) => ({ ...o, ...v })); else setAt(s.i, v); }}
           onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
         <div className="btn-row">
           {rows.length > 10 && ['standings', 'teams', 'grid'].includes(type) && <button type="button" className="btn ghost" onClick={() => setPage((x) => (x ? 0 : 1))}>{page ? 'Ver del 1 al 10' : `Ver del 11 al ${Math.min(20, rows.length)}`}</button>}
           <button type="button" className="btn" onClick={() => out(false)}>Descargar PNG</button><button type="button" className="btn ghost" onClick={() => out(true)}>Compartir</button>
         </div>
-        {movable && <p className="faint">Arrastrá la placa para acomodar {bg && spec.photo ? 'la foto' : 'al piloto'}.</p>}
+        {movable && <p className="faint">Arrastrá la placa para acomodar {bg && spec.photo && !(over && type === 'breaking' && people[0]) ? 'la foto' : 'al piloto'}.</p>}
         {state && <p className="faint" role="status">{state}</p>}
       </section>
     </div>

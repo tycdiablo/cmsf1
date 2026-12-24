@@ -14,6 +14,7 @@ const BREAKING = [
   '1080 761 1080 823 579 1320 517 1320', '1080 909 1080 958 822 1215 773 1215', '1080 964 1080 1011 875 1215 828 1215', '875 1215 910 1215 776 1350 741 1350',
   '914 1215 947 1215 813 1350 780 1350', '1080 1303 1080 1338 1068 1350 1033 1350', '1080 1343 1080 1350 1073 1350',
 ];
+const R_ALT = 'M793 0 581 279C616 284 646 293 673 308C700 323 722 340 740 362C757 382 770 406 780 432C788 459 793 486 793 513C793 542 788 571 776 600C766 629 749 654 728 676C706 698 679 716 646 730C613 743 576 750 533 750H20V520H525V486H182C132 486 92 470 64 440C34 408 20 371 20 327V0H280V284L485 0Z';
 const GP = ['round', 'Fecha', ''], EV = ['event', 'Gran Premio', ''];
 const ROWS = (help) => ['rows', help, '', 'rows'];
 
@@ -84,6 +85,17 @@ const loadFonts = () => (fonts ??= (async () => {
   await Promise.all([`900 60px ${BLACK}`, `700 60px ${BLACK}`, `400 40px ${REG}`, `700 40px ${REG}`, `40px ${NUM}`, `40px ${SCRIPT}`].map((x) => document.fonts.load(x).catch(() => {})));
 })());
 
+/** ¿Va texto oscuro encima? Como en la original: sí en los colores muy claros (turquesa, verde flúo), no en el naranja ni el rojo */
+const light = (hex) => { const [r, g, b] = rgb(hex).map((v) => { const q = v / 255; return q <= 0.03928 ? q / 12.92 : ((q + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5; };
+/** El escudo sin los márgenes transparentes, para que quede del tamaño y pegado al borde que corresponde */
+const trims = new WeakMap();
+const trimmed = (g) => {
+  if (trims.has(g)) return trims.get(g);
+  const t = document.createElement('canvas'), w = g.width, h = g.height; t.width = w; t.height = h; const q = t.getContext('2d', { willReadFrequently: true }); q.drawImage(g, 0, 0);
+  let out = g;
+  try { const a = q.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 12) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } if (x1 >= x0) { out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1; out.getContext('2d').drawImage(g, -x0, -y0); } } catch { /* imagen de otro sitio: va entera */ }
+  trims.set(g, out); return out;
+};
 const mix = (a, b, k) => { const A = rgb(a), B = rgb(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 const deep = (c, k = 0.45) => mix(c, '#05050a', k);
 const names = (n) => { const w = String(n ?? '').trim().split(/\s+/); return w.length > 1 && !w.at(-1).includes('.') ? [w.slice(0, -1).join(' '), w.at(-1)] : ['', w.join(' ')]; };
@@ -152,6 +164,15 @@ export async function drawPlacaF1(cv, d) {
     if (sp) { let q = x0; for (const ch of s) { c.fillText(ch, q, y); q += c.measureText(ch).width + sp * z; } } else c.fillText(s, x0, y);
     c.restore(); return L;
   };
+  // Título de «Breaking»: la R es la variante cuadrada de la tipografía (ss04), que un canvas no puede pedir; por eso va como dibujo
+  const headline = (txt, x, y, size, w, color) => {
+    const s = String(txt ?? '').toUpperCase(), parts = s.split(/(R)/).filter(Boolean); if (!s) return;
+    c.save(); c.fillStyle = color; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = `900 ${size}px ${BLACK}`;
+    const wide = parts.map((q) => (q === 'R' ? 0.803 * size : c.measureText(q).width) + q.length * 0.03 * size), L = wide.reduce((m, v) => m + v, 0), z = Math.min(size, Math.floor((size * w) / L)), k = z / size;
+    c.font = `900 ${z}px ${BLACK}`; if ('letterSpacing' in c) c.letterSpacing = `${0.03 * z}px`; let q = x - L * k;
+    parts.forEach((p, i) => { if (p === 'R') { c.save(); c.translate(q, y); c.scale(z / 1000, -z / 1000); c.fill(new Path2D(R_ALT)); c.restore(); } else c.fillText(p, q, y); q += wide[i] * k; });
+    c.restore();
+  };
   const tinted = (img, color) => { const t = document.createElement('canvas'); t.width = img.width; t.height = img.height; const q = t.getContext('2d'); q.drawImage(img, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = color; q.fillRect(0, 0, t.width, t.height); return t; };
   const mark = (x, y, w, color) => { color = d.accent || color; if (logo) { const hh = (w * logo.height) / logo.width; c.drawImage(color ? tinted(logo, color) : logo, x, y, w, hh); } };
   const teamLogo = (p, x, y, w, hh, a = 1) => { const g = im.get(p?.logo); if (g) { c.save(); c.globalAlpha *= a; contain(c, g, x, y, w, hh); c.restore(); } };
@@ -160,7 +181,7 @@ export async function drawPlacaF1(cv, d) {
   const diag = (x, y, t, s, y0 = 0, y1 = h) => poly([[x + (y - y0), y0], [x + (y - y0) + t, y0], [x + (y - y1) + t, y1], [x + (y - y1), y1]], s);
   const stripes = (s = 'rgba(255,255,255,.035)') => { [[-250, 60], [-120, 130], [120, 40], [330, 150], [560, 60], [700, 130], [980, 70], [1160, 160], [1450, 60], [1620, 130]].forEach(([x, t]) => diag(x - 300, h, t, s)); };
   const clip = (x, y, w, hh, fn) => { c.save(); c.beginPath(); c.rect(x, y, w, hh); c.clip(); fn(); c.restore(); };
-  const cover = (img, x, y, w, hh, o = {}) => clip(x, y, w, hh, () => { const k = Math.max(w / img.width, hh / img.height) * (o.zoom ?? 1); c.drawImage(img, x + (w - img.width * k) / 2 + (o.dx ?? 0) * w, y + (hh - img.height * k) / 2 + (o.dy ?? 0) * hh, img.width * k, img.height * k); });
+  const cover = (img, x, y, w, hh, o = {}) => clip(x, y, w, hh, () => { const k = Math.max(w / img.width, hh / img.height) * (o.zoom ?? 1); c.drawImage(img, x + (w - img.width * k) / 2 + (o.dx ?? 0) * w, y + ((hh - img.height * k) * (o.top ? 0 : 1)) / 2 + (o.dy ?? 0) * hh, img.width * k, img.height * k); });
   const cut = (hh, s = DARK, from = 0.6, end = 0.86) => { rect(0, h * from, W, h * (1 - from) + 1, lin(0, h * from, 0, h, [0, rgba(s, 0)], [Math.min(1, (end - from) / (1 - from)), s], [1, s])); };
 
   /**
@@ -219,17 +240,19 @@ export async function drawPlacaF1(cv, d) {
   const [fst, lst] = names(p0?.name);
 
   const D = {
-    // La foto va recortada limpia entre las dos bandas (150 a 1140), con las franjas por delante: sin fundidos ni sombras
+    // Medidas de la plantilla original (1080 × 1350): dos colores lisos, foto cortada en diagonal arriba a la izquierda y abajo a la derecha, franjas por delante
     breaking() {
-      const own = d.color || p0, dark = own ? ink(col) !== '#ffffff' : true, t = dark ? '#1d1d1f' : '#ffffff', K = (k) => mix(col, '#000000', 1 - k);
-      const bg = own ? [col, K(0.92), K(0.72)] : ['#f9f4f2', '#e5e0df', '#b3b0ae'], st = own ? [K(0.92), K(0.807), K(0.68)] : ['#edebe7', '#d2d1cd', '#b1b0ad'];
-      rect(0, 0, W, h, lin(0, 0, W, 0, [0, bg[0]], [0.54, bg[1]], [1, bg[2]]));
-      clip(0, 150, W, 990, () => { if (photo) cover(photo, 0, 150, W, 990, d); else if (p0) person(p0, 130, 172, 820, 1180); });
-      const s = lin(0, 0, W, 0, [0, st[0]], [0.55, st[1]], [1, st[2]]);
-      for (const l of BREAKING) { const n = l.split(' ').map(Number); poly(n.flatMap((v, i) => (i % 2 ? [] : [[v, n[i + 1]]])), s); }
-      mark(18, 26, 120, dark ? '#1d1d1f' : null); if (own) teamLogo(p0, 865, 965, 175, 175);
-      c.save(); c.fontKerning = 'none'; line(f.title, 1030, 130, 125, { align: 'right', w: 800, sp: 0.03, color: t }); c.restore();
-      line(f.l1, 1040, 1246, 73.5, { align: 'right', w: 1000, color: t }); line(f.l2, 1040, 1308, 50, { align: 'right', w: 1000, font: REG, weight: 400, color: t });
+      const own = d.color || p0, bg = own ? col : '#f8f4f1', dark = light(bg), t = dark ? '#1d1d1f' : '#ffffff', st = own ? mix(col, '#000000', lum(col) < 30 ? 0.25 : 0.1) : '#e9e8e4';
+      rect(0, 0, W, h, bg);
+      c.save(); c.beginPath(); [[180, 150], [1080, 150], [1080, 761], [700, 1140], [0, 1140], [0, 330]].forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.clip();
+      if (photo) cover(photo, 0, 150, W, 990, { ...d, top: true }); else if (p0 && !d.plain) { rect(0, 150, W, 990, lin(0, 150, 0, 1140, [0, '#dcdfe3'], [0.6, '#b4b9c0'], [1, '#8b9099'])); rect(0, 150, W, 990, rad(560, 480, 620, [0, 'rgba(255,255,255,.75)'], [1, 'rgba(255,255,255,0)'])); }
+      if (p0 && (!photo || d.over)) person(p0, 90, 186, 900, 954, { frame: 'cintura' });
+      c.restore();
+      for (const l of BREAKING) { const n = l.split(' ').map(Number); poly(n.flatMap((v, i) => (i % 2 ? [] : [[v, n[i + 1]]])), st); }
+      if (logo) { const k = d.accent || (dark ? '#1d1d1f' : null), w = Math.min(175, (106 * logo.width) / logo.height); c.drawImage(k ? tinted(logo, k) : logo, 30, 24, w, (w * logo.height) / logo.width); }
+      const g = own && im.get(p0?.logo); if (g) { const b = d.flat ? tinted(trimmed(g), t) : trimmed(g), k = Math.min(175 / b.height, 260 / b.width); c.drawImage(b, 1040 - b.width * k, 1140 - b.height * k, b.width * k, b.height * k); }
+      headline(f.title, 1040, 135, 125, 800, t);
+      line(f.l1, 1040, 1247, 85, { align: 'right', w: 1000, color: t }); line(f.l2, 1040, 1303, 60, { align: 'right', w: 1000, font: REG, weight: 400, color: t });
     },
     winner() {
       const a = lum(col) < 45 ? mix(col, '#ffffff', 0.15) : col; stripeBg(a); dots(rgba('#000000', 0.12), 22, 2);
