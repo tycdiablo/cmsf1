@@ -13,7 +13,7 @@ Documento para el visor en Unreal Engine (o cualquier otro programa que lea la c
 | El clima estaba escrito desde el principio. | Se mueve cada 15 s. El radar muestra lo que viene en los próximos minutos y algunas nubes se desvían. |
 | La posición entre dos sectores había que estimarla. | Se publica el **camino real** de cada auto (`tr`). |
 
-El interruptor es `rt_engine` (Panel → Interruptores). Las sesiones viejas y las que se armen con el interruptor apagado siguen con el
+El interruptor es `rt_engine` (Panel → Funciones). Las sesiones viejas y las que se armen con el interruptor apagado siguen con el
 motor anterior: mirá `race_sims.input.engine`. **Si un auto no trae `tr`, hay que usar el método viejo** (`s`, `t0`, `te`, `ls`, `sm`).
 
 ## 2. De dónde se lee
