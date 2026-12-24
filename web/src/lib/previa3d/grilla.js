@@ -4,10 +4,19 @@ import { drawPlacaF1 } from '../placasF1';
 
 const names = (n) => { const w = String(n ?? '').trim().split(/\s+/); return w.length > 1 ? [w.slice(0, -1).join(' '), w.at(-1)] : ['', w.join(' ')]; };
 
+/** Le saca al retrato los costados vacíos (se dibuja a pantalla completa en cada cuadro) y lo deja como imagen fija. x0: de dónde salió; W: ancho original */
+async function trim(cv) {
+  const k = 8, w = Math.ceil(cv.width / k), h = Math.ceil(cv.height / k), m = canvas(w, h), q = m.getContext('2d', { willReadFrequently: true }); q.drawImage(cv, 0, 0, w, h);
+  const p = q.getImageData(0, 0, w, h).data; let a = w, b = -1; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (p[(y * w + x) * 4 + 3] > 0) { if (x < a) a = x; if (x > b) b = x; }
+  const x0 = Math.max(0, (a - 1) * k), x1 = Math.min(cv.width, (b + 2) * k); if (b < 0) return { img: cv, x0: 0, w: cv.width, width: cv.width, height: cv.height };
+  const o = canvas(x1 - x0, cv.height); o.getContext('2d').drawImage(cv, -x0, 0); let img = o; try { img = await createImageBitmap(o); } catch { /* queda el lienzo */ }
+  return { img, x0, w: x1 - x0, width: cv.width, height: cv.height };
+}
+
 export function grilla(R, d) {
   const N = d.grid.length, faces = [], logos = d.logos;
   const red = d.logo ? tint(d.logo, '#ff0a00') : null;
-  const ready = (async () => { for (let i = 0; i < N; i++) { const p = d.grid[i], c = canvas(8, 8); try { await drawPlacaF1(c, { type: 'retrato', side: i % 2 ? 'izquierda' : 'derecha', people: [p] }); faces[i] = c; } catch { /* sin retrato */ } } })();
+  const ready = (async () => { for (let i = 0; i < N; i++) { const p = d.grid[i], c = canvas(8, 8); try { await drawPlacaF1(c, { type: 'retrato', side: i % 2 ? 'izquierda' : 'derecha', people: [p] }); faces[i] = await trim(c); } catch { /* sin retrato */ } } })();
   const chip = (c, i, x, y, a) => {
     const p = d.grid[i]; if (!p || a <= 0) return; c.save(); c.globalAlpha = a; const w = 150, h = 38;
     c.fillStyle = 'rgba(6,6,18,.82)'; c.fillRect(x, y, w, h); c.strokeStyle = LIME; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y + 9); c.lineTo(x, y); c.lineTo(x + w, y); c.lineTo(x + w, y + 9); c.moveTo(x, y + h - 9); c.lineTo(x, y + h); c.lineTo(x + w, y + h); c.lineTo(x + w, y + h - 9); c.stroke();
@@ -18,7 +27,7 @@ export function grilla(R, d) {
     const p = d.grid[i]; if (!p) return; const left = i % 2 === 0, por = w < 700, col = vivid(p.color), cx = x + w / 2 + (por ? 0 : left ? -20 : 20);
     c.save(); c.beginPath(); c.rect(x, 0, w, H); c.clip();
     const f = faces[i], fh = por ? H * 0.62 : H * 0.98, top = por ? H * 0.2 : H * 0.07;
-    if (f) { const z = (fh / f.height) * (1.02 + 0.012 * t) * (por ? 0.82 : 1.08), fw = f.width * z; c.globalAlpha = clamp(k * 2); c.drawImage(f, cx - fw / 2 + (left ? 1 : -1) * (1 - k) * -60, top, fw, f.height * z); c.globalAlpha = 1; }
+    if (f) { const z = (fh / f.height) * (1.02 + 0.012 * t) * (por ? 0.82 : 1.08), fw = f.width * z; c.globalAlpha = clamp(k * 2); c.drawImage(f.img, cx - fw / 2 + f.x0 * z + (left ? 1 : -1) * (1 - k) * -60, top, f.w * z, f.height * z); c.globalAlpha = 1; }
     const sh = c.createLinearGradient(0, H * (por ? 0.5 : 0.55), 0, H * (por ? 0.735 : 1)); sh.addColorStop(0, 'rgba(3,3,12,0)'); sh.addColorStop(1, 'rgba(3,3,12,.94)'); c.fillStyle = sh; c.fillRect(x, H * 0.5, w, H * 0.5);
     // Equipo en vertical, contra el borde
     const bx = left ? x : x + w - 66; c.fillStyle = 'rgba(10,12,40,.72)'; c.fillRect(bx, 0, 66, H); const g = logos.get(p.logo), dn = bye * 120;

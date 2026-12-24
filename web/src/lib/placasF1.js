@@ -4,6 +4,16 @@ import { block, bright, contain, ink, loadImage, lum, rgb, rgba } from './placas
 
 const W = 1080, H = 1350, DARK = '#15151e', RED = '#e10600', LIME = '#d9f94a';
 const BLACK = "'F1 Display'", REG = "'F1'", NUM = "'F1 Pos'", WIDE = "'F1 Ancha'", SCRIPT = "'Mr Dafoe'";
+// Franjas de «Breaking news» (x y de cada esquina)
+const BREAKING = [
+  '215 0 315 0 0 315 0 215', '325 0 425 0 275 150 180 150', '475 83 545 83 480 150 410 150', '554 83 619 83 554 150 489 150',
+  '707 34 733 34 617 150 591 150', '737 34 763 34 647 150 621 150', '795 0 844 0 811 34 762 34', '851 0 898 0 867 34 818 34',
+  '998 0 1080 0 1080 19 948 150 848 150', '1080 31 1080 124 1055 150 961 150', '82 1140 131 1140 105 1161 56 1161', '138 1140 187 1140 161 1161 112 1161',
+  '4 1226 50 1226 0 1276 0 1230', '125 1226 152 1226 26 1350 0 1350 0 1349', '156 1226 181 1226 55 1350 30 1350', '344 1140 394 1140 184 1350 134 1350',
+  '400 1140 447 1140 237 1350 190 1350', '331 1320 381 1320 351 1350 301 1350', '388 1320 434 1320 404 1350 358 1350', '1080 678 1080 749 505 1320 434 1320',
+  '1080 761 1080 823 579 1320 517 1320', '1080 909 1080 958 822 1215 773 1215', '1080 964 1080 1011 875 1215 828 1215', '875 1215 910 1215 776 1350 741 1350',
+  '914 1215 947 1215 813 1350 780 1350', '1080 1303 1080 1338 1068 1350 1033 1350', '1080 1343 1080 1350 1073 1350',
+];
 const GP = ['round', 'Fecha', ''], EV = ['event', 'Gran Premio', ''];
 const ROWS = (help) => ['rows', help, '', 'rows'];
 
@@ -50,12 +60,17 @@ export const PLACAS_F1 = {
 const ES = { 'Winner': 'Ganador', 'Race\nWinner': 'Ganador de\nla carrera', 'Pole': 'Pole', 'Driver\nof the\nday': 'Piloto\ndel\ndía', 'Did not finish': 'Abandono', 'Driver standings': 'Campeonato de pilotos', 'Team standings': 'Constructores', 'The grid': 'La grilla', 'Fastest': 'Más rápidos', 'Free practice 1': 'Práctica 1', 'Practice 1 - Classification': 'Práctica 1 - Clasificación', 'Championship': 'Campeonato', 'Leader': 'Líder', 'For the first time': 'Por primera vez', 'Fight for P2': 'Pelea por el 2°', 'All to drive for': 'Todo por ganar', 'Front\nrow': 'Primera\nfila', 'Points': 'Puntos', 'Point\ngap': 'Puntos de\ndiferencia', 'Last five winners': 'Últimos cinco ganadores', 'Career pole positions': 'Poles en su carrera', 'Power\nrankings': 'Power\nranking', 'Fastest pit stop award': 'Parada más rápida', 'Speed\nmaster': 'El más\nveloz', 'Start': 'Largó', 'Finish': 'Llegó', 'Tyre compounds': 'Neumáticos', 'Article': 'Nota', 'World': 'Campeón', 'Champion': 'del mundo', 'Season 4': 'Temporada 4', 'I would love to race more with Real': 'Me encantaría correr más con Real', 'There was a big gap, so I went for it': 'Había un hueco enorme y me tiré', "I didn't see him at the apex": 'No lo vi en el vértice', "The car feels alive now. Let's go and get them.": 'El auto está vivo. Vamos a buscarlos.', '320 | Points\n84 | Points lead\n183 | Points remaining': '320 | Puntos\n84 | De ventaja\n183 | En juego', 'Breaking': 'Último momento', Round: 'Fecha', 'Grand Prix': 'Gran Premio', Driver: 'Piloto', Team: 'Equipo', 'Ascari': 'Ascari', 'has his heir': 'tiene heredero', 'Season\nbest': 'Mejor del\naño', Dry: 'Seco', Hard: 'Duro', Medium: 'Medio', Soft: 'Blando', 'Wet weather options': 'Con lluvia', Intermediate: 'Intermedio', 'Full wet': 'Lluvia', 'Sprint race': 'Carrera sprint' };
 export const defaultsF1 = (type, lang) => Object.fromEntries(PLACAS_F1[type].fields.map(([k, , v]) => [k, lang === 'es' ? ES[v] ?? v : v]));
 
-/** Las cuatro fotos que se pueden cargar de cada piloto */
-export const SHOTS = { cuerpo: 'Cuerpo completo', cabeza: 'Sólo cabeza', izquierda: 'De costado, mirando a la izquierda', derecha: 'De costado, mirando a la derecha' };
+/** Las fotos que se pueden cargar de cada piloto */
+export const SHOTS = { cuerpo: 'Cuerpo completo', cabeza: 'Sólo cabeza', izquierda: 'De costado, mirando a la izquierda', derecha: 'De costado, mirando a la derecha', brazos: 'Brazos cruzados (grilla de largada)' };
 // Qué foto va en cada lugar: la ideal y, si falta, la que mejor la reemplaza (de costado con la otra dada vuelta, como último recurso)
+export const FRAMES = { entero: 'Cuerpo entero', rodillas: 'Hasta las rodillas', cintura: 'De la cintura para arriba', pecho: 'Del pecho para arriba' };
+const PART = { entero: 1, rodillas: 0.74, cintura: 0.53, pecho: 0.36 };
+/** Escala para que esa parte del cuerpo ocupe `hh` de alto. Por el ancho de la foto se estima cuánto mide el cuerpo entero (la foto puede venir ya cortada) */
+const framed = (g, f, hh) => { if (!PART[f]) return null; const full = Math.max(g.height, g.width / 0.42); return hh / Math.min(g.height, full * PART[f]); };
 const ORDER = {
-  cabeza: ['cabeza', 'cuerpo', 'derecha', 'izquierda'], cuerpo: ['cuerpo', 'derecha', 'izquierda', 'cabeza'],
-  izquierda: ['izquierda', 'cuerpo', '-derecha', 'cabeza'], derecha: ['derecha', 'cuerpo', '-izquierda', 'cabeza'],
+  cabeza: ['cabeza', 'cuerpo', 'brazos', 'derecha', 'izquierda'], cuerpo: ['cuerpo', 'brazos', 'derecha', 'izquierda', 'cabeza'],
+  izquierda: ['izquierda', 'cuerpo', 'brazos', '-derecha', 'cabeza'], derecha: ['derecha', 'cuerpo', 'brazos', '-izquierda', 'cabeza'],
+  brazos: ['brazos'],
 };
 function shot(p, want) {
   const ph = p?.photos ?? {}, own = p?.pose && ph[p.pose] ? [p.pose] : [];
@@ -138,7 +153,7 @@ export async function drawPlacaF1(cv, d) {
     c.restore(); return L;
   };
   const tinted = (img, color) => { const t = document.createElement('canvas'); t.width = img.width; t.height = img.height; const q = t.getContext('2d'); q.drawImage(img, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = color; q.fillRect(0, 0, t.width, t.height); return t; };
-  const mark = (x, y, w, color) => { if (logo) { const hh = (w * logo.height) / logo.width; c.drawImage(color ? tinted(logo, color) : logo, x, y, w, hh); } };
+  const mark = (x, y, w, color) => { color = d.accent || color; if (logo) { const hh = (w * logo.height) / logo.width; c.drawImage(color ? tinted(logo, color) : logo, x, y, w, hh); } };
   const teamLogo = (p, x, y, w, hh, a = 1) => { const g = im.get(p?.logo); if (g) { c.save(); c.globalAlpha *= a; contain(c, g, x, y, w, hh); c.restore(); } };
   const dots = (s, step = 20, r = 2.2, x0 = 0, y0 = 0, x1 = W, y1 = h) => { fill(s); for (let y = y0 + step / 2; y < y1; y += step) for (let x = x0 + step / 2; x < x1; x += step) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); } };
   // Franja diagonal a 45°: pasa por (x, y) y tiene `t` de ancho
@@ -152,12 +167,12 @@ export async function drawPlacaF1(cv, d) {
    * Un piloto en la caja (x, y, w, h): su foto (PNG sin fondo) o, si no hay, dibujado con casco y buzo del equipo.
    * side: 'izquierda' / 'derecha' si ahí conviene que mire para ese lado. Si sólo hay foto de la cabeza, va sobre el buzo dibujado.
    */
-  function person(p, x, y, w, hh, { head = false, side = 'cuerpo' } = {}) {
+  function person(p, x, y, w, hh, { head = false, side = 'cuerpo', frame = '' } = {}) {
     if (!p) return;
     const S = shot(p, head ? 'cabeza' : side), g = im.get(S?.url), z = p.zoom ?? 1, ox = (p.dx ?? 0) * w, oy = (p.dy ?? 0) * hh, bust = g && !head && S.kind === 'cabeza';
     if (g && !bust) {
-      const k = (head ? (S.kind === 'cabeza' ? (hh * 1.02) / g.height : Math.max(hh / g.height, (w * (S.kind === 'cuerpo' ? 2.1 : 1.35)) / g.width)) : Math.max(hh / g.height, (w * 0.75) / g.width)) * z;
-      c.save(); c.translate(x + w / 2 + ox, y + oy + (head ? hh * 0.05 : 0)); if (S.flip) c.scale(-1, 1); c.drawImage(g, (-g.width * k) / 2, 0, g.width * k, g.height * k); c.restore(); return;
+      const k = (head ? (S.kind === 'cabeza' ? (hh * 1.02) / g.height : Math.max(hh / g.height, (w * (S.kind === 'cuerpo' || S.kind === 'brazos' ? 2.1 : 1.35)) / g.width)) : framed(g, p.frame || frame, hh) ?? Math.max(hh / g.height, (w * 0.75) / g.width)) * z, vis = head ? 1 : 1 - (p.crop ?? 0);
+      c.save(); c.translate(x + w / 2 + ox, y + oy + (head ? hh * 0.05 : 0)); if (S.flip) c.scale(-1, 1); c.drawImage(g, 0, 0, g.width, g.height * vis, (-g.width * k) / 2, 0, g.width * k, g.height * vis * k); c.restore(); return;
     }
     const k = (head ? Math.max(w / 44, hh / 48) : Math.max(hh / 125, (w * 0.8) / 100)) * z;
     c.save(); c.translate(x + w / 2 + ox, y + oy); c.scale(k, k); c.translate(-50, head ? -3 : 0);
@@ -204,23 +219,24 @@ export async function drawPlacaF1(cv, d) {
   const [fst, lst] = names(p0?.name);
 
   const D = {
+    // La foto va recortada limpia entre las dos bandas (150 a 1140), con las franjas por delante: sin fundidos ni sombras
     breaking() {
-      const own = d.color || p0; const a = own ? col : '#faf4f2', b = own ? deep(col, 0.35) : '#bdbab6', t = own ? ink(col) : DARK;
-      rect(0, 0, W, h, lin(0, 0, W, 0, [0, a], [0.45, mix(a, b, 0.18)], [1, b]));
-      const s = own ? rgba(t, 0.09) : 'rgba(80,95,90,.13)';
-      [[-60, 330, 46], [20, 330, 90], [160, 330, 30]].forEach(([x, y, w]) => diag(x, y, w, s, 0, 330)); [[330, h, 44], [400, h, 120], [560, h, 40], [40, h, 60], [-60, h, 40]].forEach(([x, y, w]) => diag(x, y, w, s, 780, h));
-      if (photo) { cover(photo, 0, 0, W, h, d); rect(0, 0, W, 300, lin(0, 0, 0, 300, [0, rgba(a, 0.95)], [0.5, rgba(a, 0.7)], [1, rgba(a, 0)])); rect(0, h - 430, W, 430, lin(0, h - 430, 0, h, [0, rgba(a, 0)], [0.5, rgba(a, 0.85)], [1, a])); }
-      else if (p0) { person(p0, 130, 190, 820, 1200); rect(0, h - 430, W, 430, lin(0, h - 430, 0, h, [0, rgba(a, 0)], [0.5, rgba(a, 0.85)], [1, a])); }
-      mark(24, 22, 120, t === '#ffffff' ? null : DARK);
-      line(f.title, 1036, 166, 136, { align: 'right', w: 800, color: rgba(t, 0.1) }); line(f.title, 1036, 130, 136, { align: 'right', w: 800, color: t });
-      line(f.l1, 1036, 1246, 78, { align: 'right', w: 1000, color: t }); line(f.l2, 1036, 1310, 54, { align: 'right', w: 1000, font: REG, weight: 400, color: t });
+      const own = d.color || p0, dark = own ? ink(col) !== '#ffffff' : true, t = dark ? '#1d1d1f' : '#ffffff', K = (k) => mix(col, '#000000', 1 - k);
+      const bg = own ? [col, K(0.92), K(0.72)] : ['#f9f4f2', '#e5e0df', '#b3b0ae'], st = own ? [K(0.92), K(0.807), K(0.68)] : ['#edebe7', '#d2d1cd', '#b1b0ad'];
+      rect(0, 0, W, h, lin(0, 0, W, 0, [0, bg[0]], [0.54, bg[1]], [1, bg[2]]));
+      clip(0, 150, W, 990, () => { if (photo) cover(photo, 0, 150, W, 990, d); else if (p0) person(p0, 130, 172, 820, 1180); });
+      const s = lin(0, 0, W, 0, [0, st[0]], [0.55, st[1]], [1, st[2]]);
+      for (const l of BREAKING) { const n = l.split(' ').map(Number); poly(n.flatMap((v, i) => (i % 2 ? [] : [[v, n[i + 1]]])), s); }
+      mark(18, 26, 120, dark ? '#1d1d1f' : null); if (own) teamLogo(p0, 865, 965, 175, 175);
+      c.save(); c.fontKerning = 'none'; line(f.title, 1030, 130, 125, { align: 'right', w: 800, sp: 0.03, color: t }); c.restore();
+      line(f.l1, 1040, 1246, 73.5, { align: 'right', w: 1000, color: t }); line(f.l2, 1040, 1308, 50, { align: 'right', w: 1000, font: REG, weight: 400, color: t });
     },
     winner() {
       const a = lum(col) < 45 ? mix(col, '#ffffff', 0.15) : col; stripeBg(a); dots(rgba('#000000', 0.12), 22, 2);
       rect(0, 0, W, h, rad(W * 0.6, 260, 900, [0, 'rgba(255,255,255,.18)'], [1, 'rgba(255,255,255,0)']));
       diag(-420, h, 120, rgba('#0b1518', 0.55)); diag(760, 890, 95, rgba('#0b1518', 0.55), 330, 890); diag(690, 890, 40, rgba('#0b1518', 0.3), 390, 890); c.strokeStyle = rgba('#0b1518', 0.55); c.lineWidth = 2; [[0, 330, 330, 0], [20, 400, 420, 0], [780, 160, 940, 0], [810, 170, 980, 0], [870, 620, 1080, 410]].forEach(([x, y, u, v]) => { c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke(); });
-      poly([[0, 34], [846, 34], [822, 58], [0, 58]], DARK); poly([[0, 63], [818, 63], [802, 80], [0, 80]], DARK); mark(880, 22, 160, DARK);
-      person(p0, 160, 8, 760, 1200); cut(0, '#0a0a10', 0.55, 0.82);
+      const top = d.accent || (ink(a) === '#ffffff' ? '#ffffff' : DARK); poly([[0, 34], [846, 34], [822, 58], [0, 58]], top); poly([[0, 63], [818, 63], [802, 80], [0, 80]], top); mark(880, 22, 160, top);
+      person(p0, 160, 8, 760, 1200, { frame: 'cintura' }); cut(0, '#0a0a10', 0.55, 0.82);
       line(p0?.name, W / 2, 1078, 30, { font: REG, weight: 400, sp: 0.26, align: 'center', w: 900 }); line(f.title, W / 2, 1238, 175, { align: 'center', w: 905, stretch: true, shadow: 0.5 }); slashEvent(W / 2, 1306, 30);
     },
     tvwinner() {
@@ -390,7 +406,8 @@ export async function drawPlacaF1(cv, d) {
       [['Piloto', p0 ? `${p0.num ?? ''}${p0.num != null ? ' - ' : ''}${p0.name}` : ''], ['Equipo', p0?.team], ['Sesión', f.ses], ['Hecho', f.fact], ['Infracción', f.rule], ['Decisión', f.decision], ['Motivo', f.reason]].forEach(([a, b]) => { if (!b) return; R(a, 82, y + 20, 23, { weight: 700 }); y += B(b, { x: 230, y, w: 768, h: a === 'Motivo' ? Math.max(60, 1080 - y) : 130, weight: 400 }) + 14; }); B('Los equipos tienen derecho a apelar las decisiones de los comisarios según el reglamento de la liga.', { x: 230, y: Math.min(y + 6, 1090), w: 768, h: 60, size: 20, color: '#444' }); String(f.sign).split('\n').slice(0, 6).forEach((t, i) => R(t, i % 2 ? 580 : 82, 1200 + Math.floor(i / 2) * 44, 22, { weight: 700, w: 420 }));
     },
     // Sólo el piloto, sin fondo (grilla de la previa)
-    retrato() { person(p0, 0, 40, W, h - 40, { side: d.side ?? 'cuerpo' }); },
+    retrato() { person(p0, 0, 40, W, h - 40, { side: p0?.photos?.brazos ? 'brazos' : d.side ?? 'cuerpo' }); // en la grilla, con los brazos cruzados si está cargada
+    },
     number() {
       rect(0, 0, W, h, '#101016'); dots('rgba(255,255,255,.035)', 18, 2); const n = String(f.big || p0?.num || ''); c.save(); c.transform(1, 0, -0.18, 1, 120, 0); c.font = `900 700px ${BLACK}`; const k = Math.min(1, 860 / c.measureText(n).width); c.font = `900 ${700 * k}px ${BLACK}`; c.textAlign = 'center'; const y = H / 2 + 250 * k; c.lineJoin = 'round'; c.strokeStyle = acc; c.lineWidth = 30 * k; c.strokeText(n, W / 2, y); c.fillStyle = '#fff'; c.fillText(n, W / 2, y); c.restore(); line(p0?.name, W / 2, 1240, 54, { align: 'center', w: 900 }); mark(462, 60, 156);
     },

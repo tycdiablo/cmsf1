@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useBase } from '../../lib/data';
 import { invalidate, must } from '../../lib/useQuery';
 import { supabase } from '../../lib/supabase';
@@ -28,18 +28,21 @@ export async function prepare(file, person) {
   } finally { URL.revokeObjectURL(src); }
 }
 
-const HELP = { cuerpo: 'De frente, de la cabeza a los pies (o hasta la cintura).', cabeza: 'De frente, cortada en el cuello.', izquierda: 'Va cuando el piloto queda a la derecha de la placa.', derecha: 'Va cuando el piloto queda a la izquierda de la placa.' };
+const HELP = { cuerpo: 'De frente, de la cabeza a los pies (o hasta la cintura).', cabeza: 'De frente, cortada en el cuello.', izquierda: 'Va cuando el piloto queda a la derecha de la placa.', derecha: 'Va cuando el piloto queda a la izquierda de la placa.', brazos: 'De frente, desde la cintura o entera. Es la que sale en la grilla de largada de la previa.' };
 
-/** Las cuatro fotos de un piloto: se guardan en la página, las ven todos los admins */
-export function DriverShots({ driver }) {
+/** Las fotos de un piloto: se guardan en la página, las ven todos los admins. `onSaved`: que la página de arriba vuelva a pedir los datos */
+export function DriverShots({ driver, onSaved }) {
   const [busy, setBusy] = useState(''), [msg, setMsg] = useState(null);
-  const cur = driver.placa_photos ?? {};
+  // Lo recién guardado se muestra enseguida, sin esperar a que lleguen de nuevo los datos
+  const [mine, setMine] = useState(null);
+  useEffect(() => setMine(null), [driver.placa_photos]);
+  const cur = mine ?? driver.placa_photos ?? {};
   const save = async (k, url) => {
     const now = await supabase.from('drivers').select('placa_photos').eq('id', driver.id).single().then(must); // por si otro admin cargó otra recién
     const next = { ...now.placa_photos }; if (url) next[k] = url; else delete next[k];
     const r = await supabase.from('drivers').update({ placa_photos: next }).eq('id', driver.id).select('id').then(must);
     if (!r.length) throw new Error('Sólo un admin puede cambiar las fotos.');
-    invalidate();
+    setMine(next); invalidate(); onSaved?.();
   };
   const put = async (k, file) => {
     if (!file) return;
@@ -74,7 +77,7 @@ export function DriverShots({ driver }) {
 
 /** Panel → Placas → Fotos de los pilotos */
 export default function PlacasFotos() {
-  const b = useBase().data;
+  const base = useBase(), b = base.data;
   const [id, setId] = useState('');
   if (!b) return <Loading rows={6} />;
   const list = [...b.drivers].sort((x, y) => (y.active ? 1 : 0) - (x.active ? 1 : 0) || x.name.localeCompare(y.name, 'es')), n = (d) => Object.keys(d.placa_photos ?? {}).length;
@@ -83,8 +86,8 @@ export default function PlacasFotos() {
     <section className="panel pad">
       <h2 className="h3">Fotos de los pilotos</h2>
       <p className="faint">Cada placa elige sola la que mejor queda. Lo ideal es un PNG sin fondo; si el fondo es de un solo color, se saca solo.</p>
-      <Field label="Piloto" id="pfo-d"><select id="pfo-d" value={d?.id ?? ''} onChange={(e) => setId(e.target.value)}>{list.map((x) => <option key={x.id} value={x.id}>{x.name}{n(x) ? ` (${n(x)} de 4)` : ''}</option>)}</select></Field>
-      {d && <DriverShots key={d.id} driver={d} />}
+      <Field label="Piloto" id="pfo-d"><select id="pfo-d" value={d?.id ?? ''} onChange={(e) => setId(e.target.value)}>{list.map((x) => <option key={x.id} value={x.id}>{x.name}{n(x) ? ` (${n(x)} de ${Object.keys(SHOTS).length})` : ''}</option>)}</select></Field>
+      {d && <DriverShots key={d.id} driver={d} onSaved={base.refresh} />}
     </section>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { trackFor } from '../lib/track';
 import { previaCtx, unlockPreviaAudio } from '../lib/previaAudio';
+import { img } from '../lib/img';
+import { setCover } from '../lib/cover';
 import { crearPrevia } from '../lib/previa3d';
 
 /*
@@ -65,7 +67,7 @@ async function buildData({ raceName, round, session, circuit, tech, weather, gri
   const drs = Array.isArray(tech?.drs_zones) ? tech.drs_zones.length : Number(tech?.drs_zones ?? (Array.isArray(circuit?.drs_zones) ? circuit.drs_zones.length : circuit?.drs_zones)) || 0;
   const w = wins.filter((x) => x.races?.seasons && !x.races.seasons.hidden).sort((a, b) => a.races.seasons.number - b.races.seasons.number), cnt = {};
   for (const x of w) cnt[x.drivers?.name] = (cnt[x.drivers?.name] ?? 0) + 1;
-  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0], ph = Object.fromEntries(fotos.map((f) => [f.id, f.placa_photos ?? {}])), sprint = session === 'sprint', last = w.at(-1);
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0], ph = Object.fromEntries(fotos.map((f) => [f.id, Object.fromEntries(Object.entries(f.placa_photos ?? {}).map(([k, u]) => [k, img(u, 1200)]))])), sprint = session === 'sprint', last = w.at(-1);
   return {
     slug: circuit?.slug ?? tech?.slug ?? '', place: circuit?.city || circuit?.name || raceName, country: circuit?.country || raceName, round: round ? `Fecha ${round}` : "CM'S F1",
     title: ['Gran Premio', `de ${raceName}`], kicker: `${sprint ? 'Sprint' : "CM'S F1"}${round ? ` • Fecha ${round}` : ''}`, year: seas[0]?.name ?? '', sprint,
@@ -99,13 +101,19 @@ export default function Previa({ onClose: close, raceName, round, session, circu
     (async () => {
       try { P = await crearPrevia(host.current, await buildData({ raceName, round, session, circuit, tech, weather, grid, info, seasonId })); } catch (e) { console.warn('previa', e); }
       if (off) { P?.dispose(); return; }
-      stage3d.current = P; setReady3d(true); if (!P) return;
-      ['titulo', 'globo', 'circuito', 'neumaticos'].forEach((n, i) => timers.push(setTimeout(() => P.prepare(n), 100 + i * 1300)));
+      stage3d.current = P; if (!P) { setReady3d(true); return; }
+      // Con el video se arman de a una; si se entra más tarde, primero lo que falta ver y recién ahí arranca (así no se traba en el medio)
+      const need = { intro: 0, titulo: 0, circuito: 2, neumaticos: 3 }[from] ?? 4, names = ['titulo', 'globo', 'circuito', 'neumaticos'].slice(need);
+      if (from === 'intro') names.forEach((n, i) => timers.push(setTimeout(() => P.prepare(n), 100 + i * 900)));
+      else for (const n of names) { P.prepare(n); await new Promise((r) => { setTimeout(r, 30); }); if (off) return; }
+      setReady3d(true);
       const draw = () => { raf = requestAnimationFrame(draw); const c = now3d.current; if (!c) return; const T = performance.now(), t = (T - c.t0) / 1000; try { c.draw ? c.draw(P, t, T) : P.frame(c.name, Math.min(t, c.D ?? P.DUR[c.name]), c.D); } catch (e) { console.warn('previa', e); now3d.current = null; } };
       draw();
     })();
     return () => { off = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); stage3d.current?.dispose(); stage3d.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { setCover(true); return () => setCover(false); }, []);
 
   const has = (p) => !!voice?.files.has(p);
 

@@ -1,3 +1,4 @@
+import { cover } from '../lib/cover';
 import { WALL, simDrivers } from '../lib/deleg';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { lazyPage } from '../lib/lazyPage';
@@ -183,7 +184,7 @@ function DashboardInner({ sim, flags }) {
     let raf, lastSet = performance.now();
     const loop = (ts) => {
       const L = live.current, dt = ts - lastSet; // todo lo que pasó desde el último dibujo (sumar sólo un cuadro hacía la repetición 6 veces más lenta)
-      if (dt > 100) { // 10 por segundo: alcanza y no traba la página
+      if (dt > (cover.on ? 500 : 100)) { // 10 por segundo: alcanza y no traba la página
         lastSet = ts;
         if (L.replay) {
           const liveT = finished ? L.maxT : Date.now() + L.offset - startMs - BROADCAST_DELAY_MS;

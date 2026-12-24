@@ -25,16 +25,29 @@ export function tint(img, color) {
   q.drawImage(img, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = color; q.fillRect(0, 0, c.width, c.height); return c;
 }
 /** Un renglón. `w` es el máximo (achica); `k` es el ancho relativo de las letras; devuelve lo que ocupó. */
-export function text(c, t, x, y, size, { font = BLACK, weight = 900, color = '#fff', align = 'left', w = 1e4, sp = 0, up = true, a = 1, shadow = 0 } = {}) {
+export function text(c, t, x, y, size, o = {}) {
+  const { font = BLACK, weight = 900, color = '#fff', align = 'left', w = 1e4, sp = 0, up = true, a = 1, shadow = 0 } = o;
   const s = up ? String(t ?? '').toUpperCase() : String(t ?? ''); if (!s || a <= 0) return 0;
+  if (shadow) { // la sombra difusa es cara: se dibuja una vez y después se estampa
+    const m = c.getTransform(), K = Math.max(0.1, Math.hypot(m.a, m.b)), key = [s, size, font, weight, color, w, sp, shadow, K].join('|'); let q = shad.get(key);
+    if (!q) {
+      if (shad.size > 60) shad.clear();
+      const M = canvas(1, 1).getContext('2d'), L0 = text(M, s, 0, 0, size, { ...o, shadow: 0, up: false, align: 'left', a: 1 }), pad = 34 + size * 0.25, cv = canvas((L0 + pad * 2) * K, (size * 1.5 + pad * 2) * K), z = cv.getContext('2d');
+      z.scale(K, K); z.shadowColor = `rgba(0,0,0,${shadow})`; z.shadowBlur = 24; z.shadowOffsetY = 6; text(z, s, pad, pad + size * 1.1, size, { ...o, shadow: 0, up: false, align: 'left', a: 1 });
+      shad.set(key, (q = { cv, L: L0, pad }));
+    }
+    c.save(); c.globalAlpha *= a; paste(c, q.cv, (align === 'center' ? x - q.L / 2 : align === 'right' ? x - q.L : x) - q.pad, y - q.pad - size * 1.1, m); c.restore(); return q.L;
+  }
   let z = size; const set = () => { c.font = `${weight} ${z}px ${font}`; }, len = () => c.measureText(s).width + sp * z * (s.length - 1);
   c.save(); set(); let L = len(); if (L > w) { z *= w / L; set(); L = len(); }
   c.globalAlpha *= a; c.fillStyle = color; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-  if (shadow) { c.shadowColor = `rgba(0,0,0,${shadow})`; c.shadowBlur = 24; c.shadowOffsetY = 6; }
   let q = align === 'center' ? x - L / 2 : align === 'right' ? x - L : x;
   if (sp) for (const ch of s) { c.fillText(ch, q, y); q += c.measureText(ch).width + sp * z; } else c.fillText(s, q, y);
   c.restore(); return L;
 }
+const shad = new Map();
+/** Estampa un lienzo ya dibujado al tamaño exacto de la pantalla, en píxeles enteros: sin reescalar es mucho más barato */
+function paste(c, cv, x, y, m) { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(cv, Math.round(m.a * x + m.c * y + m.e), Math.round(m.b * x + m.d * y + m.f)); c.setTransform(m); }
 /** Letra de cartel luminoso (puntitos): se escribe chiquita y se agranda sin suavizar. Devuelve un canvas. */
 const pix = new Map();
 export function pixel(t, color = '#fff', px = 5, h = 15) {
@@ -57,24 +70,31 @@ export function bars(c, x, y, top, H, color = RED, w = 76) {
 }
 /** Franjas diagonales que se mueven despacio sobre el azul oscuro */
 const ST = Array.from({ length: 34 }, (_, i) => { const r = (k) => { const v = Math.sin(i * 91.7 + k * 47.3) * 43758.5; return v - Math.floor(v); }; return [r(1), r(2), 40 + r(3) * 120, 90 + r(4) * 330, 0.025 + r(5) * 0.05, 0.4 + r(6)]; });
+let stamps = [], stampK = 0; // cada franja se dibuja una vez y después se estampa
+const stamp = (i, K) => (stamps[i] ??= (() => { const [, , w, h, o] = ST[i], cv = canvas((h * 0.75 + w + 4) * K, (h + 4) * K), c = cv.getContext('2d'); c.scale(K, K); c.translate(2, 2); const q = c.createLinearGradient(0, 0, 0, h); q.addColorStop(0, `rgba(150,160,215,${o})`); q.addColorStop(1, `rgba(150,160,215,${o * 0.25})`); c.fillStyle = q; c.beginPath(); c.moveTo(h * 0.75, 0); c.lineTo(h * 0.75 + w, 0); c.lineTo(w, h); c.lineTo(0, h); c.closePath(); c.fill(); return cv; })());
 export function stripes(c, W, H, t, a = 1) {
+  const m = c.getTransform(), K = m.a; if (K !== stampK) { stamps = []; stampK = K; }
   const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#12122a'); g.addColorStop(0.45, '#101024'); g.addColorStop(1, '#030308');
   c.fillStyle = g; c.fillRect(0, 0, W, H); c.save(); c.globalAlpha = a;
-  for (const [x, y, w, h, o, v] of ST) {
-    const X = ((x * (W + 700) + t * 26 * v) % (W + 700)) - 350, Y = y * (H * 0.92) - 80 - t * 9 * v;
-    const q = c.createLinearGradient(0, Y, 0, Y + h); q.addColorStop(0, `rgba(150,160,215,${o})`); q.addColorStop(1, `rgba(150,160,215,${o * 0.25})`);
-    c.fillStyle = q; c.beginPath(); c.moveTo(X + h * 0.75, Y); c.lineTo(X + h * 0.75 + w, Y); c.lineTo(X + w, Y + h); c.lineTo(X, Y + h); c.closePath(); c.fill();
-  }
+  ST.forEach(([x, y, w, h, , v], i) => { const X = ((x * (W + 700) + t * 26 * v) % (W + 700)) - 350, Y = y * (H * 0.92) - 80 - t * 9 * v; if (X < W && X + h * 0.75 + w > 0) paste(c, stamp(i, K), X - 2, Y - 2, m); });
   c.restore();
 }
 /** Trama de puntos cuadrados que tapa (k = 1) o descubre (k = 0) una zona, como la transición de la tele */
+const tramas = new Map(), LV = 30; // una tira de cuadraditos por tamaño: se estampan columnas en vez de miles de cuadrados
+function trama(color, step) {
+  const key = `${color}|${step}`; if (tramas.has(key)) return tramas.get(key); if (tramas.size > 40) tramas.clear();
+  const n = 40, cv = canvas(LV * step, n * step), c = cv.getContext('2d'); c.fillStyle = color;
+  for (let l = 0; l < LV; l++) { const s = ((l + 1) / LV) * step; for (let j = 0; j < n; j++) c.fillRect(l * step + (step - s) / 2, j * step + (step - s) / 2, s, s); }
+  tramas.set(key, cv); return cv;
+}
 export function halftone(c, x, y, w, h, k, color, dir = 1, step = 15) {
   if (k <= 0) return; c.fillStyle = color;
   if (k >= 1) { c.fillRect(x, y, w, h); return; }
-  const nx = Math.ceil(w / step), ny = Math.ceil(h / step);
+  const nx = Math.ceil(w / step), cv = trama(color, step), full = Math.ceil(h / step) * step;
   for (let i = 0; i < nx; i++) {
-    const u = dir > 0 ? i / nx : 1 - i / nx, s = clamp(k * 2.2 - u * 1.2) * step * 1.04; if (s < 0.8) continue;
-    for (let j = 0; j < ny; j++) c.fillRect(x + i * step + (step - s) / 2, y + j * step + (step - s) / 2, s, s);
+    const u = dir > 0 ? i / nx : 1 - i / nx, v = clamp(k * 2.2 - u * 1.2); if (v < 0.05) continue;
+    if (v >= 1) { c.fillRect(x + i * step, y, step + 0.3, full); continue; }
+    const l = Math.max(0, Math.round(v * LV) - 1) * step; for (let q = 0; q < full; q += cv.height) { const z = Math.min(cv.height, full - q); c.drawImage(cv, l, 0, step, z, x + i * step, y + q, step, z); }
   }
 }
 /** Bloques sueltos de color que entran desde un costado */

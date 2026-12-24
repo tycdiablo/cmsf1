@@ -397,6 +397,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   función del tiempo (`frame(t, D, ui, W, H)`) y `Previa.jsx` la maneja con la duración del relato. Mapas reales de 30 circuitos en `public/previa/mapas/` (`scripts/previa-3d/LEEME.md`); el resto se arma con el trazado.
   Crédito de OpenStreetMap obligatorio en esa escena. Retratos: `placa_photos` (o casco y buzo del equipo). Sin WebGL va una versión plana. Horarios de entrada tarde en `PREVIA_FROM`. Audios de Portimão: `gp/portimao-*.mp3`.
 
+- **Previa más liviana** (24/12): `previa3d/index.js` elige cuántos píxeles dibuja (`Q`) y baja sola si los cuadros llegan tarde (`pace`, se recuerda en `cmsf1-previa-q`); tope de 60 cuadros. `prepare()` dibuja un cuadro de verdad por adelantado.
+  En `util.js`, franjas, tramas y textos con sombra se dibujan una vez y se estampan sin reescalar (`paste`). Mientras está abierta, `lib/cover.js` oculta la página de atrás y baja su reloj a 2 por segundo.
+- **Placas**: «Breaking» calcada de la original (foto recortada entre 150 y 1140, franjas `BREAKING` por delante, sin fundidos). Cada foto tiene encuadre (`FRAMES`), tamaño y recorte, que se recuerdan por placa y piloto en el navegador; `accent` cambia el color
+  del logo (y de las líneas en «Ganador»). Foto nueva `brazos` en `placa_photos`: es la que usa la grilla de la previa (`retrato`).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

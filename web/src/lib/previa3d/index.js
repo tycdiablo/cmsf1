@@ -31,12 +31,14 @@ export async function crearPrevia(host, data) {
   const gl = document.createElement('canvas'), ui = document.createElement('canvas'), u = ui.getContext('2d'); gl.className = 'p3-gl'; ui.className = 'p3-ui';
   let R = null; try { R = new THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' }); } catch { /* sin 3D */ }
   if (R) { R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; host.appendChild(gl); } host.appendChild(ui);
+  // Calidad: cuántos píxeles se dibujan (3D y gráficos). Arranca según el aparato y, si los cuadros llegan tarde, baja sola un escalón
+  const Q = [[2.9e6, 3.7e6], [2.08e6, 2.6e6], [1.44e6, 2.08e6], [0.92e6, 1.44e6], [0.52e6, 0.92e6]], KEY = 'cmsf1-previa-q'; let ql = low ? 2 : 0; try { ql = Math.max(ql, Math.min(4, Number(localStorage.getItem(KEY) ?? 0) - 1)); } catch { /* sin almacenamiento */ }
   let W = 1920, H = 1080, k = 1; const G = grilla(R, d), S = {}, make = { titulo, globo, circuito, neumaticos };
   const size = () => {
     const w = host.clientWidth || 1, h = host.clientHeight || 1, por = h > w * 1.15; if (por) { W = 1080; H = Math.round(Math.max(1500, Math.min(2340, (1080 * h) / w))); } else { H = 1080; W = Math.round(Math.max(1440, Math.min(2500, (1080 * w) / h))); }
-    const z = Math.min(w / W, h / H), dpr = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 2); k = z * dpr; ui.width = Math.round(W * k); ui.height = Math.round(H * k);
+    const z = Math.min(w / W, h / H), dpr = Math.min(window.devicePixelRatio || 1, 2), area = Math.max(1, W * z * H * z), fit = (px) => Math.min(dpr, Math.sqrt(px / area)); k = z * fit(Q[ql][1]); ui.width = Math.round(W * k); ui.height = Math.round(H * k);
     for (const x of [gl, ui]) { x.style.width = `${W * z}px`; x.style.height = `${H * z}px`; x.style.left = `${(w - W * z) / 2}px`; x.style.top = `${(h - H * z) / 2}px`; }
-    if (R) { R.setPixelRatio(Math.min(dpr, low ? 1.25 : 1.5)); R.setSize(Math.round(W * z), Math.round(H * z), false); }
+    if (R) { R.setPixelRatio(fit(Q[ql][0])); R.setSize(Math.round(W * z), Math.round(H * z), false); }
   };
   size(); const ro = new ResizeObserver(size); ro.observe(host);
   const get = (name) => { if (!R || !make[name]) return null; if (S[name] === undefined) { try { S[name] = make[name](R, d, low); } catch (e) { console.warn('previa 3D', name, e); S[name] = null; } } return S[name]; };
@@ -52,16 +54,28 @@ export async function crearPrevia(host, data) {
     }
     text(u, 'Neumáticos de la carrera', m, H * 0.27, 70, { font: WIDE, align: 'center', w: W * 0.9 }); d.tyres.slice(0, 3).forEach((q, i) => { const x = m + (i - 1) * (por ? 330 : 420); u.beginPath(); u.arc(x, H * 0.5, 100, 0, 7); u.lineWidth = 26; u.strokeStyle = q.color; u.stroke(); text(u, q.k, x, H * 0.5 + 30, 84, { align: 'center' }); text(u, q.name, x, H * 0.5 + 190, 44, { font: REG, weight: 700, align: 'center', color: q.color }); text(u, q.laps ? `Dura ${q.laps} vueltas` : q.note, x, H * 0.5 + 240, 30, { font: REG, weight: 700, align: 'center', w: 320 }); });
   };
-  let warm = new Set(), shot = null;
+  const warm = new Set(); let shot = null, last = 0, times = [], calm = 0;
+  const pace = (T, name) => {
+    const dt = T - last; last = T; if (name !== shot) { times = []; calm = T + 350; } if (T < calm || dt > 400) return; times.push(dt); if (times.length < 24) return;
+    const m = times.sort((a, b) => a - b)[12]; times = []; if (m < 23 || ql >= Q.length - 1) return;
+    ql = Math.min(Q.length - 1, ql + (m > 45 ? 2 : 1)); try { localStorage.setItem(KEY, ql); } catch { /* sin almacenamiento */ } size(); calm = T + 300;
+  };
   return {
     DUR, rows: Math.ceil(d.grid.length / 2),
     /** Arma la escena y sube todo a la placa de video antes de que haga falta (así no se traba al entrar) */
-    prepare(name) { if (warm.has(name)) return; warm.add(name); const s = get(name); if (!s) return; try { s.frame(0.01, DUR[name], canvas(4, 4).getContext('2d'), W, H); R.compile(s.scene, s.cam); } catch { /* se arma al entrar */ } },
+    prepare(name) { if (warm.has(name)) return; warm.add(name); const s = get(name); if (!s) return; try { 
+      R.compile(s.scene, s.cam); s.scene.traverse((o) => { for (const m of [o.material].flat()) for (const x of [m?.map, m?.emissiveMap, ...Object.values(m?.uniforms ?? {}).map((u2) => u2.value)]) if (x?.isTexture && x.image) R.initTexture(x); });
+      // Un cuadro de verdad en una esquinita: sube la geometría y deja hecha la sombra
+      s.frame(DUR[name] * 0.6, DUR[name], canvas(4, 4).getContext('2d'), W, H); R.setViewport(0, 0, 4, 4); R.shadowMap.needsUpdate = true; R.render(s.scene, s.cam); R.setViewport(0, 0, gl.width / R.getPixelRatio(), gl.height / R.getPixelRatio()); last = 0;
+    } catch { /* se arma al entrar */ } },
     /** Dibuja un instante. Escenas: titulo · globo · circuito · neumaticos · cartel · filas */
     frame(name, t, D = DUR[name], st) {
+      const T = performance.now(); if (name === shot && T - last < 12) return; // en pantallas de 120 o 144 Hz alcanza con 60 por segundo
+      pace(T, name); const enter = shot !== name; shot = name;
       u.setTransform(k, 0, 0, k, 0, 0); u.clearRect(0, 0, W, H); u.globalAlpha = 1;
+      const two = name === 'cartel' || name === 'filas'; if (enter) gl.style.visibility = two ? 'hidden' : ''; // la grilla no usa el 3D
       if (name === 'cartel') G.title(t, D, u, W, H); else if (name === 'filas') G.rows(t, st, u, W, H);
-      else { const s = get(name); if (s) { s.frame(t, D, u, W, H); if (shot !== name) { R.shadowMap.needsUpdate = true; shot = name; } R.render(s.scene, s.cam); } else plano(name, t); }
+      else { const s = get(name); if (s) { s.frame(t, D, u, W, H); if (s.moving?.(t) || (enter && !warm.has(name))) R.shadowMap.needsUpdate = true; R.render(s.scene, s.cam); } else plano(name, t); }
       if (logo && name !== 'fin') { const w = 128, h = (w * logo.height) / logo.width; u.globalAlpha = 0.95; u.drawImage(logo, W < H ? 60 : 150, W < H ? 150 : 48, w, h); u.globalAlpha = 1; }
     },
     ready: () => G.ready,

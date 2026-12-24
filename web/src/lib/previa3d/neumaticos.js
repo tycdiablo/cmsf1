@@ -57,7 +57,7 @@ export function neumaticos(R, d, low) {
   const pm = new THREE.PMREMGenerator(R), env = new THREE.Scene(); env.add(new THREE.Mesh(new THREE.SphereGeometry(10, 16, 12), new THREE.MeshBasicMaterial({ map: tex(sk), side: THREE.BackSide }))); scene.environment = pm.fromScene(env).texture; scene.environmentIntensity = 0.7; pm.dispose();
   const v = new THREE.Vector3();
   return {
-    scene, cam, dur: 12.4,
+    scene, cam, dur: 12.4, moving: (t) => t < 2.9, // las ruedas entran rodando: la sombra las sigue
     frame(t0, D, ui, W, H) {
       const por = W < H, back = sm(1, 2.8, t0), zoom = sm(D - 1.35, D + 0.05, t0); cam.aspect = W / H; cam.fov = por ? 62 : 32;
       const z = lerp(por ? 3.4 : 2.1, por ? 7.3 : 5.5, back) - sm(2.5, D - 1.4, t0) * 0.5; cam.position.set(lerp(lerp(-2.0, 0.35, back), 0, zoom) + (t0 / D - 0.5) * 0.35 * (1 - zoom), lerp(lerp(0.5, 0.62, back), 0.503, zoom), lerp(z, 0.62, zoom));

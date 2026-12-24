@@ -10,7 +10,7 @@ import { fmtLap } from '../../sim/live';
 import { Loading } from '../../components/ui';
 import { Field } from './shared';
 import { DriverShots, prepare } from './PlacasFotos';
-import { PLACAS_F1, SHOTS, defaultsF1, drawPlacaF1 } from '../../lib/placasF1';
+import { FRAMES, PLACAS_F1, SHOTS, defaultsF1, drawPlacaF1 } from '../../lib/placasF1';
 
 const SESSIONS = { practica1: ['Practice 1', 'Práctica 1'], practica2: ['Practice 2', 'Práctica 2'], practica3: ['Practice 3', 'Práctica 3'], clasificacion_sprint: ['Sprint qualifying', 'Clasificación sprint'], clasificacion: ['Qualifying', 'Clasificación'] };
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
@@ -19,6 +19,10 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString('es-AR', { day: '2-
 // Fotos que se cargaron cuando todavía quedaban sólo en el navegador (24/12): se siguen usando si el piloto no tiene otra
 const db = () => new Promise((ok, no) => { const r = indexedDB.open('cmsf1-placas', 1); r.onupgradeneeded = () => r.result.createObjectStore('fotos'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const loadPhotos = async () => { const s = (await db()).transaction('fotos').objectStore('fotos'); const get = (q) => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); const [k, v] = await Promise.all([get(s.getAllKeys()), get(s.getAll())]); return Object.fromEntries(k.map((x, i) => [x, v[i]])); };
+const FREE = { zoom: 1, dx: 0, dy: 0, pose: '', frame: '', crop: 0 }, MEM = 'cmsf1-placas-foto';
+// Cómo quedó acomodada la foto de cada piloto en cada placa (en este navegador), para no repetirlo en cada carrera
+const memory = () => { try { return JSON.parse(localStorage.getItem(MEM)) ?? {}; } catch { return {}; } };
+const remember = (k, v) => { try { const m = memory(); if (v) m[k] = v; else delete m[k]; localStorage.setItem(MEM, JSON.stringify(m)); } catch { /* sin almacenamiento */ } };
 /** Placas «Estilo F1»: las composiciones de las cuentas de la F1, con los datos de la liga. Se completan solas y se puede cambiar todo. */
 export default function PlacasF1() {
   const base = useBase(), b = base.data, season = b?.current?.id;
@@ -34,12 +38,14 @@ export default function PlacasF1() {
   const [color, setColor] = useState('');
   const [bg, setBg] = useState(null);
   const [bgPos, setBgPos] = useState({ zoom: 1, dx: 0, dy: 0, pose: '' });
-  const [adj, setAdj] = useState([{ zoom: 1, dx: 0, dy: 0, pose: '' }, { zoom: 1, dx: 0, dy: 0, pose: '' }]);
+  const [adj, setAdj] = useState([FREE, FREE]);
+  const [accent, setAccent] = useState('');
   const [page, setPage] = useState(0);
   const [photos, setPhotos] = useState({});
   const [state, setState] = useState('');
   const cv = useRef(null), drag = useRef(null), turn = useRef(0);
   const spec = PLACAS_F1[type], es = lang === 'es';
+  useEffect(() => { const m = memory(); setAdj([0, 1].map((i) => ({ ...FREE, ...m[`${type}:${ids[i]}`] }))); }, [type, ids[0], ids[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loadPhotos().then(setPhotos).catch(() => {}); }, []);
 
   const list = races.data ?? [], done = list.filter((r) => r.status === 'terminada'), last = done.at(-1) ?? null;
@@ -64,7 +70,7 @@ export default function PlacasF1() {
     return [...best.entries()].sort((x, y) => x[1] - y[1]);
   }, [type, raceId, session]);
 
-  const pick = (t) => { setType(t); setF(defaultsF1(t, lang)); setPage(0); setAdj([{ zoom: 1, dx: 0, dy: 0, pose: '' }, { zoom: 1, dx: 0, dy: 0, pose: '' }]); setTeamId(''); };
+  const pick = (t) => { setType(t); setF(defaultsF1(t, lang)); setPage(0); setAccent(''); setTeamId(''); };
   const pickLang = (l) => { setLang(l); setF(defaultsF1(type, l)); };
 
   const raceTeam = useMemo(() => new Map((all.data ?? []).filter((x) => x.race_id === Number(raceId)).map((x) => [x.driver_id, x.team_id])), [all.data, raceId]);
@@ -126,7 +132,7 @@ export default function PlacasF1() {
     return pack(hit.d, hit.d ? b.team[raceTeam.get(hit.d.id) ?? hit.d.team_id] : hit.t, { v, x });
   }
   const best = String(f.best ?? '').split('|').map((x) => x.trim());
-  const data = { type, f, lang, people: spec.optional ? people.filter(Boolean) : people, rows, best: b && best[0] ? toRow(best) : null, color, photo: bg, ...bgPos, track: spec.track ? track : null, page: rows.length > 10 ? page : 0 };
+  const data = { type, f, lang, people: spec.optional ? people.filter(Boolean) : people, rows, best: b && best[0] ? toRow(best) : null, color, accent, photo: bg, ...bgPos, track: spec.track ? track : null, page: rows.length > 10 ? page : 0 };
   const cut = (s) => (s?.startsWith?.('data:') ? s.length + s.slice(-30) : s);
   const key = JSON.stringify({ ...data, photo: cut(bg) });
   useEffect(() => {
@@ -147,7 +153,7 @@ export default function PlacasF1() {
       setState('Imagen descargada.');
     } catch (e) { if (e?.name !== 'AbortError') setState('No se pudo armar la imagen.'); }
   };
-  const setAt = (i, v) => setAdj((o) => o.map((x, k) => (k === i ? { ...x, ...v } : x)));
+  const setAt = (i, v) => { const n = { ...adj[i], ...v }; setAdj((o) => o.map((x, k) => (k === i ? n : x))); remember(`${type}:${ids[i]}`, n); };
   if (!b) return <Loading rows={6} />;
   const drivers = [...b.drivers].sort((x, y) => (y.active ? 1 : 0) - (x.active ? 1 : 0) || x.name.localeCompare(y.name, 'es'));
   const qual = ['top3', 'classification'].includes(spec.auto), movable = bg || (people.some(Boolean) && !spec.noFace);
@@ -169,9 +175,12 @@ export default function PlacasF1() {
                 <>
                   <div className="placas-foto">
                     <label>Foto <select value={adj[i].pose ?? ''} onChange={(e) => setAt(i, { pose: e.target.value })}><option value="">La que mejor queda</option>{Object.entries(SHOTS).map(([k, l]) => <option key={k} value={k} disabled={!d.placa_photos?.[k]}>{l}{d.placa_photos?.[k] ? '' : ' (sin cargar)'}</option>)}</select></label>
-                    <label>Tamaño <input type="range" min="0.6" max="2" step="0.02" value={adj[i].zoom} onChange={(e) => setAt(i, { zoom: Number(e.target.value) })} /></label>
+                    <label>Encuadre <select value={adj[i].frame} onChange={(e) => setAt(i, { frame: e.target.value, dx: 0, dy: 0, zoom: 1, crop: 0 })}><option value="">{type === 'winner' ? 'El de la placa (cintura)' : 'El de la placa'}</option>{Object.entries(FRAMES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+                    <span className="placas-size">Tamaño <button type="button" className="btn small dark" aria-label="Achicar la foto" onClick={() => setAt(i, { zoom: Math.max(0.3, adj[i].zoom / 1.1) })}>−</button><input type="range" min="0.3" max="4" step="0.02" aria-label="Tamaño de la foto" value={adj[i].zoom} onChange={(e) => setAt(i, { zoom: Number(e.target.value) })} /><button type="button" className="btn small dark" aria-label="Agrandar la foto" onClick={() => setAt(i, { zoom: Math.min(4, adj[i].zoom * 1.1) })}>+</button></span>
+                    <label>Recortar abajo <input type="range" min="0" max="0.8" step="0.01" value={adj[i].crop} onChange={(e) => setAt(i, { crop: Number(e.target.value) })} /></label>
+                    <button type="button" className="btn small ghost" onClick={() => { setAdj((o) => o.map((x, k) => (k === i ? FREE : x))); remember(`${type}:${ids[i]}`, null); }}>Volver al original</button>
                   </div>
-                  <details className="placas-det"><summary>Cargar fotos de {d.name}</summary><DriverShots driver={d} /></details>
+                  <details className="placas-det"><summary>Cargar fotos de {d.name}</summary><DriverShots key={d.id} driver={d} onSaved={base.refresh} /></details>
                 </>
               )}
             </Field>
@@ -184,6 +193,7 @@ export default function PlacasF1() {
           {bg && <div className="placas-foto"><label>Tamaño <input type="range" min="1" max="3" step="0.02" value={bgPos.zoom} onChange={(e) => setBgPos((o) => ({ ...o, zoom: Number(e.target.value) }))} /></label><button type="button" className="btn small ghost" onClick={() => setBg(null)}>Sacar la foto</button></div>}
         </Field>}
         <Field label="Color" id="pf-color"><div className="btn-row" style={{ alignItems: 'center' }}><input id="pf-color" type="color" value={color || people[0]?.color || '#e10600'} onChange={(e) => setColor(e.target.value)} style={{ width: 64, height: 38, padding: 2 }} />{color && <button type="button" className="btn small ghost" onClick={() => setColor('')}>Usar el del equipo</button>}</div></Field>
+        <Field label={type === 'winner' ? 'Color de las líneas y el logo de arriba' : 'Color del logo de CM\'S F1'} id="pf-accent"><div className="btn-row" style={{ alignItems: 'center' }}><input id="pf-accent" type="color" value={accent || '#ffffff'} onChange={(e) => setAccent(e.target.value)} style={{ width: 64, height: 38, padding: 2 }} /><button type="button" className="btn small dark" onClick={() => setAccent('#ffffff')}>Blanco</button><button type="button" className="btn small dark" onClick={() => setAccent('#15151e')}>Negro</button>{accent && <button type="button" className="btn small ghost" onClick={() => setAccent('')}>Automático</button>}</div></Field>
       </section>
       <section className="placas-view">
         <canvas ref={cv} role="img" aria-label={`Vista previa: ${spec.name}`} className={movable ? 'can-drag' : ''}

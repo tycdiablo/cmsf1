@@ -32,6 +32,7 @@ import PilotRadio from '../components/PilotRadio';
 import { Lights, PreviaHost, usePrevia } from '../components/PreRace';
 import { FORMATION_MS, startGrid, formationCars } from '../lib/prerace';
 import { poll } from '../lib/poll';
+import { cover } from '../lib/cover';
 const Map3D = lazyPage(() => import('../components/Map3D'));
 
 // ───────────────── Reloj de transmisión. 10 por segundo alcanza: el mapa 3D suaviza solo el movimiento y el 2D tiene
@@ -41,7 +42,7 @@ function useNow(offset, fps) {
   useEffect(() => {
     let raf, last = 0;
     const loop = (t) => {
-      if (t - last > 1000 / fps) { last = t; setNow(Date.now() + offset); }
+      if (t - last > 1000 / (cover.on ? Math.min(2, fps) : fps)) { last = t; setNow(Date.now() + offset); }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
