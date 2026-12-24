@@ -4,10 +4,10 @@ import { BROADCAST_DELAY_MS } from './sim';
 
 /** El último minuto antes de la hora de largada es la vuelta de formación. */
 export const FORMATION_MS = 60000;
-/** La previa entera dura ~2 min 50: se abre con margen para terminar antes de la vuelta de formación. */
-export const PREVIA_MS = 190000;
+/** La previa entera dura ~3 min: se abre con margen para terminar antes de la vuelta de formación. */
+export const PREVIA_MS = 196000;
 // [lo mínimo que tiene que faltar para la vuelta de formación (ms), pantalla por la que se engancha el que entra tarde]
-const PREVIA_FROM = [[172000, 'intro'], [125000, 'titulo'], [107000, 'circuito'], [85000, 'neumaticos'], [17000, 'grilla']];
+const PREVIA_FROM = [[178000, 'intro'], [131000, 'titulo'], [113000, 'circuito'], [91000, 'neumaticos'], [17000, 'grilla']];
 export const previaStage = (toFormation) => PREVIA_FROM.find(([min]) => toFormation >= min)?.[1] ?? null;
 
 /** Grilla real de largada: el mismo orden que arma el motor (live.js → initRace) */

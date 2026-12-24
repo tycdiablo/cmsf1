@@ -402,6 +402,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Placas**: «Breaking» calcada de la original (foto recortada entre 150 y 1140, franjas `BREAKING` por delante, sin fundidos). Cada foto tiene encuadre (`FRAMES`), tamaño y recorte, que se recuerdan por placa y piloto en el navegador; `accent` cambia el color
   del logo (y de las líneas en «Ganador»). Foto nueva `brazos` en `placa_photos`: es la que usa la grilla de la previa (`retrato`).
 
+- **Relato de neumáticos**: `datos/portimao.mp3` (15,7 s). La previa automática abre 3 min 16 s antes de la vuelta de formación (`PREVIA_MS`), para que entren 11 filas de grilla.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
