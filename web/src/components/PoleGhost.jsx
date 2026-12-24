@@ -9,7 +9,7 @@ const Map3D = lazyPage(() => import('./Map3D'));
  * con el auto de la pole como fantasma (transparente, no choca con nadie). Las dos vueltas arrancan juntas y avanzan
  * con sus parciales reales, así se ve dónde gana o pierde cada uno.
  */
-export default function PoleGhost({ laps, info, track, circuit, baseMs }) {
+export default function PoleGhost({ laps, info, track, circuit, baseMs, split }) {
   const best = useMemo(() => {
     const m = new Map();
     for (const r of laps.values()) {
@@ -70,7 +70,7 @@ export default function PoleGhost({ laps, info, track, circuit, baseMs }) {
       {on && mine && (
         <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
           <div style={{ marginTop: 10 }}>
-            <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing="sector" events={[]} simT={null}
+            <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={split} timing="sector" events={[]} simT={null}
               lengthKm={circuit?.length_km} carsRef={carsRef} info={ginfo} followId={mine.driver_id} initialMode="chase" session="clasificacion" />
           </div>
         </Suspense>

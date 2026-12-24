@@ -129,3 +129,9 @@ Las órdenes se mandan con `rpc live_decide(p_sim, p_driver, p_kind, p_value)`; 
 - Se puede pasar en tres lugares de la vuelta: el final de cada recta principal.
 
 El motor completo se puede leer en `web/src/sim/rt.js`.
+
+## Sectores y rectas reales por circuito
+
+`simulate-race/trazados.js` tiene, para 24 circuitos, qué parte de la vuelta dura cada sector y qué % va a fondo en cada uno de los 20 tramos (medido en clasificaciones reales, OpenF1 2023–2026). Las sesiones nuevas del motor paso a paso los guardan en `input.circuit.sectors` y `input.circuit.full`; el que no los tiene (sesiones viejas, circuitos sin datos) usa 33/35/32 % y las rectas del tipo de circuito, igual que antes. El auto de motor gana en los tramos a fondo y el de carga en los otros; el promedio de la vuelta no cambia. En `tr` cada sector sigue valiendo 1/3: para dibujar se pasa por `lapFrac(p, split)` (2D) o `buildDrive({ split })` (3D).
+
+Para publicar: `live-tick` y `simulate-race` van juntas, sin sesión en vivo.

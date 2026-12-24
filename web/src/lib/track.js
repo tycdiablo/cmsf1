@@ -69,6 +69,16 @@ export function trackPoint(path, len, frac, off = 0) {
   return { x: p.x - (dy / n) * off, y: p.y + (dx / n) * off };
 }
 
+/**
+ * El motor cuenta cada sector como un tercio de la vuelta. Con los sectores reales del circuito (`split`, parte del tiempo de
+ * cada uno) devuelve en qué parte del dibujo va, para que no cambie de ritmo al cruzar la línea. Sin `split`, lo deja igual.
+ */
+export function lapFrac(p, split) {
+  if (!split) return p;
+  const n = Math.floor(p), f = (p - n) * 3, k = Math.min(2, Math.floor(f));
+  return n + split.slice(0, k).reduce((a, x) => a + x, 0) + split[k] * (f - k);
+}
+
 /** Calle de boxes: el tramo de la recta antes y después de la línea de meta, corrido hacia un costado. */
 export function pitLanePath(path, len, off, from = 0.95, to = 0.05, steps = 24) {
   const pts = [];

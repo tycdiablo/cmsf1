@@ -122,3 +122,20 @@ for (const [i, cfg] of [{}, { rain: 95 }, { kind: 'lento' }, { kind: 'velocidad'
   for (let t = 1000; t < 15 * 100000; t += 1700) { let g = -1; for (const [, v] of at(t)) { if (v.out || v.lapsDown || v.gapMs == null) continue; if (v.gapMs < g - 60) fail(`diferencias desordenadas en ${t}`); g = Math.max(g, v.gapMs); } }
   ok('repetición: orden de la grilla al empezar, resultado oficial al final y diferencias ordenadas');
 }
+{ // Circuito real (sectores y rectas medidos): cada sector dura lo suyo, el auto de motor gana en las rectas y el de carga en las curvas
+  const { trazado } = await import('../../../supabase/functions/simulate-race/trazados.js'), med = (a) => a.sort((x, y) => x - y)[a.length >> 1];
+  const run = (slug, ex) => runAll(makeInput({ laps: 12, extra: { circuit: { ...makeInput({ laps: 12 }).circuit, ...(slug ? trazado(slug) : {}) }, ...ex } }), rnd(90));
+  const share = (o, id) => { const L = o.laps.filter((l) => l.secs && l.lap > 3 && l.lap < 9 && (!id || l.driver_id === id)); return [0, 1, 2].map((k) => med(L.map((l) => l.secs[k] / l.lap_ms))); };
+  for (const slug of ['spa-francorchamps', 'suzuka', 'yas-marina', 'montecarlo']) {
+    const want = trazado(slug).sectors, got = share(run(slug)); if (want.some((x, k) => Math.abs(x - got[k]) > 0.012)) fail(`sectores de ${slug}: ${got.map((x) => x.toFixed(3))} ≠ ${want}`);
+  }
+  const { context } = await import('./rt.js'), car = (id, power, downforce) => ({ team_id: id, power, drag: 45, downforce, grip: 60, efficiency: 55, tyre_wear: 55, reliability: 60, pit_crew: 60 });
+  for (const slug of [null, 'spa-francorchamps', 'monza', 'montecarlo']) {
+    const i = makeInput({ n: 4, extra: { cars: [car(1, 85, 45), car(2, 45, 85)] } }); if (slug) Object.assign(i.circuit, trazado(slug));
+    const X = context(i), full = i.circuit.full ?? X.isStraight.map((x) => (x ? 100 : 0)), a = X.cars[1].seg, b = X.cars[3].seg, top = full.indexOf(Math.max(...full)), low = full.indexOf(Math.min(...full));
+    if (!(a[top] - b[top] > a[low] - b[low])) fail(`${slug}: el auto de motor no gana en las rectas`);
+    const flat = makeInput({ n: 4, extra: { cars: i.cars } }), Y = context(flat), avg = (Z, id) => Z.FR.reduce((s, f, k) => s + f * Z.cars[id].seg[k], 0);
+    if (Math.abs(avg(X, 1) - avg(Y, 1)) > 0.5 || Math.abs(avg(X, 3) - avg(Y, 3)) > 0.5) fail(`${slug}: cambió el promedio de la vuelta`);
+  }
+  ok('sectores y rectas reales: cada sector dura lo del circuito y la vuelta de cada auto no cambia');
+}

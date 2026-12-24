@@ -5,6 +5,7 @@
 // La autenticación la hace la propia función (verify_jwt desactivado para aceptar al reloj).
 import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
 import { simulate, commitHash, outputHash, ENGINE_VERSION } from './engine.js';
+import { trazado } from './trazados.js';
 
 const LIVE_ENGINE = 'cmsf1-sim/9'; // motor en tiempo real (web/src/sim/live.js), lo corre la función live-tick
 const STEP_ENGINE = 'cmsf1-rt/1'; // motor paso a paso (web/src/sim/rt.js), con el interruptor rt_engine
@@ -279,6 +280,7 @@ Deno.serve(async (req) => {
       circuit: {
         slug: circuit.slug, name: circuit.name, laps, real_laps: realLaps,
         base_lap_ms: baseLap, kind: circuit.kind,
+        ...(live && stepFlag?.enabled ? trazado(circuit.slug) ?? {} : {}), // sectores y rectas reales (sólo los usa el motor paso a paso)
         overtaking: circuit.overtaking, pit_loss_ms: Math.round(Number(circuit.pit_loss_s ?? 21) * 1000),
         corners, turns: circuit.turns ?? 14,
         // Duración de cada compuesto en este circuito (Panel → Circuitos); si falta, el motor usa sus valores por defecto

@@ -87,7 +87,7 @@ export function buildDrive(P, Lm, halfRoad, baseLapMs, opts = {}) {
   // al cruzar la línea (hasta 12 %). En cambio, el sector k va de donde la física acumula ese mismo % del tiempo:
   // la velocidad queda continua en toda la vuelta.
   const cut = (q) => { const c = whole.c; let i = 0; while (i < N && c[i + 1] < q) i++; return Math.max(1, Math.min(N - 1, i)); };
-  const b1 = cut(SECTOR_SPLIT[0]), b2 = Math.max(b1 + 1, cut(SECTOR_SPLIT[0] + SECTOR_SPLIT[1]));
+  const sp = opts.split ?? SECTOR_SPLIT, b1 = cut(sp[0]), b2 = Math.max(b1 + 1, cut(sp[0] + sp[1]));
   const thirds = [[0, b1], [b1, b2], [b2, N]].map(([a, b]) => ({ a, b, c: cum(a, b) }));
   const inv = (seg, u) => {
     const c = seg.c; u = Math.max(0, Math.min(1, u));

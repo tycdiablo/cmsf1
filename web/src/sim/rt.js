@@ -35,9 +35,11 @@ export function cryptoRnd() { return makeRnd(() => { const a = crypto.getRandomV
 
 // ───────────────────────── La vuelta en tramos ─────────────────────────
 const PARTS = [7, 7, 6], M = 20;
-const SEC = [], INN = [], FR = [];
-PARTS.forEach((n, s) => { for (let i = 0; i < n; i++) { SEC.push(s); INN.push(i); FR.push(SECTOR_SPLIT[s] / n); } });
-const PROG = [...FR.map((_, k) => (SEC[k] + INN[k] / PARTS[SEC[k]]) / 3), 1];
+const SEC = [], INN = [];
+PARTS.forEach((n, s) => { for (let i = 0; i < n; i++) { SEC.push(s); INN.push(i); } });
+/** Reparto de la vuelta entre los sectores: el real del circuito si viene cargado (`circuit.sectors`), si no el de siempre. */
+const splitOf = (c) => { const x = c.sectors; return Array.isArray(x) && x.length === 3 && x.every((v) => v > 0.1 && v < 0.7) && Math.abs(x[0] + x[1] + x[2] - 1) < 0.002 ? x : SECTOR_SPLIT; };
+const PROG = [...SEC.map((_, k) => (SEC[k] + INN[k] / PARTS[SEC[k]]) / 3), 1];
 const LAST = M - 1; // el último tramo empieza en la entrada de boxes
 /** Rectas de cada tipo de circuito, y los tramos donde se puede intentar pasar (el final de cada recta principal). */
 const LAYOUT = {
@@ -53,11 +55,15 @@ export const TUNE = {
   tyreOpt: { S: 95, M: 100, H: 105, I: 72, W: 62 },
 };
 
-function context(input) {
+export function context(input) {
   const circuit = input.circuit, L = Math.max(3, circuit.laps), base = circuit.base_lap_ms;
   const lay = LAYOUT[circuit.kind] ?? LAYOUT.mixto, w = KIND_WEIGHTS[circuit.kind] ?? KIND_WEIGHTS.mixto;
   const k = { car: base * 0.00036, driver: base * 0.00026, sigma: base * 0.0048 };
-  const share = lay.straight.reduce((a, x) => a + FR[x], 0), isStraight = FR.map((_, i) => lay.straight.includes(i));
+  const split = splitOf(circuit), FR = SEC.map((s) => split[s] / PARTS[s]), isStraight = FR.map((_, i) => lay.straight.includes(i));
+  // Cuánto de recta tiene cada tramo: lo medido en ese circuito (`circuit.full`, % a fondo) o las rectas del tipo de circuito.
+  // `share` es el promedio de la vuelta: lo que el auto gana en total no cambia, cambia dónde lo gana.
+  const real = Array.isArray(circuit.full) && circuit.full.length === M && circuit.full.every((v) => v >= 0 && v <= 100), fast = isStraight.map((x, i) => (real ? circuit.full[i] / 100 : x ? 1 : 0));
+  const share = clamp(fast.reduce((a, x, i) => a + x * FR[i], 0), 0.02, 0.98);
   const teamName = Object.fromEntries((input.teams ?? []).map((t) => [t.id, t.name]));
   const byTeam = {}, byDriver = {};
   for (const c of input.cars ?? []) if (c.driver_id == null) byTeam[c.team_id] = c; else byDriver[c.driver_id] = c;
@@ -68,13 +74,13 @@ function context(input) {
     const know = knowledge(input, d.id, base);
     cars[d.id] = { id: d.id, name: d.name, team_id: d.team_id, team: teamName[d.team_id] ?? '', profile: driverProfile(d.rating), car, wearF: 1.3 - (car.tyre_wear / 100) * 0.6,
       carDelta: (carScore(car, circuit.kind) - 50) * k.car + know,
-      seg: isStraight.map((x) => (x ? st / share : co / (1 - share)) * k.car + ef * k.car + know), // ms por vuelta que gana en ese tramo
+      seg: fast.map((x) => ((st * x) / share + (co * (1 - x)) / (1 - share)) * k.car + ef * k.car + know), // ms por vuelta que gana en ese tramo
       ...(input.prep?.[d.id] ? { prep: input.prep[d.id] } : {}) };
   }
   // Zonas de DRS cargadas en el circuito, repartidas en las rectas
   const z = circuit.drs_zones ?? 1, nz = Math.min(lay.zones.length, Array.isArray(z) ? z.length : Number(z) || 0), drs = {};
   lay.zones.slice(0, nz).forEach((list, i) => { for (const x of list) drs[x] = i + 1; });
-  return { circuit, L, base, k, cars, teamName, sprint: !!input.race?.sprint, degScale: (circuit.real_laps || L) / L, isStraight, drs, zoneLen: (i) => lay.zones[i - 1].length, pass: lay.pass, corners: M - lay.straight.length };
+  return { circuit, L, base, k, FR, cars, teamName, sprint: !!input.race?.sprint, degScale: (circuit.real_laps || L) / L, isStraight, drs, zoneLen: (i) => lay.zones[i - 1].length, pass: lay.pass, corners: M - lay.straight.length };
 }
 
 // ───────────────────────── Clima: se decide mientras pasa ─────────────────────────
@@ -248,7 +254,7 @@ function advanceRace(S, input, R, decisions, horizon) {
 
   // ── Empieza un tramo
   function startSeg(c, cc) {
-    const lap = c.laps + 1, k = c.k, s = SEC[k], f = FR[k], t0 = c.a, w = wxNow(S.wx), dec = activeDecisions(decisions, c.id, t0), flag = S.flag.kind, green = flag === 'verde', p = cc.profile;
+    const lap = c.laps + 1, k = c.k, s = SEC[k], f = X.FR[k], t0 = c.a, w = wxNow(S.wx), dec = activeDecisions(decisions, c.id, t0), flag = S.flag.kind, green = flag === 'verde', p = cc.profile;
     if (k === 0 && lap > S.wxLap) { S.wxLap = lap; out.weather.push({ lap, ...w, rain_prob: wxChance(S.wx, w), flag, t: Math.round(t0) }); }
     c.pend = []; c.note = null;
     if (dec.plan && Array.isArray(dec.plan.stints)) {
@@ -347,7 +353,7 @@ function advanceRace(S, input, R, decisions, horizon) {
     c.nx = [r4(c.laps + PROG[k + 1]), c.b];
     if (!['crash', 'failure'].includes(c.note)) S.line[k] = [...(S.line[k] ?? []).filter((x) => x.id !== c.id).slice(-5), { id: c.id, t0: Math.round(t0), end: c.b, lap: c.laps }];
     // Fin de sector previsto (lo que falta, al ritmo de ahora)
-    const restF = FR.slice(k + 1).filter((_, i) => SEC[k + 1 + i] === s).reduce((a, x) => a + x, 0);
+    const restF = X.FR.slice(k + 1).filter((_, i) => SEC[k + 1 + i] === s).reduce((a, x) => a + x, 0);
     c.tEnd = Math.round(c.b + restF * Math.max(lapMs, green ? 0 : X.base * 1.38));
     if (c.pitThisLap) c.pitThisLap.extra = c.tEnd - Math.round(t0);
   }
@@ -452,7 +458,7 @@ function advanceRace(S, input, R, decisions, horizon) {
 
   // ── Termina un tramo
   function endSeg(c, cc) {
-    const lap = c.laps + 1, k = c.k, s = SEC[k], f = FR[k], t1 = c.b, green = S.flag.kind === 'verde', w = wxNow(S.wx);
+    const lap = c.laps + 1, k = c.k, s = SEC[k], f = X.FR[k], t1 = c.b, green = S.flag.kind === 'verde', w = wxNow(S.wx);
     for (const [kind, text, drivers] of c.pend ?? []) ev(t1, lap, kind, text, { drivers });
     c.pend = [];
     if (c.penPend) { c.penMs += c.penPend; c.penPend = 0; }
@@ -760,7 +766,7 @@ function advanceSession(S, input, R, decisions, horizon) {
   function lapAfter(c) { return c.run?.kind === 'long' ? 'long' : quali && c.prevKind === 'push' ? 'cool' : 'push'; }
 
   function startSeg(c, seg) {
-    const cc = X.cars[c.id], p = cc.profile, t0 = c.a, k = c.k, s = SEC[k], f = FR[k], w = wxNow(S.wx), dec = activeDecisions(decisions, c.id, t0);
+    const cc = X.cars[c.id], p = cc.profile, t0 = c.a, k = c.k, s = SEC[k], f = X.FR[k], w = wxNow(S.wx), dec = activeDecisions(decisions, c.id, t0);
     c.pend = []; c.note = null;
     if (F.team_radios) {
       S.radioSeen ??= {};
@@ -820,14 +826,14 @@ function advanceSession(S, input, R, decisions, horizon) {
     c.mode = mode;
     c.b = Math.round(Math.max(t0 + 400, t0 + (c.note === 'crash' ? t * 0.6 : c.note === 'failure' ? t * 0.5 : t)));
     trail(c, PROG[k], t0, c.lapKind === 'in' && k === LAST ? 1 : 0); c.nx = [PROG[k + 1], c.b];
-    const rest = FR.slice(k + 1).filter((_, i) => SEC[k + 1 + i] === s).reduce((a, x) => a + x, 0);
+    const rest = X.FR.slice(k + 1).filter((_, i) => SEC[k + 1 + i] === s).reduce((a, x) => a + x, 0);
     c.tEnd = Math.round(c.b + rest * lapMs);
   }
 
   function garage(c, t1) { Object.assign(c, { where: 'garage', garageAt: t1, inSince: t1 + (quali ? 20000 : 45000), a: null, b: null, tStart: null, tEnd: null, lapKind: null, boxAfterLap: false, boxedByBoss: false }); }
 
   function endSeg(c, seg) {
-    const cc = X.cars[c.id], t1 = c.b, k = c.k, s = SEC[k], f = FR[k], w = wxNow(S.wx);
+    const cc = X.cars[c.id], t1 = c.b, k = c.k, s = SEC[k], f = X.FR[k], w = wxNow(S.wx);
     if (c.note === 'crash' || c.note === 'failure') {
       const crash = c.note === 'crash';
       garage(c, t1); c.out = true;

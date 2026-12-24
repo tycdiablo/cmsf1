@@ -6,7 +6,7 @@ import { useBase, teamIn } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionTower, redFlagNow, pitParkFrac, liveTower, replayPositions } from '../lib/sim';
-import { trackFor, trackPoint, pitLanePath } from '../lib/track';
+import { trackFor, trackPoint, pitLanePath, lapFrac } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
 import { useFlags } from '../lib/features';
@@ -274,7 +274,7 @@ function DashboardInner({ sim, flags }) {
   const vb = track.viewBox.split(/[\s,]+/).map(Number);
   const scale = Math.max(vb[2], vb[3]) / 1000;
   const dots = len ? cars.filter((c) => c.kind !== 'dnf').map((c) => {
-    const p = trackPoint(pathRef.current, len, c.frac, c.pit ? 22 * scale : (c.side ?? 0) * 5 * scale);
+    const p = trackPoint(pathRef.current, len, t >= 0 && positions && !replay ? lapFrac(c.frac, sim.input.circuit.sectors) : c.frac, c.pit ? 22 * scale : (c.side ?? 0) * 5 * scale);
     return { ...c, x: p.x, y: p.y };
   }) : [];
   const view = useMapView(track.viewBox, dots, !!flags.map_zoom?.enabled);
@@ -306,7 +306,7 @@ function DashboardInner({ sim, flags }) {
     const m = {};
     if (!isRace || replay || t < 0 || !positions) return m;
     const byId = Object.fromEntries(cars.map((c) => [c.id, c]));
-    const SPLIT = [0.33, 0.35, 0.32];
+    const SPLIT = sim.input.circuit.sectors ?? [0.33, 0.35, 0.32];
     for (let i = 1; i < order.length; i++) {
       const A = byId[order[i - 1]], B = byId[order[i]];
       const la = A && liveLaps?.[A.id], lb = B && liveLaps?.[B.id];
@@ -515,10 +515,10 @@ function DashboardInner({ sim, flags }) {
             </div>
             {isRace && !replay && !finished && mapMode === '2d' && t !== -1 && t >= -(FORMATION_MS + BROADCAST_DELAY_MS) && t < 2500 && <Lights t={t + BROADCAST_DELAY_MS} />}
             {!replay && t >= 0 && <RainAlert weather={feed.weather} t={t} />}
-            {finished && !isRace && <PoleGhost laps={feed.laps} info={info} track={track} circuit={circuit} baseMs={baseMs} />}
+            {finished && !isRace && <PoleGhost laps={feed.laps} info={info} track={track} circuit={circuit} baseMs={baseMs} split={sim.input.circuit.sectors} />}
             {mapMode === '3d' && (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-                <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t}
+                <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={sim.input.circuit.sectors} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t}
                   carsRef={carsRef} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={isRace ? sim.input?.circuit?.laps : undefined} lightsOutAt={!finished && !replay ? startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0) : null} info={info} followId={picked} onFollow={(id) => { if (id && id !== picked) pick(id); }} />
               </Suspense>
             )}
@@ -621,7 +621,7 @@ function DashboardInner({ sim, flags }) {
                     {tab === 'pov' && showPov && mapMode === '3d' && <p className="muted">Ya tenés abierto el mapa 3D: elegí ahí la cámara Onboard, o pasá al Mapa 2D para ver la cámara acá.</p>}
                     {tab === 'pov' && showPov && mapMode !== '3d' && (
                       <Suspense fallback={<Loading rows={5} />}>
-                        <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t} lengthKm={circuit?.length_km} carsRef={carsRef} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={isRace ? sim.input?.circuit?.laps : undefined} lightsOutAt={!finished && !replay ? startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0) : null} info={info} followId={picked} onFollow={(id) => id && setPicked(id)} initialMode="onboard"
+                        <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={sim.input.circuit.sectors} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t} lengthKm={circuit?.length_km} carsRef={carsRef} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={isRace ? sim.input?.circuit?.laps : undefined} lightsOutAt={!finished && !replay ? startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0) : null} info={info} followId={picked} onFollow={(id) => id && setPicked(id)} initialMode="onboard"
                           telemetry={(frac) => (showTele ? telemetryAt(prof, picked, frac) : null)} />
                       </Suspense>
                     )}

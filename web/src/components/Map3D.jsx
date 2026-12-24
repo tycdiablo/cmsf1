@@ -170,7 +170,7 @@ const nameAs = (d, mode) => (mode === 'completo' ? d?.name ?? '' : mode === 'ape
 // Lugares de los HUD que se pueden mover y escalar (en % del recuadro del mapa)
 const SLOTS = { tower: 'Torre', sector: 'Sectores', rc: 'Dirección de carrera', battle: 'Pelea (diferencia)', pit: 'Calle de boxes', start: 'Análisis de largada', lights: 'Semáforo', tyres: 'Neumáticos', victory: 'Ganador', halo: 'Halo (onboard)', dial: 'Velocímetro', fastest: 'Vuelta rápida', radio: 'Radio', plate: 'Placa del piloto' };
 
-export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps, tweaks, lightsOutAt = null, session = 'carrera', raceName = '', tyreLife = null, quali = null }) {
+export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps, tweaks, lightsOutAt = null, session = 'carrera', raceName = '', tyreLife = null, quali = null }) {
   const box = useRef(null);
   const hudName = useRef(null);
   const hudSub = useRef(null);
@@ -357,7 +357,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
     // ── Manejo: eje real de la pista, ancho, trazada, velocidad y calle de boxes
     const HW = new Array(N).fill(HALF_ROAD);                 // medio ancho del asfalto en cada punto
     const pitLat = new Array(N).fill(-(HALF_ROAD + 9));      // dónde va la calle de boxes respecto del eje
-    let drive = buildDrive(P, Lm, HW, baseLapMs, { soften: SOFTEN[props.current.prefs?.brakes ?? 'normal'] });
+    let drive = buildDrive(P, Lm, HW, baseLapMs, { split, soften: SOFTEN[props.current.prefs?.brakes ?? 'normal'] });
     // Pista para interpolar con splines (se rehace si se carga el modelo 3D y cambian el eje o la trazada)
     let tr = null;
     // Altura real del piso del modelo 3D cerca de la pista (grilla de 1 m): el asfalto tiene peralte y los pianos están
@@ -512,7 +512,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, timing 
         const tw = tw0 && typeof tw0 === 'object' ? tw0 : {};
         const margin = tw.margin !== '' && tw.margin != null && Number.isFinite(Number(tw.margin)) ? Number(tw.margin) : undefined;
         const e = list?.[circuitSlug] ?? list?.[TRACK_ALIAS[circuitSlug]];
-        const dOpts = () => ({ margin, bias: sectionBias(tw.sections, 'line', N, Lm), soften: SOFTEN[props.current.prefs?.brakes ?? 'normal'], speedProfile: e?.speed_kmh });
+        const dOpts = () => ({ split, margin, bias: sectionBias(tw.sections, 'line', N, Lm), soften: SOFTEN[props.current.prefs?.brakes ?? 'normal'], speedProfile: e?.speed_kmh });
         // Si el trazado cambió desde que se alineó el modelo, no se usa (quedaría corrido); un admin también lo puede apagar
         if (!e || disposed || tw.model === false || (e.path_len && Math.abs(len - e.path_len) / e.path_len > 0.01)) {
           if (!disposed && (margin != null || tw.sections?.length)) { drive = buildDrive(P, Lm, HW, baseLapMs, dOpts()); rebuildTrack(); buildLine(); buildRubber(); }

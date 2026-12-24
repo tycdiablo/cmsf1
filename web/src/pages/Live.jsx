@@ -22,7 +22,7 @@ import DashLink from '../components/DashLink';
 import DrsZones from '../components/DrsZones';
 import { circuitForSim } from '../lib/circuit';
 import { carAlerts } from '../lib/carAlerts';
-import { trackFor, trackPoint, pitLanePath } from '../lib/track';
+import { trackFor, trackPoint, pitLanePath, lapFrac } from '../lib/track';
 import { usePosChanges, PosArrow } from '../lib/posChanges';
 import { fmtLap } from '../sim/live';
 import { REPLAYABLE } from '../components/DashFeed';
@@ -85,7 +85,7 @@ function useMap2dPrefs() {
 }
 const TYRE_RING = { S: '#ef4444', M: '#facc15', H: '#f8fafc', I: '#22c55e', W: '#38bdf8' };
 
-function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, prefs, setPref, gridIds = [], myTeam = null, tyreLife = null, totalLaps = 0, lapMs = 90000, pitLossMs = 21000, svgRef, byDriver }) {
+function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, prefs, setPref, gridIds = [], myTeam = null, tyreLife = null, totalLaps = 0, lapMs = 90000, pitLossMs = 21000, svgRef, byDriver, split }) {
   const pathRef = useRef(null);
   const [len, setLen] = useState(0);
   const [showOpts, setShowOpts] = useState(false);
@@ -127,7 +127,7 @@ function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, p
   const preStart = t != null && t <= 0;
   const gridPos = Object.fromEntries(gridIds.map((id, i) => [id, i]));
   const dots = len ? cars.filter((c) => c.status !== 'dnf' || alerts.mech.has(c.id)).filter((c) => !prefs.pitwall || !myTeam || info[c.id]?.team_id === myTeam).map((c) => {
-    let prog = c.progress % 1, off = c.pit ? 22 * scale : 0;
+    let prog = lapFrac(c.progress % 1, split), off = c.pit ? 22 * scale : 0;
     // Antes de la largada: formados en la grilla (8 m entre cada uno, en zigzag)
     if (c.form) { if (!c.pit) off = c.side * 5 * scale; }
     else if (preStart && gridPos[c.id] != null) { prog = 1 - ((gridPos[c.id] + 1) * 8) / lengthM; off = (gridPos[c.id] % 2 ? -5 : 5) * scale; }
@@ -141,10 +141,10 @@ function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, p
   const start = len ? pathRef.current.getPointAtLength(0) : null;
   // Safety Car: un poco adelante del líder
   const leader = cars.filter((c) => c.status !== 'dnf' && !c.pit).sort((a, b) => (a.pos ?? 99) - (b.pos ?? 99))[0];
-  const scPt = prefs.sc && flag === 'SC' && leader && len ? trackPoint(pathRef.current, len, (leader.progress + 0.025) % 1) : null;
+  const scPt = prefs.sc && flag === 'SC' && leader && len ? trackPoint(pathRef.current, len, (lapFrac(leader.progress, split) + 0.025) % 1) : null;
   // Tramo amarillo donde hubo un incidente en los últimos 10 s (alrededor del auto involucrado)
   const yellow = prefs.yellow && len ? recent(['crash', 'spin', 'collision', 'error'], 10000).map((e) => cars.find((c) => c.id === (e.drivers ?? [])[0])).filter(Boolean).slice(0, 3) : [];
-  const yellowPts = (c) => { const pts = []; for (let k = -6; k <= 6; k++) { const q = trackPoint(pathRef.current, len, (((c.progress + k * 0.004) % 1) + 1) % 1); pts.push(`${q.x},${q.y}`); } return pts.join(' '); };
+  const yellowPts = (c) => { const pts = []; for (let k = -6; k <= 6; k++) { const q = trackPoint(pathRef.current, len, (((lapFrac(c.progress, split) + k * 0.004) % 1) + 1) % 1); pts.push(`${q.x},${q.y}`); } return pts.join(' '); };
   // Último cartel de dirección de carrera (6 s)
   const rcMsg = prefs.rc ? recent(['penalty', 'limits', 'sc', 'vsc', 'red', 'green', 'drs', 'investigation'], 6000).at(-1) : null;
   const windDir = wx?.wind_dir ?? null;
@@ -196,7 +196,7 @@ function TrackMap({ circuit, cars, info, highlight, events, t, rain, wx, flag, p
         <path d={track.d} className="track-out" style={{ strokeWidth: 26 * scale }} />
         <path ref={pathRef} d={track.d} className="track-in" style={{ strokeWidth: 16 * scale }} />
         {prefs.speed && geo && geo.P.map((q, i) => { const nx = geo.P[(i + 1) % geo.N]; const v = 1 - Math.min(1, geo.sm[i] / Math.max(0.01, geo.mx * 0.55)); return <line key={'sp' + i} x1={q.x} y1={q.y} x2={nx.x} y2={nx.y} stroke={`hsl(${Math.round(v * 120)}, 85%, 50%)`} strokeWidth={9 * scale} strokeLinecap="round" />; })}
-        {prefs.sectors && len > 0 && lastFull && [[0, 0.33], [0.33, 0.68], [0.68, 0.999]].map(([a, b], k) => <polyline key={'sec' + k} points={secPts(a, b)} fill="none" stroke={secColor(k)} strokeWidth={3.5 * scale} strokeLinecap="round" opacity=".9" />)}
+        {prefs.sectors && len > 0 && lastFull && [[0, (split ?? [0.33])[0]], [(split ?? [0.33])[0], split ? split[0] + split[1] : 0.68], [split ? split[0] + split[1] : 0.68, 0.999]].map(([a, b], k) => <polyline key={'sec' + k} points={secPts(a, b)} fill="none" stroke={secColor(k)} strokeWidth={3.5 * scale} strokeLinecap="round" opacity=".9" />)}
         {prefs.turns && geo && geo.turns.map((i, n) => { const q = geo.P[i]; const o = trackPoint(pathRef.current, len, i / geo.N, 30 * scale); return <text key={'tn' + n} x={o.x} y={o.y} fontSize={10 * scale} className="turn-num">{n + 1}</text>; })}
         {yellow.map((c) => <polyline key={'y' + c.id} points={yellowPts(c)} className="track-yellow" style={{ strokeWidth: 18 * scale }} />)}
         {len > 0 && <polyline points={pitLanePath(pathRef.current, len, 22 * scale)} className={'pit-lane' + (prefs.pitSpeed ? ' limited' : '')} style={{ strokeWidth: 8 * scale }} />}
@@ -580,9 +580,9 @@ function RaceLive() {
             <RainRadar simId={sim.id} compact />
             {tab === '2d' ? <TrackMap circuit={circuit} cars={forming ? formationCars(gridIds, now - startMs, circuit?.length_km, (sim.input.pit_start ?? []).map((x) => x.driver_id)).map((c) => ({ ...c, status: 'run' })) : mapCars} info={info} highlight={highlight} events={feed.events} t={(phase === 'live' && lightsT < BROADCAST_DELAY_MS) || forming ? 0 : simT} rain={wx?.rain ?? 0} wx={wx} flag={flag}
               prefs={map2d} setPref={setMap2d} gridIds={gridIds} myTeam={me?.team_id ?? null} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={total}
-              lapMs={sim.input?.circuit?.base_lap_ms ?? 90000} pitLossMs={sim.input?.circuit?.pit_loss_ms ?? 21000} svgRef={map2dSvg} byDriver={byDriver} /> : (
+              lapMs={sim.input?.circuit?.base_lap_ms ?? 90000} pitLossMs={sim.input?.circuit?.pit_loss_ms ?? 21000} svgRef={map2dSvg} byDriver={byDriver} split={livePos ? sim.input?.circuit?.sectors : null} /> : (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-                {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} totalLaps={total}
+                {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} split={sim.input.circuit.sectors} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} totalLaps={total}
                   lightsOutAt={startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0)} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} />}
               </Suspense>
             )}

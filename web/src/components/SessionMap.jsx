@@ -3,7 +3,7 @@ import { lazyPage } from '../lib/lazyPage';
 import { BROADCAST_DELAY_MS, lapsByDriver, useLivePositions, livePlace, sessionTower, liveSplits } from '../lib/sim';
 import { redPeriods, withReds, segments } from '../lib/sessionClock';
 import RainOverlay from './RainOverlay';
-import { trackFor, trackPoint } from '../lib/track';
+import { trackFor, trackPoint, lapFrac } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
 import { isLight } from '../lib/format';
 import { useFlag } from '../lib/features';
@@ -105,7 +105,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
     if (at) cars.push({ id: d.id, ...at }); else garage.push(d.id);
   }
   const dots = len ? cars.map((c) => {
-    const p = trackPoint(pathRef.current, len, c.progress);
+    const p = trackPoint(pathRef.current, len, positions ? lapFrac(c.progress, sim.input.circuit.sectors) : c.progress);
     return { ...c, x: p.x, y: p.y };
   }) : [];
   // Los resaltados y los que van lanzados se dibujan arriba
@@ -145,7 +145,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       </div>
       {mode === '3d' && (
         <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-          <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} timing={positions ? 'sector' : 'lap'} events={events} simT={live ? t : null} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={live && ((weather ?? []).filter((w) => (w.t ?? 0) <= t).at(-1)?.rain ?? 0) > 0}
+          <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={sim.input.circuit.sectors} timing={positions ? 'sector' : 'lap'} events={events} simT={live ? t : null} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={live && ((weather ?? []).filter((w) => (w.t ?? 0) <= t).at(-1)?.rain ?? 0) > 0}
             session={sim.session} tyreLife={circuit?.tyre_life ?? sim.input?.circuit?.tyre_life ?? null} totalLaps={sim.input?.circuit?.laps ?? null} raceName={sim.input?.race?.name ?? ''} quali={qref ? { seg: qref.seg, benchMs: qref.bench?.lap_ms ?? null, benchId: qref.bench?.driver_id ?? null } : null} />
           {!live && <p className="faint" style={{ margin: '6px 0 0' }}>Los autos aparecen en pista mientras la sesión está en vivo. Para ver una sesión pasada, abrí su Dashboard (repetición).</p>}
         </Suspense>
