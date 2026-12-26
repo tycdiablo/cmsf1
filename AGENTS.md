@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261226000154_once_pistas_mas.sql`, aplicada el 26/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261226000155_sin_noticias_de_prueba.sql`, aplicada el 26/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -439,6 +439,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Auto de VRC y batería** (26/12): Fórmula 1 2026 de VRC Modding Team (con permiso, `simulador/autos/LEEME.md`), paquete fijo `cmsf1.vrc-2026` en `public/simulador-juego/mods/`; récords como `vrc-2026`; su sonido lo usan también los autos de la liga. `/simulador` elige el modelo (`&car=`). Manejando solo (sin rivales, sala ni clasificación) la batería queda al 100 % (`bateriaLlena`, en `adaptar.py`).
 - **Más autos con permiso** (26/12): Ford Mustang TC 2026, Ferrari F2002 y McLaren MP4/4 como paquetes `cmsf1.*` (récords propios) y decoraciones de los 10 equipos en el auto de VRC (`liga_*`; `/simulador` → «Decoración» la deja elegida en `librecorsa.carSkins`). Leer `simulador/autos/LEEME.md`: faltan los textos de los permisos y el Mustang no se puede usar para campeonatos sin autorización.
 - **Consumo de Supabase** (26/12): los logos de 4 MB gastaban ~1 GB por día; 42 imágenes tienen copia liviana en `public/liviana/` (`lib/livianas.json`) y lo que se sube desde el Panel se achica en el navegador (`lighter` en `admin/shared.jsx`).
+- **`pg_net` manda en fila** (26/12): una llamada larga (`generate-news`, 15 s) frena los avisos de `live-tick` hasta que termina. No pedir nada largo por `net.http_post` con una sesión en vivo ni correr dos sesiones a la vez.
+  Mig 155: la temporada oculta ya no genera noticias.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
