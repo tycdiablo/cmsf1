@@ -22,7 +22,21 @@ export function useSaver() {
   return { run, busy, msg: el, setMsg };
 }
 
-export async function upload(file, folder) {
+/** Achica en el navegador lo que se ve en toda la página (logos, noticias, fotos): un logo de 4 MB gasta la cuota de Supabase */
+async function lighter(file, folder) {
+  if (!/^(logos|teams|sponsors|news|drivers|helmets|liveries)(\/|$)/.test(folder) || file.size < 300e3 || !/^image\/(png|jpeg|webp)$/.test(file.type)) return file;
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, (folder === 'logos' ? 900 : 1600) / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((ok) => c.toBlob(ok, 'image/webp', 0.88));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], blob.type === 'image/webp' ? 'imagen.webp' : 'imagen.png', { type: blob.type });
+  } catch { return file; } // si el navegador no puede, va el original
+}
+
+export async function upload(original, folder) {
+  const file = await lighter(original, folder);
   const ext = file.name.split('.').pop().toLowerCase();
   const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await supabase.storage.from('media').upload(path, file, { cacheControl: '31536000', upsert: false, contentType: file.type });

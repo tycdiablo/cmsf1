@@ -3,12 +3,13 @@ import { supabase } from '../lib/supabase';
 import { useQuery, must } from '../lib/useQuery';
 import { useBase } from '../lib/data';
 import MerchViewer, { MERCH_KINDS } from './MerchViewer';
+import { img } from '../lib/img';
 
 export const merchUrl = (path) => (path ? supabase.storage.from('merch').getPublicUrl(path).data.publicUrl : null);
 /** Lo que necesita el visor a partir de una fila de merch_items */
 export const merchView = (it, team) => ({
   kind: it.kind, color1: it.color1, color2: it.color2, backText: it.back_text, backNumber: it.back_number,
-  logoUrl: merchUrl(it.logo_path) ?? team?.logo_url ?? '/logo-cmsf1.webp', designUrl: merchUrl(it.design_path),
+  logoUrl: merchUrl(it.logo_path) ?? img(team?.logo_url, 800) ?? '/logo-cmsf1.webp', designUrl: merchUrl(it.design_path),
 });
 
 const blank = (team) => ({ kind: 'remera', name: '', color1: team?.color_primary ?? '#1b1d22', color2: team?.color_secondary ?? '#ffffff', back_text: '', back_number: '', price: '', status: 'publicado', logo_path: null, design_path: null });

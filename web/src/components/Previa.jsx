@@ -76,7 +76,7 @@ async function buildData({ raceName, round, session, circuit, tech, weather, gri
     data: [['Se pierde en boxes', tech?.pit_loss_ms ? `${Math.round(tech.pit_loss_ms / 1000)} s` : null], ['Zonas de DRS', drs || null], ['Prob. de lluvia', weather?.rain_prob != null ? `${Math.round(weather.rain_prob)} %` : null], ['Aire / pista', weather?.air_c != null && weather?.track_c != null ? `${Math.round(weather.air_c)}° / ${Math.round(weather.track_c)}°` : null]],
     tyres: TYRES.map(([k, name, color, note]) => ({ k, name, color, note, laps: life(k) })),
     calendar: cal.filter((r) => r.status !== 'anulada').map((r) => ({ slug: r.circuits?.slug, name: r.name, now: r.round === round })),
-    grid: grid.map((id) => { const x = info[id] ?? {}; return { id, name: x.name ?? `#${id}`, num: x.number ?? null, code: x.code ?? '', team: x.team?.name ?? '', color: x.color ?? '#888888', color2: x.team?.color_secondary, logo: x.team?.logo_url ?? null, photos: Object.keys(ph[id] ?? {}).length ? ph[id] : x.photo ? { cuerpo: x.photo } : {} }; }),
+    grid: grid.map((id) => { const x = info[id] ?? {}; return { id, name: x.name ?? `#${id}`, num: x.number ?? null, code: x.code ?? '', team: x.team?.name ?? '', color: x.color ?? '#888888', color2: x.team?.color_secondary, logo: img(x.team?.logo_url, 400) ?? null, photos: Object.keys(ph[id] ?? {}).length ? ph[id] : x.photo ? { cuerpo: x.photo } : {} }; }),
   };
 }
 

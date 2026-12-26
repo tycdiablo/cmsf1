@@ -45,6 +45,13 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   aunque lo pida. Cuando haga falta para explicar algo, dar sólo la conclusión general (ej.: "Redonditos tiene más
   mejoras de rendimiento instaladas"), sin detallar cuáles ni números. Los datos públicos (resultados, tiempos,
   posiciones, eventos de la transmisión) sí se pueden usar.
+- **Cuidar siempre el consumo de Supabase** (plan gratis; pedido del usuario el 26/12). En cada cambio, antes y después de publicar:
+  - Toda imagen de Storage va con `img(url, ancho)` (`web/src/lib/img.js`), nunca la URL directa. Si pesa más de 500 KB y se ve en muchas páginas, copia liviana con
+    `scripts/imagenes-livianas.py` (cada publicación vacía la caché de Netlify y vuelve a bajar los originales).
+  - Nada de `setInterval` contra la base: `poll()`/`pollWait()`, y en vivo el WebSocket. No agregar trabajos de cron ni consultas por auto sin medirlos.
+  - No publicar de más: juntar cambios en una sola publicación. No bajar archivos de Storage en pruebas si no hace falta.
+  - Revisar: bytes por ruta en los registros (`edge_logs`, `content_length`), tamaño de la base (tope 500 MB) y de Storage (1 GB), trabajos de cron. Topes por mes: 5 GB de salida
+    + 5 GB en caché, 500.000 funciones, 2 M de mensajes y 200 conexiones de Realtime. Si algo se acerca, avisar al usuario.
 
 ## Estado actual (9/12/2026)
 - Mercado: 24 pilotos libres en subasta (abrió el 8/12 a las 21:00 ARG). Las subastas no tienen cierre automático:
@@ -431,6 +438,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Gatillos del simulador** (26/12, en `adaptar.py`): `padTuning.throttleFull` / `brakeFull` (0,4 a 1), con cuánto recorrido el gatillo ya vale 100 %. Ajustes → Controles → Joystick.
 - **Auto de VRC y batería** (26/12): Fórmula 1 2026 de VRC Modding Team (con permiso, `simulador/autos/LEEME.md`), paquete fijo `cmsf1.vrc-2026` en `public/simulador-juego/mods/`; récords como `vrc-2026`; su sonido lo usan también los autos de la liga. `/simulador` elige el modelo (`&car=`). Manejando solo (sin rivales, sala ni clasificación) la batería queda al 100 % (`bateriaLlena`, en `adaptar.py`).
 - **Más autos con permiso** (26/12): Ford Mustang TC 2026, Ferrari F2002 y McLaren MP4/4 como paquetes `cmsf1.*` (récords propios) y decoraciones de los 10 equipos en el auto de VRC (`liga_*`; `/simulador` → «Decoración» la deja elegida en `librecorsa.carSkins`). Leer `simulador/autos/LEEME.md`: faltan los textos de los permisos y el Mustang no se puede usar para campeonatos sin autorización.
+- **Consumo de Supabase** (26/12): los logos de 4 MB gastaban ~1 GB por día; 42 imágenes tienen copia liviana en `public/liviana/` (`lib/livianas.json`) y lo que se sube desde el Panel se achica en el navegador (`lighter` en `admin/shared.jsx`).
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
