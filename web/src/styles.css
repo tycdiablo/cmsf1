@@ -586,6 +586,7 @@ select.inline {
 .rules li::before { content: ''; position: absolute; left: 0; top: 0.62em; width: 8px; height: 2px; background: var(--red); }
 .rules p { line-height: 1.6; }
 
+@media (max-width: 899px) { .top .otra-liga { display: none; } } /* en el celular está en el menú */
 .show-md { display: none; }
 @media (min-width: 700px) { .show-md { display: inline; } }
 

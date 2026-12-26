@@ -4,6 +4,7 @@ import { useQuery, must } from '../../lib/useQuery';
 import { supabase } from '../../lib/supabase';
 import { PageHead, Loading } from '../../components/ui';
 import ScrollTabs from '../../components/ScrollTabs';
+import { OTRA_LIGA } from '../../components/Layout';
 import Adjustments from './Adjustments';
 import NewsAdmin from './NewsAdmin';
 import DriversAdmin from './DriversAdmin';
@@ -67,7 +68,7 @@ export default function Admin() {
   ];
   return (
     <>
-      <PageHead title="Panel" ><p className="lede">Hola, {me.display_name}. Todo lo que hagas acá queda en el registro público.</p></PageHead>
+      <PageHead title="Panel" ><p className="lede">Hola, {me.display_name}. Todo lo que hagas acá queda en el registro público.</p><p style={{ margin: '12px 0 0' }}><a className="btn small ghost" href={OTRA_LIGA}>Ir a CM&#8217;S F2</a></p></PageHead>
       <div className="wrap admin">
         <ScrollTabs className="admin-nav" label="Secciones del panel" deps={[location.pathname]}>
           {tabs.map(([to, label, n]) => <NavLink key={to} to={`/admin/${to}`}>{label}{n ? <span className="badge" aria-label={`${n} pendientes`}>{n}</span> : null}</NavLink>)}
