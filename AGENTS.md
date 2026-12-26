@@ -447,6 +447,9 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   sólo lo relativo: nunca volver a `lerp(…, dt * k)` contra un auto en movimiento (con cuadros irregulares tiembla). `traffic()`: retraso con aceleración limitada (antes el de atrás temblaba). `samplePath` limpia los trazados que retroceden
   (`cleanLoop`; pasaba en 24 circuitos sin modelo 3D). Calidad «Automática»: baja la resolución si llegan menos de ~48 cuadros por segundo y vuelve si no ayuda.
 
+- **Sólo el equipo actual** (26/12, mig 156): `season_entries` guarda TODOS los equipos por los que pasó un piloto en la temporada (historia y puntos), así que no sirve para permisos: el jefe anterior podía elegirle gomas, estrategia,
+  setup y piezas al piloto que ya se fue. En la base usar `private.current_entries` (o `private.my_driver_check`); en la página, filtrar además por `drivers.team_id`.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

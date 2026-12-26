@@ -133,7 +133,8 @@ export default function TeamManager({ season, teamId, parcActive: parcOn, parc =
   if (!any && section !== 'motor' && section !== 'desgaste') return null;
   // Un piloto con permisos prestados sólo ve los autos que el jefe le dejó tocar en esa sección
   const need = section === 'finde' ? 'estrategia' : section === 'setups' ? 'setup' : null;
-  const drivers = d.entries.map((e) => b.driver[e.driver_id]).filter(Boolean).filter((x) => !need || can(me, need, x.id));
+  // El que cambió de equipo sigue inscripto con los dos (para la historia): acá van sólo los que hoy son de este equipo
+  const drivers = d.entries.map((e) => b.driver[e.driver_id]).filter(Boolean).filter((x) => x.team_id == null || x.team_id === teamId).filter((x) => !need || can(me, need, x.id));
   const cat = (id) => d.catalog.find((c) => c.id === id);
   const installed = d.projects.filter((p) => p.status === 'instalada');
   const finished = d.projects.filter((p) => ['lista', 'instalada'].includes(p.status)).map((p) => cat(p.catalog_id));

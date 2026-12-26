@@ -118,7 +118,7 @@ export default function Contracts({ mode = 'team', teamId, season }) {
             <div className="field"><label htmlFor="ct-d">Piloto</label>
               <select id="ct-d" value={form.driver} onChange={(e) => set('driver', e.target.value)}>
                 <option value="">Elegí un piloto…</option>
-                {(entries.data ?? []).map((x) => <option key={x.driver_id} value={x.driver_id}>{b.driver[x.driver_id]?.name}</option>)}
+                {(entries.data ?? []).filter((x) => [null, undefined, teamId].includes(b.driver[x.driver_id]?.team_id)).map((x) => <option key={x.driver_id} value={x.driver_id}>{b.driver[x.driver_id]?.name}</option>)}
                 <option value="">Otro (reserva, ingeniero…)</option>
               </select></div>
             <div className="field"><label htmlFor="ct-t">Título</label><input id="ct-t" maxLength={120} placeholder="Ej.: Contrato 2027 de Chat GPT" value={form.title} onChange={(e) => set('title', e.target.value)} /></div>

@@ -348,7 +348,7 @@ export default function MyTeam() {
           <Contracts mode="team" teamId={teamId} season={season} />
         </section>
         )}
-        {tabT === 'permisos' && <Delegation drivers={d.entries.map((e) => b.driver[e.driver_id]).filter(Boolean)} />}
+        {tabT === 'permisos' && <Delegation drivers={d.entries.map((e) => b.driver[e.driver_id]).filter((x) => x && (x.team_id == null || x.team_id === teamId))} />}
         {tabT === 'merch' && <section className="panel pad"><h2 className="h3" style={{ marginTop: 0 }}>Merchandising</h2><MerchEditor teamId={me.team_id} /></section>}
         {tabT === 'asistente' && (b.team[me.team_id] ? <TeamAssistant team={b.team[me.team_id]} /> : <p className="muted">No hay asistente para este equipo.</p>)}
       </div>
