@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth';
 
 export const useSimBoard = () => useQuery('sim:records', () => supabase.rpc('sim_board').then(must));
 
-const AUTOS = { lc26: 'Autos de la liga (LC26)', 'vrc-2026': 'Fórmula 1 2026 (VRC)', 'f12026-car': 'LC25', lc25: 'LC25' };
+const AUTOS = { lc26: 'Autos de la liga (LC26)', 'vrc-2026': 'Fórmula 1 2026 (VRC)', 'mustang-tc': 'Ford Mustang TC 2026', 'ferrari-f2002': 'Ferrari F2002', 'mclaren-mp4-4': 'McLaren MP4/4', 'f12026-car': 'LC25', lc25: 'LC25' };
 const AYUDA = { pro: 'Sin ayudas', semi_pro: 'Ayudas intermedias', assisted: 'Ayudas al máximo' };
 const MANDO = { keyboard: 'teclado', controller: 'joystick', gamepad: 'joystick', wheel: 'volante', touch: 'celular' };
 

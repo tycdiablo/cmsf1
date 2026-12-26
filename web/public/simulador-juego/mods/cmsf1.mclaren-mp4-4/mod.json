@@ -1,0 +1,133 @@
+{
+ "format": 1,
+ "id": "cmsf1.mclaren-mp4-4",
+ "name": "McLaren MP4/4",
+ "version": "1.0.0",
+ "description": "El McLaren-Honda MP4/4, que ganó 15 de las 16 carreras de 1988. Publicado con permiso.",
+ "credit": {
+  "author": "MAK-Corp",
+  "license": "Used with permission",
+  "note": "Autorizado para la liga. No lo copies a otro lado sin permiso del autor."
+ },
+ "cars": [
+  {
+   "id": "mclaren-mp4-4",
+   "title": "McLaren MP4/4",
+   "sub": "1988 · V6 turbo · 675 CV",
+   "badge": "MP4/4",
+   "classId": "f1",
+   "year": 1988,
+   "physics": {
+    "base": "f12026-car",
+    "file": "cars/mclaren-mp4-4/physics.json"
+   },
+   "model": "cars/mclaren-mp4-4/mclaren-mp4-4.glb",
+   "skins": [
+    {
+     "id": "11_marlboro",
+     "name": "#11 A. Prost",
+     "swatch": [
+      "#f8f8f8",
+      "#b8b8b8"
+     ]
+    },
+    {
+     "id": "11_mclaren",
+     "name": "#11 A. Prost (McLaren)",
+     "swatch": [
+      "#f8f8f8",
+      "#b8b8b8"
+     ],
+     "files": [
+      "mkcmp44v2_body.jpg",
+      "driver_helmet.jpg"
+     ]
+    },
+    {
+     "id": "11_plain",
+     "name": "#11 A. Prost (liso)",
+     "swatch": [
+      "#f8f8f8",
+      "#b8b8b8"
+     ],
+     "files": [
+      "mkcmp44v2_body.jpg",
+      "driver_helmet.jpg"
+     ]
+    },
+    {
+     "id": "11_stripes",
+     "name": "#11 A. Prost (franjas)",
+     "swatch": [
+      "#f8f8f8",
+      "#b8b8b8"
+     ],
+     "files": [
+      "mkcmp44v2_body.jpg",
+      "driver_helmet.jpg"
+     ]
+    },
+    {
+     "id": "12_marlboro",
+     "name": "#12 A. Senna",
+     "swatch": [
+      "#f8f8f8",
+      "#b8b8b8"
+     ],
+     "files": [
+      "mkcmp44v2_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_face.jpg"
+     ]
+    },
+    {
+     "id": "12_mclaren",
+     "name": "#12 A. Senna (McLaren)",
+     "swatch": [
+      "#f8f8f8",
+      "#b8b8b8"
+     ],
+     "files": [
+      "mkcmp44v2_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_face.jpg"
+     ]
+    },
+    {
+     "id": "12_plain",
+     "name": "#12 A. Senna (liso)",
+     "swatch": [
+      "#f8f8f8",
+      "#b8b8b8"
+     ],
+     "files": [
+      "mkcmp44v2_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_face.jpg"
+     ]
+    },
+    {
+     "id": "12_stripes",
+     "name": "#12 A. Senna (franjas)",
+     "swatch": [
+      "#f8f8f8",
+      "#b8b8b8"
+     ],
+     "files": [
+      "mkcmp44v2_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_face.jpg"
+     ]
+    }
+   ],
+   "sound": {
+    "dir": "cars/mclaren-mp4-4/audio",
+    "limiterRpm": 13000
+   }
+  }
+ ]
+}

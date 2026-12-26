@@ -1,0 +1,333 @@
+{
+ "format": 1,
+ "id": "cmsf1.mustang-tc",
+ "name": "Ford Mustang TC 2026",
+ "version": "1.0.0",
+ "description": "El Ford Mustang del Turismo Carretera, de ACTC eSports (desarrollado por APVS Labs). Publicado con permiso.",
+ "credit": {
+  "author": "ACTC eSports · APVS Labs",
+  "license": "Used with permission",
+  "note": "Autorizado para la liga. No lo copies a otro lado sin permiso del autor."
+ },
+ "cars": [
+  {
+   "id": "ford-mustang-tc",
+   "title": "Ford Mustang TC 2026",
+   "sub": "2026 · 477 CV · Turismo Carretera",
+   "badge": "TC",
+   "classId": "stock",
+   "year": 2026,
+   "physics": {
+    "base": "copa-montana",
+    "file": "cars/ford-mustang-tc/physics.json"
+   },
+   "model": "cars/ford-mustang-tc/ford-mustang-tc.glb",
+   "skins": [
+    {
+     "id": "tc_100_llaver",
+     "name": "#100 B.Llaver",
+     "swatch": [
+      "#085828",
+      "#787878"
+     ]
+    },
+    {
+     "id": "tc_109_moscardin",
+     "name": "#109 N.Moscardini",
+     "swatch": [
+      "#780808",
+      "#e80808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_11_werner",
+     "name": "#11 M.Werner",
+     "swatch": [
+      "#181818",
+      "#e8e8e8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_113_lugon",
+     "name": "#113 R.Lugón",
+     "swatch": [
+      "#181818",
+      "#888888"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_114_ferrante",
+     "name": "#114 G.Ferrante",
+     "swatch": [
+      "#c8c8c8",
+      "#181818"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_134_jalaf",
+     "name": "#134 M.Jalaf",
+     "swatch": [
+      "#e8e8e8",
+      "#181818"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_137_scialchi",
+     "name": "#137 J.Scialchi",
+     "swatch": [
+      "#c8c8c8",
+      "#080818"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_157_de_benedi",
+     "name": "#157 J.B De Benedictis",
+     "swatch": [
+      "#080818",
+      "#086808"
+     ],
+     "files": [
+      "gen_text.jpg",
+      "gen_text.png",
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_16_mart_nez",
+     "name": "#16 A.Martínez",
+     "swatch": [
+      "#181818",
+      "#787878"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_27_spataro",
+     "name": "#27 E.Spataro",
+     "swatch": [
+      "#080828",
+      "#e8e8e8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_29_craparo",
+     "name": "#29 E.Craparo",
+     "swatch": [
+      "#c8c8c8",
+      "#080818"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_3_lambiris",
+     "name": "#3 M.Lambiris",
+     "swatch": [
+      "#180808",
+      "#783808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_4_todino",
+     "name": "#4 G.Todino",
+     "swatch": [
+      "#e80808",
+      "#0868d8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_57_gianini",
+     "name": "#57 J.P Gianini",
+     "swatch": [
+      "#e80808",
+      "#181818"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_60_teti",
+     "name": "#60 J.Teti",
+     "swatch": [
+      "#e8e8e8",
+      "#181818"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_63_bonelli",
+     "name": "#63 N.Bonelli",
+     "swatch": [
+      "#e8e8e8",
+      "#181818"
+     ],
+     "files": [
+      "gen_text.jpg",
+      "gen_text.png",
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_71_abella",
+     "name": "#71 S.Abella",
+     "swatch": [
+      "#c80808",
+      "#580808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_77_carinelli",
+     "name": "#77 A.Carinelli",
+     "swatch": [
+      "#787878",
+      "#e8e8e8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_80_abdala",
+     "name": "#80 T.Abdala",
+     "swatch": [
+      "#181818",
+      "#e8e8e8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_81_carabajal",
+     "name": "#81 L.Carabajal",
+     "swatch": [
+      "#080828",
+      "#484848"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_83_ardusso",
+     "name": "#83 F.Ardusso",
+     "swatch": [
+      "#181818",
+      "#787878"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_85_risatti",
+     "name": "#85 R.Risatti",
+     "swatch": [
+      "#085828",
+      "#585858"
+     ],
+     "files": [
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    },
+    {
+     "id": "tc_88_trosset",
+     "name": "#88 N.Trosset",
+     "swatch": [
+      "#080818",
+      "#484848"
+     ],
+     "files": [
+      "gen_text.jpg",
+      "gen_text.png",
+      "main_body.jpg",
+      "main_rims.jpg",
+      "main_skin.png"
+     ]
+    }
+   ],
+   "sound": {
+    "dir": "cars/ford-mustang-tc/audio",
+    "limiterRpm": 8800
+   }
+  }
+ ]
+}

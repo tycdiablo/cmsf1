@@ -67,7 +67,22 @@ function Play() {
 }
 
 const JUEGO = '/simulador-juego/play';
-const AUTOS = { liga: 'lc26', vrc: encodeURIComponent('mod:cmsf1.vrc-2026/formula-1-2026') };
+const VRC = 'mod:cmsf1.vrc-2026/formula-1-2026';
+const AUTOS = { liga: 'lc26', vrc: VRC, tc: 'mod:cmsf1.mustang-tc/ford-mustang-tc', f2002: 'mod:cmsf1.ferrari-f2002/ferrari-f2002', mp44: 'mod:cmsf1.mclaren-mp4-4/mclaren-mp4-4' };
+const NOTA_AUTO = {
+  tc: 'De ACTC eSports, con 23 decoraciones de la temporada 2026: se eligen en el menú del juego. La primera vez baja unos 17 MB.',
+  f2002: 'V10 de 2002, sin batería ni DRS. La primera vez baja unos 8 MB.',
+  mp44: 'El de Senna y Prost de 1988, V6 turbo. La primera vez baja unos 8 MB.',
+};
+// Decoración de cada equipo de la liga en el auto de VRC (carpetas de mods/cmsf1.vrc-2026)
+const DECO = { 'Cheto Legacy': 'cheto', 'Inferno Diablo': 'inferno', 'Speed Pasión': 'speed', 'Redonditos F1 Team': 'redonditos', 'Turbo Tech': 'turbo', 'Brembo Motors': 'brembo', 'RB Boca': 'rbboca', 'La Banda de Los Cuervos': 'cuervos', 'Micho Speed': 'micho', 'Careta Speed': 'careta' };
+/** El juego guarda la decoración de cada auto en el navegador (misma dirección): la dejamos elegida antes de abrirlo */
+const ponerDeco = (deco) => {
+  try {
+    const k = 'librecorsa.carSkins', v = JSON.parse(localStorage.getItem(k) ?? '{}');
+    localStorage.setItem(k, JSON.stringify({ ...v, [VRC]: `mod:cmsf1.vrc-2026/liga_${deco}` }));
+  } catch { /* sin guardado: se elige en el juego */ }
+};
 const slugDe = (c) => ({ montreal: 'gilles-villeneuve', 'jeddah-corniche': 'jeddah', barcelona: 'barcelona-catalunya', 'oscar-y-juan-galvez': 'autodromo-oscar-y-juan-galvez' })[c?.slug] ?? c?.slug;
 
 /**
@@ -88,14 +103,18 @@ export default function Simulator() {
   const prox = useQuery(sid ? `sim:prox:${sid}` : null, () => supabase.from('races').select('circuit_id').eq('season_id', sid).gt('starts_at', new Date().toISOString()).order('starts_at').limit(1).then(must), [sid]);
   const proximo = slugDe(b?.circuit?.[prox.data?.[0]?.circuit_id]);
   const elegido = piloto || PILOTOS.find((p) => p.nombre === mio)?.livery || PILOTOS[0].livery;
-  const ir = (c) => `${JUEGO}?track=${c.id}&livery=${elegido}&car=${AUTOS[auto] ?? AUTOS.liga}`;
+  const ir = (c) => `${JUEGO}?track=${c.id}&livery=${elegido}&car=${encodeURIComponent(AUTOS[auto] ?? AUTOS.liga)}`;
   const lista = [...CIRCUITOS].sort((x, y) => (y.slug === proximo) - (x.slug === proximo));
   const equipos = [...new Set(PILOTOS.map((p) => p.equipo))];
+  const [deco, setDeco] = useState(() => { try { return localStorage.getItem('cmsf1-sim-deco') ?? ''; } catch { return ''; } });
+  const decoElegida = deco || DECO[PILOTOS.find((p) => p.livery === elegido)?.equipo] || 'juego';
+  const elegirDeco = (v) => { setDeco(v); try { localStorage.setItem('cmsf1-sim-deco', v); } catch { /* sin guardado */ } };
+  const alAbrir = () => { if (auto === 'vrc' && decoElegida !== 'juego') ponerDeco(decoElegida); };
   const elegirAuto = (v) => { setAuto(v); try { localStorage.setItem('cmsf1-sim-auto', v); } catch { /* sin guardado */ } };
   const elegir = (v) => { setPiloto(v); try { localStorage.setItem('cmsf1-sim-piloto', v); } catch { /* sin guardado */ } };
   const tarjeta = (c) => (
     <li key={c.id}>
-      <a className={`panel sim-card${c.slug === proximo ? ' prox' : ''}`} href={ir(c)}>
+      <a className={`panel sim-card${c.slug === proximo ? ' prox' : ''}`} href={ir(c)} onClick={alAbrir} onAuxClick={alAbrir}>
         <svg viewBox="0 0 100 100" aria-hidden="true"><path d={c.d} /></svg>
         <span><b>{c.nombre}</b><small>{c.pais} · {c.km.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km · {c.curvas} curvas</small>{record(c.id) && <small>🏆 {fmtMs(record(c.id).ms)} · {record(c.id).who}</small>}{c.slug === proximo && <small className="sim-prox">Próxima carrera</small>}</span>
       </a>
@@ -114,10 +133,23 @@ export default function Simulator() {
           <select id="simm" value={auto} onChange={(e) => elegirAuto(e.target.value)}>
             <option value="liga">Autos de la liga</option>
             <option value="vrc">Fórmula 1 2026 (VRC Modding Team)</option>
+            <option value="tc">Ford Mustang TC 2026</option>
+            <option value="f2002">Ferrari F2002</option>
+            <option value="mp44">McLaren MP4/4 (1988)</option>
           </select>
-          {auto === 'vrc' && <small className="faint">Las decoraciones (Alpine, Ferrari, McLaren y más) se eligen en el menú del juego. La primera vez baja unos 25 MB.</small>}
+          {auto === 'vrc' && <small className="faint">La primera vez baja unos 25 MB.</small>}
+          {NOTA_AUTO[auto] && <small className="faint">{NOTA_AUTO[auto]}</small>}
         </div>
-        <div className="field" style={{ maxWidth: 360, display: auto === 'vrc' ? 'none' : undefined }}>
+        {auto === 'vrc' && (
+          <div className="field" style={{ maxWidth: 360 }}>
+            <label htmlFor="simd">Decoración</label>
+            <select id="simd" value={decoElegida} onChange={(e) => elegirDeco(e.target.value)}>
+              <optgroup label="Equipos de la liga">{Object.entries(DECO).map(([t, d]) => <option key={d} value={d}>{t}</option>)}</optgroup>
+              <option value="juego">Elegirla en el juego (Alpine, Ferrari, McLaren…)</option>
+            </select>
+          </div>
+        )}
+        <div className="field" style={{ maxWidth: 360, display: auto in AUTOS && auto !== 'liga' ? 'none' : undefined }}>
           <label htmlFor="simp">Tu piloto</label>
           <select id="simp" value={elegido} onChange={(e) => elegir(e.target.value)}>
             {equipos.map((t) => <optgroup key={t} label={t}>{PILOTOS.filter((p) => p.equipo === t).map((p) => <option key={p.livery} value={p.livery}>{p.nombre}</option>)}</optgroup>)}
@@ -149,7 +181,7 @@ export default function Simulator() {
           <section className="panel pad">
             <h2 className="h3" style={{ marginTop: 0 }}>De dónde sale</h2>
             <p>Es una versión modificada de <a href="https://librecorsa.org" target="_blank" rel="noreferrer">LibreCorsa</a>, el simulador de código abierto de Alp Yalay (KhazP). La física, las cámaras y la IA son las originales; con las ayudas al máximo se suma un control de estabilidad nuestro, y manejando solo la batería queda siempre al 100 %. Los circuitos, equipos y pilotos son de la liga. No es un producto oficial de LibreCorsa.</p>
-            <p>Licencia AGPL-3.0: <a href="https://github.com/tycdiablo/cmsf1/tree/revision-opus/simulador" target="_blank" rel="noreferrer">código de esta versión</a> · <a href="/simulador-juego/about">créditos y licencias</a>. Trazados y edificios: © colaboradores de OpenStreetMap. Con permiso de sus autores: callejero de Buenos Aires, de CTF9000; Autódromo Gálvez, de Jotracks; Spa, de Kunos Simulazioni; Monza y Silverstone, de Pyyer sobre las pistas de Kunos; Suzuka, de Pyyer sobre la de Reboot Team; Interlagos, de Pyyer sobre la de Reiza Studios; Mónaco, Bakú, Jeddah, Las Vegas, Hermanos Rodríguez, Gilles Villeneuve, Sepang y Marina Bay, de Pyyer; Sakhir y Austin, de Fenryr; Istanbul Park, de EuroRacers; Mar del Plata 2013, de Facundo Galella; y Termas de Río Hondo, de Hannii22. El Fórmula 1 2026 y el sonido de los motores son de VRC Modding Team.</p>
+            <p>Licencia AGPL-3.0: <a href="https://github.com/tycdiablo/cmsf1/tree/revision-opus/simulador" target="_blank" rel="noreferrer">código de esta versión</a> · <a href="/simulador-juego/about">créditos y licencias</a>. Trazados y edificios: © colaboradores de OpenStreetMap. Con permiso de sus autores: callejero de Buenos Aires, de CTF9000; Autódromo Gálvez, de Jotracks; Spa, de Kunos Simulazioni; Monza y Silverstone, de Pyyer sobre las pistas de Kunos; Suzuka, de Pyyer sobre la de Reboot Team; Interlagos, de Pyyer sobre la de Reiza Studios; Mónaco, Bakú, Jeddah, Las Vegas, Hermanos Rodríguez, Gilles Villeneuve, Sepang y Marina Bay, de Pyyer; Sakhir y Austin, de Fenryr; Istanbul Park, de EuroRacers; Mar del Plata 2013, de Facundo Galella; y Termas de Río Hondo, de Hannii22. El Fórmula 1 2026 y el sonido de los autos de la liga son de VRC Modding Team; el Ford Mustang TC, de ACTC eSports (APVS Labs); el McLaren MP4/4, de MAK-Corp; la Ferrari F2002, de un modder de Assetto Corsa. Todos con permiso.</p>
             <p className="faint">Lo que hagas acá no cambia nada del campeonato.</p>
           </section>
         </div>

@@ -1,0 +1,299 @@
+{
+  "source": "Mclaren MP4/4 (mkcmp44ac/sfx)",
+  "sampleRate": 48000,
+  "loopSeconds": 2.4,
+  "engine": {
+    "ext": [
+      {
+        "file": "engine_ext_on_3500.ogg",
+        "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}",
+        "layer": "on",
+        "rpm": 3500,
+        "channels": 2,
+        "rms": 0.165
+      },
+      {
+        "file": "engine_ext_on_13000.ogg",
+        "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}",
+        "layer": "on",
+        "rpm": 13000,
+        "channels": 2,
+        "rms": 0.22
+      },
+      {
+        "file": "engine_ext_off_3500.ogg",
+        "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}",
+        "layer": "off",
+        "rpm": 3500,
+        "channels": 2,
+        "rms": 0.125
+      },
+      {
+        "file": "engine_ext_off_13000.ogg",
+        "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}",
+        "layer": "off",
+        "rpm": 13000,
+        "channels": 2,
+        "rms": 0.175
+      }
+    ],
+    "int": [
+      {
+        "file": "engine_int_on_3500.ogg",
+        "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}",
+        "layer": "on",
+        "rpm": 3500,
+        "channels": 2,
+        "rms": 0.165
+      },
+      {
+        "file": "engine_int_on_13000.ogg",
+        "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}",
+        "layer": "on",
+        "rpm": 13000,
+        "channels": 2,
+        "rms": 0.22
+      },
+      {
+        "file": "engine_int_off_3500.ogg",
+        "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}",
+        "layer": "off",
+        "rpm": 3500,
+        "channels": 2,
+        "rms": 0.125
+      },
+      {
+        "file": "engine_int_off_13000.ogg",
+        "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}",
+        "layer": "off",
+        "rpm": 13000,
+        "channels": 2,
+        "rms": 0.175
+      }
+    ]
+  },
+  "turbo": [],
+  "transmission": [
+    {
+      "file": "trans_on_200.ogg",
+      "layer": "on",
+      "drivetrainSpeed": 200,
+      "channels": 1,
+      "rms": 0.042
+    },
+    {
+      "file": "trans_off_200.ogg",
+      "layer": "off",
+      "drivetrainSpeed": 200,
+      "channels": 1,
+      "rms": 0.028
+    }
+  ],
+  "oneshots": [
+    {
+      "file": "oneshot_backfire_ext_1.ogg",
+      "fsbName": "backfire_9 {f4f031c2-59d7-4960-ae88-5f42e84be52c}",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 0.918,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_ext_2.ogg",
+      "fsbName": "backfire_5 {ec8e7465-9b1c-4bc8-9828-cd82e383dbb6}",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 0.479,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_ext_3.ogg",
+      "fsbName": "backfireEXT_8 {67833423-570e-42e3-96b5-5afda5cdec55}",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 0.377,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_ext_4.ogg",
+      "fsbName": "backfireEXT_9 {3535c01c-3faa-478e-8c01-bfc3769291fd}",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 0.479,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_ext_5.ogg",
+      "fsbName": "backfireEXT_1 {cbbced31-a7b0-4085-b797-d394d55e626e}",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 1.28,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_ext_6.ogg",
+      "fsbName": "backfireEXT_7 {a005f9e0-e82c-45cc-96d5-5ee3f40a6d42}",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 0.377,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_ext_7.ogg",
+      "fsbName": "backfireEXT_5 {2ee87f3b-ca96-48fc-9903-f27aae3cac8c}",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 0.877,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_ext_8.ogg",
+      "fsbName": "backfireEXT_3 {929a8cd5-0cef-4fe8-929f-cd69ac9f41f0}",
+      "role": "backfire_ext",
+      "channels": 1,
+      "seconds": 0.611,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_blowoff.ogg",
+      "fsbName": "flutter_4 {5b7b1b4c-6bd1-400c-b126-aa71a031a040}",
+      "role": "blowoff",
+      "channels": 1,
+      "seconds": 1.35,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_gear_up.ogg",
+      "fsbName": "backfire_9 {f4f031c2-59d7-4960-ae88-5f42e84be52c}#4",
+      "role": "gear_up",
+      "channels": 1,
+      "seconds": 0.148,
+      "peak": 0.76
+    },
+    {
+      "file": "oneshot_gear_down.ogg",
+      "fsbName": "backfire_9 {f4f031c2-59d7-4960-ae88-5f42e84be52c}#4",
+      "role": "gear_down",
+      "channels": 1,
+      "seconds": 0.22,
+      "peak": 0.75
+    },
+    {
+      "file": "oneshot_shift_cut.ogg",
+      "fsbName": "backfire_9 {f4f031c2-59d7-4960-ae88-5f42e84be52c}#4",
+      "role": "shift_cut",
+      "channels": 1,
+      "seconds": 0.13,
+      "peak": 0.75
+    },
+    {
+      "file": "oneshot_limiter.ogg",
+      "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}",
+      "role": "limiter",
+      "channels": 1,
+      "seconds": 0.88,
+      "peak": 0.78
+    },
+    {
+      "file": "oneshot_backfire_int_1.ogg",
+      "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}#13",
+      "role": "backfire_int",
+      "channels": 1,
+      "seconds": 0.2,
+      "peak": 0.74
+    },
+    {
+      "file": "oneshot_backfire_int_2.ogg",
+      "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}#13",
+      "role": "backfire_int",
+      "channels": 1,
+      "seconds": 0.2,
+      "peak": 0.74
+    },
+    {
+      "file": "oneshot_backfire_int_3.ogg",
+      "fsbName": "TW_ONHIGH-T {fa980636-574c-401e-91b7-eb5b2d988a01}#13",
+      "role": "backfire_int",
+      "channels": 1,
+      "seconds": 0.2,
+      "peak": 0.74
+    }
+  ],
+  "throttleCurve": {
+    "ext": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.1,
+        0.25
+      ],
+      [
+        0.25,
+        0.55
+      ],
+      [
+        0.5,
+        0.8
+      ],
+      [
+        0.75,
+        0.94
+      ],
+      [
+        1.0,
+        1.0
+      ]
+    ],
+    "int": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.1,
+        0.28
+      ],
+      [
+        0.25,
+        0.58
+      ],
+      [
+        0.5,
+        0.82
+      ],
+      [
+        0.75,
+        0.95
+      ],
+      [
+        1.0,
+        1.0
+      ]
+    ]
+  },
+  "lift": {
+    "popMinRpm": 10150,
+    "crackleMinRpm": 11100,
+    "downshiftPopChance": 0.3
+  },
+  "limiterRetriggerS": 0.85,
+  "skid": {
+    "int": {
+      "file": "skid_int.ogg",
+      "channels": 1,
+      "rms": 0.16
+    },
+    "ext": {
+      "file": "skid_ext.ogg",
+      "channels": 1,
+      "rms": 0.16
+    }
+  },
+  "tractionControl": {
+    "file": "tc.ogg",
+    "channels": 1,
+    "rms": 0.16
+  }
+}

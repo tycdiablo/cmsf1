@@ -1,0 +1,111 @@
+{
+ "format": 1,
+ "id": "cmsf1.ferrari-f2002",
+ "name": "Ferrari F2002",
+ "version": "1.0.0",
+ "description": "La Ferrari F2002, el auto campeón de 2002. Publicado con permiso.",
+ "credit": {
+  "author": "Autor del mod a confirmar",
+  "license": "Used with permission",
+  "note": "Autorizado para la liga. No lo copies a otro lado sin permiso del autor."
+ },
+ "cars": [
+  {
+   "id": "ferrari-f2002",
+   "title": "Ferrari F2002",
+   "sub": "2002 · V10 · 855 CV",
+   "badge": "F2002",
+   "classId": "f1",
+   "year": 2002,
+   "physics": {
+    "base": "f12026-car",
+    "file": "cars/ferrari-f2002/physics.json"
+   },
+   "model": "cars/ferrari-f2002/ferrari-f2002.glb",
+   "skins": [
+    {
+     "id": "a_2002_ferrari_0",
+     "name": "#1 M. Schumacher",
+     "swatch": [
+      "#f80808",
+      "#181818"
+     ]
+    },
+    {
+     "id": "b_2002_ferrari_0",
+     "name": "#2 R. Barrichello",
+     "swatch": [
+      "#f80808",
+      "#181818"
+     ],
+     "files": [
+      "f2002_chassis_001.jpg",
+      "driver_helmet.jpg",
+      "driver_helmet2.jpg",
+      "driver_visor.png",
+      "driver_visor2.jpg",
+      "driver_face.jpg",
+      "driver_gloves.jpg",
+      "driver_suit.jpg"
+     ]
+    },
+    {
+     "id": "c_2002_ferrari_0",
+     "name": "#1 M. Schumacher (sin tabaco)",
+     "swatch": [
+      "#f80808",
+      "#f8f8f8"
+     ],
+     "files": [
+      "f2002_chassis_001.jpg",
+      "driver_helmet.jpg",
+      "driver_helmet2.jpg",
+      "driver_visor.png",
+      "driver_visor2.jpg",
+      "driver_gloves.jpg",
+      "driver_suit.jpg"
+     ]
+    },
+    {
+     "id": "d_2002_ferrari_0",
+     "name": "#2 R. Barrichello (sin tabaco)",
+     "swatch": [
+      "#f80808",
+      "#f8f8f8"
+     ],
+     "files": [
+      "f2002_chassis_001.jpg",
+      "driver_helmet.jpg",
+      "driver_helmet2.jpg",
+      "driver_visor.png",
+      "driver_visor2.jpg",
+      "driver_face.jpg",
+      "driver_gloves.jpg",
+      "driver_suit.jpg"
+     ]
+    },
+    {
+     "id": "e_2002_ferrari_0",
+     "name": "#1 M. Schumacher (homenaje)",
+     "swatch": [
+      "#f80808",
+      "#181818"
+     ],
+     "files": [
+      "f2002_chassis_001.jpg",
+      "driver_helmet.jpg",
+      "driver_helmet2.jpg",
+      "driver_visor.png",
+      "driver_visor2.jpg",
+      "driver_gloves.jpg",
+      "driver_suit.jpg"
+     ]
+    }
+   ],
+   "sound": {
+    "dir": "cars/ferrari-f2002/audio",
+    "limiterRpm": 19000
+   }
+  }
+ ]
+}

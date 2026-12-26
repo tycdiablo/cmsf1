@@ -2,7 +2,7 @@
  "format": 1,
  "id": "cmsf1.vrc-2026",
  "name": "Fórmula 1 2026 (VRC)",
- "version": "1.0.0",
+ "version": "1.1.0",
  "description": "El Fórmula 1 2026 de VRC Modding Team, publicado con su permiso.",
  "credit": {
   "author": "VRC Modding Team",
@@ -26,6 +26,196 @@
      "swatch": [
       "#585858",
       "#282828"
+     ]
+    },
+    {
+     "id": "liga_cheto",
+     "name": "CM'S F1 · Cheto Legacy #50",
+     "swatch": [
+      "#1F5BFF",
+      "#0A2463"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "liga_inferno",
+     "name": "CM'S F1 · Inferno Diablo #21",
+     "swatch": [
+      "#E1131F",
+      "#17090A"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "liga_speed",
+     "name": "CM'S F1 · Speed Pasión #10",
+     "swatch": [
+      "#EBEBEB",
+      "#5C5C5C"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "liga_redonditos",
+     "name": "CM'S F1 · Redonditos F1 Team #7",
+     "swatch": [
+      "#6B1A2B",
+      "#14090C"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "liga_turbo",
+     "name": "CM'S F1 · Turbo Tech #00",
+     "swatch": [
+      "#ACFD0A",
+      "#323232"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "liga_brembo",
+     "name": "CM'S F1 · Brembo Motors #24",
+     "swatch": [
+      "#BE4141",
+      "#333333"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "liga_rbboca",
+     "name": "CM'S F1 · RB Boca #12",
+     "swatch": [
+      "#1026C4",
+      "#0005A3"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "liga_cuervos",
+     "name": "CM'S F1 · La Banda de Los Cuervos",
+     "swatch": [
+      "#34363D",
+      "#101114"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "liga_micho",
+     "name": "CM'S F1 · Micho Speed #23",
+     "swatch": [
+      "#74A7FF",
+      "#1E3A6E"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "liga_careta",
+     "name": "CM'S F1 · Careta Speed",
+     "swatch": [
+      "#00D8DC",
+      "#0E3B40"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
      ]
     },
     {

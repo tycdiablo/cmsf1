@@ -3,5 +3,5 @@
 set -e
 H=$(cd "$(dirname "$0")" && pwd); R=$1; P=$H/../../web/public/simulador-juego
 mkdir -p "$R/public/mods" "$R/public/cars"
-cp -r "$P/mods/cmsf1.vrc-2026" "$R/public/mods/"; cp "$P/mods/_index.json" "$R/public/mods/"; cp "$H/vrc-2026/mod.json" "$R/public/mods/cmsf1.vrc-2026/mod.json"
-cp -r "$P/cars/vrc-2026" "$R/public/cars/"
+cp "$P/mods/_index.json" "$R/public/mods/"; cp -r "$P/cars/vrc-2026" "$R/public/cars/"
+for d in "$H"/*/; do n=$(basename "$d"); cp -r "$P/mods/cmsf1.$n" "$R/public/mods/"; cp "$d/mod.json" "$R/public/mods/cmsf1.$n/mod.json"; done
