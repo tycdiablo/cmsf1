@@ -36,6 +36,9 @@ const MORE = [
   ['/herramientas', 'Herramientas'],
 ];
 
+/** La página de la otra categoría: el acceso lo ven sólo los admins. */
+export const OTRA_LIGA = 'https://cms-f2.netlify.app';
+
 function useTheme() {
   const [theme, setTheme] = useState(() => {
     try { return localStorage.getItem('cmsf1-theme'); } catch { return null; }
@@ -85,6 +88,7 @@ export default function Layout() {
           {(isBoss(me) || me?.deleg) && <Link className="icon-btn" to="/mi-equipo">Mi equipo</Link>}
           {me?.role === 'piloto' && me?.driver_id && <Link className="icon-btn" to="/mi-piloto">Mi piloto</Link>}
           {isAdmin && <Link className="icon-btn" to="/admin">Panel</Link>}
+          {isAdmin && <a className="icon-btn otra-liga" href={OTRA_LIGA} title="Ir a la página de CM'S F2">F2</a>}
           <Link className="icon-btn" to="/cuenta">{session ? (me?.display_name?.split(' ')[0] ?? 'Cuenta') : 'Ingresar'}</Link>
           <button className="icon-btn burger" aria-expanded={open} aria-controls="drawer" aria-label="Menú" onClick={() => setOpen(!open)}>
             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
@@ -100,6 +104,7 @@ export default function Layout() {
         {(isBoss(me) || me?.deleg) && <NavLink to="/mi-equipo">Mi equipo</NavLink>}
         {me?.role === 'piloto' && me?.driver_id && <NavLink to="/mi-piloto">Mi piloto</NavLink>}
         {isAdmin && <NavLink to="/admin">Panel admin</NavLink>}
+        {isAdmin && <a href={OTRA_LIGA}>Ir a CM&#8217;S F2</a>}
       </nav>
       <main id="main">
         {/* La página entra con un fundido (se apaga en Animaciones, abajo de todo) */}
