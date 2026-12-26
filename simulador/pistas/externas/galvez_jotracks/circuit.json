@@ -1,0 +1,20 @@
+{
+  "id": "galvez_jotracks",
+  "name": "Autódromo Gálvez",
+  "layout": "Gran Premio",
+  "country": "Argentina",
+  "city": "Buenos Aires",
+  "lengthM": 5007.89,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/galvez_jotracks/track_data.json",
+  "credit": {
+    "title": "Galvez 2027 WIP",
+    "author": "Jotracks",
+    "url": "https://www.jotracks.com",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

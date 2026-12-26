@@ -1,0 +1,20 @@
+{
+  "id": "spa_kunos",
+  "name": "Spa-Francorchamps",
+  "layout": "Gran Premio",
+  "country": "Bélgica",
+  "city": "Stavelot",
+  "lengthM": 6969.66,
+  "turns": 18,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/spa_kunos/track_data.json",
+  "credit": {
+    "title": "Spa 2022",
+    "author": "Kunos Simulazioni",
+    "url": "",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

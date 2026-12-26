@@ -1,0 +1,20 @@
+{
+  "id": "interlagos_pyyer",
+  "name": "Interlagos",
+  "layout": "Gran Premio",
+  "country": "Brasil",
+  "city": "San Pablo",
+  "lengthM": 4322.26,
+  "turns": 13,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/interlagos_pyyer/track_data.json",
+  "credit": {
+    "title": "Interlagos F1 2025",
+    "author": "Pyyer, sobre la pista de Reiza Studios (conversión de VheEth)",
+    "url": "https://www.patreon.com/pyyer",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

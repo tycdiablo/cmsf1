@@ -1,0 +1,20 @@
+{
+  "id": "suzuka_pyyer",
+  "name": "Suzuka",
+  "layout": "Gran Premio",
+  "country": "Japón",
+  "city": "Suzuka",
+  "lengthM": 5812.8,
+  "turns": 17,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/suzuka_pyyer/track_data.json",
+  "credit": {
+    "title": "Suzuka F1 2026",
+    "author": "Pyyer, sobre la pista de Reboot Team",
+    "url": "https://www.patreon.com/pyyer",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

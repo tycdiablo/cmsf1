@@ -1,0 +1,20 @@
+{
+  "id": "termas_hannii22",
+  "name": "Termas de Río Hondo",
+  "layout": "Gran Premio",
+  "country": "Argentina",
+  "city": "Santiago del Estero",
+  "lengthM": 4825.75,
+  "turns": 11,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/termas_hannii22/track_data.json",
+  "credit": {
+    "title": "Autódromo Internacional de Termas de Río Hondo",
+    "author": "Hannii22",
+    "url": "https://assettoargentina.wixsite.com/acaarg",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

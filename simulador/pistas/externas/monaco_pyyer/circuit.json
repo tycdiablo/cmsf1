@@ -1,0 +1,20 @@
+{
+  "id": "monaco_pyyer",
+  "name": "Mónaco",
+  "layout": "Gran Premio",
+  "country": "Mónaco",
+  "city": "Montecarlo",
+  "lengthM": 3288.31,
+  "turns": 18,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/monaco_pyyer/track_data.json",
+  "credit": {
+    "title": "Monaco F1 2026",
+    "author": "Pyyer",
+    "url": "https://www.patreon.com/pyyer",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

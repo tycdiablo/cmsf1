@@ -1,0 +1,20 @@
+{
+  "id": "silverstone_pyyer",
+  "name": "Silverstone",
+  "layout": "Gran Premio",
+  "country": "Gran Bretaña",
+  "city": "Silverstone",
+  "lengthM": 5891.17,
+  "turns": 17,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/silverstone_pyyer/track_data.json",
+  "credit": {
+    "title": "Silverstone F1 2026",
+    "author": "Pyyer, sobre la pista de Kunos Simulazioni",
+    "url": "https://www.patreon.com/pyyer",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

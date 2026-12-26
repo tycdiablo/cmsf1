@@ -80,8 +80,28 @@
   "quality": "sim"
  },
  {
-  "id": "suzuka",
+  "id": "suzuka_pyyer",
   "name": "Suzuka",
+  "layout": "Gran Premio",
+  "country": "Japón",
+  "city": "Suzuka",
+  "lengthM": 5812.8,
+  "turns": 17,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/suzuka_pyyer/track_data.json",
+  "credit": {
+   "title": "Suzuka F1 2026",
+   "author": "Pyyer, sobre la pista de Reboot Team",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "suzuka",
+  "name": "Suzuka (liga)",
   "layout": "Gran Premio",
   "country": "Japón",
   "city": "Suzuka",
@@ -180,8 +200,28 @@
   "quality": "sim"
  },
  {
-  "id": "montecarlo",
+  "id": "monaco_pyyer",
   "name": "Mónaco",
+  "layout": "Gran Premio",
+  "country": "Mónaco",
+  "city": "Montecarlo",
+  "lengthM": 3288.31,
+  "turns": 18,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/monaco_pyyer/track_data.json",
+  "credit": {
+   "title": "Monaco F1 2026",
+   "author": "Pyyer",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "montecarlo",
+  "name": "Mónaco (liga)",
   "layout": "Gran Premio",
   "country": "Mónaco",
   "city": "Montecarlo",
@@ -200,8 +240,28 @@
   "quality": "sim"
  },
  {
-  "id": "silverstone",
+  "id": "silverstone_pyyer",
   "name": "Silverstone",
+  "layout": "Gran Premio",
+  "country": "Gran Bretaña",
+  "city": "Silverstone",
+  "lengthM": 5891.17,
+  "turns": 17,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/silverstone_pyyer/track_data.json",
+  "credit": {
+   "title": "Silverstone F1 2026",
+   "author": "Pyyer, sobre la pista de Kunos Simulazioni",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "silverstone",
+  "name": "Silverstone (liga)",
   "layout": "Gran Premio",
   "country": "Reino Unido",
   "city": "Silverstone",
@@ -220,8 +280,28 @@
   "quality": "sim"
  },
  {
-  "id": "spa_francorchamps",
+  "id": "spa_kunos",
   "name": "Spa-Francorchamps",
+  "layout": "Gran Premio",
+  "country": "Bélgica",
+  "city": "Stavelot",
+  "lengthM": 6969.66,
+  "turns": 18,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/spa_kunos/track_data.json",
+  "credit": {
+   "title": "Spa 2022",
+   "author": "Kunos Simulazioni",
+   "url": "",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "spa_francorchamps",
+  "name": "Spa-Francorchamps (liga)",
   "layout": "Gran Premio",
   "country": "Bélgica",
   "city": "Stavelot",
@@ -280,8 +360,28 @@
   "quality": "sim"
  },
  {
-  "id": "monza",
+  "id": "monza_pyyer",
   "name": "Monza",
+  "layout": "Gran Premio",
+  "country": "Italia",
+  "city": "Monza",
+  "lengthM": 5786.19,
+  "turns": 11,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/monza_pyyer/track_data.json",
+  "credit": {
+   "title": "Monza F1 2025",
+   "author": "Pyyer, sobre la pista de Kunos Simulazioni",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "monza",
+  "name": "Monza (liga)",
   "layout": "Gran Premio",
   "country": "Italia",
   "city": "Monza",
@@ -401,8 +501,28 @@
   "quality": "sim"
  },
  {
-  "id": "interlagos",
+  "id": "interlagos_pyyer",
   "name": "Interlagos",
+  "layout": "Gran Premio",
+  "country": "Brasil",
+  "city": "San Pablo",
+  "lengthM": 4322.26,
+  "turns": 13,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/interlagos_pyyer/track_data.json",
+  "credit": {
+   "title": "Interlagos F1 2025",
+   "author": "Pyyer, sobre la pista de Reiza Studios (conversión de VheEth)",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "interlagos",
+  "name": "Interlagos (liga)",
   "layout": "Gran Premio",
   "country": "Brasil",
   "city": "San Pablo",
@@ -442,8 +562,28 @@
   "defaultTimeOfDay": "night"
  },
  {
-  "id": "galvez",
+  "id": "galvez_jotracks",
   "name": "Autódromo Gálvez",
+  "layout": "Gran Premio",
+  "country": "Argentina",
+  "city": "Buenos Aires",
+  "lengthM": 5007.89,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/galvez_jotracks/track_data.json",
+  "credit": {
+   "title": "Galvez 2027 WIP",
+   "author": "Jotracks",
+   "url": "https://www.jotracks.com",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "galvez",
+  "name": "Autódromo Gálvez (liga)",
   "layout": "Gran Premio",
   "country": "Argentina",
   "city": "Buenos Aires",
@@ -676,6 +816,26 @@
    "title": "Circuito Callejero de Buenos Aires 2026",
    "author": "CTF9000",
    "url": "",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "termas_hannii22",
+  "name": "Termas de Río Hondo",
+  "layout": "Gran Premio",
+  "country": "Argentina",
+  "city": "Santiago del Estero",
+  "lengthM": 4825.75,
+  "turns": 11,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/termas_hannii22/track_data.json",
+  "credit": {
+   "title": "Autódromo Internacional de Termas de Río Hondo",
+   "author": "Hannii22",
+   "url": "https://assettoargentina.wixsite.com/acaarg",
    "short": null,
    "license": "Usado con permiso del autor",
    "licenseUrl": ""
