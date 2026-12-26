@@ -11,6 +11,7 @@ Esta carpeta y ese commit son el **código fuente completo** de lo que se public
 | `pistas/circuitos.json` | Configuración de cada circuito (ancho, suelo, escapes, tipo…). |
 | `pistas/armar.py` | Arma la pista en 3D con el trazado, el relieve, los edificios y el agua reales (`web/public/previa/mapas/`, de OpenStreetMap) o con puntos propios. |
 | `pistas/todas.sh`, `planes.sh`, `lista.py` | Convierten las pistas al formato del juego, buscan y prueban la trazada de la IA y arman las listas. |
+| `pistas/muro_cruzado.mjs` | Busca y saca paredes invisibles que cruzan la pista (pasa en horquillas cerradas al convertir mods: Mar del Plata 2013 y Montreal). Correrlo en cada pista externa nueva, antes de `abrir.sh`. |
 | `pistas/abrir.sh`, `abierta.py` | (`planes_de_abrir.py` anota esa prueba sin repetirla.) La trazada de la IA y de la línea de ayuda, afuera-adentro-afuera, probada con la física. |
 | `preparar.sh` | Todo junto desde cero. `publicar.sh` sólo compila y copia. |
 

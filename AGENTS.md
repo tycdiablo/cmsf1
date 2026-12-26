@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261226000153_mas_pistas_con_permiso.sql`, aplicada el 26/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261226000154_once_pistas_mas.sql`, aplicada el 26/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -427,6 +427,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Trazadas abiertas y pistas con permiso** (26/12, migs 152 y 153): `simulador/pistas/abrir.sh <copia> <python> <registros> <id>` arma la trazada afuera-adentro-afuera (`abierta.py`), la afina y la prueba con la física; después `planes.sh`. El buscador
   de LibreCorsa solo (`trazadas.sh`) se quedaba pegado adentro. Oficiales nuevas: `galvez_jotracks`, `spa_kunos`, `monza_pyyer`, `silverstone_pyyer`, `suzuka_pyyer`, `interlagos_pyyer`, `monaco_pyyer`, `termas_hannii22`; las nuestras de esos circuitos llevan `"aparte": true` («Versiones anteriores»). Una extensión de un mod
   (Pyyer) necesita además el permiso del autor de la pista de abajo; los permisos están anotados en `externas/LEEME.md`.
+- **Once pistas más con permiso** (26/12, mig 154): Sakhir, Austin (Fenryr), Istanbul (EuroRacers), Mar del Plata 2013 (Facundo Galella; circuito distinto al nuestro, que sigue) y Bakú, Jeddah, Las Vegas, México, Montreal, Sepang y Singapur (Pyyer). Los `.glb` de más de 15 MB se publican comprimidos con gzip y el mismo nombre (`publicar.sh`; los abre `gltf-loader.ts`): para usarlos fuera del juego, `gzip -dc`.
 - **Gatillos del simulador** (26/12, en `adaptar.py`): `padTuning.throttleFull` / `brakeFull` (0,4 a 1), con cuánto recorrido el gatillo ya vale 100 %. Ajustes → Controles → Joystick.
 
 ## Pendientes pedidos

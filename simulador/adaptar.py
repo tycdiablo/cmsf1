@@ -210,4 +210,23 @@ for f in glob.glob(f'{R}/src/i18n/messages/*/settings.json'):
     d['rows']['throttleFull'] = {'label': 'Acelerador al 100% con', 'hint': 'Cuánto hay que apretar el gatillo para acelerar a fondo. Si tu joystick no pasa del 80%, ponelo en 80% o un poco menos.'} if es else {'label': 'Full throttle at', 'hint': 'Trigger travel that counts as full throttle. If yours stops at 80%, set 80% or a little less.'}
     d['rows']['brakeFull'] = {'label': 'Freno al 100% con', 'hint': 'Cuánto hay que apretar el gatillo para frenar a fondo.'} if es else {'label': 'Full brake at', 'hint': 'Trigger travel that counts as full brake.'}
     json.dump(d, open(f, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+
+# --- Los modelos de pista grandes se publican comprimidos con gzip (publicar.sh), con el mismo nombre: bajan a la mitad. Se abren al leerlos
+sub('src/lib/render/gltf-loader.ts',
+    ("class SealedGltfLoader extends GLTFLoader {\n  override parse(data: ArrayBuffer | string, path: string, onLoad: (gltf: GLTF) => void, onError?: (event: ErrorEvent) => void): void {\n",
+     """const isGzip = (data: ArrayBuffer) => {
+  const b = new Uint8Array(data, 0, Math.min(2, data.byteLength));
+  return b[0] === 0x1f && b[1] === 0x8b;
+};
+
+class SealedGltfLoader extends GLTFLoader {
+  override parse(data: ArrayBuffer | string, path: string, onLoad: (gltf: GLTF) => void, onError?: (event: ErrorEvent) => void): void {
+    if (typeof data !== "string" && isGzip(data)) {
+      new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip")))
+        .arrayBuffer()
+        .then((plain) => this.parse(plain, path, onLoad, onError))
+        .catch((err: unknown) => onError?.(err as ErrorEvent));
+      return;
+    }
+"""))
 print('listo')
