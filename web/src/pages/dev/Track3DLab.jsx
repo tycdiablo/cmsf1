@@ -3,6 +3,7 @@ import { lazyPage } from '../../lib/lazyPage';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
 import { useBase } from '../../lib/data';
+import { smoothTrail } from '../../lib/glide';
 import { trackFor } from '../../lib/track';
 import { replay, ENGINE_VERSION } from '../../sim/live';
 import { Loading } from '../../components/ui';
@@ -61,7 +62,8 @@ export default function Track3DLab() {
       lines.set(d.id, { L, pits: new Set(rows.filter((r, i) => i > 0 && r.tyre_age === 0).map((r) => r.lap)) });
     }
     const info = Object.fromEntries(drivers.map((d) => { const t = b.team[d.team_id]; const dd = b.driver[d.id]; return [d.id, { ...d, team: t, color: t?.color_primary ?? '#888', code: dd?.code ?? undefined, num: d.number, helmet3d: dd?.helmet_3d_url }]; }));
-    return { input, out, lines, info, end: Math.max(...out.laps.map((r) => r.total_ms)) };
+    const paths = new Map([...lines].map(([id, { L }]) => [id, L.map(([g, a], i) => [g / 3, i ? a : 0])]));
+    return { input, out, lines, paths, info, end: Math.max(...out.laps.map((r) => r.total_ms)) };
   }, [b, circuit, slug, laps, seed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ajustes de la trazada 3D (tabla track_3d_tweaks): se prueban acá y, si quedan bien, se guardan para todos
@@ -112,7 +114,7 @@ export default function Track3DLab() {
         const lap = Math.floor(p) + 1;
         if (pits.has(lap) && p % 1 > 0.93) pit = true;
         if (pits.has(lap - 1) && p % 1 < 0.06) pit = true;
-        list.push({ id: id2, prog: p, kind: L.at(-1)[1] < now && !sim.out.laps.some((r) => r.driver_id === id2 && r.status === 'fin') ? 'dnf' : pit ? 'pit' : 'run' });
+        list.push({ id: id2, at: (x) => (x <= 0 ? 0 : smoothTrail(sim.paths.get(id2), Math.min(x, sim.end))), prog: p, kind: L.at(-1)[1] < now && !sim.out.laps.some((r) => r.driver_id === id2 && r.status === 'fin') ? 'dnf' : pit ? 'pit' : 'run' });
       }
       list.sort((a, c) => c.prog - a.prog).forEach((c, i, arr) => {
         c.pos = i + 1;
@@ -148,6 +150,7 @@ export default function Track3DLab() {
       {sim && circuit && (
         <Suspense fallback={<Loading />}>
           <Map3D key={`${slug}:${over ? 'x' : 'o'}:${mapKey}`} tweaks={tryTw} track={trackFor(circuit)} circuitSlug={slug} baseLapMs={sim.input.circuit.base_lap_ms} timing="sector" events={params.get('sc') ? [...sim.out.events.map((e, i) => ({ ...e, t: e.t_ms ?? e.t, seq: i })), { kind: 'sc', t: 9000, seq: 9001, text: 'Safety Car (prueba)' }, { kind: 'green', t: 40000, seq: 9002, text: 'Relargada (prueba)' }].sort((a2, b2) => a2.t - b2.t) : sim.out.events.map((e, i) => ({ ...e, t: e.t_ms ?? e.t, seq: i }))} simT={t}
+            clock={params.get('viejo') ? undefined : () => ({ t: Math.max(0, Math.min(sim.end, (performance.now() - t0.current) * speed - 7000)), rate: performance.now() - t0.current > 7000 / speed ? speed : 0 })}
             lengthKm={circuit.length_km} carsRef={carsRef} info={sim.info} totalLaps={sim.input.circuit.laps} lightsOutAt={lightsOut.current} session="carrera" raceName="GP del Laboratorio" initialMode={params.get('cam') ?? 'director'} />
         </Suspense>
       )}

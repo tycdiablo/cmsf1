@@ -5,6 +5,7 @@ import { redPeriods, withReds, segments } from '../lib/sessionClock';
 import RainOverlay from './RainOverlay';
 import { trackFor, trackPoint, lapFrac } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
+import { smoothTrail } from '../lib/glide';
 import { isLight } from '../lib/format';
 import { useFlag } from '../lib/features';
 import { useMapView } from '../lib/mapview';
@@ -46,7 +47,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
   const baseMs = sim.input.circuit.base_lap_ms;
   const startMs = new Date(sim.starts_at).getTime();
   const [mode, setMode] = useState('2d');
-  const now = useFrameClock(offset, live, mode === '3d' ? 12 : 30); // el 3D suaviza solo el movimiento
+  const now = useFrameClock(offset, live, mode === '3d' ? 5 : 30); // el 3D suaviza solo el movimiento
   const t = live ? now - startMs - BROADCAST_DELAY_MS : -1;
 
   const schedule = useMemo(() => {
@@ -102,7 +103,8 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       at = car ? livePlace(car, t, lastSecs[d.id]?.secs, baseMs) : null;
       if (isQ && car) qs[d.id] = qsOf(d.id, liveSplits(car, t, lastSecs[d.id]?.secs, baseMs));
     } else at = len && t >= 0 && !missing ? locate(schedule[d.id], t) : null;
-    if (at) cars.push({ id: d.id, ...at }); else garage.push(d.id);
+    const tr = positions && positions.cars.find((x) => x.id === d.id)?.tr;
+    if (at) cars.push({ id: d.id, ...at, ...(tr?.length ? { at: (x) => smoothTrail(tr, x) } : !positions ? { at: (x) => locate(schedule[d.id], x)?.progress ?? null } : {}) }); else garage.push(d.id);
   }
   const dots = len ? cars.map((c) => {
     const p = trackPoint(pathRef.current, len, positions ? lapFrac(c.progress, sim.input.circuit.sectors) : c.progress);
@@ -131,7 +133,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
   }, [laps, sim.id, Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
   // En el 3D va por la calle de boxes sólo al final de la vuelta de entrada y al principio de la de salida (antes iba
   // toda la vuelta de entrada corrido 16 m de la pista, metido entre paredes y edificios: parecía que desaparecía)
-  cars3d.current = [...cars.map((c) => ({ id: c.id, prog: c.progress, kind: (c.kind === 'in' && c.progress > 0.9) || (c.kind === 'out' && c.progress < 0.07) ? 'pit' : 'run', ...tower.get(c.id), ...(qs[c.id] ? { qs: qs[c.id] } : {}) })), ...garage.map((id) => ({ id, prog: 0, kind: 'garage', ...tower.get(id) }))];
+  cars3d.current = [...cars.map((c) => ({ id: c.id, at: c.at, prog: c.progress, kind: (c.kind === 'in' && c.progress > 0.9) || (c.kind === 'out' && c.progress < 0.07) ? 'pit' : 'run', ...tower.get(c.id), ...(qs[c.id] ? { qs: qs[c.id] } : {}) })), ...garage.map((id) => ({ id, prog: 0, kind: 'garage', ...tower.get(id) }))];
 
   const zoomOn = useFlag('map_zoom');
   const view = useMapView(track.viewBox, dots, zoomOn);
@@ -145,7 +147,7 @@ export default function SessionMap({ sim, circuit, info, laps, offset, live, hig
       </div>
       {mode === '3d' && (
         <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-          <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={sim.input.circuit.sectors} timing={positions ? 'sector' : 'lap'} events={events} simT={live ? t : null} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={live && ((weather ?? []).filter((w) => (w.t ?? 0) <= t).at(-1)?.rain ?? 0) > 0}
+          <Map3D clock={live ? () => ({ t: Date.now() + offset - startMs - BROADCAST_DELAY_MS, rate: 1 }) : undefined} track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={sim.input.circuit.sectors} timing={positions ? 'sector' : 'lap'} events={events} simT={live ? t : null} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={live && ((weather ?? []).filter((w) => (w.t ?? 0) <= t).at(-1)?.rain ?? 0) > 0}
             session={sim.session} tyreLife={circuit?.tyre_life ?? sim.input?.circuit?.tyre_life ?? null} totalLaps={sim.input?.circuit?.laps ?? null} raceName={sim.input?.race?.name ?? ''} quali={qref ? { seg: qref.seg, benchMs: qref.bench?.lap_ms ?? null, benchId: qref.bench?.driver_id ?? null } : null} />
           {!live && <p className="faint" style={{ margin: '6px 0 0' }}>Los autos aparecen en pista mientras la sesión está en vivo. Para ver una sesión pasada, abrí su Dashboard (repetición).</p>}
         </Suspense>

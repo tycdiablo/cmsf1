@@ -152,18 +152,23 @@ export function traffic(state, cars, L, dt) {
     st.laneV = Math.max(-lvMax, Math.min(lvMax, st.laneV));
     st.lane += st.laneV * dt;
     // No atravesarse: si quedo pegado al de adelante en el mismo lugar, me retraso de a poco; si no, recupero
-    let need = 0;
-    const meAbs = absOf(a), meNow = absNow(a);
+    let need = 0, room = Infinity;
+    const meAbs = absOf(a), meNow = absNow(a), gap = CAR_LEN * 1.15;
     for (const b of list) {
       if (b === a) continue;
       const ds = wrap(b.sEff - a.sEff, L);
+      if (ds <= 0 || ds > gap + 30) continue;
       // Pegado atrás en el mismo lugar (por el carril que quiere o por donde está dibujado ahora): me retraso
       const sideBy = Math.min(Math.abs(absOf(b) - meAbs), Math.abs(absNow(b) - meNow));
-      if (ds > 0 && ds < CAR_LEN * 1.15 && sideBy < CAR_W * 1.2) need = Math.max(need, CAR_LEN * 1.15 - ds);
+      if (sideBy < CAR_W * 1.2) { if (ds < gap) need = Math.max(need, gap - ds); else room = Math.min(room, ds - gap); }
     }
-    if (need > 0) st.hold += Math.min(need, 22 * dt);
-    else st.hold = Math.max(0, st.hold - 6 * dt);
-    st.hold = Math.min(st.hold, 45); // tope de retraso detrás de otro
+    // El retraso va con velocidad y aceleración suaves, y al soltarlo no pasa del lugar libre. Antes alternaba "me retraso"
+    // y "recupero" cuadro por medio: el auto de atrás temblaba.
+    const vWant = need > 0 ? Math.min(22, need * 10) : -Math.min(6, Math.min(st.hold, room) * 2);
+    st.holdV = (st.holdV ?? 0) + Math.max(-90 * dt, Math.min(90 * dt, vWant - (st.holdV ?? 0)));
+    st.hold += st.holdV * dt;
+    if (st.hold <= 0) { st.hold = 0; st.holdV = Math.max(0, st.holdV); }
+    if (st.hold > 45) { st.hold = 45; st.holdV = 0; } // tope de retraso detrás de otro
     a.sEff = a.s - st.hold;
   }
   return new Map(list.map((a) => [a.id, { s: a.sEff, lane: a.st.lane }]));

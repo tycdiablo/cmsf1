@@ -1,3 +1,4 @@
+import { cleanLoop, hasKinks } from './glide';
 // Sectores, microsectores y telemetría de cada piloto.
 //
 // El motor guarda el tiempo de cada vuelta, no los parciales. Acá los parciales se reconstruyen de forma
@@ -27,6 +28,11 @@ export function samplePath(d, n = SAMPLES) {
   const len = el.getTotalLength();
   const pts = [];
   for (let i = 0; i < n; i++) { const p = el.getPointAtLength((i / n) * len); pts.push({ x: p.x, y: p.y }); }
+  if (hasKinks(pts, len)) { // el dibujo retrocede en algunos puntos: se limpia (los circuitos con modelo 3D no lo necesitan)
+    const fine = [];
+    for (let i = 0; i < n; i++) { const p = el.getPointAtLength(((i + 0.5) / n) * len); fine.push(pts[i], { x: p.x, y: p.y }); }
+    return cleanLoop(fine, n);
+  }
   return { pts, len };
 }
 

@@ -7,6 +7,7 @@ import { manifest, loadModel, paintLivery, setTyres, addHelmet } from '../lib/ca
 import { samplePath } from '../lib/telemetry';
 import { HALF_ROAD } from '../lib/physics';
 import { makeFollower, follow, makeTrack, trackAt, traffic } from '../lib/carMotion';
+import { makeClock, tick, makeGlide, glide } from '../lib/glide';
 import { buildDrive, gearRpm, GEAR_LO } from '../lib/drive3d';
 import { EngineAudio } from '../lib/engineSound';
 import { trackFor, trackPoint } from '../lib/track';
@@ -37,7 +38,9 @@ import '@fontsource/titillium-web/700.css';
  *  · Director: elige solo a quién mostrar (peleas por posición, el líder) y va cambiando de cámara.
  *  · TV: cámaras fijas al costado de la pista con zoom, que se pasan el auto de una a la otra.
  *  · Persecución, Onboard (desde el auto), Helicóptero y Vista general (se gira con el mouse o el dedo).
- * carsRef.current: [{ id, prog (vueltas, con decimales), frac (0..1 si no hay prog), kind ('run'|'pit'|'dnf'|...), pos }]
+ * clock: () => ({ t: ms de sesión que se están viendo, rate: velocidad (0 en pausa) }); con eso y `at` de cada auto el mapa calcula la
+ * posición exacta en cada cuadro (lib/glide.js). Sin eso, la estima con los datos que llegan (follow).
+ * carsRef.current: [{ id, at (función: ms de sesión → avance), prog (vueltas, con decimales), frac (0..1 si no hay prog), kind ('run'|'pit'|'dnf'|...), pos }]
  */
 
 export const CAMS = [
@@ -170,7 +173,7 @@ const nameAs = (d, mode) => (mode === 'completo' ? d?.name ?? '' : mode === 'ape
 // Lugares de los HUD que se pueden mover y escalar (en % del recuadro del mapa)
 const SLOTS = { tower: 'Torre', sector: 'Sectores', rc: 'Dirección de carrera', battle: 'Pelea (diferencia)', pit: 'Calle de boxes', start: 'Análisis de largada', lights: 'Semáforo', tyres: 'Neumáticos', victory: 'Ganador', halo: 'Halo (onboard)', dial: 'Velocímetro', fastest: 'Vuelta rápida', radio: 'Radio', plate: 'Placa del piloto' };
 
-export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, timing = 'sector', events, simT, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps, tweaks, lightsOutAt = null, session = 'carrera', raceName = '', tyreLife = null, quali = null }) {
+export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, timing = 'sector', events, simT, clock, carsRef, info, followId = null, onFollow, initialMode = 'director', telemetry, rain = false, height, totalLaps, tweaks, lightsOutAt = null, session = 'carrera', raceName = '', tyreLife = null, quali = null }) {
   const box = useRef(null);
   const hudName = useRef(null);
   const hudSub = useRef(null);
@@ -243,7 +246,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
   useEffect(() => { audio.current?.setVolume(vol); }, [vol]);
   useEffect(() => { if (followId != null) setFocus(followId); }, [followId]);
   const props = useRef({});
-  props.current = { carsRef, info, mode, focus, names, telemetry, rain, line, sound, timing, events, simT, prefs, totalLaps, lightsOutAt, session, raceName, tyreLife, quali };
+  props.current = { clock, carsRef, info, mode, focus, names, telemetry, rain, line, sound, timing, events, simT, prefs, totalLaps, lightsOutAt, session, raceName, tyreLife, quali };
   useEffect(() => { const r = rendererRef.current; if (r) r.setPixelRatio(pixelRatioFor(prefs.quality)); window.dispatchEvent(new Event('resize')); }, [prefs.quality]);
   // Equipos de la liga para los HUD (colores y logos)
   useEffect(() => {
@@ -338,7 +341,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
     const el = box.current;
     if (!el) return undefined;
     let renderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { setErr('Tu navegador no pudo iniciar gráficos 3D (WebGL).'); return undefined; }
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); } catch (e) { setErr('Tu navegador no pudo iniciar gráficos 3D (WebGL).'); return undefined; }
 
     // ── Pista en metros
     const N = 1000;
@@ -655,11 +658,12 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
     rendererRef.current = renderer;
     el.appendChild(renderer.domElement);
     Object.assign(renderer.domElement.style, { width: '100%', display: 'block', touchAction: 'none' });
+    const view = { w: 1, h: 1 };
     const resize = () => {
       // En pantalla completa ocupa todo el alto disponible
       const isFull = el.parentElement?.classList.contains('map3d-full') || document.fullscreenElement === el.parentElement;
       const w = el.clientWidth, h = isFull ? Math.max(200, window.innerHeight) : height ?? Math.max(260, Math.min(window.innerHeight * 0.8, Math.round(w * 9 / 16)));
-      renderer.setSize(w, h, false); renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.updateProjectionMatrix();
+      view.w = w; view.h = h; renderer.setSize(w, h, false); renderer.domElement.style.height = h + 'px'; camera.aspect = w / h; camera.updateProjectionMatrix();
     };
     resize();
     const ro = new ResizeObserver(resize); ro.observe(el);
@@ -692,7 +696,7 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
     const smooth = new Map();
     // Para las pruebas automáticas (laboratorio 3D): posición y rumbo de cada auto, sólo lectura
     const P0 = P.map((p) => p.clone());
-    el.__probe = { meshes, smooth, scene, P, P0, k, get tr() { return tr; }, get drive() { return drive; }, loaded, Lm, N };
+    el.__probe = { camera, renderer, meshes, smooth, scene, P, P0, k, get tr() { return tr; }, get drive() { return drive; }, loaded, Lm, N };
     const getMesh = (id) => {
       let m = meshes.get(id);
       if (m) return m;
@@ -865,9 +869,29 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
     let raf, last = performance.now(), hudAt = 0, tvIdx = 0;
     const v = new THREE.Vector3();
     const camPos = new THREE.Vector3(center.x, span, center.z), camLook = new THREE.Vector3(center.x, 0, center.z);
-    let lastMode = null;
+    let lastMode = null, lastTarget = null, lastTv = -1;
+    const ck = makeClock(), rel = new THREE.Vector3(), relLook = new THREE.Vector3(), camYaw = { v: null };
+    // Fluidez primero (calidad «Automática»): si los cuadros llegan tarde baja la resolución de a poco; si bajarla no
+    // ayuda (el freno no es la placa de video), vuelve a la de antes y no insiste
+    const pc0 = { n: 0, sum: 0, from: 0, scale: 1, before: null, stop: false, ups: 0, good: 0 };
+    const setScale = (x) => { pc0.scale = x; renderer.setPixelRatio(pixelRatioFor('auto') * x); resize(); };
+    const pace = (d, now) => {
+      if ((props.current.prefs?.quality ?? 'auto') !== 'auto') { if (pc0.scale !== 1) pc0.scale = 1; return; }
+      if (!pc0.from) pc0.from = now + 4000; // los primeros segundos carga modelos: no cuentan
+      if (now < pc0.from || d > 0.5 || document.hidden) return;
+      pc0.n += 1; pc0.sum += d;
+      if (pc0.sum < 2) return;
+      const ms = (pc0.sum / pc0.n) * 1000; pc0.n = 0; pc0.sum = 0;
+      if (pc0.before != null) {
+        const worse = ms > pc0.before.ms * 0.93; const old = pc0.before.scale; pc0.before = null;
+        if (worse) { pc0.stop = true; setScale(old); return; }
+      }
+      if (ms > 21 && !pc0.stop && pc0.scale > 0.5) { pc0.before = { ms, scale: pc0.scale }; pc0.good = 0; setScale(Math.max(0.5, pc0.scale * 0.8)); }
+      else if (ms < 17.2 && pc0.scale < 1 && pc0.ups < 2) { pc0.good += 1; if (pc0.good >= 8) { pc0.good = 0; pc0.ups += 1; setScale(Math.min(1, pc0.scale * 1.2)); } }
+    };
     const loop = (now) => {
-      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      const realDt = Math.max(0, (now - last) / 1000), dt = Math.min(0.1, realDt); last = now;
+      pace(realDt, now);
       const { carsRef: cr, mode: md, focus: fid, names: nm, telemetry: tele, rain: wet } = props.current;
       // Lluvia: cielo gris y niebla más cerca
       const skyC = wet ? 0x6f7680 : 0x8fb4dd;
@@ -875,14 +899,18 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
 
       // Posiciones: se suaviza en el tiempo (el dato llega a saltos) y después se reparte la distancia según la velocidad
       // física del lugar (frena antes de las curvas, acelera en las rectas) sin cambiar los tiempos de sector.
+      const pc = props.current.clock?.(), ckT = pc && Number.isFinite(pc.t) ? tick(ck, pc.t, pc.rate ?? 1, realDt) : null;
       const raw = (cr.current ?? []).filter((c) => c.kind !== 'dnf' && c.kind !== 'garage'); // los del garaje sólo van en la torre
       const posOf = {};
       const wanted = raw.map((c) => {
         posOf[c.id] = c.pos;
         let sm = smooth.get(c.id);
-        if (!sm) { sm = { f: makeFollower(), lat: null, latV: 0, yaw: null, spd: 0, sw: null, swAt: null }; smooth.set(c.id, sm); }
+        if (!sm) { sm = { f: makeFollower(), g: makeGlide(), lat: null, latV: 0, yaw: null, spd: 0, sw: null, swAt: null }; smooth.set(c.id, sm); }
         // Avance continuo (en vueltas "de tiempo") y después a distancia según la física del lugar
-        const sT = follow(sm.f, c.prog ?? c.frac ?? 0, now, dt, Number(baseLapMs) || 90000);
+        // Con el camino conocido (transmisión y repetición) se dibuja el lugar exacto de este cuadro; si no, se estima
+        const lapMs0 = Number(baseLapMs) || 90000;
+        let sT = c.at && ckT != null ? glide(sm.g, c.at, ckT, dt, lapMs0, ck.jump) : null;
+        if (sT != null) { sm.f.s = sT; sm.f.rate = sm.f.v = sm.g.rate; sm.f.hist = []; sm.f.tgt = sT; sm.f.tAt = now; } else { sm.g.s = null; sT = follow(sm.f, c.prog ?? c.frac ?? 0, now, dt, lapMs0); }
         const sw = drive.warp(sT, props.current.timing) * Lm;
         // Velocidad real del auto en pantalla (para el sonido y el velocímetro)
         const el3 = sm.swAt != null ? (now - sm.swAt) / 1000 : 0;
@@ -906,7 +934,8 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
       checkEvents(now, Object.fromEntries(wanted.map((w) => [w.id, w.s])));
       // Minimapa 2D: mismo recorrido suavizado, en puntos sobre el trazado
       const mp = miniPath.current;
-      if (mp) {
+      if (mp && now - (loop.miniAt ?? 0) > 60) {
+        loop.miniAt = now;
         if (!miniLen.current) { try { miniLen.current = mp.getTotalLength(); } catch { miniLen.current = 0; } }
         if (miniLen.current > 0) {
           const seenM = new Set();
@@ -1149,11 +1178,13 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
       if (target == null || !place[target]) target = wanted.slice().sort((a, b) => (posOf[a.id] ?? 99) - (posOf[b.id] ?? 99))[0]?.id;
       const me = place[target];
       const cut = camMode !== lastMode; lastMode = camMode;
+      const swap = target !== lastTarget; lastTarget = target;
+      const k = (x) => 1 - Math.exp(-dt * x); // suavizado que no depende de los cuadros por segundo
       let fov = 50;
       if (camMode === 'overview' || !me) {
         const cp = new THREE.Vector3(center.x + Math.sin(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist, Math.sin(orbit.pitch) * orbit.dist, center.z + Math.cos(orbit.yaw) * Math.cos(orbit.pitch) * orbit.dist);
         if (!orbit.drag) orbit.yaw += dt * 0.03;
-        camPos.lerp(cp, cut ? 1 : Math.min(1, dt * 3)); camLook.lerp(center, cut ? 1 : Math.min(1, dt * 3)); fov = 45;
+        camPos.lerp(cp, cut ? 1 : k(3)); camLook.lerp(center, cut ? 1 : k(3)); fov = 45;
       } else if (camMode === 'tv') {
         // Cámara más cercana por delante del auto (con histéresis)
         let bestI = tvIdx, bestD = Infinity;
@@ -1164,14 +1195,26 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
         const prev = tvCams[tvIdx];
         if (bestI !== tvIdx && (cut || prev.pos.distanceTo(me.p) > 130 || ((me.i - prev.i + N) % N) > N * 0.04)) tvIdx = bestI;
         camPos.copy(tvCams[tvIdx].pos);
-        camLook.lerp(new THREE.Vector3(me.p.x, me.p.y + 0.8, me.p.z), cut ? 1 : Math.min(1, dt * 8));
+        // Apunta clavada en el auto; sólo al cambiar de auto se corre suave. (Antes lo perseguía con atraso, y con el zoom
+        // de la tele cada cuadro irregular se veía como un tirón.)
+        v.set(me.p.x, me.p.y + 0.8, me.p.z);
+        if (cut || tvIdx !== lastTv) relLook.set(0, 0, 0); else if (swap) relLook.copy(camLook).sub(v);
+        if (relLook.length() > 250) relLook.set(0, 0, 0);
+        relLook.multiplyScalar(1 - k(5));
+        camLook.copy(v).add(relLook);
         const dist = camPos.distanceTo(me.p);
         fov = Math.max(3.5, Math.min(55, THREE.MathUtils.radToDeg(2 * Math.atan(9 / dist))));
       } else if (camMode === 'chase') {
         // Atada al auto (su rumbo ya está suavizado): no se queda atrás aunque el video vaya a saltos
         const car = meshes.get(target); car.updateMatrixWorld();
-        camPos.copy(car.localToWorld(v.set(0, 3.4, -10.5)));
-        camLook.copy(car.localToWorld(v.set(0, 0.9, 10))); fov = 60;
+        // El rumbo de la cámara gira un poco después que el auto: se lo ve doblar en vez de girar el mundo de golpe
+        const yw = car.rotation.y;
+        if (cut || swap || camYaw.v == null) camYaw.v = yw;
+        const dy = Math.atan2(Math.sin(yw - camYaw.v), Math.cos(yw - camYaw.v));
+        camYaw.v = Math.abs(dy) > 1.2 ? yw : camYaw.v + dy * k(7);
+        const sx = Math.sin(camYaw.v), sz = Math.cos(camYaw.v), P1 = car.position;
+        camPos.set(P1.x - sx * 10.5, P1.y + 3.4, P1.z - sz * 10.5);
+        camLook.set(P1.x + sx * 10, P1.y + 0.9, P1.z + sz * 10); fov = 60;
       } else if (camMode === 'onboard') {
         // T-cam: arriba de la toma de aire, detrás de la cabeza del piloto; se ven la trompa, el halo y las ruedas delanteras
         const car = meshes.get(target);
@@ -1185,9 +1228,11 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
         camLook.copy(fwd.lerp(new THREE.Vector3(ahead.x, ahead.y + 0.6, ahead.z), 0.1));
         fov = oc.fov;
       } else if (camMode === 'heli') {
-        const cp = me.p.clone().addScaledVector(me.tan, -45).add(new THREE.Vector3(-me.tan.z * 30, 65, me.tan.x * 30));
-        camPos.lerp(cp, cut ? 1 : Math.min(1, dt * 1.5));
-        camLook.lerp(me.p, cut ? 1 : Math.min(1, dt * 4)); fov = 38;
+        // Vuela pegado al auto: lo que se suaviza es el lugar relativo, no la persecución (que iba a tirones)
+        const cp = v.set(-me.tan.x * 45 - me.tan.z * 30, 65, -me.tan.z * 45 + me.tan.x * 30);
+        if (cut) { rel.copy(cp); relLook.set(0, 0, 0); } else if (swap) { rel.copy(camPos).sub(me.p); relLook.copy(camLook).sub(me.p); if (rel.length() > 600) { rel.copy(cp); relLook.set(0, 0, 0); } }
+        rel.lerp(cp, k(1.2)); relLook.multiplyScalar(1 - k(4));
+        camPos.copy(me.p).add(rel); camLook.copy(me.p).add(relLook); fov = 38;
       }
       const wide = camMode === 'overview' || camMode === 'heli';
       const fogNear = wide ? span * 2 : wet ? 120 : 300;
@@ -1195,7 +1240,8 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
       // Plano cercano según la cámara: así no parpadean el asfalto y el pasto vistos de lejos
       const near = camMode === 'onboard' || camMode === 'chase' ? 0.2 : camMode === 'overview' ? 20 : camMode === 'heli' ? 8 : 2;
       if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
-      if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = cut ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+      if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = cut || (camMode === 'tv' && tvIdx !== lastTv) ? fov : camera.fov + (fov - camera.fov) * k(4); camera.updateProjectionMatrix(); }
+      lastTv = camMode === 'tv' ? tvIdx : -1;
       camera.position.copy(camPos);
       camera.lookAt(camLook);
       // Nivel de detalle según el zoom: con el teleobjetivo de TV un auto lejano se ve grande y tiene que ser el modelo completo
@@ -1241,9 +1287,9 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
       }
 
       // ── Etiquetas
-      for (const l of labels.values()) l.style.display = 'none';
+      const shownL = new Set();
       if (nm) {
-        const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+        const w = view.w, h = view.h;
         const maxD = camMode === 'overview' ? Infinity : camMode === 'heli' ? 900 : camMode === 'tv' ? 700 : 260;
         for (const r of out) {
           if (camMode === 'onboard' && r.id === target) continue;
@@ -1259,11 +1305,13 @@ export default function Map3D({ track, circuitSlug, lengthKm, baseLapMs, split, 
           const dd = props.current.info[r.id];
           const txt = lp === 'posicion' ? (posOf[r.id] ? `P${posOf[r.id]} ${surname(dd)}` : surname(dd)) : nameAs(dd, lp === 'nombre' ? 'apellido' : lp);
           if (l.textContent !== txt) l.textContent = txt;
-          l.style.display = 'block';
+          if (l.style.display !== 'block') l.style.display = 'block';
+          shownL.add(l);
           l.classList.toggle('on', r.id === target);
           l.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
         }
       }
+      for (const l of labels.values()) if (!shownL.has(l) && l.style.display !== 'none') l.style.display = 'none';
       // ── HUD de la transmisión
       const H = huds.current, pf = props.current.prefs ?? {};
       if (H) {

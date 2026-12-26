@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase';
 import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, liveLap, useFeed, lapsByDriver, carStates, BROADCAST_DELAY_MS, raceLapAt, sessionTower, redFlagNow, pitParkFrac, liveTower, replayPositions } from '../lib/sim';
 import { trackFor, trackPoint, pitLanePath, lapFrac } from '../lib/track';
 import { buildSchedule, locate } from '../lib/stints';
+import { smoothTrail, lapPath } from '../lib/glide';
 import { MICRO, trackProfile, sessionSectors, sectorClass, telemetryAt } from '../lib/telemetry';
 import { useFlags } from '../lib/features';
 import { useMapView } from '../lib/mapview';
@@ -154,7 +155,7 @@ function DashboardInner({ sim, flags }) {
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(finished ? 16 : 4);
   const [t, setT] = useState(replay ? 0 : -1);
-  const rt = useRef(0);
+  const rt = useRef(0), rtAt = useRef(performance.now());
   // Momentos destacados: cada uno salta 7 s antes y sigue al protagonista; "Ver todos" los pasa uno detrás del otro
   const [hl, setHl] = useState(null); // { list, i }
   // ?t=<ms> (desde el minuto a minuto de En vivo): arranca la repetición en ese momento siguiendo al protagonista
@@ -179,13 +180,20 @@ function DashboardInner({ sim, flags }) {
     const x = startAt.current; startAt.current = null;
     playAt({ t: x.t, drivers: x.id ? [x.id] : [] });
   }, [maxT]); // eslint-disable-line react-hooks/exhaustive-deps
-  live.current = { offset: feed.offset, maxT, speed, playing, replay };
+  live.current = { offset: feed.offset, maxT, speed, playing, replay, map3d: mapMode === '3d' };
+  // Reloj para el 3D: lo que se está viendo en este instante, entre un dibujo de la página y el siguiente
+  const clock3d = () => {
+    const L = live.current;
+    if (!L.replay) return { t: Date.now() + L.offset - startMs - BROADCAST_DELAY_MS, rate: 1 };
+    const run = L.playing && rt.current < (finished ? L.maxT : Infinity);
+    return { t: rt.current + (run ? Math.min(1000, performance.now() - rtAt.current) * L.speed : 0), rate: run ? L.speed : 0 };
+  };
   useEffect(() => {
     let raf, lastSet = performance.now();
     const loop = (ts) => {
       const L = live.current, dt = ts - lastSet; // todo lo que pasó desde el último dibujo (sumar sólo un cuadro hacía la repetición 6 veces más lenta)
-      if (dt > (cover.on ? 500 : 100)) { // 10 por segundo: alcanza y no traba la página
-        lastSet = ts;
+      if (dt > (cover.on ? 500 : L.map3d ? 200 : 100)) { // 10 por segundo (5 con el 3D, que lleva su propio reloj): alcanza y no traba la página
+        lastSet = ts; rtAt.current = performance.now();
         if (L.replay) {
           const liveT = finished ? L.maxT : Date.now() + L.offset - startMs - BROADCAST_DELAY_MS;
           if (L.playing) rt.current = Math.min(Math.min(liveT, finished ? L.maxT : liveT), rt.current + Math.min(1000, dt) * L.speed);
@@ -234,6 +242,9 @@ function DashboardInner({ sim, flags }) {
     for (const e of feed.events) if (e.kind === 'pit' && e.t <= t) for (const id of e.drivers ?? []) m[id] = e.t;
     return m;
   }, [feed.events, Math.floor(t / 1000)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Repetición: camino de cada auto (vueltas completas) y tandas de las prácticas, calculados una sola vez por dato nuevo
+  const paths = useMemo(() => new Map(isRace ? ids.map((id) => [id, lapPath(byDriver.get(id) ?? [])]) : []), [byDriver, isRace]); // eslint-disable-line react-hooks/exhaustive-deps
+  const schedules = useMemo(() => (isRace ? {} : Object.fromEntries(ids.map((id) => [id, buildSchedule(byDriver.get(id) ?? [], baseMs, id)]))), [byDriver, isRace, baseMs]); // eslint-disable-line react-hooks/exhaustive-deps
   const cars = useMemo(() => {
     if (t < 0) {
       // Antes de largar: la grilla formada, la vuelta de formación y otra vez a su cajón
@@ -246,19 +257,19 @@ function DashboardInner({ sim, flags }) {
         if (c.w === 'out' || (c.w === 'fin' && !(c.tr?.length && t < c.tr.at(-1)[1]))) return isRace ? { id: c.id, frac: 0, laps: c.lap, kind: c.w === 'out' ? 'dnf' : 'fin', lap: c.lap } : null;
         const at = livePlace(c, freezeT(positions, t), lastSecs[c.id]?.secs, baseMs, isRace ? pitOut[c.id] ?? null : null);
         if (!at) return null;
-        return { id: c.id, frac: at.progress, laps: isRace && at.laps != null ? at.laps : c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: isRace && at.laps != null ? Math.floor(at.laps) + 1 : c.lap + 1, pit: !!at.pit, s: c.s ?? 0, t0: c.t0 != null ? Number(c.t0) : null };
+        return { id: c.id, frac: at.progress, laps: isRace && at.laps != null ? at.laps : c.lap + at.progress, kind: isRace ? 'run' : at.kind, lap: isRace && at.laps != null ? Math.floor(at.laps) + 1 : c.lap + 1, pit: !!at.pit, ...(c.tr?.length ? { at: (x) => smoothTrail(c.tr, freezeT(positions, x)) } : {}), s: c.s ?? 0, t0: c.t0 != null ? Number(c.t0) : null };
       }).filter(Boolean);
       // Bandera roja (carrera): en el mapa esperan formados en la calle de boxes, en el orden de carrera
       if (isRace && redFlagNow(feed.events, t)) {
         const order = list.filter((c) => c.kind === 'run').sort((a, b) => b.laps - a.laps);
-        order.forEach((c, i) => { c.frac = pitParkFrac(i + 1); c.pit = true; });
+        order.forEach((c, i) => { c.frac = pitParkFrac(i + 1); c.pit = true; delete c.at; });
       }
       return list;
     }
-    if (isRace) return carStates(byDriver, t, ids).map((c) => ({ id: c.id, frac: ((c.progress % 1) + 1) % 1, laps: c.progress, kind: c.status === 'dnf' ? 'dnf' : c.status === 'fin' ? 'fin' : 'run', lap: c.lap }));
+    if (isRace) return carStates(byDriver, t, ids).map((c) => ({ id: c.id, at: paths.get(c.id), frac: ((c.progress % 1) + 1) % 1, laps: c.progress, kind: c.status === 'dnf' ? 'dnf' : c.status === 'fin' ? 'fin' : 'run', lap: c.lap }));
     return ids.map((id) => {
-      const at = locate(buildSchedule(byDriver.get(id) ?? [], baseMs, id), t);
-      return at ? { id, frac: ((at.progress % 1) + 1) % 1, laps: at.progress, kind: at.kind } : null;
+      const sch = schedules[id], at = locate(sch, t);
+      return at ? { id, at: (x) => locate(sch, x)?.progress ?? null, frac: ((at.progress % 1) + 1) % 1, laps: at.progress, kind: at.kind } : null;
     }).filter(Boolean);
   }, [byDriver, t, isRace, positions, replay, lastSecs, pitOut, feed.events, gridIds, circuit]);
 
@@ -368,7 +379,7 @@ function DashboardInner({ sim, flags }) {
 
   // ── Para la cámara delantera (se lee cada cuadro, sin renderizar React)
   const carsRef = useRef([]);
-  carsRef.current = (t < 0 ? [] : cars).map((c) => { const tm = timing?.get(c.id) ?? sessTower?.get(c.id); return { id: c.id, frac: c.frac, prog: Math.floor(c.laps ?? 0) + (c.frac ?? 0), kind: c.pit ? 'pit' : c.kind, pos: tm?.pos ?? c.pos,
+  carsRef.current = (t < 0 ? [] : cars).map((c) => { const tm = timing?.get(c.id) ?? sessTower?.get(c.id); return { id: c.id, at: c.at, frac: c.frac, prog: Math.floor(c.laps ?? 0) + (c.frac ?? 0), kind: c.pit ? 'pit' : c.kind, pos: tm?.pos ?? c.pos,
     gapMs: tm?.gapMs, intMs: tm?.intMs, down: tm?.lapsDown ?? 0, downInt: tm?.lapsDownInt ?? 0, tyre: liveTyres?.[c.id] }; });
   // Torre completa: los que están en el garaje (prácticas/qualy) también figuran, marcados en boxes
   if (!isRace) for (const id of order) if (!carsRef.current.some((c) => c.id === id)) { const tm = sessTower?.get(id); carsRef.current.push({ id, kind: 'garage', pos: tm?.pos, gapMs: tm?.gapMs, intMs: tm?.intMs, tyre: liveTyres?.[id] }); }
@@ -519,7 +530,7 @@ function DashboardInner({ sim, flags }) {
             {finished && !isRace && <PoleGhost laps={feed.laps} info={info} track={track} circuit={circuit} baseMs={baseMs} split={sim.input.circuit.sectors} />}
             {mapMode === '3d' && (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-                <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={sim.input.circuit.sectors} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t}
+                <Map3D clock={clock3d} track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={sim.input.circuit.sectors} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t}
                   carsRef={carsRef} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={isRace ? sim.input?.circuit?.laps : undefined} lightsOutAt={!finished && !replay ? startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0) : null} info={info} followId={picked} onFollow={(id) => { if (id && id !== picked) pick(id); }} />
               </Suspense>
             )}
@@ -622,7 +633,7 @@ function DashboardInner({ sim, flags }) {
                     {tab === 'pov' && showPov && mapMode === '3d' && <p className="muted">Ya tenés abierto el mapa 3D: elegí ahí la cámara Onboard, o pasá al Mapa 2D para ver la cámara acá.</p>}
                     {tab === 'pov' && showPov && mapMode !== '3d' && (
                       <Suspense fallback={<Loading rows={5} />}>
-                        <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={sim.input.circuit.sectors} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t} lengthKm={circuit?.length_km} carsRef={carsRef} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={isRace ? sim.input?.circuit?.laps : undefined} lightsOutAt={!finished && !replay ? startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0) : null} info={info} followId={picked} onFollow={(id) => id && setPicked(id)} initialMode="onboard"
+                        <Map3D clock={clock3d} track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={sim.input.circuit.sectors} timing={positions && !replay ? 'sector' : 'lap'} events={feed.events} simT={t} lengthKm={circuit?.length_km} carsRef={carsRef} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={isRace ? sim.input?.circuit?.laps : undefined} lightsOutAt={!finished && !replay ? startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0) : null} info={info} followId={picked} onFollow={(id) => id && setPicked(id)} initialMode="onboard"
                           telemetry={(frac) => (showTele ? telemetryAt(prof, picked, frac) : null)} />
                       </Suspense>
                     )}

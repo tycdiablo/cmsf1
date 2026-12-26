@@ -442,6 +442,11 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **`pg_net` manda en fila** (26/12): una llamada larga (`generate-news`, 15 s) frena los avisos de `live-tick` hasta que termina. No pedir nada largo por `net.http_post` con una sesión en vivo ni correr dos sesiones a la vez.
   Mig 155: la temporada oculta ya no genera noticias.
 
+- **Mapa 3D fluido** (26/12, `web/src/lib/glide.js`, prueba `glide.test.mjs`): el mapa ya no estima la posición con lo que redibuja React. Cada página le pasa `clock` (ms de sesión y velocidad) y en cada auto `at(t)` = su
+  camino exacto (`smoothTrail` en vivo, `lapPath` en la repetición), y `Map3D` lo lee en cada cuadro; `follow()` queda de respaldo. Con el 3D abierto la página se redibuja 5 veces por segundo. Las cámaras se atan al auto y se suaviza
+  sólo lo relativo: nunca volver a `lerp(…, dt * k)` contra un auto en movimiento (con cuadros irregulares tiembla). `traffic()`: retraso con aceleración limitada (antes el de atrás temblaba). `samplePath` limpia los trazados que retroceden
+  (`cleanLoop`; pasaba en 24 circuitos sin modelo 3D). Calidad «Automática»: baja la resolución si llegan menos de ~48 cuadros por segundo y vuelve si no ayuda.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

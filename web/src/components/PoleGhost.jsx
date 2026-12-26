@@ -26,11 +26,12 @@ export default function PoleGhost({ laps, info, track, circuit, baseMs, split })
   const [on, setOn] = useState(false);
   const [t, setT] = useState(0);
   const carsRef = useRef([]);
-  const t0 = useRef(performance.now());
+  const t0 = useRef(performance.now()), endRef = useRef(1);
   useEffect(() => {
     if (!on || !pole || !mine) return undefined;
     t0.current = performance.now();
     const end = Math.max(pole.lap_ms, mine.lap_ms) + 2500;
+    endRef.current = end;
     const id = setInterval(() => { if (!document.hidden) setT((performance.now() - t0.current) % end); }, 100);
     return () => clearInterval(id);
   }, [on, pole?.driver_id, mine?.driver_id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -44,8 +45,8 @@ export default function PoleGhost({ laps, info, track, circuit, baseMs, split })
   const ghostId = -pole.driver_id;
   const same = mine?.driver_id === pole.driver_id;
   carsRef.current = mine ? [
-    { id: mine.driver_id, prog: progOf(mine, t), kind: 'run', pos: 1, tyre: mine.tyre },
-    ...(same ? [] : [{ id: ghostId, prog: progOf(pole, t), kind: 'ghost', pos: 2, tyre: pole.tyre }]),
+    { id: mine.driver_id, at: (x) => progOf(mine, x), prog: progOf(mine, t), kind: 'run', pos: 1, tyre: mine.tyre },
+    ...(same ? [] : [{ id: ghostId, at: (x) => progOf(pole, x), prog: progOf(pole, t), kind: 'ghost', pos: 2, tyre: pole.tyre }]),
   ] : [];
   const ginfo = { ...info, [ghostId]: { ...info[pole.driver_id], name: `Pole: ${info[pole.driver_id]?.name ?? ''}`, ghost: true } };
   // Diferencia en vivo: cuánto tiempo después pasa el piloto por el lugar donde está ahora el fantasma
@@ -70,7 +71,7 @@ export default function PoleGhost({ laps, info, track, circuit, baseMs, split })
       {on && mine && (
         <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
           <div style={{ marginTop: 10 }}>
-            <Map3D track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={split} timing="sector" events={[]} simT={null}
+            <Map3D clock={() => ({ t: (performance.now() - t0.current) % endRef.current, rate: 1 })} track={track} circuitSlug={circuit?.slug} baseLapMs={baseMs} split={split} timing="sector" events={[]} simT={null}
               lengthKm={circuit?.length_km} carsRef={carsRef} info={ginfo} followId={mine.driver_id} initialMode="chase" session="clasificacion" />
           </div>
         </Suspense>

@@ -6,6 +6,7 @@ import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { findSim, useLiveRefresh, useLivePositions, livePlace, freezeT, useFeed, lapsByDriver, carStates, typicalLap, GENERIC_TRACK, TYRE, fmtMs, BROADCAST_DELAY_MS, raceLapAt, redFlagNow, pitParkFrac, liveTower } from '../lib/sim';
+import { smoothTrail } from '../lib/glide';
 import RainOverlay from '../components/RainOverlay';
 import RainAlert from '../components/RainAlert';
 import RainRadar from '../components/RainRadar';
@@ -324,10 +325,10 @@ function RaceLive() {
   const feed = useFeed(sim);
   // Terminada hace rato: alcanza con un tic por segundo (nada se mueve)
   const over = !!sim && sim.status === 'terminada' && Date.now() > new Date(sim.ends_at).getTime() + 60000;
-  const now = useNow(feed.offset, over ? 1 : 10);
+  const [tab, setTab] = useState('2d');
+  const now = useNow(feed.offset, over ? 1 : tab === '3d' ? 5 : 10); // con el 3D abierto, la página se redibuja menos: el mapa lleva su propio reloj
   const [mode, setMode] = useState('int');
   const [collapsed, setCollapsed] = useState(true);
-  const [tab, setTab] = useState('2d');
   const [follow, toggleFollow] = useFollow();
   const extra = useQuery(sim ? `simextra:${sim.id}` : null, async () => {
     const [circuit, quali, settings, results] = await Promise.all([
@@ -429,13 +430,14 @@ function RaceLive() {
       if (red && c.w !== 'fin') return { ...(pos[c.id] ?? {}), id: c.id, status: 'run', progress: c.lap + pitParkFrac(pos[c.id]?.pos), pit: true, red: true };
       const at = livePlace(c, freezeT(livePos, simT), lastSecs[c.id]?.secs, sim.input.circuit.base_lap_ms, pitOut[c.id] ?? null);
       return { ...(pos[c.id] ?? {}), id: c.id, status: c.w === 'fin' ? 'fin' : 'run', progress: at?.laps ?? c.lap + (at?.progress ?? 0), pit: !!at?.pit,
+        ...(c.tr?.length && at?.laps != null ? { at: (x) => smoothTrail(c.tr, freezeT(livePos, x)) } : {}),
         drs: c.tr ? !!at?.drs : !!c.drs && c.s === 0 && simT >= Number(c.t0) && !at?.pit };
     });
   }, [livePos, towerRows, feed.laps, Math.floor(simT / 200)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Mapa 3D: lee los autos en cada cuadro (sin renderizar React)
   const cars3d = useRef([]);
-  cars3d.current = mapCars.map((c) => ({ id: c.id, prog: c.progress ?? 0, kind: c.status === 'dnf' ? 'dnf' : c.pit ? 'pit' : 'run', pos: c.pos,
+  cars3d.current = mapCars.map((c) => ({ id: c.id, at: c.at, prog: c.progress ?? 0, kind: c.status === 'dnf' ? 'dnf' : c.pit ? 'pit' : 'run', pos: c.pos,
     gapMs: c.gapMs, intMs: c.intMs, down: c.lapsDown ?? 0, downInt: c.lapsDownInt ?? 0, tyre: livePos?.cars?.find((x) => x.id === c.id)?.tyre ?? c.row?.tyre, age: c.row?.tyre_age }));
   const track3d = useMemo(() => (extra.data?.circuit ? trackFor(extra.data.circuit) : null), [extra.data?.circuit]);
 
@@ -581,7 +583,7 @@ function RaceLive() {
               prefs={map2d} setPref={setMap2d} gridIds={gridIds} myTeam={me?.team_id ?? null} tyreLife={sim.input?.circuit?.tyre_life ?? null} totalLaps={total}
               lapMs={sim.input?.circuit?.base_lap_ms ?? 90000} pitLossMs={sim.input?.circuit?.pit_loss_ms ?? 21000} svgRef={map2dSvg} byDriver={byDriver} split={livePos ? sim.input?.circuit?.sectors : null} /> : (
               <Suspense fallback={<div className="track-map soon3d"><strong>Cargando el mapa 3D…</strong></div>}>
-                {track3d && <Map3D track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} split={sim.input.circuit.sectors} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} totalLaps={total}
+                {track3d && <Map3D clock={() => ({ t: (Date.now() + (feed.offset ?? 0) - startMs - BROADCAST_DELAY_MS) / (Number(sim.live_scale) || 1), rate: 1 / (Number(sim.live_scale) || 1) })} track={track3d} circuitSlug={circuit?.slug} baseLapMs={sim.input.circuit.base_lap_ms} split={sim.input.circuit.sectors} timing={livePos ? 'sector' : 'lap'} events={feed.events} simT={phase === 'post' ? null : simT} lengthKm={circuit?.length_km} carsRef={cars3d} info={info} rain={(wx?.rain ?? 0) > 0} totalLaps={total}
                   lightsOutAt={startMs + BROADCAST_DELAY_MS - (feed.offset ?? 0)} session={sim.session} raceName={sim.input?.race?.name ?? ''} tyreLife={sim.input?.circuit?.tyre_life ?? null} />}
               </Suspense>
             )}
