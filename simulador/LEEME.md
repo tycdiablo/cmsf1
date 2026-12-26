@@ -10,7 +10,8 @@ Esta carpeta y ese commit son el **código fuente completo** de lo que se public
 | `liga.json` | Equipos, colores y pilotos. Al cambiar de temporada, editar acá. |
 | `pistas/circuitos.json` | Configuración de cada circuito (ancho, suelo, escapes, tipo…). |
 | `pistas/armar.py` | Arma la pista en 3D con el trazado, el relieve, los edificios y el agua reales (`web/public/previa/mapas/`, de OpenStreetMap) o con puntos propios. |
-| `pistas/todas.sh`, `trazadas.sh`, `planes.sh`, `lista.py` | Convierten las pistas al formato del juego, buscan y prueban la trazada de la IA y arman las listas. |
+| `pistas/todas.sh`, `planes.sh`, `lista.py` | Convierten las pistas al formato del juego, buscan y prueban la trazada de la IA y arman las listas. |
+| `pistas/abrir.sh`, `abierta.py` | La trazada de la IA y de la línea de ayuda, afuera-adentro-afuera, probada con la física. |
 | `preparar.sh` | Todo junto desde cero. `publicar.sh` sólo compila y copia. |
 
 ## Obligaciones de la licencia (no romper)

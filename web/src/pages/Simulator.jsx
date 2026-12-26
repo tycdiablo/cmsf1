@@ -9,7 +9,8 @@ import SIM from '../lib/simTracks.json';
 import SimGame from '../components/SimGame';
 import SimRecords, { useSimBoard } from '../components/SimRecords';
 
-const CIRCUITOS = SIM.circuitos, PILOTOS = SIM.pilotos;
+// «aparte»: las que armamos nosotros y ya tienen una versión mejor, hecha por un modder con permiso
+const CIRCUITOS = SIM.circuitos.filter((c) => !c.aparte), APARTE = SIM.circuitos.filter((c) => c.aparte), PILOTOS = SIM.pilotos;
 
 /** La versión simple, vista desde arriba: elegís circuito, piloto y vueltas, y corrés contra los pilotos de la liga. */
 function Play() {
@@ -89,6 +90,14 @@ export default function Simulator() {
   const lista = [...CIRCUITOS].sort((x, y) => (y.slug === proximo) - (x.slug === proximo));
   const equipos = [...new Set(PILOTOS.map((p) => p.equipo))];
   const elegir = (v) => { setPiloto(v); try { localStorage.setItem('cmsf1-sim-piloto', v); } catch { /* sin guardado */ } };
+  const tarjeta = (c) => (
+    <li key={c.id}>
+      <a className={`panel sim-card${c.slug === proximo ? ' prox' : ''}`} href={ir(c)}>
+        <svg viewBox="0 0 100 100" aria-hidden="true"><path d={c.d} /></svg>
+        <span><b>{c.nombre}</b><small>{c.pais} · {c.km.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km · {c.curvas} curvas</small>{record(c.id) && <small>🏆 {fmtMs(record(c.id).ms)} · {record(c.id).who}</small>}{c.slug === proximo && <small className="sim-prox">Próxima carrera</small>}</span>
+      </a>
+    </li>
+  );
   return (
     <>
       <header className="page-head wrap">
@@ -105,16 +114,15 @@ export default function Simulator() {
         </div>
         <h2 className="h2" style={{ margin: '24px 0 12px' }}>Elegí el circuito</h2>
         <ul className="sim-grid">
-          {lista.map((c) => (
-            <li key={c.id}>
-              <a className={`panel sim-card${c.slug === proximo ? ' prox' : ''}`} href={ir(c)}>
-                <svg viewBox="0 0 100 100" aria-hidden="true"><path d={c.d} /></svg>
-                <span><b>{c.nombre}</b><small>{c.pais} · {c.km.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km · {c.curvas} curvas</small>{record(c.id) && <small>🏆 {fmtMs(record(c.id).ms)} · {record(c.id).who}</small>}{c.slug === proximo && <small className="sim-prox">Próxima carrera</small>}</span>
-              </a>
-            </li>
-          ))}
+          {lista.map(tarjeta)}
         </ul>
-        <SimRecords board={board} circuitos={CIRCUITOS} proximo={lista[0]?.id} />
+        {APARTE.length > 0 && (
+          <details style={{ marginTop: 20 }}>
+            <summary><b>Versiones anteriores</b> ({APARTE.length}): las que armamos nosotros, más livianas</summary>
+            <ul className="sim-grid" style={{ marginTop: 12 }}>{APARTE.map(tarjeta)}</ul>
+          </details>
+        )}
+        <SimRecords board={board} circuitos={SIM.circuitos} proximo={lista[0]?.id} />
         <div className="grid two" style={{ marginTop: 32 }}>
           <section className="panel pad">
             <h2 className="h3" style={{ marginTop: 0 }}>Cómo se maneja</h2>
@@ -125,12 +133,12 @@ export default function Simulator() {
               <li>Las ayudas (tracción, ABS, línea de carrera), el setup, el clima y las gomas se eligen en el menú del juego.</li>
               <li>Para correr con otros: Multijugador, crear sala y pasar el código.</li>
             </ul>
-            <p className="faint">La primera vez descarga unos 25 MB. Necesita aceleración gráfica: si va lento, bajá la calidad en Ajustes.</p>
+            <p className="faint">La primera vez descarga unos 25 MB, y hasta 45 MB más en los circuitos más detallados (Spa, Monza, Silverstone, Gálvez y el callejero de Buenos Aires). Necesita aceleración gráfica: si va lento, bajá la calidad en Ajustes.</p>
           </section>
           <section className="panel pad">
             <h2 className="h3" style={{ marginTop: 0 }}>De dónde sale</h2>
             <p>Es una versión modificada de <a href="https://librecorsa.org" target="_blank" rel="noreferrer">LibreCorsa</a>, el simulador de código abierto de Alp Yalay (KhazP). La física, las cámaras y la IA son las originales; con las ayudas al máximo se suma un control de estabilidad nuestro. Los circuitos, equipos y pilotos son de la liga. No es un producto oficial de LibreCorsa.</p>
-            <p>Licencia AGPL-3.0: <a href="https://github.com/tycdiablo/cmsf1/tree/revision-opus/simulador" target="_blank" rel="noreferrer">código de esta versión</a> · <a href="/simulador-juego/about">créditos y licencias</a>. Trazados y edificios: © colaboradores de OpenStreetMap. El callejero de Buenos Aires es de CTF9000, con su permiso.</p>
+            <p>Licencia AGPL-3.0: <a href="https://github.com/tycdiablo/cmsf1/tree/revision-opus/simulador" target="_blank" rel="noreferrer">código de esta versión</a> · <a href="/simulador-juego/about">créditos y licencias</a>. Trazados y edificios: © colaboradores de OpenStreetMap. Con permiso de sus autores: callejero de Buenos Aires, de CTF9000; Autódromo Gálvez, de Jotracks; Monza y Silverstone, de Pyyer sobre las pistas de Kunos Simulazioni; y Spa, de Kunos Simulazioni.</p>
             <p className="faint">Lo que hagas acá no cambia nada del campeonato.</p>
           </section>
         </div>

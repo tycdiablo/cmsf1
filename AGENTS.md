@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261226000151_records_simulador.sql`, aplicada el 25/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261226000152_pistas_con_permiso.sql`, aplicada el 26/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -424,6 +424,9 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Récords del simulador** (25/12, mig 151): `simulador/codigo/records.ts` manda cada vuelta válida a `sim_lap` con la sesión de la página (misma dirección); sin cuenta o sin internet espera en `localStorage` 14 días. Mejor
   vuelta por usuario, circuito, auto y piso; `sim_board()` la lee cualquiera y `sim_record_remove` (admin) saca una sin borrarla. Un circuito nuevo necesita su fila en `private.sim_tracks` (tiempo mínimo creíble). `components/SimRecords.jsx`.
 - **Pistas de otros** (`simulador/pistas/externas/`, `"externa": true` en `circuitos.json`): sólo con permiso escrito del autor, anotado en su `LEEME.md`. Primera: callejero de Buenos Aires, de CTF9000. Los zips sin permiso se usan como mod.
+- **Trazadas abiertas y pistas con permiso** (26/12, mig 152): `simulador/pistas/abrir.sh <copia> <python> <registros> <id>` arma la trazada afuera-adentro-afuera (`abierta.py`), la afina y la prueba con la física; después `planes.sh`. El buscador
+  de LibreCorsa solo (`trazadas.sh`) se quedaba pegado adentro. Oficiales nuevas: `galvez_jotracks`, `spa_kunos`, `monza_pyyer`, `silverstone_pyyer`; las nuestras de esos circuitos llevan `"aparte": true` («Versiones anteriores»). Una extensión de un mod
+  (Pyyer) necesita además el permiso del autor de la pista de abajo: por eso Interlagos, Suzuka y Mónaco siguen como mod (`externas/LEEME.md`).
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
