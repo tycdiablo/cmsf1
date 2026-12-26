@@ -2,5 +2,6 @@
 # Compila la copia adaptada y la deja en web/public/simulador-juego. uso: publicar.sh <copia de LibreCorsa ya adaptada>
 set -e
 H=$(cd "$(dirname "$0")" && pwd); R=$1; D=$H/../web/public/simulador-juego; cd "$R"
-NEXT_PUBLIC_BASE_PATH=/simulador-juego NEXT_TELEMETRY_DISABLED=1 npx next build --webpack; node scripts/site/build-offline-manifest.mjs
+. "$H/../web/.env" # dirección y clave PÚBLICA de la base (las mismas de la página), para los récords
+NEXT_PUBLIC_LIGA_URL=$VITE_SUPABASE_URL NEXT_PUBLIC_LIGA_KEY=$VITE_SUPABASE_KEY NEXT_PUBLIC_BASE_PATH=/simulador-juego NEXT_TELEMETRY_DISABLED=1 npx next build --webpack; node scripts/site/build-offline-manifest.mjs
 rm -rf "$D"; mkdir -p "$D"; cp -r out/. "$D"; rm -f "$D/_headers" "$D"/tracks/*/circuit.json; cp LICENSE "$D/LICENSE.txt"; [ -f ADDITIONAL-TERMS.md ] && cp ADDITIONAL-TERMS.md "$D/ADDITIONAL-TERMS.txt"; du -sh "$D"

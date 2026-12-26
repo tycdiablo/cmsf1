@@ -76,6 +76,13 @@ for f in glob.glob(f'{R}/src/i18n/messages/*/*.json'):
 
 sub('src/i18n/messages/es/settings.json', ('"TC y ABS totales, línea de carrera, ayuda de dirección"', '"TC y ABS totales, control de estabilidad, línea de carrera, ayuda de dirección"'))
 
+# ── Récords compartidos de la liga (codigo/records.ts): cada vuelta válida del jugador va a la base de la liga con su cuenta
+wr('src/lib/liga-records.ts', open(f'{HERE}/codigo/records.ts', encoding='utf-8').read())
+sub('src/components/LibreCorsaSimulator.tsx',
+    ('import { challengeOf, flushQueuedLaps, postLap, type PostedBy } from "@/lib/net/board-queue";', 'import { challengeOf, flushQueuedLaps, postLap, type PostedBy } from "@/lib/net/board-queue";\nimport { anotarRecord, enviarRecords } from "@/lib/liga-records";'),
+    ('      if (!summary.valid || summary.autopilot) return;\n', '      if (!summary.valid || summary.autopilot) return;\n      anotarRecord(recording, getTrackInfo(recording.trackId).name);\n'),
+    ('  useEffect(() => session?.onLapCompleted(onLapCompleted), [session, onLapCompleted]);\n', '  useEffect(() => session?.onLapCompleted(onLapCompleted), [session, onLapCompleted]);\n  useEffect(() => void enviarRecords(), []);\n'))
+
 # ── Mods también en la página: el original sólo los muestra en localhost. El paquete es sólo datos y queda en el navegador de cada uno (Cache Storage); no se sube nada
 sub('src/lib/mods/mod-manifest.ts', ('/^(localhost|127\\.0\\.0\\.1|\\[::1\\]|::1)$/i.test(hostname);', '/^(localhost|127\\.0\\.0\\.1|\\[::1\\]|::1|cms-f1\\.netlify\\.app)$/i.test(hostname);'))
 sub('public/sw.js', ('/^(localhost|127\\.0\\.0\\.1|\\[::1\\])$/i.test(self.location.hostname);', '/^(localhost|127\\.0\\.0\\.1|\\[::1\\]|cms-f1\\.netlify\\.app)$/i.test(self.location.hostname);'))

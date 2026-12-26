@@ -1,0 +1,20 @@
+{
+  "id": "buenos_aires_callejero",
+  "name": "Buenos Aires (callejero)",
+  "layout": "Gran Premio",
+  "country": "Argentina",
+  "city": "Buenos Aires",
+  "lengthM": 3356.01,
+  "turns": 11,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/buenos_aires_callejero/track_data.json",
+  "credit": {
+    "title": "Circuito Callejero de Buenos Aires 2026",
+    "author": "CTF9000",
+    "url": "",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

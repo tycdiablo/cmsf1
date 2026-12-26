@@ -7,6 +7,7 @@ import { Loading } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import SIM from '../lib/simTracks.json';
 import SimGame from '../components/SimGame';
+import SimRecords, { useSimBoard } from '../components/SimRecords';
 
 const CIRCUITOS = SIM.circuitos, PILOTOS = SIM.pilotos;
 
@@ -78,6 +79,8 @@ export default function Simulator() {
   const mio = b && me?.driver_id ? b.driver[me.driver_id]?.name : null;
   const [piloto, setPiloto] = useState(() => { try { return localStorage.getItem('cmsf1-sim-piloto') ?? ''; } catch { return ''; } });
   const [simple, setSimple] = useState(false);
+  const board = useSimBoard();
+  const record = (id) => board.data?.find((r) => r.board === id && r.pos === 1 && r.car === 'lc26' && !r.wet);
   const sid = b?.current?.id;
   const prox = useQuery(sid ? `sim:prox:${sid}` : null, () => supabase.from('races').select('circuit_id').eq('season_id', sid).gt('starts_at', new Date().toISOString()).order('starts_at').limit(1).then(must), [sid]);
   const proximo = slugDe(b?.circuit?.[prox.data?.[0]?.circuit_id]);
@@ -106,11 +109,12 @@ export default function Simulator() {
             <li key={c.id}>
               <a className={`panel sim-card${c.slug === proximo ? ' prox' : ''}`} href={ir(c)}>
                 <svg viewBox="0 0 100 100" aria-hidden="true"><path d={c.d} /></svg>
-                <span><b>{c.nombre}</b><small>{c.pais} · {c.km.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km · {c.curvas} curvas</small>{c.slug === proximo && <small className="sim-prox">Próxima carrera</small>}</span>
+                <span><b>{c.nombre}</b><small>{c.pais} · {c.km.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km · {c.curvas} curvas</small>{record(c.id) && <small>🏆 {fmtMs(record(c.id).ms)} · {record(c.id).who}</small>}{c.slug === proximo && <small className="sim-prox">Próxima carrera</small>}</span>
               </a>
             </li>
           ))}
         </ul>
+        <SimRecords board={board} circuitos={CIRCUITOS} proximo={lista[0]?.id} />
         <div className="grid two" style={{ marginTop: 32 }}>
           <section className="panel pad">
             <h2 className="h3" style={{ marginTop: 0 }}>Cómo se maneja</h2>
@@ -126,7 +130,7 @@ export default function Simulator() {
           <section className="panel pad">
             <h2 className="h3" style={{ marginTop: 0 }}>De dónde sale</h2>
             <p>Es una versión modificada de <a href="https://librecorsa.org" target="_blank" rel="noreferrer">LibreCorsa</a>, el simulador de código abierto de Alp Yalay (KhazP). La física, las cámaras y la IA son las originales; con las ayudas al máximo se suma un control de estabilidad nuestro. Los circuitos, equipos y pilotos son de la liga. No es un producto oficial de LibreCorsa.</p>
-            <p>Licencia AGPL-3.0: <a href="https://github.com/tycdiablo/cmsf1/tree/revision-opus/simulador" target="_blank" rel="noreferrer">código de esta versión</a> · <a href="/simulador-juego/about">créditos y licencias</a>. Trazados y edificios: © colaboradores de OpenStreetMap.</p>
+            <p>Licencia AGPL-3.0: <a href="https://github.com/tycdiablo/cmsf1/tree/revision-opus/simulador" target="_blank" rel="noreferrer">código de esta versión</a> · <a href="/simulador-juego/about">créditos y licencias</a>. Trazados y edificios: © colaboradores de OpenStreetMap. El callejero de Buenos Aires es de CTF9000, con su permiso.</p>
             <p className="faint">Lo que hagas acá no cambia nada del campeonato.</p>
           </section>
         </div>
