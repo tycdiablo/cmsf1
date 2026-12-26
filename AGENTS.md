@@ -427,6 +427,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Trazadas abiertas y pistas con permiso** (26/12, migs 152 y 153): `simulador/pistas/abrir.sh <copia> <python> <registros> <id>` arma la trazada afuera-adentro-afuera (`abierta.py`), la afina y la prueba con la física; después `planes.sh`. El buscador
   de LibreCorsa solo (`trazadas.sh`) se quedaba pegado adentro. Oficiales nuevas: `galvez_jotracks`, `spa_kunos`, `monza_pyyer`, `silverstone_pyyer`, `suzuka_pyyer`, `interlagos_pyyer`, `monaco_pyyer`, `termas_hannii22`; las nuestras de esos circuitos llevan `"aparte": true` («Versiones anteriores»). Una extensión de un mod
   (Pyyer) necesita además el permiso del autor de la pista de abajo; los permisos están anotados en `externas/LEEME.md`.
+- **Gatillos del simulador** (26/12, en `adaptar.py`): `padTuning.throttleFull` / `brakeFull` (0,4 a 1), con cuánto recorrido el gatillo ya vale 100 %. Ajustes → Controles → Joystick.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

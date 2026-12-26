@@ -180,4 +180,34 @@ export default function AboutPage() {
   );
 }
 '''.replace('VERSION_LC', open(f'{HERE}/VERSION').read().strip()))
+
+# --- Gatillos que no llegan al 100 %: con cuánto recorrido se da por apretado a fondo cada pedal (Ajustes → Controles → Joystick)
+sub('src/lib/input/device-input.ts',
+    ("  stickPedalDeadzone: number;\n", "  stickPedalDeadzone: number;\n  /** Recorrido del gatillo que ya cuenta como 100 % (0,4 a 1): para los joysticks gastados que no llegan al tope */\n  throttleFull?: number;\n  brakeFull?: number;\n"),
+    ("  for (const p of PAD_PEDALS) out[p] = padPedalValue(pad, sources[p], deadzone);", "  for (const p of PAD_PEDALS) out[p] = fullAt(padPedalValue(pad, sources[p], deadzone), p === \"throttle\" ? tuning?.throttleFull : p === \"brake\" ? tuning?.brakeFull : 1);"),
+    ("/** One pedal 0..1 from its source on a standard", "/** El pedal con el tope del jugador: a `full` del recorrido ya vale 1 */\nexport const fullAt = (v: number, full = 1): number => (full < 1 ? Math.min(1, v / Math.max(0.4, full)) : v);\n\n/** One pedal 0..1 from its source on a standard"),
+    ("              : (pad.buttons[PAD_THROTTLE_BUTTON]?.value ?? 0);", "              : fullAt(pad.buttons[PAD_THROTTLE_BUTTON]?.value ?? 0, settings.padTuning?.throttleFull);"),
+    ("              : (pad.buttons[PAD_BRAKE_BUTTON]?.value ?? 0);", "              : fullAt(pad.buttons[PAD_BRAKE_BUTTON]?.value ?? 0, settings.padTuning?.brakeFull);"))
+sub('src/lib/settings/player-settings.ts',
+    ("  throttleGamma: number;\n", "  throttleGamma: number;\n  throttleFull: number;\n  brakeFull: number;\n"),
+    ("  throttleGamma: 1,\n", "  throttleGamma: 1,\n  throttleFull: 1,\n  brakeFull: 1,\n"),
+    ('  "throttleGamma",\n', '  "throttleGamma",\n  "throttleFull",\n  "brakeFull",\n'),
+    ("    throttleGamma: num(v.throttleGamma, 0.5, 3, d.throttleGamma),\n", "    throttleGamma: num(v.throttleGamma, 0.5, 3, d.throttleGamma),\n    throttleFull: num(v.throttleFull, 0.4, 1, d.throttleFull),\n    brakeFull: num(v.brakeFull, 0.4, 1, d.brakeFull),\n"))
+_fila = lambda k: f"""  slider({{
+    id: "{k}",
+    get label() {{ return rt("{k}.label"); }},
+    hint: () => rt("{k}.hint"),
+    min: 0.4,
+    max: 1,
+    step: 0.01,
+    format: pct,
+    ...pad("{k}"),
+  }}),
+"""
+sub('src/components/settings/defs.ts', ('  slider({\n    id: "throttleGamma",\n', _fila('throttleFull') + _fila('brakeFull') + '  slider({\n    id: "throttleGamma",\n'))
+for f in glob.glob(f'{R}/src/i18n/messages/*/settings.json'):
+    d = json.load(open(f, encoding='utf-8')); es = '/es/' in f
+    d['rows']['throttleFull'] = {'label': 'Acelerador al 100% con', 'hint': 'Cuánto hay que apretar el gatillo para acelerar a fondo. Si tu joystick no pasa del 80%, ponelo en 80% o un poco menos.'} if es else {'label': 'Full throttle at', 'hint': 'Trigger travel that counts as full throttle. If yours stops at 80%, set 80% or a little less.'}
+    d['rows']['brakeFull'] = {'label': 'Freno al 100% con', 'hint': 'Cuánto hay que apretar el gatillo para frenar a fondo.'} if es else {'label': 'Full brake at', 'hint': 'Trigger travel that counts as full brake.'}
+    json.dump(d, open(f, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
 print('listo')
