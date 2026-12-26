@@ -5,7 +5,7 @@ import { useBase } from '../lib/data';
 import MerchViewer, { MERCH_KINDS } from './MerchViewer';
 import { img } from '../lib/img';
 
-export const merchUrl = (path) => (path ? supabase.storage.from('merch').getPublicUrl(path).data.publicUrl : null);
+export const merchUrl = (path) => (path ? img(supabase.storage.from('merch').getPublicUrl(path).data.publicUrl, 2048) : null);
 /** Lo que necesita el visor a partir de una fila de merch_items */
 export const merchView = (it, team) => ({
   kind: it.kind, color1: it.color1, color2: it.color2, backText: it.back_text, backNumber: it.back_number,
