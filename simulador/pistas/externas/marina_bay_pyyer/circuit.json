@@ -1,0 +1,20 @@
+{
+  "id": "marina_bay_pyyer",
+  "name": "Marina Bay",
+  "layout": "Gran Premio",
+  "country": "Singapur",
+  "city": "Singapur",
+  "lengthM": 4907.26,
+  "turns": 20,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/marina_bay_pyyer/track_data.json",
+  "credit": {
+    "title": "Singapore F1 2026",
+    "author": "Pyyer",
+    "url": "https://www.patreon.com/pyyer",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

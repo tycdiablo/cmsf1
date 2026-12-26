@@ -67,6 +67,7 @@ function Play() {
 }
 
 const JUEGO = '/simulador-juego/play';
+const AUTOS = { liga: 'lc26', vrc: encodeURIComponent('mod:cmsf1.vrc-2026/formula-1-2026') };
 const slugDe = (c) => ({ montreal: 'gilles-villeneuve', 'jeddah-corniche': 'jeddah', barcelona: 'barcelona-catalunya', 'oscar-y-juan-galvez': 'autodromo-oscar-y-juan-galvez' })[c?.slug] ?? c?.slug;
 
 /**
@@ -79,6 +80,7 @@ export default function Simulator() {
   const b = base.data;
   const mio = b && me?.driver_id ? b.driver[me.driver_id]?.name : null;
   const [piloto, setPiloto] = useState(() => { try { return localStorage.getItem('cmsf1-sim-piloto') ?? ''; } catch { return ''; } });
+  const [auto, setAuto] = useState(() => { try { return localStorage.getItem('cmsf1-sim-auto') ?? 'liga'; } catch { return 'liga'; } });
   const [simple, setSimple] = useState(false);
   const board = useSimBoard();
   const record = (id) => board.data?.find((r) => r.board === id && r.pos === 1 && r.car === 'lc26' && !r.wet);
@@ -86,9 +88,10 @@ export default function Simulator() {
   const prox = useQuery(sid ? `sim:prox:${sid}` : null, () => supabase.from('races').select('circuit_id').eq('season_id', sid).gt('starts_at', new Date().toISOString()).order('starts_at').limit(1).then(must), [sid]);
   const proximo = slugDe(b?.circuit?.[prox.data?.[0]?.circuit_id]);
   const elegido = piloto || PILOTOS.find((p) => p.nombre === mio)?.livery || PILOTOS[0].livery;
-  const ir = (c) => `${JUEGO}?track=${c.id}&livery=${elegido}`;
+  const ir = (c) => `${JUEGO}?track=${c.id}&livery=${elegido}&car=${AUTOS[auto] ?? AUTOS.liga}`;
   const lista = [...CIRCUITOS].sort((x, y) => (y.slug === proximo) - (x.slug === proximo));
   const equipos = [...new Set(PILOTOS.map((p) => p.equipo))];
+  const elegirAuto = (v) => { setAuto(v); try { localStorage.setItem('cmsf1-sim-auto', v); } catch { /* sin guardado */ } };
   const elegir = (v) => { setPiloto(v); try { localStorage.setItem('cmsf1-sim-piloto', v); } catch { /* sin guardado */ } };
   const tarjeta = (c) => (
     <li key={c.id}>
@@ -107,7 +110,15 @@ export default function Simulator() {
       </header>
       <div className="wrap section" style={{ paddingTop: 16 }}>
         <div className="field" style={{ maxWidth: 360 }}>
-          <label htmlFor="simp">Tu auto</label>
+          <label htmlFor="simm">Modelo de auto</label>
+          <select id="simm" value={auto} onChange={(e) => elegirAuto(e.target.value)}>
+            <option value="liga">Autos de la liga</option>
+            <option value="vrc">Fórmula 1 2026 (VRC Modding Team)</option>
+          </select>
+          {auto === 'vrc' && <small className="faint">Las decoraciones (Alpine, Ferrari, McLaren y más) se eligen en el menú del juego. La primera vez baja unos 25 MB.</small>}
+        </div>
+        <div className="field" style={{ maxWidth: 360, display: auto === 'vrc' ? 'none' : undefined }}>
+          <label htmlFor="simp">Tu piloto</label>
           <select id="simp" value={elegido} onChange={(e) => elegir(e.target.value)}>
             {equipos.map((t) => <optgroup key={t} label={t}>{PILOTOS.filter((p) => p.equipo === t).map((p) => <option key={p.livery} value={p.livery}>{p.nombre}</option>)}</optgroup>)}
           </select>
@@ -137,8 +148,8 @@ export default function Simulator() {
           </section>
           <section className="panel pad">
             <h2 className="h3" style={{ marginTop: 0 }}>De dónde sale</h2>
-            <p>Es una versión modificada de <a href="https://librecorsa.org" target="_blank" rel="noreferrer">LibreCorsa</a>, el simulador de código abierto de Alp Yalay (KhazP). La física, las cámaras y la IA son las originales; con las ayudas al máximo se suma un control de estabilidad nuestro. Los circuitos, equipos y pilotos son de la liga. No es un producto oficial de LibreCorsa.</p>
-            <p>Licencia AGPL-3.0: <a href="https://github.com/tycdiablo/cmsf1/tree/revision-opus/simulador" target="_blank" rel="noreferrer">código de esta versión</a> · <a href="/simulador-juego/about">créditos y licencias</a>. Trazados y edificios: © colaboradores de OpenStreetMap. Con permiso de sus autores: callejero de Buenos Aires, de CTF9000; Autódromo Gálvez, de Jotracks; Spa, de Kunos Simulazioni; Monza y Silverstone, de Pyyer sobre las pistas de Kunos; Suzuka, de Pyyer sobre la de Reboot Team; Interlagos, de Pyyer sobre la de Reiza Studios; Mónaco, Bakú, Jeddah, Las Vegas, Hermanos Rodríguez, Gilles Villeneuve, Sepang y Marina Bay, de Pyyer; Sakhir y Austin, de Fenryr; Istanbul Park, de EuroRacers; Mar del Plata 2013, de Facundo Galella; y Termas de Río Hondo, de Hannii22.</p>
+            <p>Es una versión modificada de <a href="https://librecorsa.org" target="_blank" rel="noreferrer">LibreCorsa</a>, el simulador de código abierto de Alp Yalay (KhazP). La física, las cámaras y la IA son las originales; con las ayudas al máximo se suma un control de estabilidad nuestro, y manejando solo la batería queda siempre al 100 %. Los circuitos, equipos y pilotos son de la liga. No es un producto oficial de LibreCorsa.</p>
+            <p>Licencia AGPL-3.0: <a href="https://github.com/tycdiablo/cmsf1/tree/revision-opus/simulador" target="_blank" rel="noreferrer">código de esta versión</a> · <a href="/simulador-juego/about">créditos y licencias</a>. Trazados y edificios: © colaboradores de OpenStreetMap. Con permiso de sus autores: callejero de Buenos Aires, de CTF9000; Autódromo Gálvez, de Jotracks; Spa, de Kunos Simulazioni; Monza y Silverstone, de Pyyer sobre las pistas de Kunos; Suzuka, de Pyyer sobre la de Reboot Team; Interlagos, de Pyyer sobre la de Reiza Studios; Mónaco, Bakú, Jeddah, Las Vegas, Hermanos Rodríguez, Gilles Villeneuve, Sepang y Marina Bay, de Pyyer; Sakhir y Austin, de Fenryr; Istanbul Park, de EuroRacers; Mar del Plata 2013, de Facundo Galella; y Termas de Río Hondo, de Hannii22. El Fórmula 1 2026 y el sonido de los motores son de VRC Modding Team.</p>
             <p className="faint">Lo que hagas acá no cambia nada del campeonato.</p>
           </section>
         </div>

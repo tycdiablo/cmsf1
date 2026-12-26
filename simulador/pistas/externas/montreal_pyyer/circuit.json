@@ -1,0 +1,20 @@
+{
+  "id": "montreal_pyyer",
+  "name": "Gilles Villeneuve",
+  "layout": "Gran Premio",
+  "country": "Canadá",
+  "city": "Montreal",
+  "lengthM": 4340.27,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/montreal_pyyer/track_data.json",
+  "credit": {
+    "title": "Montreal F1 2026",
+    "author": "Pyyer",
+    "url": "https://www.patreon.com/pyyer",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

@@ -1,0 +1,20 @@
+{
+  "id": "sepang_pyyer",
+  "name": "Sepang",
+  "layout": "Gran Premio",
+  "country": "Malasia",
+  "city": "Sepang",
+  "lengthM": 5547.61,
+  "turns": 14,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/sepang_pyyer/track_data.json",
+  "credit": {
+    "title": "Sepang F1 2026",
+    "author": "Pyyer",
+    "url": "https://www.patreon.com/pyyer",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

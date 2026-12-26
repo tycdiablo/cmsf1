@@ -1,0 +1,20 @@
+{
+  "id": "jeddah_pyyer",
+  "name": "Jeddah",
+  "layout": "Gran Premio",
+  "country": "Arabia Saudita",
+  "city": "Yeda",
+  "lengthM": 6158.28,
+  "turns": 21,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/jeddah_pyyer/track_data.json",
+  "credit": {
+    "title": "Jeddah F1 2025",
+    "author": "Pyyer",
+    "url": "https://www.patreon.com/pyyer",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

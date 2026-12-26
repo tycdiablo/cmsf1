@@ -20,8 +20,28 @@
   "quality": "sim"
  },
  {
-  "id": "sakhir",
+  "id": "sakhir_fenryr",
   "name": "Sakhir",
+  "layout": "Gran Premio",
+  "country": "Baréin",
+  "city": "Sakhir",
+  "lengthM": 5385.36,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/sakhir_fenryr/track_data.json",
+  "credit": {
+   "title": "Bahrain F1 2026",
+   "author": "Fenryr",
+   "url": "",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "sakhir",
+  "name": "Sakhir (liga)",
   "layout": "Gran Premio",
   "country": "Bahréin",
   "city": "Sakhir",
@@ -40,8 +60,28 @@
   "quality": "sim"
  },
  {
-  "id": "jeddah_corniche",
+  "id": "jeddah_pyyer",
   "name": "Jeddah",
+  "layout": "Gran Premio",
+  "country": "Arabia Saudita",
+  "city": "Yeda",
+  "lengthM": 6158.28,
+  "turns": 21,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/jeddah_pyyer/track_data.json",
+  "credit": {
+   "title": "Jeddah F1 2025",
+   "author": "Pyyer",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "jeddah_corniche",
+  "name": "Jeddah (liga)",
   "layout": "Gran Premio",
   "country": "Arabia Saudita",
   "city": "Jeddah",
@@ -120,8 +160,28 @@
   "quality": "sim"
  },
  {
-  "id": "sepang",
+  "id": "sepang_pyyer",
   "name": "Sepang",
+  "layout": "Gran Premio",
+  "country": "Malasia",
+  "city": "Sepang",
+  "lengthM": 5547.61,
+  "turns": 14,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/sepang_pyyer/track_data.json",
+  "credit": {
+   "title": "Sepang F1 2026",
+   "author": "Pyyer",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "sepang",
+  "name": "Sepang (liga)",
   "layout": "Gran Premio",
   "country": "Malasia",
   "city": "Sepang",
@@ -160,8 +220,28 @@
   "quality": "sim"
  },
  {
-  "id": "gilles_villeneuve",
+  "id": "montreal_pyyer",
   "name": "Gilles Villeneuve",
+  "layout": "Gran Premio",
+  "country": "Canadá",
+  "city": "Montreal",
+  "lengthM": 4340.27,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/montreal_pyyer/track_data.json",
+  "credit": {
+   "title": "Montreal F1 2026",
+   "author": "Pyyer",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "gilles_villeneuve",
+  "name": "Gilles Villeneuve (liga)",
   "layout": "Gran Premio",
   "country": "Canadá",
   "city": "Montreal",
@@ -400,8 +480,28 @@
   "quality": "sim"
  },
  {
-  "id": "baku",
+  "id": "baku_pyyer",
   "name": "Bakú",
+  "layout": "Gran Premio",
+  "country": "Azerbaiyán",
+  "city": "Bakú",
+  "lengthM": 5955.77,
+  "turns": 16,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/baku_pyyer/track_data.json",
+  "credit": {
+   "title": "Baku F1 2026",
+   "author": "Pyyer",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "baku",
+  "name": "Bakú (liga)",
   "layout": "Gran Premio",
   "country": "Azerbaiyán",
   "city": "Bakú",
@@ -420,8 +520,28 @@
   "quality": "sim"
  },
  {
-  "id": "istanbul",
+  "id": "istanbul_euroracers",
   "name": "Istanbul Park",
+  "layout": "Gran Premio",
+  "country": "Turquía",
+  "city": "Estambul",
+  "lengthM": 5317.18,
+  "turns": 16,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/istanbul_euroracers/track_data.json",
+  "credit": {
+   "title": "Turkish GP – Istanbul V2",
+   "author": "EuroRacers",
+   "url": "https://discord.com/invite/uaHSXEdfjr",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "istanbul",
+  "name": "Istanbul Park (liga)",
   "layout": "Gran Premio",
   "country": "Turquía",
   "city": "Estambul",
@@ -440,8 +560,28 @@
   "quality": "sim"
  },
  {
-  "id": "marina_bay",
+  "id": "marina_bay_pyyer",
   "name": "Marina Bay",
+  "layout": "Gran Premio",
+  "country": "Singapur",
+  "city": "Singapur",
+  "lengthM": 4907.26,
+  "turns": 20,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/marina_bay_pyyer/track_data.json",
+  "credit": {
+   "title": "Singapore F1 2026",
+   "author": "Pyyer",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "marina_bay",
+  "name": "Marina Bay (liga)",
   "layout": "Gran Premio",
   "country": "Singapur",
   "city": "Singapur",
@@ -461,8 +601,28 @@
   "defaultTimeOfDay": "night"
  },
  {
-  "id": "austin",
+  "id": "austin_fenryr",
   "name": "Austin",
+  "layout": "Gran Premio",
+  "country": "Estados Unidos",
+  "city": "Austin",
+  "lengthM": 5471.91,
+  "turns": 18,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/austin_fenryr/track_data.json",
+  "credit": {
+   "title": "Circuit of The Americas F1",
+   "author": "Fenryr",
+   "url": "",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "austin",
+  "name": "Austin (liga)",
   "layout": "Gran Premio",
   "country": "Estados Unidos",
   "city": "Austin",
@@ -481,8 +641,28 @@
   "quality": "sim"
  },
  {
-  "id": "hermanos_rodriguez",
+  "id": "mexico_pyyer",
   "name": "Hermanos Rodríguez",
+  "layout": "Gran Premio",
+  "country": "México",
+  "city": "Ciudad de México",
+  "lengthM": 4503.47,
+  "turns": 15,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/mexico_pyyer/track_data.json",
+  "credit": {
+   "title": "Mexico F1 2025",
+   "author": "Pyyer",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "hermanos_rodriguez",
+  "name": "Hermanos Rodríguez (liga)",
   "layout": "Gran Premio",
   "country": "México",
   "city": "Ciudad de México",
@@ -541,8 +721,28 @@
   "quality": "sim"
  },
  {
-  "id": "las_vegas_strip",
+  "id": "las_vegas_pyyer",
   "name": "Las Vegas",
+  "layout": "Gran Premio",
+  "country": "Estados Unidos",
+  "city": "Las Vegas",
+  "lengthM": 6157.9,
+  "turns": 13,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/las_vegas_pyyer/track_data.json",
+  "credit": {
+   "title": "Las Vegas F1 2026",
+   "author": "Pyyer",
+   "url": "https://www.patreon.com/pyyer",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "las_vegas_strip",
+  "name": "Las Vegas (liga)",
   "layout": "Gran Premio",
   "country": "Estados Unidos",
   "city": "Las Vegas",
@@ -836,6 +1036,26 @@
    "title": "Autódromo Internacional de Termas de Río Hondo",
    "author": "Hannii22",
    "url": "https://assettoargentina.wixsite.com/acaarg",
+   "short": null,
+   "license": "Usado con permiso del autor",
+   "licenseUrl": ""
+  },
+  "quality": "sim"
+ },
+ {
+  "id": "mar_del_plata_galella",
+  "name": "Mar del Plata 2013",
+  "layout": "Gran Premio",
+  "country": "Argentina",
+  "city": "Mar del Plata",
+  "lengthM": 5168.35,
+  "turns": 18,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/mar_del_plata_galella/track_data.json",
+  "credit": {
+   "title": "Mar del Plata 2013",
+   "author": "Facundo Galella",
+   "url": "",
    "short": null,
    "license": "Usado con permiso del autor",
    "licenseUrl": ""

@@ -1,0 +1,20 @@
+{
+  "id": "austin_fenryr",
+  "name": "Austin",
+  "layout": "Gran Premio",
+  "country": "Estados Unidos",
+  "city": "Austin",
+  "lengthM": 5471.91,
+  "turns": 18,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/austin_fenryr/track_data.json",
+  "credit": {
+    "title": "Circuit of The Americas F1",
+    "author": "Fenryr",
+    "url": "",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

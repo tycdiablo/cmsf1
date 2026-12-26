@@ -1,0 +1,20 @@
+{
+  "id": "mar_del_plata_galella",
+  "name": "Mar del Plata 2013",
+  "layout": "Gran Premio",
+  "country": "Argentina",
+  "city": "Mar del Plata",
+  "lengthM": 5168.35,
+  "turns": 18,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/mar_del_plata_galella/track_data.json",
+  "credit": {
+    "title": "Mar del Plata 2013",
+    "author": "Facundo Galella",
+    "url": "",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

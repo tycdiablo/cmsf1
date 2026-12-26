@@ -140,16 +140,20 @@ export function enviarRecords(actual?: string): Promise<void> {
   return enviando;
 }
 
+/** El auto de VRC va como paquete fijo de la liga: sus vueltas cuentan, en su propia tabla */
+const AUTO_VRC = "mod:cmsf1.vrc-2026/formula-1-2026";
+
 /** Una vuelta válida manejada por el jugador. No cuentan las de un auto importado ni las que pegaron fuerte contra el muro */
 export function anotarRecord(rec: LapRecording, nombre: string): void {
-  if (!URL_BASE || rec.modCar || rec.wallHit) return;
+  const vrc = rec.modCar === AUTO_VRC;
+  if (!URL_BASE || (rec.modCar && !vrc) || rec.wallHit) return;
   const importada = rec.trackId.startsWith("mod:");
-  if (rec.mod && !importada) return;
+  if (rec.mod && !importada && !vrc) return;
   const v: Vuelta = {
     track: rec.trackId,
     name: nombre,
     ...(importada ? { geometry: rec.trackGeometry, length_m: rec.trackLengthM } : {}),
-    car: rec.vehicle,
+    car: vrc ? "vrc-2026" : rec.vehicle,
     wet: rec.conditions?.surface === "wet",
     ms: Math.round(rec.lapTimeMs),
     sectors: rec.sectorTimesMs.map((x) => Math.round(x)),

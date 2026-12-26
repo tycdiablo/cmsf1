@@ -1,0 +1,20 @@
+{
+  "id": "mexico_pyyer",
+  "name": "Hermanos Rodríguez",
+  "layout": "Gran Premio",
+  "country": "México",
+  "city": "Ciudad de México",
+  "lengthM": 4503.47,
+  "turns": 15,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/mexico_pyyer/track_data.json",
+  "credit": {
+    "title": "Mexico F1 2025",
+    "author": "Pyyer",
+    "url": "https://www.patreon.com/pyyer",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

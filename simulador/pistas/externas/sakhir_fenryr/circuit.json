@@ -1,0 +1,20 @@
+{
+  "id": "sakhir_fenryr",
+  "name": "Sakhir",
+  "layout": "Gran Premio",
+  "country": "Baréin",
+  "city": "Sakhir",
+  "lengthM": 5385.36,
+  "turns": 13,
+  "direction": "clockwise",
+  "dataUrl": "/tracks/sakhir_fenryr/track_data.json",
+  "credit": {
+    "title": "Bahrain F1 2026",
+    "author": "Fenryr",
+    "url": "",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

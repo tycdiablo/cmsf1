@@ -1,0 +1,806 @@
+{
+ "format": 1,
+ "id": "cmsf1.vrc-2026",
+ "name": "Fórmula 1 2026 (VRC)",
+ "version": "1.0.0",
+ "description": "El Fórmula 1 2026 de VRC Modding Team, publicado con su permiso.",
+ "credit": {
+  "author": "VRC Modding Team",
+  "license": "Used with permission",
+  "note": "VRC Modding Team autorizó a la liga a publicarlo. No lo copies a otro lado sin permiso de VRC."
+ },
+ "cars": [
+  {
+   "id": "formula-1-2026",
+   "title": "Fórmula 1 2026 (VRC)",
+   "sub": "2026 · VRC Modding Team",
+   "badge": "VRC 26",
+   "classId": "f1",
+   "year": 2026,
+   "physics": "f12026-car",
+   "model": "cars/formula-1-2026/formula-1-2026.glb",
+   "skins": [
+    {
+     "id": "2026_alpine_a526",
+     "name": "Alpine · Gasly #10",
+     "swatch": [
+      "#585858",
+      "#282828"
+     ]
+    },
+    {
+     "id": "2026_alpine_a5-2",
+     "name": "Alpine (cámara y llantas B) · Gasly #10",
+     "swatch": [
+      "#181818",
+      "#085898"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "2026_alpine_a5-3",
+     "name": "Alpine · Colapinto #43",
+     "swatch": [
+      "#585858",
+      "#282828"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "2026_alpine_a5-4",
+     "name": "Alpine (B) · Colapinto #43",
+     "swatch": [
+      "#181818",
+      "#085898"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "2026_aston_amr26",
+     "name": "Aston Martin · Alonso #14",
+     "swatch": [
+      "#082828",
+      "#585858"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "2026_aston_amr-2",
+     "name": "Aston Martin · Stroll #18",
+     "swatch": [
+      "#181818",
+      "#585858"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "2026_cadillac_ma",
+     "name": "Cadillac · Pérez #11",
+     "swatch": [
+      "#181818",
+      "#e8e8e8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "2026_cadillac_-2",
+     "name": "Cadillac · Bottas #77",
+     "swatch": [
+      "#181818",
+      "#e8e8e8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "2026_mercedes_w1",
+     "name": "Mercedes (B) · Antonelli #12",
+     "swatch": [
+      "#181818",
+      "#989898"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "2026_mercedes_-2",
+     "name": "Mercedes (B) · Russell #63",
+     "swatch": [
+      "#181818",
+      "#989898"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "audi_r26_27_hulk",
+     "name": "Audi · Hülkenberg #27",
+     "swatch": [
+      "#181818",
+      "#888888"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "audi_r26_5_borto",
+     "name": "Audi · Bortoleto #5",
+     "swatch": [
+      "#181818",
+      "#888888"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "deporte_argentin",
+     "name": "Deporte Argentino",
+     "swatch": [
+      "#082858",
+      "#080808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "fia_2026_regs_bl",
+     "name": "Reglamento 2026 negro",
+     "swatch": [
+      "#f81808",
+      "#686868"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "fia_2026_regs_wh",
+     "name": "Reglamento 2026 blanco",
+     "swatch": [
+      "#f8f8f8",
+      "#f81808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "ferrari_sf-26_16",
+     "name": "Ferrari · Leclerc #16",
+     "swatch": [
+      "#181818",
+      "#880808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "ferrari_sf-26_44",
+     "name": "Ferrari · Hamilton #44",
+     "swatch": [
+      "#181818",
+      "#880808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_visor3.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet5.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "ferrari_sf-26_mo",
+     "name": "Ferrari Monza · Leclerc #16",
+     "swatch": [
+      "#181818",
+      "#980808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "ferrari_sf-26_-2",
+     "name": "Ferrari Monza · Hamilton #44",
+     "swatch": [
+      "#181818",
+      "#980808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_visor3.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet5.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "haas_vf-26_31_oc",
+     "name": "Haas · Ocon #31",
+     "swatch": [
+      "#181818",
+      "#e8e8e8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "haas_vf-26_87_be",
+     "name": "Haas · Bearman #87",
+     "swatch": [
+      "#181818",
+      "#e8e8e8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "mclaren_mcl40_1",
+     "name": "McLaren · Norris #1",
+     "swatch": [
+      "#181818",
+      "#e84808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "mclaren_mcl40_81",
+     "name": "McLaren · Piastri #81",
+     "swatch": [
+      "#181818",
+      "#e84808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "mclaren_mcl40_ok",
+     "name": "McLaren OKX · Norris #1",
+     "swatch": [
+      "#181818",
+      "#b83808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "mclaren_mcl40_-2",
+     "name": "McLaren OKX · Piastri #81",
+     "swatch": [
+      "#181818",
+      "#b83808"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "mclaren_lando_no",
+     "name": "McLaren amarillo · Norris #1",
+     "swatch": [
+      "#f88808",
+      "#181818"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "mclaren_oscar_pi",
+     "name": "McLaren amarillo · Piastri #81",
+     "swatch": [
+      "#f88808",
+      "#181818"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "mercedes_w17_12",
+     "name": "Mercedes · Antonelli #12",
+     "swatch": [
+      "#181818",
+      "#686878"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "mercedes_w17_63",
+     "name": "Mercedes · Russell #63",
+     "swatch": [
+      "#181818",
+      "#686878"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "mercedes_w17_mon",
+     "name": "Mercedes Monza · Antonelli #12",
+     "swatch": [
+      "#181818",
+      "#686878"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "mercedes_w17_m-2",
+     "name": "Mercedes Monza · Russell #63",
+     "swatch": [
+      "#181818",
+      "#686878"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "rb22_3",
+     "name": "Red Bull (B) · Verstappen #3",
+     "swatch": [
+      "#f8f8f8",
+      "#888888"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "rb22_30",
+     "name": "Red Bull (B) · Lawson #30",
+     "swatch": [
+      "#181818",
+      "#484848"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "rb22_6",
+     "name": "Red Bull (B) · Hadjar #6",
+     "swatch": [
+      "#f8f8f8",
+      "#888888"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "racingbulls_vcar",
+     "name": "Racing Bulls · Lindblad #41",
+     "swatch": [
+      "#181818",
+      "#d8d8d8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "racingbulls_vc-2",
+     "name": "Racing Bulls · Lawson #30",
+     "swatch": [
+      "#181818",
+      "#d8d8d8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "red_bull_rb22_30",
+     "name": "Red Bull · Lawson #30",
+     "swatch": [
+      "#f8f8f8",
+      "#888888"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "red_bull_rb22_3",
+     "name": "Red Bull · Verstappen #3",
+     "swatch": [
+      "#f8f8f8",
+      "#888888"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "red_bull_rb22_6",
+     "name": "Red Bull · Hadjar #6",
+     "swatch": [
+      "#f8f8f8",
+      "#888888"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "williams_fw48_23",
+     "name": "Williams · Albon #23",
+     "swatch": [
+      "#181818",
+      "#082878"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "williams_fw48_55",
+     "name": "Williams · Sainz #55",
+     "swatch": [
+      "#181818",
+      "#082878"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "williams_fw48_ma",
+     "name": "Williams Madrid · Albon #23",
+     "swatch": [
+      "#181818",
+      "#e8e8e8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "williams_fw48_-2",
+     "name": "Williams Madrid · Sainz #55",
+     "swatch": [
+      "#181818",
+      "#e8e8e8"
+     ],
+     "files": [
+      "main_body.jpg",
+      "tyre.jpg",
+      "vrc_car_body.jpg",
+      "driver_helmet.jpg",
+      "driver_visor.png",
+      "driver_visor2.png",
+      "driver_helmet3.jpg",
+      "driver_helmet4.jpg",
+      "driver_helmet6.jpg",
+      "driver_helmet7.jpg"
+     ]
+    },
+    {
+     "id": "vrc_a_01",
+     "name": "VRC azul #1",
+     "swatch": [
+      "#181818",
+      "#184868"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "vrc_a_24",
+     "name": "VRC azul #24",
+     "swatch": [
+      "#181818",
+      "#184868"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "vrc_b_11",
+     "name": "VRC blanco y negro #11",
+     "swatch": [
+      "#181818",
+      "#888888"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "vrc_b_23",
+     "name": "VRC blanco y negro #23",
+     "swatch": [
+      "#181818",
+      "#888888"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "vrc_c_06",
+     "name": "VRC verde #6",
+     "swatch": [
+      "#181818",
+      "#484848"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    },
+    {
+     "id": "vrc_c_42",
+     "name": "VRC violeta #42",
+     "swatch": [
+      "#181818",
+      "#484848"
+     ],
+     "files": [
+      "main_body.jpg",
+      "vrc_car_body.jpg"
+     ]
+    }
+   ],
+   "sound": {
+    "car": "lc26"
+   }
+  }
+ ]
+}

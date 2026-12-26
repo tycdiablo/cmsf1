@@ -163,7 +163,7 @@ export default function AboutPage() {
       <h1 className="lc-h1">{SITE_NAME}</h1>
       <p>
         Es una versión modificada de LibreCorsa, el simulador de carreras de código abierto de Alp Yalay (KhazP), adaptada para la liga CM&apos;S F1. No es un producto oficial de
-        LibreCorsa ni cuenta con su aval. La física, las cámaras, los rivales y el force feedback son los originales, sin cambios. Se agregó un control de estabilidad propio, que actúa sólo con las ayudas al máximo, y se modificaron el nombre, el logo, los equipos, los pilotos, los circuitos y los menús.
+        LibreCorsa ni cuenta con su aval. La física, las cámaras, los rivales y el force feedback son los originales, sin cambios. Se agregó un control de estabilidad propio, que actúa sólo con las ayudas al máximo, la batería queda al 100 % cuando se maneja solo, y se modificaron el nombre, el logo, los equipos, los pilotos, los circuitos y los menús.
       </p>
       <p>
         El programa es software libre: AGPL-3.0-or-later, con los términos adicionales de LibreCorsa, y se entrega sin garantía. El código de esta versión está en{" "}
@@ -229,4 +229,31 @@ class SealedGltfLoader extends GLTFLoader {
       return;
     }
 """))
+# --- Manejando solo (sin rivales, sin sala y sin clasificación) la batería se usa pero queda siempre al 100 %, como en el F1 25 (pedido del usuario)
+sub('src/lib/sim/simulator-car.ts', ('  setEnergySession?(timeTrial: boolean): void;', '  setEnergySession?(timeTrial: boolean, bateriaLlena?: boolean): void;'))
+sub('src/lib/sim/f12026-car/F12026CarSim.ts', ('  public setEnergySession(timeTrial: boolean): void {\n', '  public setEnergySession(timeTrial: boolean, bateriaLlena = false): void {\n    this.vehicle.bateriaLlena = bateriaLlena && this.profile.hasErs === true;\n'))
+sub('src/lib/sim/f12026-car/VehiclePhysics.ts',
+    ('  public ersEnergyJ: number;\n', '  public ersEnergyJ: number;\n  /** CM\'S F1: manejando solo, lo que se usa de la batería se repone al instante (`setEnergySession`) */\n  public bateriaLlena = false;\n'),
+    ('    const soc = this.ersEnergyJ / ers.ERS_MAX_CHARGE;\n    const speedKmh', '    if (this.bateriaLlena) {\n      this.ersEnergyJ = ers.ERS_MAX_CHARGE;\n      this.lapDeployJ = 0;\n      this.lapHarvestJ = 0;\n    }\n    const soc = this.ersEnergyJ / ers.ERS_MAX_CHARGE;\n    const speedKmh'),
+    ("        this.ers2026 &&\n        this.config.ers.runUp === 'idle' &&", "        this.ers2026 &&\n        !this.bateriaLlena &&\n        this.config.ers.runUp === 'idle' &&"))
+sub('src/lib/drive-session.ts',
+    ('quali: boolean } = { car: null, quali: false };', 'quali: boolean; llena: boolean } = { car: null, quali: false, llena: false };'),
+    ('        if (energyHeld.car !== physics || energyHeld.quali !== qualiEnergy) {\n          physics.setEnergySession?.(qualiEnergy);\n          energyHeld = { car: physics, quali: qualiEnergy };',
+     '        const bateriaLlena = raceNow().kind === "practice" && quali === null && multiplayerSync.activeQualifying === null;\n        if (energyHeld.car !== physics || energyHeld.quali !== qualiEnergy || energyHeld.llena !== bateriaLlena) {\n          physics.setEnergySession?.(qualiEnergy, bateriaLlena);\n          energyHeld = { car: physics, quali: qualiEnergy, llena: bateriaLlena };'))
+
+# --- Fórmula 1 2026 de VRC Modding Team (con su permiso): auto oficial, no mod. Va como paquete fijo en public/mods/cmsf1.vrc-2026 (autos.sh) y su sonido también lo usan los autos de la liga
+sub('src/lib/mods/mod-manifest.ts', ('export const MODS_PATH = "/mods";', 'export const MODS_PATH = "/mods";\n/** Paquetes que publica la liga: siempre prendidos, no figuran en el panel de mods y sus vueltas cuentan */\nexport const esDeLaLiga = (packageId: string): boolean => packageId.startsWith("cmsf1.");'))
+sub('src/lib/mods/mod-loader.ts',
+    ('import { modsAvailableOn, ', 'import { esDeLaLiga, modsAvailableOn, '),
+    ('  return (await readAll()).packages.map((r) => r.pkg);', '  return (await readAll()).packages.map((r) => r.pkg).filter((p) => !esDeLaLiga(p.id));'),
+    ('enabled: !off.has(e.id)', 'enabled: esDeLaLiga(e.id) || !off.has(e.id)'),
+    ('const FOLDER_INDEX_TIMEOUT_MS = 1500;', 'const FOLDER_INDEX_TIMEOUT_MS = 8000;'))
+sub('src/lib/mods/mod-content.ts',
+    ('import { modContentId, ', 'import { esDeLaLiga, modContentId, '),
+    ('    badge: c.badge,\n    quality: "mod",', '    badge: c.badge,\n    quality: esDeLaLiga(m.id) ? "shared" : "mod",'))
+sub('src/lib/sim/CarAudio.ts', ("assetDir: HOSTED_CONTENT ? '/cars/f12026-ford/audio/' : '/cars/lc25/audio/',\n  limiterRpm: 12500,", "assetDir: '/cars/vrc-2026/audio/',\n  limiterRpm: 13000,\n  physicsLimiterRpm: 12500,"))
+
+rx('src/lib/render/onboard-views.ts', r'OVER_WHEEL\[car\] \?\? FALLBACK', 'OVER_WHEEL[car] ?? sinTabla(car)', 2)
+sub('src/lib/render/onboard-views.ts', ('/** A car not in the table: a little ahead of and below the eye */\nconst FALLBACK: OverWheelView = { fromEye: [0, -0.05, 0.25], pitchDeg: -8, fovDeg: 58 };', '/** A car not in the table: a little ahead of and below the eye */\nconst FALLBACK: OverWheelView = { fromEye: [0, -0.05, 0.25], pitchDeg: -8, fovDeg: 58 };\n/** El auto de VRC: apenas adelante y arriba del ojo, por encima del volante (sin esto la cámara quedaba adentro) */\nconst VRC_2026: OverWheelView = { fromEye: [0, 0.03, 0.08], pitchDeg: -13, fovDeg: 58 };\nconst sinTabla = (car: CarId): OverWheelView => (car.startsWith("mod:cmsf1.vrc-2026/") ? VRC_2026 : FALLBACK);'))
+
 print('listo')

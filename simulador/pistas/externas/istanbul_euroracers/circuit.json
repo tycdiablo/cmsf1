@@ -1,0 +1,20 @@
+{
+  "id": "istanbul_euroracers",
+  "name": "Istanbul Park",
+  "layout": "Gran Premio",
+  "country": "Turquía",
+  "city": "Estambul",
+  "lengthM": 5317.18,
+  "turns": 16,
+  "direction": "anticlockwise",
+  "dataUrl": "/tracks/istanbul_euroracers/track_data.json",
+  "credit": {
+    "title": "Turkish GP – Istanbul V2",
+    "author": "EuroRacers",
+    "url": "https://discord.com/invite/uaHSXEdfjr",
+    "short": null,
+    "license": "Usado con permiso del autor",
+    "licenseUrl": ""
+  },
+  "quality": "sim"
+}

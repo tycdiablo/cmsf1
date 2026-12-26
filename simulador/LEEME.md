@@ -5,7 +5,8 @@ Esta carpeta y ese commit son el **código fuente completo** de lo que se public
 
 | Archivo | Qué hace |
 | --- | --- |
-| `adaptar.py` | Aplica nuestros cambios sobre una copia limpia: nombre y logo propios (lo exige su `TRADEMARK.md`), equipos y pilotos de la liga, castellano por defecto, menús. **No toca física, cámaras, IA ni force feedback.** |
+| `adaptar.py` | Aplica nuestros cambios sobre una copia limpia: nombre y logo propios (lo exige su `TRADEMARK.md`), equipos y pilotos de la liga, castellano por defecto, menús. **No toca física, cámaras, IA ni force feedback**, salvo la batería, que manejando solo queda al 100 % (`bateriaLlena`). |
+| `autos/` | Autos con permiso de sus autores (`autos/LEEME.md`) y cómo se instalan. |
 | `codigo/estabilidad.ts` | Control de estabilidad **nuestro**: sólo con las ayudas al máximo (preset `assisted`) y sólo para el jugador. Corrige el freno de cada rueda y el acelerador; **nunca la dirección**. El LC26 original trompeaba frenando a fondo y girando desde 140 km/h. |
 | `liga.json` | Equipos, colores y pilotos. Al cambiar de temporada, editar acá. |
 | `pistas/circuitos.json` | Configuración de cada circuito (ancho, suelo, escapes, tipo…). |
