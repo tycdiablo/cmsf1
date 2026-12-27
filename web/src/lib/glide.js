@@ -131,3 +131,48 @@ export function hasKinks(pts, len) {
   const n = pts.length, m = len / n;
   return pts.some((p, i) => { const b = pts[(i + 1) % n]; return Math.hypot(b.x - p.x, b.y - p.y) < 0.7 * m; });
 }
+
+/**
+ * Puntos a distancias iguales de un dibujo SVG, sin pedírselos al navegador (getPointAtLength tarda cientos de ms por circuito).
+ * Sólo M, L, C y Z absolutas y de un solo trazo (así son los de los circuitos); con otra cosa devuelve null. extra: + el último punto.
+ */
+export function sampleD(d, n, extra = false) {
+  const tk = String(d).match(/[a-zA-Z]|-?\d*\.?\d+(?:e-?\d+)?/g) ?? [], F = [];
+  let i = 0, cmd = '', x = 0, y = 0, x0 = 0, y0 = 0;
+  const put = (a, b) => { F.push([a, b]); x = a; y = b; };
+  while (i < tk.length) {
+    if (/^[a-zA-Z]$/.test(tk[i])) { cmd = tk[i]; i += 1; if (cmd === 'Z' || cmd === 'z') { put(x0, y0); if (i < tk.length) return null; break; } }
+    const k = { M: 2, L: 2, C: 6 }[cmd]; if (!k) return null;
+    const a = tk.slice(i, i + k).map(Number); if (a.length < k || a.some((v) => !Number.isFinite(v))) return null;
+    i += k;
+    if (cmd === 'M') { if (F.length) return null; [x0, y0] = a; put(...a); cmd = 'L'; } else if (cmd === 'L') put(...a);
+    else { const px = x, py = y; for (let j = 1; j <= 32; j++) { const t = j / 32, u = 1 - t, A = u * u * u, B = 3 * u * u * t, C = 3 * u * t * t, D = t * t * t; put(A * px + B * a[0] + C * a[2] + D * a[4], A * py + B * a[1] + C * a[3] + D * a[5]); } }
+  }
+  if (F.length < 3) return null;
+  const cum = [0]; for (let j = 1; j < F.length; j++) cum.push(cum[j - 1] + Math.hypot(F[j][0] - F[j - 1][0], F[j][1] - F[j - 1][1]));
+  const len = cum[cum.length - 1], pts = [];
+  if (!(len > 0)) return null;
+  for (let q = 0, j = 0; q < n + (extra ? 1 : 0); q++) {
+    const s = Math.min(len, (q / n) * len);
+    while (j < F.length - 2 && cum[j + 1] < s) j += 1;
+    const f = (s - cum[j]) / Math.max(1e-9, cum[j + 1] - cum[j]);
+    pts.push({ x: F[j][0] + (F[j + 1][0] - F[j][0]) * f, y: F[j][1] + (F[j + 1][1] - F[j][1]) * f });
+  }
+  return { pts, len };
+}
+
+/**
+ * Rehace un trazado hecho de curvas (M + C… + Z) pasando por los mismos puntos, con las manijas a la medida de cada tramo (y cortas en las rectas, para que no se arqueen). El dibujo
+ * original usaba la misma para tramos cortos y largos, y antes de cada recta larga la línea se pasaba de la curva y volvía.
+ */
+export function respace(d) {
+  if (!/^\s*M[^a-zA-Z]+(C[^a-zA-Z]+)+Z\s*$/.test(String(d))) return d;
+  const f = d.match(/-?\d*\.?\d+(?:e-?\d+)?/g).map(Number), P = [[f[0], f[1]]];
+  for (let i = 2; i + 5 < f.length; i += 6) P.push([f[i + 4], f[i + 5]]);
+  const Q = P.filter((p, i) => Math.hypot(p[0] - P[(i + 1) % P.length][0], p[1] - P[(i + 1) % P.length][1]) > 0.05), n = Q.length;
+  if (n < 6 || Math.hypot(Q[0][0] - P[0][0], Q[0][1] - P[0][1]) > 0.05) { if (n < 6) return d; Q.unshift(Q.pop()); }
+  const h = Q.map((p, i) => Math.hypot(Q[(i + 1) % n][0] - p[0], Q[(i + 1) % n][1] - p[1]));
+  const m = Q.map((p, i) => { const j = (i - 1 + n) % n, q = Q[(i + 1) % n], r = Q[j], a = h[j], b = h[i]; return [0, 1].map((k) => (((p[k] - r[k]) / a) * b + ((q[k] - p[k]) / b) * a) / (a + b)); });
+  const z = (v) => v.toFixed(2);
+  return `M${z(Q[0][0])} ${z(Q[0][1])}${Q.map((p, i) => { const j = (i + 1) % n, q = Q[j], w = Math.min(h[i] / 3, h[(i - 1 + n) % n] * 0.5), w2 = Math.min(h[i] / 3, h[j] * 0.5); return `C${z(p[0] + m[i][0] * w)} ${z(p[1] + m[i][1] * w)} ${z(q[0] - m[j][0] * w2)} ${z(q[1] - m[j][1] * w2)} ${z(q[0])} ${z(q[1])}`; }).join('')}Z`;
+}

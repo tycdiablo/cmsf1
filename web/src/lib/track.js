@@ -1,5 +1,6 @@
 import { TRACK_LAYOUTS } from './trackLayouts';
 import { GENERIC_TRACK } from './sim';
+import { sampleD, hasKinks, cleanLoop, respace } from './glide';
 
 /** Curva cerrada que pasa por todos los puntos (Catmull-Rom → Bézier). */
 function smoothClosed(points) {
@@ -16,18 +17,34 @@ function smoothClosed(points) {
 }
 
 const cache = new Map();
+// Los dibujos con piquitos (la línea retrocede unos metros en una curva: pasaba en 24 circuitos) hacían que el puntito se frenara
+// un instante y siguiera. Se rehace la línea (la usan el 2D y el 3D).
+const clean = new Map();
+function cleanPath(d) {
+  if (!clean.has(d)) {
+    const n = 1000, kinks = (f) => f && hasKinks(f.pts.filter((_, i) => i % 2 === 0), f.len);
+    let out = d;
+    if (kinks(sampleD(d, 2 * n))) {
+      out = respace(d);
+      const f = sampleD(out, 2 * n);
+      if (kinks(f)) out = `M${cleanLoop(f.pts, n).pts.map((p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L')}Z`;
+    }
+    clean.set(d, out);
+  }
+  return clean.get(d);
+}
 
 /**
  * Trazado a dibujar de un circuito: el SVG cargado en la base (Panel → Circuitos) si existe;
  * si no, el trazado de referencia del circuito; y si tampoco hay, el provisorio de siempre.
  */
 export function trackFor(circuit) {
-  if (circuit?.layout_path) return { d: circuit.layout_path, viewBox: circuit.layout_viewbox || '0 0 1000 600', own: true };
+  if (circuit?.layout_path) return { d: cleanPath(circuit.layout_path), viewBox: circuit.layout_viewbox || '0 0 1000 600', own: true };
   const ref = circuit?.slug ? TRACK_LAYOUTS[circuit.slug] : null;
   if (ref) {
     if (!cache.has(circuit.slug)) {
       const pts = ref.pts.split(' ').map((p) => p.split(',').map(Number));
-      cache.set(circuit.slug, { d: smoothClosed(pts), viewBox: ref.vb, own: false, reference: true });
+      cache.set(circuit.slug, { d: cleanPath(smoothClosed(pts)), viewBox: ref.vb, own: false, reference: true });
     }
     return cache.get(circuit.slug);
   }
@@ -43,7 +60,8 @@ function tableFor(path, len) {
   let tb = tables.get(path);
   if (!tb || tb.d !== d || tb.len !== len) {
     const xs = new Float64Array(SAMPLES + 1), ys = new Float64Array(SAMPLES + 1);
-    for (let i = 0; i <= SAMPLES; i++) { const p = path.getPointAtLength((len * i) / SAMPLES); xs[i] = p.x; ys[i] = p.y; }
+    const fast = sampleD(d, SAMPLES, true);
+    for (let i = 0; i <= SAMPLES; i++) { const p = fast ? fast.pts[i] : path.getPointAtLength((len * i) / SAMPLES); xs[i] = p.x; ys[i] = p.y; }
     tb = { d, len, xs, ys };
     tables.set(path, tb);
   }

@@ -1,4 +1,4 @@
-import { cleanLoop, hasKinks } from './glide';
+import { cleanLoop, hasKinks, sampleD } from './glide';
 // Sectores, microsectores y telemetría de cada piloto.
 //
 // El motor guarda el tiempo de cada vuelta, no los parciales. Acá los parciales se reconstruyen de forma
@@ -23,6 +23,11 @@ const geoCache = new Map();
 
 /** Puntos del trazado (en coordenadas del SVG) a distancias iguales. */
 export function samplePath(d, n = SAMPLES) {
+  const fast = sampleD(d, 2 * n);
+  if (fast) {
+    const pts = fast.pts.filter((_, i) => i % 2 === 0);
+    return hasKinks(pts, fast.len) ? cleanLoop(fast.pts, n) : { pts, len: fast.len };
+  }
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   el.setAttribute('d', d);
   const len = el.getTotalLength();

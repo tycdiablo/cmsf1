@@ -454,6 +454,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 
 - **Tope de gasto** (27/12): `team_finances.spent` = motor del proveedor (desde la mig 157, por disparador en `team_engines`) + I+D + fabricación/chasis + componentes de motor sueltos + reparación por abandono − reintegros (comprobado contra `finance_ledger` en los 10 equipos: coincide). Los traspasos y los ajustes NO cuentan. Mi equipo → Finanzas lo desglosa (`inCap` en `MyTeam.jsx`: si se agrega un tipo de gasto, sumarlo ahí) y muestra todos los movimientos (antes, sólo los últimos 60).
 - **Boost del joystick** (27/12, `adaptar.py`): `padTuning.boostToggle`, mantener o alternar (Ajustes → Controles → Joystick); usa el mismo `boostLatch` que la tecla B.
+- **Trazados sin tironcitos en el 2D** (27/12, `trackFor` en `lib/track.js`): 24 circuitos tenían piquitos donde la línea retrocede y el puntito se frenaba un instante (en Portimão, al 5 % de su velocidad). `respace()` (`lib/glide.js`) rehace
+  la curva por los mismos puntos y la usan el 2D y el 3D; la base no se tocó. `sampleD()` reemplaza a `getPointAtLength` (muy lento) en los trazados con comandos M/L/C/Z.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
