@@ -211,6 +211,29 @@ for f in glob.glob(f'{R}/src/i18n/messages/*/settings.json'):
     d['rows']['brakeFull'] = {'label': 'Freno al 100% con', 'hint': 'Cuánto hay que apretar el gatillo para frenar a fondo.'} if es else {'label': 'Full brake at', 'hint': 'Trigger travel that counts as full brake.'}
     json.dump(d, open(f, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
 
+# --- Boost del joystick: mantener (como siempre) o alternar, con el mismo apagado solo que la tecla B (al frenar, al levantar o sin batería)
+sub('src/lib/settings/player-settings.ts',
+    ("  throttleFull: number;\n", "  throttleFull: number;\n  /** CM'S F1: el botón de Boost del joystick prende y apaga, en vez de mantenerlo apretado */\n  boostToggle: boolean;\n"),
+    ("  throttleFull: 1,\n", "  throttleFull: 1,\n  boostToggle: false,\n"),
+    ('  "throttleFull",\n', '  "throttleFull",\n  "boostToggle",\n'),
+    ("    throttleFull: num(v.throttleFull, 0.4, 1, d.throttleFull),\n", "    throttleFull: num(v.throttleFull, 0.4, 1, d.throttleFull),\n    boostToggle: bool(v.boostToggle, d.boostToggle),\n"))
+sub('src/lib/drive-session.ts',
+    ("      const gamepadBoost = driving && !freeCamControl && device.boostHeld;\n", "      const boostToggles = isPad && padTuning.boostToggle;\n      const gamepadBoost = driving && !freeCamControl && device.boostHeld && !boostToggles;\n"),
+    ("          // The MFD button, like the F1 games': a tap", "          if (action === \"boost\" && boostToggles) {\n            if (!freeCamControl) runAction(\"boostLatch\");\n            continue;\n          }\n          // The MFD button, like the F1 games': a tap"))
+sub('src/components/settings/defs.ts', ('  slider({\n    id: "throttleFull",\n', """  toggle({
+    id: "boostToggle",
+    get label() { return rt("boostToggle.label"); },
+    hint: () => rt("boostToggle.hint"),
+    ...pad("boostToggle"),
+  }),
+  slider({
+    id: "throttleFull",
+"""))
+for f in glob.glob(f'{R}/src/i18n/messages/*/settings.json'):
+    d = json.load(open(f, encoding='utf-8')); es = '/es/' in f
+    d['rows']['boostToggle'] = {'label': 'Boost: alternar', 'hint': 'Tocás el botón una vez y queda prendido; otra vez y se apaga. También se apaga solo al frenar, al levantar el acelerador o sin batería. Apagado: hay que mantenerlo apretado.'} if es else {'label': 'Boost: toggle', 'hint': 'Press once to turn it on, again to turn it off. It also lets go on the brake, on a lift or with an empty battery. Off: hold the button.'}
+    json.dump(d, open(f, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+
 # --- Los modelos de pista grandes se publican comprimidos con gzip (publicar.sh), con el mismo nombre: bajan a la mitad. Se abren al leerlos
 sub('src/lib/render/gltf-loader.ts',
     ("class SealedGltfLoader extends GLTFLoader {\n  override parse(data: ArrayBuffer | string, path: string, onLoad: (gltf: GLTF) => void, onError?: (event: ErrorEvent) => void): void {\n",

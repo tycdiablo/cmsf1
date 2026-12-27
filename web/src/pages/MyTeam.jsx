@@ -30,6 +30,27 @@ export const PLAN_LABEL = {
 const TEAM_TABS = [['resumen', 'Resumen'], ['finde', 'Fin de semana'], ['setups', 'Setups'], ['desarrollo', 'Desarrollo'], ['motor', 'Motor'], ['desgaste', 'Desgaste'], ['finanzas', 'Finanzas'], ['contratos', 'Contratos'], ['merch', 'Merchandising'], ['permisos', 'Permisos'], ['asistente', 'Asistente']];
 const STATUS = { diseño: 'En diseño', fabricación: 'En fabricación', lista: 'Lista para instalar', instalada: 'Instalada', fallida: 'Falló', cancelada: 'Cancelada' };
 const money = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;
+// Qué movimientos cuentan para el tope de gasto (lo mismo que suma la base en team_finances.spent). El motor del proveedor se
+// guarda con el mismo tipo ('motor') que los componentes sueltos, pero no cuenta.
+const inCap = (l) => ['diseño', 'fabricación', 'reintegro', 'reparación'].includes(l.kind) || (l.kind === 'motor' && / nuevo para el auto de /.test(l.description ?? ''));
+const CONCEPT = (l) => (l.kind === 'motor' ? (inCap(l) ? 'Componentes de motor sueltos' : 'Motor del proveedor')
+  : { diseño: 'Desarrollo (I+D)', fabricación: 'Fabricación de piezas y chasis', reintegro: 'Devolución por proyectos cancelados', reparación: 'Reparación por abandono', traspaso: 'Cobros y traspasos', ajuste: 'Ajustes, sanciones y devoluciones' }[l.kind] ?? l.kind);
+const exact = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 3 })} M`;
+function CapBreakdown({ ledger, spent, cap }) {
+  const sum = (list) => [...list.reduce((m, l) => m.set(CONCEPT(l), (m.get(CONCEPT(l)) ?? 0) - Number(l.amount)), new Map())].sort((a, b) => b[1] - a[1]);
+  const yes = sum(ledger.filter(inCap)), no = sum(ledger.filter((l) => !inCap(l) && l.amount < 0));
+  const rows = (list) => list.map(([k, v]) => <tr key={k}><td style={{ whiteSpace: 'normal' }}>{k}</td><td className="num">{exact(v)}</td></tr>);
+  return (
+    <section className="section">
+      <h2 className="h2">Qué cuenta para el tope</h2>
+      <p className="muted" style={{ marginTop: 0 }}>El tope limita lo que gastás en el auto. Por eso «Gastado» no es la suma de todo lo que salió del saldo: el motor del proveedor, los cobros y las sanciones se pagan, pero no ocupan lugar en el tope.</p>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))' }}>
+        <div className="panel pad" style={{ minWidth: 0 }}><p className="kicker">Cuenta para el tope</p><table className="tower" style={{ minWidth: 0, width: '100%' }}><tbody>{rows(yes)}<tr><td><b>Gastado</b></td><td className="num"><b>{exact(spent)}</b></td></tr><tr><td>Te queda del tope</td><td className="num">{exact(cap - spent)}</td></tr></tbody></table></div>
+        <div className="panel pad" style={{ minWidth: 0 }}><p className="kicker">Se paga, pero no cuenta</p>{no.length ? <table className="tower" style={{ minWidth: 0, width: '100%' }}><tbody>{rows(no)}</tbody></table> : <p className="muted">Nada por ahora.</p>}</div>
+      </div>
+    </section>
+  );
+}
 const effects = (e) => Object.entries(e ?? {}).map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${EFFECT[k] ?? k}`).join(' · ');
 
 /** Radar de atributos: el auto propio contra el promedio de la grilla. */
@@ -77,7 +98,7 @@ export default function MyTeam() {
   const q = useQuery(teamId && season ? `myteam:${teamId}:${season.id}` : null, async () => {
     const [fin, ledger, projects, catalog, car, avg, races, settings, penalties, entries] = await Promise.all([
       supabase.from('team_finances').select('*').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must),
-      supabase.from('finance_ledger').select('*').eq('season_id', season.id).eq('team_id', teamId).order('at', { ascending: false }).limit(60).then(must),
+      supabase.from('finance_ledger').select('*').eq('season_id', season.id).eq('team_id', teamId).order('at', { ascending: false }).limit(1000).then(must),
       supabase.from('rd_projects').select('*').eq('season_id', season.id).eq('team_id', teamId).order('started_at', { ascending: false }).then(must),
       supabase.from('rd_catalog').select('*').order('area').order('part').order('level').then(must),
       supabase.from('car_attributes').select('*').eq('season_id', season.id).eq('team_id', teamId).maybeSingle().then(must),
@@ -325,14 +346,16 @@ export default function MyTeam() {
             <p className="faint" style={{ margin: 0, fontSize: '0.82rem' }}>Se renuevan después de cada carrera según el puesto en constructores.</p></div>
         </div>
 
+        <CapBreakdown ledger={d.ledger} spent={Number(fin.spent)} cap={cap} />
+
         <section className="section">
           <h2 className="h2">Movimientos</h2>
           <div className="table-scroll">
             <table className="tower">
-              <thead><tr><th>Fecha</th><th>Concepto</th><th className="num">Monto</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Concepto</th><th>Tope</th><th className="num">Monto</th></tr></thead>
               <tbody>
                 {d.ledger.map((l) => (
-                  <tr key={l.id}><td className="faint">{fmtDateTime(l.at)}</td><td>{l.description}</td><td className={'num ' + (l.amount < 0 ? 'red' : '')}>{l.amount > 0 ? '+' : ''}{money(l.amount)}</td></tr>
+                  <tr key={l.id}><td className="faint">{fmtDateTime(l.at)}</td><td>{l.description}</td><td className="faint">{inCap(l) ? 'Cuenta' : '—'}</td><td className={'num ' + (l.amount < 0 ? 'red' : '')}>{l.amount > 0 ? '+' : ''}{money(l.amount)}</td></tr>
                 ))}
               </tbody>
             </table>

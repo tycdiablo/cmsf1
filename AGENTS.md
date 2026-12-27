@@ -450,6 +450,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Sólo el equipo actual** (26/12, mig 156): `season_entries` guarda TODOS los equipos por los que pasó un piloto en la temporada (historia y puntos), así que no sirve para permisos: el jefe anterior podía elegirle gomas, estrategia,
   setup y piezas al piloto que ya se fue. En la base usar `private.current_entries` (o `private.my_driver_check`); en la página, filtrar además por `drivers.team_id`.
 
+- **Tope de gasto** (27/12): `team_finances.spent` = I+D + fabricación/chasis + componentes de motor sueltos + reparación por abandono − reintegros (comprobado contra `finance_ledger` en los 10 equipos: coincide). El motor del proveedor,
+  los traspasos y los ajustes NO cuentan. Mi equipo → Finanzas lo desglosa (`inCap` en `MyTeam.jsx`: si se agrega un tipo de gasto, sumarlo ahí) y muestra todos los movimientos (antes, sólo los últimos 60).
+- **Boost del joystick** (27/12, `adaptar.py`): `padTuning.boostToggle`, mantener o alternar (Ajustes → Controles → Joystick); usa el mismo `boostLatch` que la tecla B.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
