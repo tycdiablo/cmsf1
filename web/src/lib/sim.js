@@ -166,12 +166,14 @@ export function useFeed(sim) {
     tick();
     // Lo que manda el motor por WebSocket. Si faltó un mensaje (o es el primero), se le pide a la base lo que falte.
     let gapT = null, watch = null;
+    // (si el celular congeló la página, el reloj salta de golpe al volver: primero se le da tiempo al WebSocket, que se pone al día solo)
+    const watchAt = (ms) => { const due = Date.now() + ms; watch = setTimeout(() => (Date.now() - due > 1500 ? watchAt(4500) : tick()), ms); };
     const off = sim.live && sim.output_hash === 'pendiente' ? onLive(sim.id, (m) => {
       const st = ref.current, r = takePush(st, m);
       if (r === 'ok') show(st);
       else if (r === 'gap') { clearTimeout(gapT); gapT = setTimeout(tick, Math.random() * 600); }
       // Si se corta el WebSocket, vuelve a preguntar sin esperar los 30 s
-      clearTimeout(watch); watch = setTimeout(tick, 8000 + Math.random() * 1000);
+      clearTimeout(watch); watchAt(8000 + Math.random() * 1000);
       if (m.done) { clearTimeout(gapT); gapT = setTimeout(tick, 300 + Math.random() * 1500); }
     }) : null;
     return () => { alive = false; clearTimeout(timer); clearTimeout(gapT); clearTimeout(watch); off?.(); };
@@ -281,7 +283,12 @@ export function useLiveRefresh(q) {
   useEffect(() => {
     if (!live) return undefined;
     let first = true; // recién se leyó: la primera vuelta no pide
-    return poll(() => { if (first) { first = false; return null; } return q.refresh?.(); }, 15000);
+    const id = q.data.id; let at = Date.now();
+    const stop = poll(() => { if (first) { first = false; return null; } if (fresh(id) && Date.now() - at < 180000) return null; at = Date.now(); return q.refresh?.(); }, 15000);
+    // Con el WebSocket andando no hace falta: el motor avisa cuando termina
+    let late = null;
+    const off = onLive(id, (m) => { if (m.done) { clearTimeout(late); late = setTimeout(() => q.refresh?.(), 1500 + Math.random() * 3000); } });
+    return () => { stop(); off(); clearTimeout(late); };
   }, [live, q.data?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
@@ -304,7 +311,7 @@ export function useLivePositions(sim, active) {
       timer = setTimeout(tick, pollWait(data ? cast.wait(simNow(), 3000) : 3000, Date.now() - t0));
     };
     const clock = setInterval(() => { if (!over && !document.hidden) BROADCAST_DELAY_MS = cast.step(simNow()); }, 40);
-    const onShow = () => { if (!document.hidden) { cast.mute(simNow()); tick(); } };
+    const onShow = () => { if (!document.hidden) { cast.mute(simNow()); if (cast.horizon == null) tick(); else { clearTimeout(timer); timer = setTimeout(tick, 3500); } } }; // antes de preguntar, le da tiempo al WebSocket
     document.addEventListener('visibilitychange', onShow);
     tick();
     const off = onLive(sim.id, (m) => {

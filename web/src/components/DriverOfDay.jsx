@@ -25,7 +25,7 @@ export default function DriverOfDay({ race }) {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => poll(() => tally.refresh(), 60000), [race.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => poll(() => tally.refresh(), 120000), [race.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = tally.data ?? [];
   if (!base.data || !rows.length || !['en_vivo', 'terminada'].includes(race.status)) return null; // sin carrera simulada no hay votación

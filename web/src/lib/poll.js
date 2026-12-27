@@ -9,13 +9,19 @@ export function poll(fn, everyMs) {
     if (!alive) return;
     if (busy) { again = true; return; }
     clearTimeout(timer); busy = true; again = false;
-    const t0 = Date.now();
+    const t0 = Date.now(); last = t0;
     try { await fn(); } catch { /* sigue en la próxima */ }
     busy = false;
     if (!alive) return;
     timer = setTimeout(run, again ? 300 : pollWait(everyMs, Date.now() - t0));
   };
-  const onShow = () => { if (!document.hidden) run(); };
+  // Al volver a la pestaña pide sólo si ya tocaba: en el celular se va y vuelve de WhatsApp todo el tiempo y cada vuelta eran 14 consultas juntas
+  let last = 0;
+  const onShow = () => {
+    if (document.hidden || busy) return;
+    const left = everyMs - (Date.now() - last);
+    if (left <= 0) run(); else { clearTimeout(timer); timer = setTimeout(run, left); }
+  };
   document.addEventListener('visibilitychange', onShow);
   run();
   const stop = () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onShow); };

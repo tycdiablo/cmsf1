@@ -7,14 +7,14 @@ import { rainLevel } from '../lib/weather';
  * Radar de lluvia (weather_outlook): antes de la sesión, cómo larga y si se espera lluvia en los primeros 15 minutos;
  * en vivo, aviso si empieza (o para) de llover en los próximos ~12 minutos. El plan completo nunca llega a la página.
  */
-/** Lo que ve el radar ahora (se actualiza cada 20 s). Lo usan el aviso y la tarjeta de clima del Dashboard. */
+/** Lo que ve el radar ahora (se actualiza cada 45 s). Lo usan el aviso y la tarjeta de clima del Dashboard. */
 export function useRainOutlook(simId) {
   const [o, setO] = useState(null);
   useEffect(() => {
     if (!simId) return undefined;
     let alive = true;
     const load = () => supabase.rpc('weather_outlook', { p_sim: simId }).then(({ data, error }) => { if (alive && !error) setO(data ?? null); }, () => {});
-    const stop = poll(load, 20000);
+    const stop = poll(load, 45000);
     return () => { alive = false; stop(); };
   }, [simId]);
   return o;

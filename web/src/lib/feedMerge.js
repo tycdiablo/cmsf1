@@ -10,10 +10,13 @@ export function mergeFeed(st, data) {
   for (const w of data.weather ?? []) st.weather.set(w.lap, w);
 }
 
-/** Mensaje del motor: 'ok' si sigue al anterior, 'gap' si faltó alguno (hay que preguntar), 'skip' si es viejo. */
+/**
+ * Mensaje del motor: 'ok' si no faltó nada, 'gap' si faltó algo (hay que preguntar), 'skip' si es viejo. Cada mensaje repite las vueltas
+ * y eventos de los últimos ~30 s (`from`): el que estuvo cortado menos que eso se pone al día solo, sin tocar la base.
+ */
 export function takePush(st, m) {
   if (st.h != null && m.h <= st.h) return 'skip';
-  const next = st.loaded && st.h != null && m.prev === st.h;
+  const next = st.loaded && st.h != null && (m.prev === st.h || (m.from != null && m.from <= st.h));
   st.h = m.h;
   if (!next) return 'gap';
   if (m.laps?.length || m.events?.length || m.weather?.length) { mergeFeed(st, m); return 'ok'; }

@@ -1,4 +1,5 @@
 import { poll } from '../lib/poll';
+import { onChat, anyFresh } from '../lib/liveChannel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { img } from '../lib/img';
 import { Link } from 'react-router-dom';
@@ -126,7 +127,12 @@ export default function SessionChat({ raceId, session }) {
 
   useEffect(() => {
     lastId.current = 0; setMsgs([]); setSeen(0);
-    return poll(load, 7000);
+    // Con el WebSocket de la transmisión, el aviso de mensaje nuevo llega solo; el chat de equipo sigue preguntando
+    let at = 0, soon = null;
+    const ask = () => { at = Date.now(); return load(); };
+    const stop = poll(() => (at && canal !== 'equipo' && anyFresh() && Date.now() - at < 60000 ? null : ask()), 7000);
+    const off = canal === 'equipo' ? null : onChat(() => { clearTimeout(soon); soon = setTimeout(ask, 200 + Math.random() * 600); });
+    return () => { stop(); off?.(); clearTimeout(soon); };
   }, [load]);
 
   useEffect(() => { const el = list.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length, open]);

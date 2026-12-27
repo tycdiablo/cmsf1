@@ -32,7 +32,7 @@ export default function SealedStrategy({ simId, driver, name = null, sprint = fa
     if (data) setPlan(data.find((x) => x.driver_id === Number(driver)) ?? null);
   }, [simId, driver]);
   useEffect(() => {
-    return poll(() => load(), 20000);
+    return poll(() => load(), 45000);
   }, [load]);
 
   if (!plan || plan.over) return null;

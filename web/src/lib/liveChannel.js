@@ -10,6 +10,12 @@ const open = new Map(); // canal → { ch, subs, last }
 const sane = (p) => !!p && (p.h != null || p.at != null);
 
 /** Escucha un canal privado. Varios que pidan el mismo comparten la conexión. Devuelve la función para dejar de escuchar. */
+const chatSubs = new Set();
+/** Avisa cuando hay un mensaje nuevo en el chat de la transmisión (el texto se pide aparte). */
+export const onChat = (fn) => { chatSubs.add(fn); return () => chatSubs.delete(fn); };
+/** ¿Hay alguna transmisión llegando por WebSocket? */
+export const anyFresh = (ms = 9000) => [...open.entries()].some(([t, c]) => t.startsWith('live:') && Date.now() - c.last < ms);
+
 export function onTopic(topic, fn) {
   let c = open.get(topic);
   if (!c) {
@@ -21,7 +27,8 @@ export function onTopic(topic, fn) {
           if (!sane(payload)) return;
           c.last = Date.now();
           for (const f of [...c.subs]) { try { f(payload); } catch { /* que uno falle no corta al resto */ } }
-        });
+        })
+        .on('broadcast', { event: 'chat' }, () => { for (const f of [...chatSubs]) f(); });
       c.ch.subscribe();
     } catch { c.ch = null; }
   }
