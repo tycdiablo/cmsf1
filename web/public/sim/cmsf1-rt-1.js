@@ -106,6 +106,7 @@ function wxTo(S, input, R, t) {
     for (const c of wx.cells) if (wx.t >= c.at) i = Math.max(i, c.peak * Math.min(1, (wx.t - c.at + WX_STEP) / 45000, (c.at + c.len - wx.t) / 45000 + 0.25) * (0.75 + 0.25 * R.u()));
     wx.rain = i;
     wx.wet = clamp(i > 0 ? wx.wet + i * 0.32 * dt : wx.wet - (0.06 + (wx.track - 15) * 0.002) * dt, 0, 1);
+    if (bestTyreFor(wx.wet)) wx.moj = true; // carrera de mojado: ya no obliga a parar ni a usar dos compuestos
     wx.air += R.n() * 0.15 * Math.sqrt(dt) - (i > 0 ? 0.25 * dt : 0);
     wx.track += (wx.air + 9 - wx.track) * 0.15 * dt + R.n() * 0.2 * Math.sqrt(dt) - (i > 0 ? 1.2 * dt : 0);
     wx.wind = clamp(wx.wind + R.n() * 1.2 * Math.sqrt(dt), 0, 60); wx.dir = (wx.dir + Math.round(R.n() * 6 * Math.sqrt(dt)) + 360) % 360;
@@ -223,7 +224,7 @@ function advanceRace(S, input, R, decisions, horizon) {
   // ¿Conviene parar en esta vuelta? Compara con el modelo real de desgaste parar ya contra seguir y parar cuando toque.
   function thinkPit(c, cc, lap, w, lossNow) {
     const left = L - lap; if (left <= 0) return null;
-    const o = { left, sets: bagSets(input, c, L), usedDry: c.used, stopMs: X.circuit.pit_loss_ms + 2900, trackC: w.track_c, needTwo: !X.sprint };
+    const o = { left, sets: bagSets(input, c, L), usedDry: c.used, stopMs: X.circuit.pit_loss_ms + 2900, trackC: w.track_c, needTwo: !X.sprint && !S.wx.moj };
     const now = bestRest(input, X, cc, { ...o, cur: null });
     if (!now) return null;
     if (!DRY.includes(c.tyre) || c.limp) return { gain: Infinity, stints: now.stints };
@@ -448,7 +449,7 @@ function advanceRace(S, input, R, decisions, horizon) {
         // Si el compañero está entrando en esta vuelta, aguanta una más (salvo que la goma ya no dé)
         if ((lap >= target || under || cover || c.wear > 72) && !(mateIn && c.wear < 80 && lap < L - 2)) want = next.tyre;
       }
-      if (!want && !X.sprint && lap >= L - 2 && c.used.length === 1 && DRY.includes(c.tyre) && w.wet < 0.08) want = DRY.find((x) => x !== c.tyre && x !== 'H') ?? 'M';
+      if (!want && !X.sprint && !S.wx.moj && lap >= L - 2 && c.used.length === 1 && DRY.includes(c.tyre) && w.wet < 0.08) want = DRY.find((x) => x !== c.tyre && x !== 'H') ?? 'M';
       // La nube está encima: si falta una vuelta o dos para que llueva, no estrena gomas de seco
       if (want && !due && !c.limp && c.wear < 78 && S.wx.cells.some((x) => x.at > S.wx.t && x.at - S.wx.t < X.base * 2)) { want = null; brain = null; }
     }
@@ -609,7 +610,7 @@ function advanceRace(S, input, R, decisions, horizon) {
     const all = Object.values(S.cars);
     if (!all.length) { S.results = []; S.finishT = S.t; return; }
     const tEnd = Math.max(...all.map((c) => c.finalT ?? c.a ?? 0));
-    if (!X.sprint) for (const c of all.filter((x) => !x.out && x.used.every((t) => DRY.includes(t)) && new Set(x.used).size < 2).sort((a, b) => a.id - b.id)) {
+    if (!X.sprint && !S.wx.moj) for (const c of all.filter((x) => !x.out && x.used.every((t) => DRY.includes(t)) && new Set(x.used).size < 2).sort((a, b) => a.id - b.id)) {
       c.penMs += 30000; ev(tEnd, c.laps, 'penalty', `🟨 +30 segundos para ${nm(c.id)} por no usar dos compuestos de seco.`, { drivers: [c.id] });
     }
     // Empate exacto: queda adelante el que cruzó primero la meta

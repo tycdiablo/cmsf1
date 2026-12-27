@@ -221,6 +221,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   `cancel_v2` (cancelar parada también en prácticas/qualy, botón en el muro), `life_v2` (en prácticas/qualy el desgaste sale de
   Panel → Circuitos; antes 18 vueltas fijas para el duro). El interruptor `auto_tyres` quedó APAGADO el 16/12 (con v1 nadie
   salía en la FP1); con v2 desplegado se puede volver a prender.
+- **Regla de mojado** (`rt.js`, 27/12): si la pista llega a pedir goma de lluvia (`wx.moj`, mojado > 0.2) en cualquier momento de la carrera, no es
+  obligatorio parar ni usar dos compuestos y nadie recibe los +30 s. En seco sigue igual.
 - **Elección de gomas del finde** (mig 114, aplicada): `tyre_choices`, `set_tyre_choice`, `my_tyre_choices`; total = secos de
   `settings.tyre_allocation`, mínimos en `settings.tyre_choice` (Panel → Reglas). Mi equipo → Fin de semana. Se cierra 20 min antes
   de la primera sesión. simulate-race usa lo elegido si el piloto todavía no corrió en ese finde.

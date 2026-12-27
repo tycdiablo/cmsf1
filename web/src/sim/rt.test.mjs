@@ -159,3 +159,20 @@ for (const [i, cfg] of [{}, { rain: 95 }, { kind: 'lento' }, { kind: 'velocidad'
   if (sc < 5 || vsc < 5) fail(`pocos casos (${sc} SC, ${vsc} VSC)`);
   ok(`fin de Safety Car (${sc}) y VSC (${vsc}): avisado antes y relanzada con el líder`);
 }
+
+// Dos compuestos: en seco son obligatorios; si la carrera fue de mojado, no se obliga a parar ni se sanciona
+{
+  const multas = (moj) => { // todos con una sola goma de seco a dos vueltas del final
+    const input = makeInput({ laps: 8 }), R = rnd(5), st = initState(input, R); let h = 0; const ev = [];
+    const llega = (n) => { while (!st.done && Math.max(...Object.values(st.cars).map((c) => c.laps)) < n) { h += 3000; ev.push(...advance(st, input, R, [], h).events); } };
+    llega(7); if (st.done) fail('terminó antes de tiempo');
+    for (const c of Object.values(st.cars)) { c.used = [c.tyre]; c.pitThisLap = null; }
+    if (moj) st.wx.moj = true; llega(99);
+    return ev.filter((e) => /dos compuestos/.test(e.text)).length;
+  };
+  const seco = multas(false), moj = multas(true);
+  if (!seco || moj) fail(`regla de dos compuestos: ${seco} sanciones en seco, ${moj} en mojado`);
+  let n = 0; for (let i = 1; i <= 12; i++) { const o = runAll(makeInput({ laps: 12, rain: 95 }), rnd(i + 400), []); if (o.weather.some((w) => w.wet > 0.25)) { n++; if (o.events.some((e) => /dos compuestos/.test(e.text))) fail('sancionó en una carrera de mojado'); } }
+  if (n < 3) fail(`pocas carreras de mojado (${n})`);
+  ok(`dos compuestos: ${seco} sanciones en seco, ninguna en ${n} carreras de mojado`);
+}
