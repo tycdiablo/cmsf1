@@ -30,11 +30,11 @@ export const PLAN_LABEL = {
 const TEAM_TABS = [['resumen', 'Resumen'], ['finde', 'Fin de semana'], ['setups', 'Setups'], ['desarrollo', 'Desarrollo'], ['motor', 'Motor'], ['desgaste', 'Desgaste'], ['finanzas', 'Finanzas'], ['contratos', 'Contratos'], ['merch', 'Merchandising'], ['permisos', 'Permisos'], ['asistente', 'Asistente']];
 const STATUS = { diseño: 'En diseño', fabricación: 'En fabricación', lista: 'Lista para instalar', instalada: 'Instalada', fallida: 'Falló', cancelada: 'Cancelada' };
 const money = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M`;
-// Qué movimientos cuentan para el tope de gasto (lo mismo que suma la base en team_finances.spent). El motor del proveedor se
-// guarda con el mismo tipo ('motor') que los componentes sueltos, pero no cuenta.
-const inCap = (l) => ['diseño', 'fabricación', 'reintegro', 'reparación'].includes(l.kind) || (l.kind === 'motor' && / nuevo para el auto de /.test(l.description ?? ''));
-const CONCEPT = (l) => (l.kind === 'motor' ? (inCap(l) ? 'Componentes de motor sueltos' : 'Motor del proveedor')
-  : { diseño: 'Desarrollo (I+D)', fabricación: 'Fabricación de piezas y chasis', reintegro: 'Devolución por proyectos cancelados', reparación: 'Reparación por abandono', traspaso: 'Cobros y traspasos', ajuste: 'Ajustes, sanciones y devoluciones' }[l.kind] ?? l.kind);
+// Qué movimientos cuentan para el tope de gasto (lo mismo que suma la base en team_finances.spent). El motor del proveedor cuenta
+// desde el 27/12 (mig 157); lo que cobra un equipo por venderle su motor a otro, no.
+const inCap = (l) => ['diseño', 'fabricación', 'reparación'].includes(l.kind) || (l.kind === 'motor' && l.amount < 0) || (l.kind === 'reintegro' && !/^Se anuló la venta/.test(l.description ?? ''));
+const CONCEPT = (l) => (l.kind === 'motor' ? (/ nuevo para el auto de /.test(l.description ?? '') ? 'Componentes de motor sueltos' : 'Motor del proveedor')
+  : { diseño: 'Desarrollo (I+D)', fabricación: 'Fabricación de piezas y chasis', reintegro: 'Devoluciones por cancelar', reparación: 'Reparación por abandono', traspaso: 'Cobros y traspasos', ajuste: 'Ajustes, sanciones y devoluciones' }[l.kind] ?? l.kind);
 const exact = (n) => `$ ${(Number(n) / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 3 })} M`;
 function CapBreakdown({ ledger, spent, cap }) {
   const sum = (list) => [...list.reduce((m, l) => m.set(CONCEPT(l), (m.get(CONCEPT(l)) ?? 0) - Number(l.amount)), new Map())].sort((a, b) => b[1] - a[1]);
@@ -43,7 +43,7 @@ function CapBreakdown({ ledger, spent, cap }) {
   return (
     <section className="section">
       <h2 className="h2">Qué cuenta para el tope</h2>
-      <p className="muted" style={{ marginTop: 0 }}>El tope limita lo que gastás en el auto. Por eso «Gastado» no es la suma de todo lo que salió del saldo: el motor del proveedor, los cobros y las sanciones se pagan, pero no ocupan lugar en el tope.</p>
+      <p className="muted" style={{ marginTop: 0 }}>El tope limita lo que gastás en el auto. Por eso «Gastado» no es la suma de todo lo que salió del saldo: los cobros y las sanciones se pagan, pero no ocupan lugar en el tope.</p>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))' }}>
         <div className="panel pad" style={{ minWidth: 0 }}><p className="kicker">Cuenta para el tope</p><table className="tower" style={{ minWidth: 0, width: '100%' }}><tbody>{rows(yes)}<tr><td><b>Gastado</b></td><td className="num"><b>{exact(spent)}</b></td></tr><tr><td>Te queda del tope</td><td className="num">{exact(cap - spent)}</td></tr></tbody></table></div>
         <div className="panel pad" style={{ minWidth: 0 }}><p className="kicker">Se paga, pero no cuenta</p>{no.length ? <table className="tower" style={{ minWidth: 0, width: '100%' }}><tbody>{rows(no)}</tbody></table> : <p className="muted">Nada por ahora.</p>}</div>
