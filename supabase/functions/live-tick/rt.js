@@ -57,6 +57,10 @@ export const TUNE = {
   tyreOpt: { S: 95, M: 100, H: 105, I: 72, W: 62 },
 };
 
+// Parar con Safety Car o VSC (es una oportunidad, nunca una obligación): con menos de `fresh` % de desgaste no para; si no, tiene que ganar
+// `min` ms, `young` más si la goma está joven (< 35 %) y `place` más por cada auto que lo pasaría y que no tiene pinta de parar.
+const SC_PIT = { fresh: 20, min: 2000, young: 3000, place: 500 };
+
 export function context(input) {
   const circuit = input.circuit, L = Math.max(3, circuit.laps), base = circuit.base_lap_ms;
   const lay = LAYOUT[circuit.kind] ?? LAYOUT.mixto, w = KIND_WEIGHTS[circuit.kind] ?? KIND_WEIGHTS.mixto;
@@ -231,6 +235,20 @@ function advanceRace(S, input, R, decisions, horizon) {
     if (!DRY.includes(c.tyre) || c.limp) return { gain: Infinity, stints: now.stints };
     const stay = bestRest(input, X, cc, { ...o, cur: { tyre: c.tyre, wear: c.wear } });
     return { gain: stay ? stay.cost - now.cost - lossNow : Infinity, stints: now.stints };
+  }
+  // El plan lo armó el jefe (estrategia cargada o cambiada desde el muro): el automático no le agrega ni le saca paradas
+  function bossPlan(c, dec) { return !!dec.plan || (input.custom_strategies ?? []).some((x) => x.driver_id === c.id && (x.stops?.length || X.sprint)) || (input.strategies ?? []).some((x) => x.driver_id === c.id && x.plan); }
+  /** Con Safety Car: ¿cuánto gana si adelanta a esta vuelta la próxima parada de SU plan (mismas gomas, misma cantidad de paradas)? */
+  function earlyGain(c, cc, lap, w, lossNow) {
+    const next = c.plan[c.stint + 1], target = c.plan[c.stint].until, end = Math.min(L, next.until); if (target <= lap) return Infinity;
+    const cost = (t, wear, n) => { const rate = raceWearPerLap(t, 'race_normal', w.track_c, cc.wearF, prepF(cc, t), L, input.circuit); let ms = 0; for (let i = 0; i < n; i++) { const x = wear + i * rate; ms += TYRES[t].offset + wearMs(t, x) + (x > 82 ? (x - 82) * 900 : 0); } return ms; };
+    return cost(c.tyre, c.wear, target - lap) + cost(next.tyre, 0, end - target) - cost(next.tyre, 0, end - lap) + X.circuit.pit_loss_ms + 2900 - lossNow;
+  }
+  /** Cuántos autos lo pasan si para ahora y no parecen tener que parar (goma con menos de 45 % de desgaste: se ve por las vueltas que lleva). */
+  function scTraffic(c, loss) {
+    const at = (x) => x.laps + PROG[x.k], me = at(c); let n = 0;
+    for (const o of running()) { const gap = (me - at(o)) * X.base; if (o.id !== c.id && gap >= 0 && gap < loss && !o.pitThisLap && o.wear < 45) n += 1; }
+    return n;
   }
   function setRest(c, lap, stints, inc) { c.plan = [...c.plan.slice(0, c.stint), ...(inc ? [{ ...(c.plan[c.stint] ?? { tyre: c.tyre }), until: lap }] : []), ...toPlan(stints, lap)]; }
 
@@ -433,7 +451,7 @@ function advanceRace(S, input, R, decisions, horizon) {
     if (due && c.lastPitT != null && dec.boxT <= c.lastPitT + 8000 && !dec.box.again) { c.usedBoxT = dec.boxT; due = false; } // es la misma parada que ya hizo
     const need = bestTyreFor(w.wet), auto = !dec.manual, next = c.plan[c.stint + 1], kind = S.flag.kind;
     const mate = running().find((o) => o.id !== c.id && X.cars[o.id].team_id === cc.team_id), mateIn = !!mate?.pitThisLap || (S.box?.[cc.team_id] ?? 0) > tArrive;
-    let want = null, brain = null;
+    let want = null, brain = null, early = false;
     if (c.limp) want = (due ? dec.box.tyre : null) ?? need ?? (DRY.includes(c.tyre) ? c.tyre : 'M');
     else if (due) want = dec.box.tyre ?? need ?? (next && DRY.includes(next.tyre) ? next.tyre : DRY.find((x) => x !== c.tyre));
     else if (!auto) want = null;
@@ -441,8 +459,14 @@ function advanceRace(S, input, R, decisions, horizon) {
     else if (!need && !DRY.includes(c.tyre)) want = w.wet < 0.08 ? (lap > L * 0.6 ? 'S' : 'M') : null;
     else if (!need) {
       if ((kind !== 'verde' || (c.wear > 70 && !next)) && c.lastPitLap !== lap - 1) {
-        const b = thinkPit(c, cc, lap, w, X.circuit.pit_loss_ms * (kind === 'SC' ? 0.45 : kind === 'VSC' ? 0.65 : 1) + 2900);
-        if (b && b.gain > (mateIn ? 5000 : 0)) { brain = b; want = b.stints[0].tyre; }
+        const cost = X.circuit.pit_loss_ms * (kind === 'SC' ? 0.45 : kind === 'VSC' ? 0.65 : 1) + 2900, floor = mateIn ? 5000 : 0;
+        const sc = kind !== 'verde' && DRY.includes(c.tyre), K = SC_PIT;
+        if (sc && c.wear < K.fresh) { /* gomas casi nuevas: no se para porque haya Safety Car */ }
+        else {
+          const ask = !sc ? 0 : K.min + (c.wear < 35 ? K.young : 0) + scTraffic(c, cost - 2900) * K.place * (1.5 - X.circuit.overtaking / 100);
+          if (sc && (next || c.wear <= 70) && bossPlan(c, dec)) { if (next && earlyGain(c, cc, lap, w, cost) > Math.max(floor, ask)) { want = next.tyre; early = true; } }
+          else { const b = thinkPit(c, cc, lap, w, cost); if (b && b.gain > Math.max(floor, ask)) { brain = b; want = b.stints[0].tyre; } }
+        }
       }
       if (!want && next) {
         const target = c.plan[c.stint].until, under = c.stuck >= 3 && lap >= target - 2 && lap >= 3 && R.chance(0.45);
@@ -470,7 +494,7 @@ function advanceRace(S, input, R, decisions, horizon) {
       c.pend.push(['investigation', `🔍 Investigan a ${cc.name} por una liberación insegura en boxes.`, [c.id]], ['penalty', `🟨 Penalización de 5 segundos para ${cc.name} por liberación insegura.`, [c.id]]);
     }
     const planned = next?.tyre === want;
-    c.pitThisLap = { to: want, stop: Math.round(stop + wait), slow, manual: due, at: Math.round(t0), rest: Math.round(loss * 0.5), boxT: due ? dec.boxT : null, ...(brain && kind !== 'verde' ? { sc: kind } : {}), ...((due ? dec.box.set === 'used' : planned && next.set === 'used') ? { used: true } : {}) };
+    c.pitThisLap = { to: want, stop: Math.round(stop + wait), slow, manual: due, at: Math.round(t0), rest: Math.round(loss * 0.5), boxT: due ? dec.boxT : null, ...((brain || early) && kind !== 'verde' ? { sc: kind } : {}), ...((due ? dec.box.set === 'used' : planned && next.set === 'used') ? { used: true } : {}) };
     add(loss * 0.5 + stop + wait);
   }
 

@@ -464,6 +464,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   Página: con el WebSocket andando no se vuelve a pedir la sesión cada 15 s, el chat avisa por el mismo canal (`chat_ping`) y al volver a la pestaña `poll()` pide sólo si ya tocaba. Volver atrás: apagar `live_loop`.
   Medir cortes: `node web/scripts/escuchar-transmision.mjs <sim> <segundos> [inicio]` (no consulta la base).
 
+- **Parar con Safety Car o VSC** (28/12, `SC_PIT` en `rt.js`, sólo motor `rt`): es una oportunidad, no una obligación. Con menos de 20 % de desgaste el automático nunca para por eso; si no, compara tiempos y exige más ganancia
+  con goma joven y por cada auto que lo pasaría y no va a parar (`scTraffic`). Si hay estrategia del jefe (`bossPlan`), sólo puede adelantar SU próxima parada con SUS gomas (`earlyGain`), nunca agregar otra (en Portugal a TyC Real le
+  cambió duros de 4 vueltas). Siguen aparte: pinchazo, lluvia, bandera roja y goma por encima del 70 % sin parada prevista. Medido: 0,3 puestos mejor que el automático anterior (~500 carreras).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

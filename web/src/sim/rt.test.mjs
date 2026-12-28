@@ -103,6 +103,21 @@ for (const [i, cfg] of [{}, { rain: 95 }, { kind: 'lento' }, { kind: 'velocidad'
   if (jump > 0.02) fail(`salto de ${(jump * 100).toFixed(1)} % de vuelta en un cuarto de segundo`); if (bad) fail(`${bad} diferencias absurdas`);
   ok(`transmisión continua: ${checked} cuadros sin saltos (máximo ${(jump * 100).toFixed(2)} % de vuelta por cuadro)`);
 }
+{ // Safety Car: con gomas casi nuevas no para, y la estrategia del jefe no gana paradas (Portugal: duros de 4 vueltas por blandos)
+  let sc = 0, boss = 0;
+  for (let k = 0; k < 50; k++) {
+    const life = { S: 0.419, M: 0.605, H: 0.791 }, input = makeInput({ laps: 43, extra: { custom_strategies: [5, 6].map((id) => ({ driver_id: id, start: 'S', stops: [{ pct: 0.37, tyre: 'H', set: 'new' }] })) } });
+    input.features.auto_brain_v1 = true; input.circuit.tyre_life = life;
+    const o = runAll(input, rnd(300 + k)), row = new Map(o.laps.map((l) => [`${l.driver_id}:${l.lap}`, l]));
+    const free = new Set(o.events.filter((e) => /bandera roja/.test(e.text) && e.kind === 'pit').flatMap((e) => e.drivers));
+    for (const e of o.events.filter((x) => x.kind === 'pit' && /Aprovecha/.test(x.text))) {
+      const id = e.drivers[0], was = row.get(`${id}:${e.lap - 1}`); sc++;
+      if (was && was.tyre_age + 1 < life[was.tyre] * 43 * 0.17) fail(`paró con Safety Car con ${was.tyre} de ${was.tyre_age + 1} vueltas`);
+      if (id === 5 || id === 6) { if (free.has(id) || o.events.some((x) => x.kind === 'incident' && x.drivers[0] === id)) continue; boss++; if (!/blando → duro/.test(e.text)) fail(`rompió la estrategia del jefe: ${e.text}`); }
+    }
+  }
+  if (sc < 50 || !boss) fail(`pocos casos con Safety Car (${sc}, ${boss})`); ok(`Safety Car: ${sc} paradas, ninguna con gomas casi nuevas; la estrategia del jefe sólo se adelanta (${boss})`);
+}
 { // Clasificación: cada eliminado queda en el orden de su tiempo en la tanda donde quedó afuera, y la torre de la página da lo mismo
   for (let k = 0; k < 4; k++) {
     const q = runAll(makeInput({ session: 'clasificacion', extra: { grid: undefined } }), rnd(70 + k)).quali, t = (r) => r ?? 9e9;
