@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261228000158_motor_siempre_prendido.sql`, aplicada el 27/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261228000159_incidentes_por_equipo.sql`, aplicada el 28/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -467,6 +467,9 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Parar con Safety Car o VSC** (28/12, `SC_PIT` en `rt.js`, sólo motor `rt`): es una oportunidad, no una obligación. Con menos de 20 % de desgaste el automático nunca para por eso; si no, compara tiempos y exige más ganancia
   con goma joven y por cada auto que lo pasaría y no va a parar (`scTraffic`). Si hay estrategia del jefe (`bossPlan`), sólo puede adelantar SU próxima parada con SUS gomas (`earlyGain`), nunca agregar otra (en Portugal a TyC Real le
   cambió duros de 4 vueltas). Siguen aparte: pinchazo, lluvia, bandera roja y goma por encima del 70 % sin parada prevista. Medido: 0,3 puestos mejor que el automático anterior (~500 carreras).
+
+- **Incidentes** (28/12, mig 159): `/incidentes` (`pages/Incidents.jsx`, cuentas en `lib/incidents.js`, prueba `incidents.test.mjs`): choques, toques, trompos, roturas, pinchazos y bloqueos por equipo o piloto, con cada caso. RPC pública
+  `season_incidents(p_season)`: sólo eventos ya transmitidos de sesiones terminadas, con el equipo de ese día (~40 ms). Si el motor suma un tipo de evento o cambia los textos de `dnf`, revisar `typeOf`.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

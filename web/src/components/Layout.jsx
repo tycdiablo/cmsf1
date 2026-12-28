@@ -32,6 +32,7 @@ const MORE = [
   ['/historia', 'Historia'],
   ['/transparencia', 'Transparencia'],
   ['/motores', 'Motores'],
+  ['/incidentes', 'Incidentes'],
   ['/sanciones', 'Sanciones'],
   ['/herramientas', 'Herramientas'],
 ];
@@ -135,6 +136,7 @@ export default function Layout() {
             <Link to="/guias/por-que-no-se-puede-amanar">¿Se puede amañar?</Link>
             <Link to="/transparencia">Transparencia</Link>
             <Link to="/motores">Motores</Link>
+            <Link to="/incidentes">Incidentes</Link>
             <Link to="/sanciones">Sanciones</Link>
             <Link to="/herramientas">Herramientas</Link>
             <Link to="/cuenta">Mi cuenta</Link>

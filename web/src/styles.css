@@ -1865,3 +1865,16 @@ body.previa-on .previa { visibility: visible; }
 .sim-card:hover, .sim-card.prox { border-color: var(--red); }
 .sim-card:hover path { stroke: var(--red); }
 .sim-card .sim-prox { color: var(--red); font-weight: 700; }
+
+/* Página «Incidentes» */
+.inc-table th button { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.inc-table th button.on { color: var(--text); font-weight: 700; }
+.inc-table .num { text-align: center; font-variant-numeric: tabular-nums; }
+.inc-table th:not(:first-child) { text-align: center; }
+.inc-row { cursor: pointer; }
+.inc-who { display: inline-flex; align-items: center; gap: 8px; }
+.inc-who > button { background: none; border: 0; padding: 4px; color: inherit; cursor: pointer; }
+.inc-detail ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 8px; }
+.tower.inc-table td.inc-detail, .tower.inc-table td.inc-detail * { white-space: normal; }
+.tower.inc-table td.inc-detail .tag { white-space: nowrap; }
+@media (max-width: 700px) { .inc-detail > * { max-width: calc(100vw - 56px); position: sticky; left: 12px; } }
