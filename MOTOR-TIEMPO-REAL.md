@@ -27,15 +27,17 @@ URL y clave pública: las mismas que usa la página (`web/src/lib/supabase.js`).
 3. **Después, por WebSocket** (Supabase Realtime): canal **privado** `live:<sim_id>`, evento `tick`, un mensaje cada ~3 s:
 
 ```json
-{ "h": 312000, "prev": 309000, "done": false,
+{ "h": 312000, "prev": 309000, "from": 282000, "done": false,
   "pos": { "kind": "race", "freeze": null, "cars": [ … ] },
   "laps": [ … ], "events": [ … ], "weather": [ … ] }
 ```
 
-`h` es hasta qué milisegundo de sesión está calculado. Si `prev` no es el `h` del mensaje anterior, faltó uno: volvé al paso 2.
+`h` es hasta qué milisegundo de sesión está calculado. Cada mensaje repite las vueltas y eventos desde `from` (~30 s): si te perdiste
+alguno pero tu último `h` es `>= from`, no falta nada (ignorá los `seq` y las vueltas repetidas). Sólo si tu `h` es menor que `from`, volvé al paso 2.
 Cuando `done` es `true`, `pos` viene en `null` y la sesión terminó.
 
-No consultes la base más seguido que cada 3 s: es una instancia chica. Usá el WebSocket.
+**No consultes la base en bucle** (el 27/12 un visor pidió tres cosas cada 3 s durante media carrera): es una instancia chica. Consultá una vez al conectarte y después
+sólo WebSocket.
 
 ## 3. El reloj
 

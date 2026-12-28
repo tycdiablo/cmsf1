@@ -185,7 +185,7 @@ async function wallOf(admin: any, S: any, tx: any) {
 /** Un paso: pide las órdenes nuevas (si la base no contesta a tiempo, sigue sin ellas y entran en el próximo), avanza, transmite y guarda. */
 async function tickSim(admin: any, S: any, worker: string, tx: any) {
   const after = Math.max(0, ...S.dec.keys());
-  const res: any = await limit(admin.rpc('live_sync', { p_sim: S.id, p_worker: worker, p_after: after }).abortSignal(AbortSignal.timeout(2500)), 2600);
+  const res: any = await limit(admin.rpc('live_sync', { p_sim: S.id, p_worker: worker, p_after: after }).abortSignal(AbortSignal.timeout(1500)), 1600);
   if (res?.data) {
     if (!res.data.ok) { S.over = true; S.err = 'sin turno o sesión cerrada'; return; }
     S.zero = Math.min(S.zero, Date.now() - Number(res.data.now_ms)); // la respuesta siempre llega después de medida: vale la que menos tardó

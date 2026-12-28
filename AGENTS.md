@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261227000157_el_motor_cuenta_en_el_tope.sql`, aplicada el 27/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261228000158_motor_siempre_prendido.sql`, aplicada el 27/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -456,6 +456,13 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Boost del joystick** (27/12, `adaptar.py`): `padTuning.boostToggle`, mantener o alternar (Ajustes → Controles → Joystick); usa el mismo `boostLatch` que la tecla B.
 - **Trazados sin tironcitos en el 2D** (27/12, `trackFor` en `lib/track.js`): 24 circuitos tenían piquitos donde la línea retrocede y el puntito se frenaba un instante (en Portimão, al 5 % de su velocidad). `respace()` (`lib/glide.js`) rehace
   la curva por los mismos puntos y la usan el 2D y el 3D; la base no se tocó. `sampleD()` reemplaza a `getPointAtLength` (muy lento) en los trazados con comandos M/L/C/Z.
+
+- **Motor siempre prendido** (27/12, mig 158, interruptor `live_loop`): Portugal se trabó porque la base se ahogó (de 30 ms a 5–40 s por consulta, con 6 personas mirando) y el motor la necesitaba 9 veces por paso.
+  Ahora `live-tick` con `{loop:true}` queda prendido ~2 min (`LIFE_MS`; el tope de Supabase es 150 s desde que arranca el proceso) con la carrera en memoria: transmite primero por un WebSocket propio (`sender`) y guarda después, en
+  segundo plano. Si la base no contesta sigue hasta 45 s sin guardar (`HOLD_MS`). Un solo motor a la vez (`live_claim`/`live_sync`/`live_release`, turno en `private.live_kick_guard`) y al terminar llama al siguiente.
+  Cada mensaje repite las vueltas y eventos de los últimos ~30 s (`from`): un corte corto no toca la base. El reloj del motor corre cada 3 s sólo desde 35 min antes de una sesión (`private.live_pace`); el resto, una vez por minuto.
+  Página: con el WebSocket andando no se vuelve a pedir la sesión cada 15 s, el chat avisa por el mismo canal (`chat_ping`) y al volver a la pestaña `poll()` pide sólo si ya tocaba. Volver atrás: apagar `live_loop`.
+  Medir cortes: `node web/scripts/escuchar-transmision.mjs <sim> <segundos> [inicio]` (no consulta la base).
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
