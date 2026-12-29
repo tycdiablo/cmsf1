@@ -928,12 +928,12 @@ function StrategyBlock({ d, drivers, b, busy, call }) {
   const [start, setStart] = useState('M');
   const [stops, setStops] = useState([{ pct: 0.45, tyre: 'H' }]);
   const [startSet, setStartSet] = useState('new');
-  // Se abre el editor detallado (con la estrategia guardada, o 1 parada medio → duro para empezar), salvo que hayas elegido «Automática»
+  // Sin nada guardado se abre en «Automática», que es lo que va a correr (antes mostraba medio → duro como si estuviera guardado)
   const curKey = JSON.stringify(cur ?? null);
-  const [custom, setCustom] = useState(true);
+  const [custom, setCustom] = useState(false);
   useEffect(() => {
     const c = cur?.plan === 'custom' ? cur.custom : null;
-    setCustom(cur?.plan !== 'auto'); setStart(c?.start ?? 'M'); setStartSet(c?.start_set ?? 'new');
+    setCustom(cur?.plan === 'custom'); setStart(c?.start ?? 'M'); setStartSet(c?.start_set ?? 'new');
     setStops(c ? (c.stops ?? []).map((x) => ({ ...x, set: x.set ?? 'new' })) : sprint ? [] : [{ pct: 0.48, tyre: 'H', set: 'new' }]);
   }, [driver, curKey, sprint]); // eslint-disable-line react-hooks/exhaustive-deps
   const circ = b.circuit[d.next.circuit_id];
@@ -971,6 +971,10 @@ function StrategyBlock({ d, drivers, b, busy, call }) {
     }
     return out;
   })();
+  // ¿Lo que se ve es lo que está guardado?
+  const flat = (st, set, l) => JSON.stringify([st, set ?? 'new', (l ?? []).map((x) => [Math.round(x.pct * 1000), x.tyre, x.set ?? 'new'])]);
+  const saved = cur?.plan === 'custom' ? flat(cur.custom?.start, cur.custom?.start_set, cur.custom?.stops) : null;
+  const unsaved = custom && flat(start, startSet, stops) !== saved;
   const oneCompound = new Set(stints.map(([t]) => t)).size < 2;
   const name = drivers.find((x) => x.id === Number(driver))?.name;
   const mode = cur?.plan ? (cur.plan === 'custom' ? 'armada por vos' : cur.plan === 'auto' ? 'automática (IA)' : `plan ${cur.plan}`) : sprint ? 'automática (medios sin parar)' : 'automática (IA)';
@@ -1046,6 +1050,7 @@ function StrategyBlock({ d, drivers, b, busy, call }) {
           </ul>
         </div>
       )}
+      {unsaved && <p className="msg err" role="status" style={{ marginTop: 12 }}>Esta estrategia de {name} todavía no está guardada. Si no tocás «Guardar», corre con la {saved ? 'última que guardaste' : sprint ? 'de siempre (medios sin parar)' : 'automática (IA)'}.</p>}
       <div className="btn-row" style={{ marginTop: 12 }}>
         {custom
           ? <button className="btn" disabled={busy || locked || !ordered} onClick={() => call(() => supabase.rpc('set_custom_strategy', { p_race: d.next.id, p_driver: Number(driver), p_start: start, p_stops: stops.map((x) => ({ pct: x.pct, tyre: x.tyre, set: x.set ?? 'new' })), p_start_set: startSet, p_session: sprint ? 'sprint' : 'carrera' }), `Estrategia ${sprint ? 'de la sprint ' : ''}de ${name} guardada.`)}>Guardar estrategia de {name}</button>
