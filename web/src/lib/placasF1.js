@@ -1,6 +1,7 @@
 // Placas «estilo F1» (Panel → Placas): las mismas composiciones que usan las cuentas de la Fórmula 1 en redes, dibujadas
 // desde cero en un canvas con los pilotos, logos y colores de la liga. Todas miden 1080 × 1350 (el ganador de TV, 1080 × 1800; la miniatura de YouTube, 1920 × 1080).
 import { block, bright, contain, ink, loadImage, lum, rgb, rgba } from './placas';
+import { ES_MAS, PLACAS_MAS, dibujosMas } from './placasF1mas';
 
 const W0 = 1080, H = 1350, DARK = '#15151e', RED = '#e10600', LIME = '#d9f94a';
 const BLACK = "'F1 Display'", REG = "'F1'", NUM = "'F1 Pos'", WIDE = "'F1 Ancha'", SCRIPT = "'Mr Dafoe'";
@@ -67,10 +68,11 @@ export const PLACAS_F1 = {
   champion: { name: 'Campeón del mundo', people: 1, auto: 'leader', fields: [['title', 'Dorado', 'World'], ['t2', 'Plateado', 'Champion'], ['sub', 'Abajo', 'Season 4']] },
   notice: { name: 'Documento de los comisarios', people: 1, noFace: true, fields: [EV, ['dates', 'Fechas', ''], ['doc', 'Documento N.°', '1'], ['time', 'Hora', ''], ['ses', 'Sesión', 'Carrera'], ['fact', 'Hecho', 'El auto salió de la pista en la curva 6 sin una razón justificada.', 'area'], ['rule', 'Infracción', 'Artículo del reglamento deportivo de la liga.', 'area'], ['decision', 'Decisión', '5 segundos de sanción.', 'area'], ['reason', 'Motivo', 'Los comisarios revisaron los datos de cronometraje y las imágenes.', 'area'], ['sign', 'Firman (uno por renglón)', 'Los comisarios', 'area']] },
   number: { name: 'Número del piloto', people: 1, noFace: true, fields: [['big', 'Número (vacío: el del piloto)', '']] },
+  ...PLACAS_MAS,
 };
 
 // Las originales están en inglés: con el idioma en español se traducen los textos de fábrica y lo que va fijo en el dibujo
-const ES = { 'Winner': 'Ganador', 'Race\nWinner': 'Ganador de\nla carrera', 'Pole': 'Pole', 'Driver\nof the\nday': 'Piloto\ndel\ndía', 'Did not finish': 'Abandono', 'Driver standings': 'Campeonato de pilotos', 'Team standings': 'Constructores', 'The grid': 'La grilla', 'Fastest': 'Más rápidos', 'Free practice 1': 'Práctica 1', 'Practice 1 - Classification': 'Práctica 1 - Clasificación', 'Championship': 'Campeonato', 'Leader': 'Líder', 'For the first time': 'Por primera vez', 'Fight for P2': 'Pelea por el 2°', 'All to drive for': 'Todo por ganar', 'Front\nrow': 'Primera\nfila', 'Points': 'Puntos', 'Point\ngap': 'Puntos de\ndiferencia', 'Last five winners': 'Últimos cinco ganadores', 'Career pole positions': 'Poles en su carrera', 'Power\nrankings': 'Power\nranking', 'Fastest pit stop award': 'Parada más rápida', 'Speed\nmaster': 'El más\nveloz', 'Start': 'Largó', 'Finish': 'Llegó', 'Tyre compounds': 'Neumáticos', 'Article': 'Nota', 'World': 'Campeón', 'Champion': 'del mundo', 'Season 4': 'Temporada 4', 'I would love to race more with Real': 'Me encantaría correr más con Real', 'There was a big gap, so I went for it': 'Había un hueco enorme y me tiré', "I didn't see him at the apex": 'No lo vi en el vértice', "The car feels alive now. Let's go and get them.": 'El auto está vivo. Vamos a buscarlos.', '320 | Points\n84 | Points lead\n183 | Points remaining': '320 | Puntos\n84 | De ventaja\n183 | En juego', 'Breaking': 'Último momento', Round: 'Fecha', 'Grand Prix': 'Gran Premio', Driver: 'Piloto', Team: 'Equipo', 'Ascari': 'Ascari', 'has his heir': 'tiene heredero', 'Season\nbest': 'Mejor del\naño', Dry: 'Seco', Hard: 'Duro', Medium: 'Medio', Soft: 'Blando', 'Wet weather options': 'Con lluvia', Intermediate: 'Intermedio', 'Full wet': 'Lluvia', 'Sprint race': 'Carrera sprint' };
+const ES = { 'Winner': 'Ganador', 'Race\nWinner': 'Ganador de\nla carrera', 'Pole': 'Pole', 'Driver\nof the\nday': 'Piloto\ndel\ndía', 'Did not finish': 'Abandono', 'Driver standings': 'Campeonato de pilotos', 'Team standings': 'Constructores', 'The grid': 'La grilla', 'Fastest': 'Más rápidos', 'Free practice 1': 'Práctica 1', 'Practice 1 - Classification': 'Práctica 1 - Clasificación', 'Championship': 'Campeonato', 'Leader': 'Líder', 'For the first time': 'Por primera vez', 'Fight for P2': 'Pelea por el 2°', 'All to drive for': 'Todo por ganar', 'Front\nrow': 'Primera\nfila', 'Points': 'Puntos', 'Point\ngap': 'Puntos de\ndiferencia', 'Last five winners': 'Últimos cinco ganadores', 'Career pole positions': 'Poles en su carrera', 'Power\nrankings': 'Power\nranking', 'Fastest pit stop award': 'Parada más rápida', 'Speed\nmaster': 'El más\nveloz', 'Start': 'Largó', 'Finish': 'Llegó', 'Tyre compounds': 'Neumáticos', 'Article': 'Nota', 'World': 'Campeón', 'Champion': 'del mundo', 'Season 4': 'Temporada 4', 'I would love to race more with Real': 'Me encantaría correr más con Real', 'There was a big gap, so I went for it': 'Había un hueco enorme y me tiré', "I didn't see him at the apex": 'No lo vi en el vértice', "The car feels alive now. Let's go and get them.": 'El auto está vivo. Vamos a buscarlos.', '320 | Points\n84 | Points lead\n183 | Points remaining': '320 | Puntos\n84 | De ventaja\n183 | En juego', 'Breaking': 'Último momento', Round: 'Fecha', 'Grand Prix': 'Gran Premio', Driver: 'Piloto', Team: 'Equipo', 'Ascari': 'Ascari', 'has his heir': 'tiene heredero', 'Season\nbest': 'Mejor del\naño', Dry: 'Seco', Hard: 'Duro', Medium: 'Medio', Soft: 'Blando', 'Wet weather options': 'Con lluvia', Intermediate: 'Intermedio', 'Full wet': 'Lluvia', 'Sprint race': 'Carrera sprint', ...ES_MAS };
 export const defaultsF1 = (type, lang) => Object.fromEntries(PLACAS_F1[type].fields.map(([k, , v]) => [k, lang === 'es' ? ES[v] ?? v : v]));
 
 /** Las fotos que se pueden cargar de cada piloto */
@@ -146,11 +148,11 @@ function noBox(key, img) {
 export async function drawPlacaF1(cv, d) {
   const spec = PLACAS_F1[d.type] ?? { people: 1 }, W = spec.w ?? W0, h = spec.h ?? H, f = d.f ?? {};
   await loadFonts();
-  const pp = (d.people ?? []).slice(0, Math.max(spec.people, 0)), rows = d.rows ?? [];
+  const pp = (d.people ?? []).slice(0, Math.max(spec.people, 0)), rows = d.rows ?? [], rows2 = d.rows2 ?? [];
   const im = new Map();
-  const want = [d.photo, '/logo-cmsf1.webp', d.best?.logo, ...pp.filter(Boolean).flatMap((p) => [p.logo, ...Object.values(p.photos ?? {})]), ...rows.flatMap((p, i) => [p.logo, shot(p, 'cabeza')?.url, i < 3 ? shot(p, 'cuerpo')?.url : null])].filter(Boolean);
+  const want = [d.photo, ...(spec.photos ? d.photos ?? [] : []), ...(spec.assets ?? []), ...rows2.map((p) => p.logo), '/logo-cmsf1.webp', d.best?.logo, ...pp.filter(Boolean).flatMap((p) => [p.logo, ...Object.values(p.photos ?? {})]), ...rows.flatMap((p, i) => [p.logo, shot(p, 'cabeza')?.url, i < 3 ? shot(p, 'cuerpo')?.url : null])].filter(Boolean);
   await Promise.all([...new Set(want)].map(async (s) => im.set(s, await loadImage(s))));
-  for (const p of [...pp, ...rows, d.best]) if (p?.logo && im.get(p.logo)) im.set(p.logo, noBox(p.logo, im.get(p.logo)));
+  for (const p of [...pp, ...rows, ...rows2, d.best]) if (p?.logo && im.get(p.logo)) im.set(p.logo, noBox(p.logo, im.get(p.logo)));
   const off = document.createElement('canvas'); off.width = W; off.height = h;
   const c = off.getContext('2d');
   const logo = im.get('/logo-cmsf1.webp'), photo = im.get(d.photo);
@@ -475,6 +477,7 @@ export async function drawPlacaF1(cv, d) {
     },
   };
   D.teams = D.standings; D.onboard0 = D.onboard;
+  if (PLACAS_MAS[d.type]) Object.assign(D, dibujosMas({ c, W, h, f, d, pp, p0, p1, rows, rows2, photo, photos: (d.photos ?? []).map((s) => im.get(s)), im, col, acc, ev, round, gp, tr, logo, T, rect, poly, lin, rad, line, mark, teamLogo, dots, diag, stripes, clip, cover, person, face, change, header, deep, mix, names, teamBg, tinted }));
   c.lineJoin = 'round'; D[d.type]();
   cv.width = W; cv.height = h; cv.getContext('2d').drawImage(off, 0, 0); return cv;
 }
