@@ -236,6 +236,7 @@ export default function MyTeam() {
               <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>
                 Túnel {Number(fin.infra?.tunnel ?? 0).toFixed(1)} (−10 % de horas por nivel) · Simulador {Number(fin.infra?.simulator ?? 0).toFixed(1)} (−4 % de riesgo por nivel) · Fábrica {Number(fin.infra?.factory ?? 0).toFixed(1)} (−10 % de fabricación por nivel)
               </p>
+              <p className="faint" style={{ margin: '6px 0 0', fontSize: '0.85rem' }}>Vale para las mejoras que empieces después de instalarla: las que ya estaban en marcha siguen con su fecha. La fábrica acorta sólo la fabricación, no el diseño ni el costo.</p>
             </section>
           </aside>
             </div>
@@ -304,6 +305,10 @@ export default function MyTeam() {
                 const inProgress = running.some((p) => d.catalog.find((c) => c.id === p.catalog_id)?.part === part);
                 const cost = (c) => Math.round(c.cost * (pace === 'acelerado' ? 1.4 : pace === 'cuidadoso' ? 0.8 : 1));
                 const kt = pace === 'acelerado' ? 0.6 : pace === 'cuidadoso' ? 1.4 : 1;
+                // Lo mismo que hace la base al empezar (private.rd_start_core): la fábrica acorta la fabricación y el simulador baja el riesgo
+                const kb = kt * Math.max(0, 1 - 0.1 * Number(fin.infra?.factory ?? 0));
+                const risk0 = next ? Math.max(0.02, next.risk - 0.04 * Number(fin.infra?.simulator ?? 0)) : 0;
+                const risk = pace === 'acelerado' ? Math.min(0.9, risk0 + 0.08) : pace === 'cuidadoso' ? Math.max(0.01, risk0 * 0.7) : risk0;
                 const hours = next ? Math.round(next.tunnel_hours * Math.max(0, 1 - 0.1 * Number(fin.infra?.tunnel ?? 0))) : 0;
                 const why = !next ? 'Nivel máximo' : inProgress ? 'Ya hay un proyecto en curso'
                   : cost(next) > fin.balance ? 'No alcanza la plata' : fin.spent + cost(next) > cap ? 'Supera el tope' : hours > fin.tunnel_hours ? 'Faltan horas de túnel' : '';
@@ -317,7 +322,7 @@ export default function MyTeam() {
                       {d.catalog.find((c) => c.part === part)?.is_pu && <span className="tag" style={{ marginLeft: 6 }} title="Cada mejora de la unidad de potencia cuenta como una unidad más en el auto donde se monta (ver Motor)">Unidad de potencia · cuenta por auto</span>}
                       {next ? (
                         <p className="faint" style={{ margin: '2px 0 0', fontSize: '0.85rem' }}>
-                          {next.name}: {effects(next.effects)}. {money(cost(next))} · {+(Number(next.design_days) * kt).toFixed(1)} d de diseño + {+(Number(next.build_days) * kt).toFixed(1)} d de fabricación · riesgo {Math.round(next.risk * 100)} %{hours ? ` · ${hours} h de túnel` : ''}
+                          {next.name}: {effects(next.effects)}. {money(cost(next))} · {+(Number(next.design_days) * kt).toFixed(1)} d de diseño + {+(Number(next.build_days) * kb).toFixed(1)} d de fabricación{kb < kt ? ` (sin la fábrica, ${+(Number(next.build_days) * kt).toFixed(1)})` : ''} · riesgo {Math.round(risk * 100)} %{hours ? ` · ${hours} h de túnel` : ''}
                         </p>
                       ) : <p className="faint" style={{ margin: '2px 0 0', fontSize: '0.85rem' }}>Nivel máximo instalado.</p>}
                     </div>

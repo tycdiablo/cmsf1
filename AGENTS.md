@@ -486,6 +486,9 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   no se vacía al publicar). Supabase lo entrega una sola vez. Al borrar un archivo público, llamar también a `forgetImgs(bucket, rutas)`. Los nombres de archivo no se reutilizan nunca (la copia no se actualiza). Los videos y el chat
   siguen yendo directo.
 
+- **Infraestructura (túnel, simulador, fábrica)** (29/12): se aplica en `private.rd_start_core` al EMPEZAR un proyecto; los que ya estaban en marcha no cambian. La fábrica acorta sólo la fabricación (no el diseño, el costo ni los
+  repuestos de `part_make`). Mi equipo → Desarrollo muestra los días y el riesgo ya con eso (antes mostraba los del catálogo).
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
