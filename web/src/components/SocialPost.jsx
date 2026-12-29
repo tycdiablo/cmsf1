@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { img } from '../lib/img';
+import { img, forgetImgs } from '../lib/img';
 import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useQuery, must } from '../lib/useQuery';
@@ -99,7 +99,7 @@ export default function SocialPost({ post, team, session, me, liked, saved, onCh
     const { error } = await supabase.from('social_posts').delete().eq('id', post.id);
     if (error) { setBusy(null); setMsg(error.message); return; }
     const all = pathsOf(post);
-    if (all.length) await supabase.storage.from('social-media').remove(all);
+    if (all.length) { await supabase.storage.from('social-media').remove(all); forgetImgs('social-media', all); }
     onChanged();
   };
 
@@ -133,7 +133,7 @@ export default function SocialPost({ post, team, session, me, liked, saved, onCh
       }).eq('id', post.id);
       if (error) throw error;
       const removed = pathsOf(post).filter((p) => !finalPaths.includes(p));
-      if (removed.length) await supabase.storage.from('social-media').remove(removed);
+      if (removed.length) { await supabase.storage.from('social-media').remove(removed); forgetImgs('social-media', removed); }
       setEditing(false);
       onChanged();
     } catch (e) {

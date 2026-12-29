@@ -7,6 +7,7 @@ import { slugify } from '../../lib/format';
 import { ErrorBox, Loading, Stripe } from '../../components/ui';
 import { useSaver, Field, ImageInput, clean, upload } from './shared';
 import { ai } from '../../lib/ai';
+import { img } from '../../lib/img';
 
 const CarViewer = lazyPage(() => import('../../components/CarViewer'));
 
@@ -46,7 +47,7 @@ function Extras({ team }) {
       <h3 className="h3">Sponsors</h3>
       <div className="list-admin">
         {q.data.sponsors.map((x) => (
-          <div key={x.id}><span>{x.logo_url && <img src={x.logo_url} alt="" style={{ height: 24, display: 'inline', marginRight: 8 }} />}{x.name}</span><button className="btn small ghost" onClick={() => del('sponsors', x.id)}>Borrar</button></div>
+          <div key={x.id}><span>{x.logo_url && <img src={img(x.logo_url, 96)} alt="" style={{ height: 24, display: 'inline', marginRight: 8 }} />}{x.name}</span><button className="btn small ghost" onClick={() => del('sponsors', x.id)}>Borrar</button></div>
         ))}
       </div>
       <form className="form" onSubmit={addSponsor}>
@@ -61,7 +62,7 @@ function Extras({ team }) {
       <div className="gallery">
         {q.data.photos.map((p) => (
           <div key={p.id} style={{ position: 'relative' }}>
-            <img src={p.url} alt={p.caption ?? ''} style={{ aspectRatio: '4/3', objectFit: 'cover' }} />
+            <img src={img(p.url, 480)} alt={p.caption ?? ''} style={{ aspectRatio: '4/3', objectFit: 'cover' }} />
             <button className="btn small dark" style={{ position: 'absolute', top: 6, right: 6 }} onClick={() => del('team_photos', p.id)}>Borrar</button>
           </div>
         ))}

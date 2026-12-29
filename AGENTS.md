@@ -482,6 +482,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Miniatura de YouTube «onboard pole lap»** (29/12, `onboard` y `onboard0` en `lib/placasF1.js`): copia del PSD del usuario en 1920 × 1080, con y sin piloto; con la sesión Sprint usa la variante sprint. Una placa puede tener su medida
   (`w`, `h`) y `both` deja arrastrar por separado la captura y el piloto. El renglón verde son letras dibujadas (`TECH`): la fuente del PSD es de prueba y no se publica.
 
+- **Copia permanente de las imágenes en Netlify** (29/12, `web/netlify/functions/foto.mjs`): `img()` ya no pide a Supabase; el CDN de imágenes lee `/foto/<bucket>/<ruta>`, que guarda cada original en Netlify Blobs (almacén `fotos`,
+  no se vacía al publicar). Supabase lo entrega una sola vez. Al borrar un archivo público, llamar también a `forgetImgs(bucket, rutas)`. Los nombres de archivo no se reutilizan nunca (la copia no se actualiza). Los videos y el chat
+  siguen yendo directo.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
