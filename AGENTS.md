@@ -479,6 +479,9 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   en el muro sale como antes, pero con blandos usados si tiene. Pasar a manual durante una bandera roja ahora también frena la salida que tenía prevista el automático. El muro muestra el juego puesto aparte de «Nuevos» y «Usados».
   A TyC Pancho se le devolvió un blando nuevo en `tyre_usage` (sprint de Reino Unido, sim 136): lo había estrenado solo en la Q1.
 
+- **Miniatura de YouTube «onboard pole lap»** (29/12, `onboard` y `onboard0` en `lib/placasF1.js`): copia del PSD del usuario en 1920 × 1080, con y sin piloto; con la sesión Sprint usa la variante sprint. Una placa puede tener su medida
+  (`w`, `h`) y `both` deja arrastrar por separado la captura y el piloto. El renglón verde son letras dibujadas (`TECH`): la fuente del PSD es de prueba y no se publica.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

@@ -1843,6 +1843,8 @@ body.previa-on .previa { visibility: visible; }
 .placas-foto input[type=file] { max-width: 100%; }
 .placas-foto label { display: flex; align-items: center; gap: 8px; }
 .placas-form .field, .placas-foto label { min-width: 0; max-width: 100%; }
+.placas-form .field { grid-template-columns: minmax(0, 1fr); }
+.placas-form .field > *, .placas-form .placas-foto > * { min-width: 0; max-width: 100%; }
 .placas-foto select { min-width: 0; flex: 0 1 auto; }
 .placas-foto input[type=range] { width: 130px; min-width: 60px; }
 .placas-size { display: inline-flex; align-items: center; gap: 6px; }

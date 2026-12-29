@@ -1,8 +1,8 @@
 // Placas «estilo F1» (Panel → Placas): las mismas composiciones que usan las cuentas de la Fórmula 1 en redes, dibujadas
-// desde cero en un canvas con los pilotos, logos y colores de la liga. Todas miden 1080 × 1350 (el ganador de TV, 1080 × 1800).
+// desde cero en un canvas con los pilotos, logos y colores de la liga. Todas miden 1080 × 1350 (el ganador de TV, 1080 × 1800; la miniatura de YouTube, 1920 × 1080).
 import { block, bright, contain, ink, loadImage, lum, rgb, rgba } from './placas';
 
-const W = 1080, H = 1350, DARK = '#15151e', RED = '#e10600', LIME = '#d9f94a';
+const W0 = 1080, H = 1350, DARK = '#15151e', RED = '#e10600', LIME = '#d9f94a';
 const BLACK = "'F1 Display'", REG = "'F1'", NUM = "'F1 Pos'", WIDE = "'F1 Ancha'", SCRIPT = "'Mr Dafoe'";
 // Franjas de «Breaking news» (x y de cada esquina)
 const BREAKING = [
@@ -15,10 +15,20 @@ const BREAKING = [
   '914 1215 947 1215 813 1350 780 1350', '1080 1303 1080 1338 1068 1350 1033 1350', '1080 1343 1080 1350 1073 1350',
 ];
 const R_ALT = 'M793 0 581 279C616 284 646 293 673 308C700 323 722 340 740 362C757 382 770 406 780 432C788 459 793 486 793 513C793 542 788 571 776 600C766 629 749 654 728 676C706 698 679 716 646 730C613 743 576 750 533 750H20V520H525V486H182C132 486 92 470 64 440C34 408 20 371 20 327V0H280V284L485 0Z';
+// Letras cuadradas del renglón verde de la miniatura (dibujo propio): trazos en una grilla de 4 × 6
+const TECH = {
+  A: '0 6 0 2 2 0 4 2 4 6|0 4 4 4', B: '0 0 3 0 4 1 4 2 3 3 0 3|3 3 4 4 4 5 3 6 0 6 0 0', C: '4 1 3 0 1 0 0 1 0 5 1 6 3 6 4 5', D: '0 0 3 0 4 1 4 5 3 6 0 6 0 0', E: '4 0 0 0 0 6 4 6|0 3 3 3', F: '4 0 0 0 0 6|0 3 3 3',
+  G: '4 1.5 4 1 3 0 1 0 0 1 0 5 1 6 3 6 4 5 4 3 2 3', H: '0 0 0 6|4 0 4 6|0 3 4 3', I: '0 0 4 0|2 0 2 6|0 6 4 6', J: '4 0 4 5 3 6 1 6 0 5 0 4', K: '0 0 0 6|4 0 4 1 2 3 0 3|2 3 4 5 4 6', L: '0 0 0 6 4 6', M: '0 6 0 0 2 2 4 0 4 6', N: '0 6 0 0|0 1 4 5|4 0 4 6',
+  O: '1 0 3 0 4 1 4 5 3 6 1 6 0 5 0 1 1 0 3 0', P: '0 6 0 0 3 0 4 1 4 2.5 3 3.5 0 3.5', Q: '1 0 3 0 4 1 4 5 3 6 1 6 0 5 0 1 1 0 3 0|2 4 4 6', R: '0 6 0 0 3 0 4 1 4 2.5 3 3.5 0 3.5|2 3.5 4 5.2 4 6', S: '4 1 3 0 1 0 0 1 0 2 1 3 3 3 4 4 4 5 3 6 1 6 0 5', T: '0 0 4 0|2 0 2 6', U: '0 0 0 5 1 6 3 6 4 5 4 0',
+  V: '0 0 0 4 2 6 4 4 4 0', W: '0 0 0 6 2 4 4 6 4 0', X: '0 0 0 1 4 5 4 6|4 0 4 1 0 5 0 6', Y: '0 0 0 1 2 3 4 1 4 0|2 3 2 6', Z: '0 0 4 0 4 1 0 5 0 6 4 6', 0: '1 0 3 0 4 1 4 5 3 6 1 6 0 5 0 1 1 0 3 0|2 2.6 2 3.4', 1: '0 1 1 1 2 0 2 6|0 6 4 6', 2: '0 1 1 0 3 0 4 1 4 2 0 5 0 6 4 6', 3: '0 0 4 0 4 1 2.5 2.5 3 2.5 4 3.5 4 5 3 6 1 6 0 5',
+  4: '3 6 3 0 0 3 0 4 4 4', 5: '4 0 0 0 0 2.5 3 2.5 4 3.5 4 5 3 6 0 6', 6: '4 0 2 0 0 2 0 5 1 6 3 6 4 5 4 3.5 3 2.5 0 2.5', 7: '0 0 4 0 4 1 1.5 3.5 1.5 6', 8: '1 0 3 0 4 1 4 2 3 3 1 3 0 2 0 1 1 0|1 3 0 4 0 5 1 6 3 6 4 5 4 4 3 3', 9: '0 6 2 6 4 4 4 1 3 0 1 0 0 1 0 2.5 1 3.5 4 3.5',
+  '-': '0.5 3 3.5 3', '/': '0 6 4 0', '.': '2 6 2 5.9', "'": '2 0 2 1.2', ':': '2 1.8 2 1.9|2 4.8 2 4.9', '\u0301': '2 -1.3 3 -2.3', '\u0303': '0.5 -1.5 1.3 -2 2.7 -1.4 3.5 -1.9', '\u0308': '1 -1.6 1 -1.7|3 -1.6 3 -1.7',
+};
 const GP = ['round', 'Fecha', ''], EV = ['event', 'Gran Premio', ''];
 const ROWS = (help) => ['rows', help, '', 'rows'];
+const ONBOARD = [['l1', 'Renglón de arriba (vacío: automático)', ''], ['l2', 'Renglón de abajo (vacío: automático)', ''], EV];
 
-/** people: cuántos pilotos con retrato; auto: con qué datos se completa; photo: acepta foto de fondo */
+/** people: cuántos pilotos con retrato; auto: con qué datos se completa; photo: acepta foto de fondo; w y h: medida si no es 1080 × 1350; both: se arrastran por separado la foto y el piloto */
 export const PLACAS_F1 = {
   breaking: { name: 'Breaking news', people: 1, optional: true, photo: true, light: true, fields: [['title', 'Arriba', 'Breaking'], ['l1', 'Renglón fuerte', 'TyC Diablo'], ['l2', 'Renglón fino', 'renueva con Inferno Diablo']] },
   winner: { name: 'Ganador', people: 1, auto: 'winner', fields: [['title', 'Palabra', 'Winner'], GP, EV] },
@@ -33,6 +43,8 @@ export const PLACAS_F1 = {
   results: { name: 'Resultado: podio y puntos', people: 0, auto: 'results', fields: [GP, EV, ROWS('Piloto | puntos (los 10 primeros)')] },
   fastest: { name: 'Los tres más rápidos', people: 0, auto: 'top3', fields: [['title', 'Título', 'Fastest'], ['sub', 'Sesión', 'Free practice 1'], ROWS('Los tres primeros')] },
   classification: { name: 'Clasificación de una sesión', people: 0, auto: 'classification', fields: [EV, ['sub', 'Sesión', 'Practice 1 - Classification'], ['c1', 'Columna 1', 'Diferencia'], ['c2', 'Columna 2', 'Vueltas'], ROWS('Piloto | tiempo | vueltas')] },
+  onboard: { name: 'Miniatura de YouTube: onboard de la pole, con piloto', people: 1, auto: 'pole', w: 1920, h: 1080, photo: true, both: true, track: true, fields: ONBOARD },
+  onboard0: { name: 'Miniatura de YouTube: onboard de la pole, sin piloto', people: 1, auto: 'pole', w: 1920, h: 1080, photo: true, noFace: true, track: true, fields: ONBOARD },
   leader: { name: 'Líder del campeonato', people: 1, auto: 'leader', fields: [['over', 'Arriba', 'Championship'], ['title', 'Palabra', 'Leader'], ['sub', 'Abajo', 'For the first time']] },
   fight: { name: 'La pelea por el puesto', people: 1, auto: 'fight', photo: true, fields: [['over', 'Arriba', ''], ['title', 'Título', 'Fight for P2'], ['from', 'Desde el puesto', '2'], ROWS('Piloto | puntos | cambio')] },
   frontrow: { name: 'Primera fila', people: 2, auto: 'frontrow', fields: [['over', 'En el medio', 'All to drive for'], GP, EV, ['title', 'Título', 'Front\nrow', 'area']] },
@@ -132,7 +144,7 @@ function noBox(key, img) {
  * d = { type, f, people: [{ name, num, team, color, color2, logo, photos: { cuerpo, cabeza, izquierda, derecha }, pose, zoom, dx, dy }], rows: [{ name, num, team, color, logo, photos, v, x }], photo, zoom, dx, dy, track, color, page }
  */
 export async function drawPlacaF1(cv, d) {
-  const spec = PLACAS_F1[d.type] ?? { people: 1 }, h = spec.h ?? H, f = d.f ?? {};
+  const spec = PLACAS_F1[d.type] ?? { people: 1 }, W = spec.w ?? W0, h = spec.h ?? H, f = d.f ?? {};
   await loadFonts();
   const pp = (d.people ?? []).slice(0, Math.max(spec.people, 0)), rows = d.rows ?? [];
   const im = new Map();
@@ -188,11 +200,11 @@ export async function drawPlacaF1(cv, d) {
    * Un piloto en la caja (x, y, w, h): su foto (PNG sin fondo) o, si no hay, dibujado con casco y buzo del equipo.
    * side: 'izquierda' / 'derecha' si ahí conviene que mire para ese lado. Si sólo hay foto de la cabeza, va sobre el buzo dibujado.
    */
-  function person(p, x, y, w, hh, { head = false, side = 'cuerpo', frame = '' } = {}) {
+  function person(p, x, y, w, hh, { head = false, side = 'cuerpo', frame = '', wide = 0 } = {}) {
     if (!p) return;
     const S = shot(p, head ? 'cabeza' : side), g = im.get(S?.url), z = p.zoom ?? 1, ox = (p.dx ?? 0) * w, oy = (p.dy ?? 0) * hh, bust = g && !head && S.kind === 'cabeza';
     if (g && !bust) {
-      const k = (head ? (S.kind === 'cabeza' ? (hh * 1.02) / g.height : Math.max(hh / g.height, (w * (S.kind === 'cuerpo' || S.kind === 'brazos' ? 2.1 : 1.35)) / g.width)) : framed(g, p.frame || frame, hh) ?? Math.max(hh / g.height, (w * 0.75) / g.width)) * z, vis = head ? 1 : 1 - (p.crop ?? 0);
+      const k = (head ? (S.kind === 'cabeza' ? (hh * 1.02) / g.height : Math.max(hh / g.height, (w * (S.kind === 'cuerpo' || S.kind === 'brazos' ? 2.1 : 1.35)) / g.width)) : framed(g, p.frame || frame, hh) ?? Math.max(hh / g.height, (wide || w * 0.75) / g.width)) * z, vis = head ? 1 : 1 - (p.crop ?? 0);
       c.save(); c.translate(x + w / 2 + ox, y + oy + (head ? hh * 0.05 : 0)); if (S.flip) c.scale(-1, 1); c.drawImage(g, 0, 0, g.width, g.height * vis, (-g.width * k) / 2, 0, g.width * k, g.height * vis * k); c.restore(); return;
     }
     const k = (head ? Math.max(w / 44, hh / 48) : Math.max(hh / 125, (w * 0.8) / 100)) * z;
@@ -428,6 +440,33 @@ export async function drawPlacaF1(cv, d) {
       const B = (t, o) => block(c, t, { font: 'Arial, Helvetica, sans-serif', weight: 400, color: '#111', size: 23, min: 13, lh: 1.32, ...o }); let y = 384; y += B('Los comisarios, habiendo recibido un informe del director de carrera, analizaron lo siguiente y determinan:', { x: 82, y, w: 916, h: 80 }) + 22;
       [['Piloto', p0 ? `${p0.num ?? ''}${p0.num != null ? ' - ' : ''}${p0.name}` : ''], ['Equipo', p0?.team], ['Sesión', f.ses], ['Hecho', f.fact], ['Infracción', f.rule], ['Decisión', f.decision], ['Motivo', f.reason]].forEach(([a, b]) => { if (!b) return; R(a, 82, y + 20, 23, { weight: 700 }); y += B(b, { x: 230, y, w: 768, h: a === 'Motivo' ? Math.max(60, 1080 - y) : 130, weight: 400 }) + 14; }); B('Los equipos tienen derecho a apelar las decisiones de los comisarios según el reglamento de la liga.', { x: 230, y: Math.min(y + 6, 1090), w: 768, h: 60, size: 20, color: '#444' }); String(f.sign).split('\n').slice(0, 6).forEach((t, i) => R(t, i % 2 ? 580 : 82, 1200 + Math.floor(i / 2) * 44, 22, { weight: 700, w: 420 }));
     },
+    // Miniatura «onboard pole lap» (medidas del PSD que pasó el usuario, 1920 × 1080). `sprint`: la variante de la clasificación sprint
+    onboard() {
+      const es = d.lang === 'es', who = p0?.name ?? '', drv = d.type === 'onboard', blue = teamBg(d.color || p0?.color || '#4883d0');
+      if (photo) cover(photo, 0, 0, W, h, d);
+      else { // sin captura: el trazado del circuito sobre el color del equipo
+        rect(0, 0, W, h, lin(0, 0, W, h, [0, mix(blue, '#0b0b12', 0.86)], [1, mix(blue, '#0b0b12', 0.55)])); stripes();
+        if (d.track?.d) { const vb = d.track.viewBox.split(/[\s,]+/).map(Number), k = Math.min((drv ? 1080 : 1500) / vb[2], 470 / vb[3]); c.save(); c.translate((drv ? 680 : W / 2) - (vb[2] * k) / 2, 435 - (vb[3] * k) / 2); c.scale(k, k); c.translate(-vb[0], -vb[1]); c.lineJoin = 'round'; const q = new Path2D(d.track.d); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 20 / k; c.stroke(q); c.strokeStyle = mix(blue, '#0b0b12', 0.72); c.lineWidth = 9 / k; c.stroke(q); c.restore(); }
+      }
+      rect(1380, 0, 540, h, lin(1380, 0, W, 0, [0, rgba(mix(blue, '#000000', 0.45), 0)], [0.5, rgba(mix(blue, '#000000', 0.18), 0.35)], [1, rgba(blue, 0.66)]));
+      const k = 90 / 484; if (logo) mark(960 - (864 * k * 1.3) / 2, 90 - 45 * 1.3, 864 * k * 1.3);
+      const bars = (a) => a.forEach((q) => poly(q, RED));
+      bars([[[0, 45], [692, 45], [662, 89], [0, 89]], [[0, 96], [651, 96], [606, 136], [0, 138]]]);
+      if (drv && p0) { // la foto a 1261 px de ancho, como en la original; dibujado, el casco ocupa lo mismo que la cabeza
+        const real = shot(p0, 'cuerpo'), own = real && real.kind !== 'cabeza', at = own ? [960, 30, 1261, 1050] : [700, 60, 1800, 1020];
+        person({ ...p0, dx: ((p0.dx ?? 0) * W) / at[2], dy: ((p0.dy ?? 0) * h) / at[3] }, ...at, { wide: own ? 1261 : 0 });
+      }
+      bars([[[1320, 45], [W, 45], [W, 89], [1278, 89]], [[1272, 96], [W, 96], [W, 138], [1231, 136]]]);
+      rect(0, 650, W, 430, lin(0, 650, 0, h, [0, rgba('#15151f', 0)], [0.16, rgba('#15151f', 0.14)], [0.36, rgba('#15151f', 0.5)], [0.58, rgba('#15151f', 0.66)], [0.74, rgba('#15151f', 0.9)], [0.86, '#15151f'], [1, '#15151f']));
+      const X = 41, room = drv ? 1425 : 1838, big = (t, y, size, sp) => { c.save(); if ('letterSpacing' in c) c.letterSpacing = `${sp * size}px`; line(t, X, y, size, { w: room }); c.restore(); };
+      if (d.sprint) {
+        c.save(); c.transform(1, 0, -0.35, 1, 0, 0); line('Sprint', 960 + 0.35 * 205, 254, 96, { align: 'center', w: 460 }); c.restore();
+        big(f.l1 || (es ? 'Clasificación sprint' : 'Sprint qualifying'), 804, 102, -0.007); big(f.l2 || (es ? 'Vuelta de pole' : 'Pole lap'), 937, 175, -0.007);
+      } else { big(f.l1 || (es || !who ? who : `${who}${/s$/i.test(who) ? "'" : "'s"}`), 835, 117, -0.007); big(f.l2 || (es ? 'Onboard de la pole' : 'Onboard pole lap'), 937, 117, 0.04); }
+      const t = [...ev.toUpperCase().normalize('NFD')], n = t.filter((q) => !/[\u0300-\u036f]/.test(q)).length, step = Math.min(78.4, (room - 38) / Math.max(1, n - 1)), g = Math.min(1, step / 50); let i = -1;
+      c.strokeStyle = '#e4ff5c'; c.lineWidth = 7.6 * g; c.lineCap = 'butt'; c.lineJoin = 'miter';
+      for (const q of t) { if (!/[\u0300-\u036f]/.test(q)) i++; for (const l of (TECH[q] ?? '').split('|')) { const v = l.split(' ').map(Number); if (v.length < 4) continue; c.beginPath(); for (let j = 0; j < v.length; j += 2) { let a = v[j], b = v[j + 1]; const o = j === 0 ? 2 : j === v.length - 2 ? j - 2 : -1; if (o >= 0) { const e = 3.8, ax = (a - v[o]) * 7.6, ay = (b - v[o + 1]) * 7.75, m = Math.hypot(ax, ay) || 1; a += (ax / m) * e / 7.6; b += (ay / m) * e / 7.75; } c.lineTo(X + 3.8 + i * step + a * 7.6 * g, 1013 - (6 - b) * 7.75 * g - 3.8 * g); } c.stroke(); } }
+    },
     // Sólo el piloto, sin fondo (grilla de la previa)
     retrato() { person(p0, 0, 40, W, h - 40, { side: p0?.photos?.brazos ? 'brazos' : d.side ?? 'cuerpo' }); // en la grilla, con los brazos cruzados si está cargada
     },
@@ -435,7 +474,7 @@ export async function drawPlacaF1(cv, d) {
       rect(0, 0, W, h, '#101016'); dots('rgba(255,255,255,.035)', 18, 2); const n = String(f.big || p0?.num || ''); c.save(); c.transform(1, 0, -0.18, 1, 120, 0); c.font = `900 700px ${BLACK}`; const k = Math.min(1, 860 / c.measureText(n).width); c.font = `900 ${700 * k}px ${BLACK}`; c.textAlign = 'center'; const y = H / 2 + 250 * k; c.lineJoin = 'round'; c.strokeStyle = acc; c.lineWidth = 30 * k; c.strokeText(n, W / 2, y); c.fillStyle = '#fff'; c.fillText(n, W / 2, y); c.restore(); line(p0?.name, W / 2, 1240, 54, { align: 'center', w: 900 }); mark(462, 60, 156);
     },
   };
-  D.teams = D.standings;
+  D.teams = D.standings; D.onboard0 = D.onboard;
   c.lineJoin = 'round'; D[d.type]();
   cv.width = W; cv.height = h; cv.getContext('2d').drawImage(off, 0, 0); return cv;
 }
