@@ -475,6 +475,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   puestos). Antes cambiaba por el agua del momento: en la sprint de Reino Unido 9 autos pasaron blando → intermedio → lluvia casi seguido. No vuelve a parar enseguida salvo que gane más de 12 s. Medido en ~1.500 carreras de lluvia:
   unos 7 puestos mejor que el anterior.
 
+- **«Lo decido yo» es del jefe** (29/12, `leaveTime` en `rt.js`): en clasificación el auto ya no sale solo a último momento si el equipo dio alguna orden en la sesión (`bossHere`); sólo avisa una vez que sigue sin tiempo. Si no hay nadie
+  en el muro sale como antes, pero con blandos usados si tiene. Pasar a manual durante una bandera roja ahora también frena la salida que tenía prevista el automático. El muro muestra el juego puesto aparte de «Nuevos» y «Usados».
+  A TyC Pancho se le devolvió un blando nuevo en `tyre_usage` (sprint de Reino Unido, sim 136): lo había estrenado solo en la Q1.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

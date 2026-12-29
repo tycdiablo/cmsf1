@@ -86,7 +86,7 @@ export default function BossPanel({ sim, info }) {
       <h2 id="boss-h" className="h3" style={{ marginTop: 0 }}>Muro de boxes</h2>
       <p className="faint" style={{ margin: '0 0 10px', fontSize: '0.85rem' }}>
         Cada piloto va en automático hasta que elegís <b>Lo decido yo</b>. Las órdenes valen {when} y quedan registradas.
-        {sim.session.startsWith('clasificacion') && <> En la qualy, con <b>Lo decido yo</b> tenés que mandarlo a pista en <b>cada tanda (Q1, Q2 y Q3)</b>: si no, se queda en boxes.</>}
+        {sim.session.startsWith('clasificacion') && <> En la qualy, con <b>Lo decido yo</b> tenés que mandarlo a pista en <b>cada tanda (Q1, Q2 y Q3)</b>: si no, se queda en boxes. Sale solo únicamente si el equipo no dio ninguna orden en toda la sesión.</>}
       </p>
       {msg && <div className={'msg ' + (msg.err ? 'err' : 'ok')} role="status">{msg.t}{msg.again && <> <button type="button" className="btn small" disabled={busy} onClick={msg.again.go}>{msg.again.label}</button> <button type="button" className="btn small ghost" onClick={() => setMsg(null)}>No</button></>}</div>}
       <div className="boss-cars">
@@ -140,6 +140,7 @@ export default function BossPanel({ sim, info }) {
                       Usados{Array.isArray(sim.input?.used_life) ? ` (llegan con ${sim.input.used_life[0]}–${sim.input.used_life[1]} % de vida)` : ''}: {Object.entries(TYRES).filter(([k]) => usedOf(k).length).map(([k, [n, col]]) => <span key={k} title={`${n} usados: ${usedOf(k).join(', ')} vueltas`}><i style={{ background: col }} />{usedOf(k).map((a) => `${a}v`).join(' · ')}</span>)}
                     </p>
                   )}
+                  {c.tyre && !c.is_out && <p className="boss-sets" aria-label="Juego puesto">Puesto: <span><i style={{ background: TYRES[c.tyre][1] }} />{TYRES[c.tyre][0]} {c.age > 0 ? `${c.age}v` : 'nuevo'}</span> <small className="faint">(no está sumado arriba)</small></p>}
                 </>
               )}
               {c.pending_go && (

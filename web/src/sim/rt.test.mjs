@@ -202,3 +202,20 @@ for (const [i, cfg] of [{}, { rain: 95 }, { kind: 'lento' }, { kind: 'velocidad'
   if (twice > stops * 0.02 || late) fail(`con lluvia paró dos vueltas seguidas ${twice} veces de ${stops}, y ${late} en la última vuelta`);
   ok(`lluvia: ${stops} paradas en ${n} carreras, ${twice} en vueltas seguidas`);
 }
+{ // «Lo decido yo» (Pancho, clasificación sprint de Reino Unido): el auto no sale solo ni estrena gomas que nadie pidió
+  const q = makeInput({ session: 'clasificacion' }), salio = (o, id) => o.laps.some((l) => l.driver_id === id), man = (id, t) => ({ id: id * 10 + t, t, driver_id: id, kind: 'manual', value: null });
+  let red = 0;
+  for (let i = 1; i <= 12; i++) {
+    // Autos 3 y 4, mismo equipo: el jefe pone a los dos en manual y sólo manda al 3. El 5 y el 6 arrancan en manual y no hay nadie en el muro
+    const o = runAll(q, rnd(i + 1200), [man(3, 1000), man(4, 1000), { id: 9001, t: 60000, driver_id: 3, kind: 'go', value: { tyre: 'S', kind: 'push', set: 'new' } }, man(5, 0), man(6, 0)]);
+    if (salio(o, 4)) fail(`semilla ${i}: salió solo en «Lo decido yo»`);
+    if (!o.events.some((e) => /Piloto 4 sigue en boxes sin tiempo/.test(e.text))) fail('no avisó que faltaba mandarlo');
+    if (!o.events.some((e) => /Nadie mandó a pista a Piloto 5/.test(e.text))) fail('sin nadie en el muro no lo sacó');
+    // Bandera roja en práctica: pasa a manual durante la roja y no tiene que salir al reabrir
+    const p = runAll(makeInput({ session: 'practica1' }), rnd(i + 1300), [{ id: 1, t: 200000, driver_id: 0, kind: 'red', value: { minutes: 8 } }, man(7, 500000), man(8, 500000)]);
+    const from = p.events.find((e) => /Se reanuda la sesión/.test(e.text) && e.t > 500000); if (!from) continue; red++;
+    if (p.laps.some((l) => [7, 8].includes(l.driver_id) && l.total_ms > from.t + 60000)) fail(`semilla ${i}: salió solo después de la bandera roja`);
+  }
+  if (red < 8) fail(`pocas banderas rojas (${red})`);
+  ok(`«Lo decido yo»: nunca sale solo si hay jefe, avisa a tiempo, y la bandera roja no lo cambia (${red})`);
+}

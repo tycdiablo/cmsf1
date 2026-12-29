@@ -716,18 +716,23 @@ function advanceSession(S, input, R, decisions, horizon) {
     for (const c of Object.values(S.cars)) {
       if (c.out || c.elim) continue;
       let t, what;
-      if (c.where === 'track') { what = c.b !== null ? 'end' : 'start'; t = c.b ?? c.a; } else { t = leaveTime(c, seg); what = 'leave'; if (t === null || t > seg.end) continue; }
+      if (c.where === 'track') { what = c.b !== null ? 'end' : 'start'; t = c.b ?? c.a; } else { t = leaveTime(c, seg); what = 'leave';
+        // «Lo decido yo» y sin tiempo: se avisa una vez, con margen para mandarlo
+        if (quali && t === null && c.warned !== seg.name && c.segBest[seg.name] == null) { const wt = Math.max(S.now ?? 0, lastCall(c, seg)); if (wt < seg.end - X.base * 1.3) { t = wt; what = 'warn'; } }
+        if (t === null || t > seg.end) continue; }
       if (t < next.t || (t === next.t && next.c && c.id < next.c.id)) next = { t, what, c };
     }
     const rd = (decisions ?? []).find((d) => d.kind === 'red' && d.t > (S.lastRedDec ?? -1));
     if (rd && rd.t <= next.t) next = { t: rd.t, what: 'red', d: rd };
     if (next.t > horizon) break;
+    S.now = Math.max(S.now ?? 0, next.t); // nadie sale de boxes en un momento que ya pasó
     for (const [tw, text] of wxTo(S, input, R, next.t)) ev(tw, 'weather', text);
     const lapNo = Math.floor(next.t / X.base) + 1;
     if (lapNo > S.wxLap) { S.wxLap = lapNo; const w = wxNow(S.wx); out.weather.push({ lap: lapNo, ...w, rain_prob: wxChance(S.wx, w), flag: 'verde', t: Math.round(next.t) }); }
     if (next.what === 'red') { S.lastRedDec = next.d.t; sessionRed(next.t, ' por decisión de dirección de carrera', Number(next.d.value?.minutes) || 10, false); continue; }
     if (next.what === 'open') { S.opened = S.segIdx; ev(seg.start, 'session', `🟢 Arranca la ${seg.name}.`); continue; }
     if (next.what === 'flag') { if (!closeSegment(seg)) break; continue; }
+    if (next.what === 'warn') { next.c.warned = seg.name; if (activeDecisions(decisions, next.c.id, next.t).manual) ev(next.t, 'radio', `📻 ${nm(next.c.id)} sigue en boxes sin tiempo y se termina la ${seg.name}. Decide el jefe de equipo.`, [next.c.id]); continue; }
     if (next.what === 'leave') leave(next.c, next.t, seg); else if (next.what === 'start') startSeg(next.c, seg); else endSeg(next.c, seg);
   }
   S.t = Math.max(S.t, S.done ? S.t : horizon);
@@ -736,19 +741,24 @@ function advanceSession(S, input, R, decisions, horizon) {
   // Cuándo sale de boxes: la orden del jefe o la próxima tanda del automático, lo que pase primero
   function leaveTime(c, seg) {
     const goes = (decisions ?? []).filter((d) => d.driver_id === c.id && d.kind === 'go' && d.t > c.lastGoT && d.t < seg.end), manual = (t) => activeDecisions(decisions, c.id, t).manual, now = S.now ?? 0;
-    const goT = goes.length ? Math.max(goes[0].t, seg.start, c.garageAt != null ? c.garageAt + 8000 : 0) : null; // cambiar gomas lleva unos segundos
+    const open = (t) => (S.redUntil != null && t >= S.redFrom && t < S.redUntil ? S.redUntil : t); // con bandera roja, recién cuando reabre la pista
+    const goT = goes.length ? open(Math.max(now, goes[0].t, seg.start, c.garageAt != null ? c.garageAt + 8000 : 0)) : null; // cambiar gomas lleva unos segundos
     const run = c.runs.find((r) => !r.done && r.at >= seg.start);
-    let autoT = run ? Math.max(run.at, c.inSince ?? 0, seg.start) : null;
-    if (autoT !== null && manual(autoT)) autoT = null;
-    // En «Lo decido yo», si nadie lo sacó y sigue sin tiempo en esta tanda, sale solo con lo justo para una vuelta
+    let autoT = run ? open(Math.max(now, run.at, c.inSince ?? 0, seg.start)) : null;
+    if (autoT !== null && manual(autoT)) autoT = null; // se mira cuando va a salir de verdad: durante la roja el jefe pudo pasar a «Lo decido yo»
+    // En «Lo decido yo» manda el jefe: el auto no sale solo. Única excepción: el equipo no dio ni una orden en toda la sesión (no hay nadie)
     if (quali && c.segBest[seg.name] == null && c.rescued !== seg.name) {
-      const rt = Math.max(seg.end - Math.round(X.base * 2.9), c.inSince ?? 0, seg.start);
-      if (rt < seg.end - X.base * 1.3 && manual(rt)) autoT = rt;
+      const rt = open(Math.max(now, lastCall(c, seg)));
+      if (rt < seg.end - X.base * 1.3 && manual(rt) && !bossHere(c, rt)) autoT = rt;
     }
-    let lv = goT === null ? autoT : autoT === null || goT <= autoT ? goT : autoT;
-    if (lv !== null && S.redUntil != null && lv >= S.redFrom && lv < S.redUntil) lv = S.redUntil;
-    return lv === null ? null : Math.max(lv, now);
+    const lv = goT === null ? autoT : autoT === null || goT <= autoT ? goT : autoT;
+    return lv;
   }
+  /** Último momento cómodo para salir y marcar un tiempo en esta tanda. */
+  function lastCall(c, seg) { return Math.max(seg.end - Math.round(X.base * 2.9), c.inSince ?? 0, seg.start); }
+
+  /** ¿Hay alguien en el muro? El equipo ya dio alguna orden en esta sesión (el modo por defecto se carga a los 0 ms y no cuenta). */
+  function bossHere(c, t) { const team = X.cars[c.id].team_id; return (decisions ?? []).some((d) => d.t > 0 && d.t <= t && d.kind !== 'pilot_radio' && X.cars[d.driver_id]?.team_id === team); }
 
   function sessionRed(t, why, minutes, auto) {
     const seg = S.segs[S.segIdx];
@@ -768,7 +778,7 @@ function advanceSession(S, input, R, decisions, horizon) {
       c.lastGoT = go.t; const v = go.value ?? {}, asked = Math.round(Number(v.laps) || 0);
       run = { kind: v.kind === 'long' ? 'long' : 'push', push: asked > 0 ? Math.min(60, asked) : 999, tyre: v.tyre ?? null, manual: true, ...(asked > 0 ? {} : { open: true }), ...(['new', 'used', 'keep'].includes(v.set) ? { set: v.set } : {}) };
     } else if (quali && activeDecisions(decisions, c.id, t).manual) {
-      c.rescued = seg.name; run = { kind: 'push', push: 1, tyre: 'S', rescue: true };
+      c.rescued = seg.name; run = { kind: 'push', push: 1, tyre: 'S', rescue: true, ...(c.bag?.u.S?.length || (c.tyre === 'S' && c.age > 0) ? { set: 'used' } : {}) }; // sin orden no estrena un juego si tiene usados
       ev(t, 'radio', `📻 Nadie mandó a pista a ${nm(c.id)} y se termina la ${seg.name}: el equipo lo saca para marcar un tiempo.`, [c.id]);
     } else {
       run = c.runs.find((r) => !r.done && r.at >= seg.start);
