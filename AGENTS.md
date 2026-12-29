@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261228000159_incidentes_por_equipo.sql`, aplicada el 28/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261229000160_fabrica_en_marcha.sql`, aplicada el 29/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -486,7 +486,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   no se vacía al publicar). Supabase lo entrega una sola vez. Al borrar un archivo público, llamar también a `forgetImgs(bucket, rutas)`. Los nombres de archivo no se reutilizan nunca (la copia no se actualiza). Los videos y el chat
   siguen yendo directo.
 
-- **Infraestructura (túnel, simulador, fábrica)** (29/12): se aplica en `private.rd_start_core` al EMPEZAR un proyecto; los que ya estaban en marcha no cambian. La fábrica acorta sólo la fabricación (no el diseño, el costo ni los
+- **Infraestructura (túnel, simulador, fábrica)** (29/12): se aplica en `private.rd_start_core` al EMPEZAR un proyecto. Desde la mig 160, instalar un nivel de
+  fábrica acorta también lo que falta fabricar de los proyectos en marcha (`private.rd_factory_speedup`); túnel y simulador, no. La fábrica acorta sólo la fabricación (no el diseño, el costo ni los
   repuestos de `part_make`). Mi equipo → Desarrollo muestra los días y el riesgo ya con eso (antes mostraba los del catálogo).
 
 ## Pendientes pedidos

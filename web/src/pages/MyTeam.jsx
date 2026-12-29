@@ -236,7 +236,7 @@ export default function MyTeam() {
               <p className="faint" style={{ margin: 0, fontSize: '0.85rem' }}>
                 Túnel {Number(fin.infra?.tunnel ?? 0).toFixed(1)} (−10 % de horas por nivel) · Simulador {Number(fin.infra?.simulator ?? 0).toFixed(1)} (−4 % de riesgo por nivel) · Fábrica {Number(fin.infra?.factory ?? 0).toFixed(1)} (−10 % de fabricación por nivel)
               </p>
-              <p className="faint" style={{ margin: '6px 0 0', fontSize: '0.85rem' }}>Vale para las mejoras que empieces después de instalarla: las que ya estaban en marcha siguen con su fecha. La fábrica acorta sólo la fabricación, no el diseño ni el costo.</p>
+              <p className="faint" style={{ margin: '6px 0 0', fontSize: '0.85rem' }}>La fábrica acorta sólo la fabricación (no el diseño ni el costo), también la de las mejoras que ya están en marcha cuando la instalás. El túnel y el simulador valen para las que empieces después.</p>
             </section>
           </aside>
             </div>
