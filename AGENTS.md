@@ -490,6 +490,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   fábrica acorta también lo que falta fabricar de los proyectos en marcha (`private.rd_factory_speedup`); túnel y simulador, no. La fábrica acorta sólo la fabricación (no el diseño, el costo ni los
   repuestos de `part_make`). Mi equipo → Desarrollo muestra los días y el riesgo ya con eso (antes mostraba los del catálogo).
 
+- **45 placas «Estilo F1» más** (29/12, `lib/placasF1mas.js`: registro `PLACAS_MAS`, textos `ES_MAS` y dibujos `dibujosMas`, que reciben las herramientas de `drawPlacaF1`): sprint, previa, estadísticas, retro y transmisión, agrupadas en el selector. Composición
+  vista en plantillas de Discord, dibujo propio (sin PSD ni sus fuentes); los créditos pedidos por los autores están al principio del archivo. Marcas del registro: `pair` (compañero), `mine` (datos del piloto elegido), `next`, `sprint`, `qual`, `photos`. Sin foto, las de
+  transmisión salen con fondo transparente. En la fuente `F1` negrita los dos puntos se ven como un punto: las horas van con peso 400 o con `F1 Display`.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
