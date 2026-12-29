@@ -191,3 +191,14 @@ for (const [i, cfg] of [{}, { rain: 95 }, { kind: 'lento' }, { kind: 'velocidad'
   if (n < 3) fail(`pocas carreras de mojado (${n})`);
   ok(`dos compuestos: ${seco} sanciones en seco, ninguna en ${n} carreras de mojado`);
 }
+{ // Lluvia (sprint de Reino Unido, 28/12): el automático pasaba blando → intermedio → lluvia en dos vueltas seguidas
+  let n = 0, stops = 0, twice = 0, late = 0;
+  for (let i = 1; i <= 60; i++) {
+    const o = runAll(makeInput({ laps: 14, rain: 85, sprint: true }), rnd(i + 900), []); if (!o.weather.some((w) => w.wet > 0.3)) continue; n++;
+    const last = {}, hurt = new Set(o.events.filter((e) => e.kind === 'incident').flatMap((e) => e.drivers ?? []));
+    for (const e of o.events.filter((x) => x.kind === 'pit')) { const id = e.drivers[0]; if (hurt.has(id)) continue; stops++; if (last[id] && e.lap - last[id] <= 1) twice++; if (e.lap >= 14) late++; last[id] = e.lap; }
+  }
+  if (n < 15 || stops < 100) fail(`pocas carreras de lluvia (${n}, ${stops})`);
+  if (twice > stops * 0.02 || late) fail(`con lluvia paró dos vueltas seguidas ${twice} veces de ${stops}, y ${late} en la última vuelta`);
+  ok(`lluvia: ${stops} paradas en ${n} carreras, ${twice} en vueltas seguidas`);
+}

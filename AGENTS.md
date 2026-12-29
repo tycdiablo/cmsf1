@@ -471,6 +471,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Incidentes** (28/12, mig 159): `/incidentes` (`pages/Incidents.jsx`, cuentas en `lib/incidents.js`, prueba `incidents.test.mjs`): choques, toques, trompos, roturas, pinchazos y bloqueos por equipo o piloto, con cada caso. RPC pública
   `season_incidents(p_season)`: sólo eventos ya transmitidos de sesiones terminadas, con el equipo de ese día (~40 ms). Si el motor suma un tipo de evento o cambia los textos de `dnf`, revisar `typeOf`.
 
+- **Gomas con lluvia** (29/12, `rainPlan` y `RAIN_PIT` en `rt.js`, sólo motor `rt`): el automático estima el agua de cada vuelta que falta con las nubes que ya muestra el radar y compara seguir contra parar (costo de la parada, Safety Car,
+  puestos). Antes cambiaba por el agua del momento: en la sprint de Reino Unido 9 autos pasaron blando → intermedio → lluvia casi seguido. No vuelve a parar enseguida salvo que gane más de 12 s. Medido en ~1.500 carreras de lluvia:
+  unos 7 puestos mejor que el anterior.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

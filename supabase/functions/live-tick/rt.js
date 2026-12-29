@@ -59,6 +59,7 @@ export const TUNE = {
 
 // Parar con Safety Car o VSC (es una oportunidad, nunca una obligación): con menos de `fresh` % de desgaste no para; si no, tiene que ganar
 // `min` ms, `young` más si la goma está joven (< 35 %) y `place` más por cada auto que lo pasaría y que no tiene pinta de parar.
+const RAIN_PIT = { min: 500, place: 300, again: 12000 }; // lluvia: ganancia mínima, por puesto que pierde y para volver a parar enseguida
 const SC_PIT = { fresh: 20, min: 2000, young: 3000, place: 500 };
 
 export function context(input) {
@@ -248,6 +249,31 @@ function advanceRace(S, input, R, decisions, horizon) {
   function scTraffic(c, loss) {
     const at = (x) => x.laps + PROG[x.k], me = at(c); let n = 0;
     for (const o of running()) { const gap = (me - at(o)) * X.base; if (o.id !== c.id && gap >= 0 && gap < loss && !o.pitThisLap && o.wear < 45) n += 1; }
+    return n;
+  }
+  /**
+   * Lluvia: ¿conviene cambiar en esta vuelta, y a qué? Estima el agua de cada vuelta que falta con lo que ya se ve en el radar y compara seguir
+   * (y cambiar cuando toque) contra parar ahora, con lo que cuesta cada parada. `to`: 'I', 'W' o 'D' (seco). `gain` en ms.
+   */
+  function rainPlan(c, lap, w, lossNow) {
+    const n = L - lap; if (n <= 0) return null;
+    const wx = S.wx, slow = S.flag.kind === 'verde' ? 0 : Math.max(0, S.flag.untilLap - lap), wet = []; let x = wx.wet, t = wx.t;
+    for (let i = 0; i < n; i++) {
+      const from = x, end = t + X.base * (i < slow ? 1.4 : 1.08);
+      while (t < end) { t += WX_STEP; const r = Math.max(0, ...wx.cells.map((q) => (t >= q.at && t < q.at + q.len ? q.peak * 0.87 : 0))), dt = WX_STEP / X.base; x = clamp(r > 0 ? x + r * 0.32 * dt : x - (0.06 + (w.track_c - 15) * 0.002) * dt, 0, 1); }
+      wet.push((from + x) / 2);
+    }
+    const G = ['D', 'I', 'W'], ms = (g, i) => (wetPenalty(g === 'D' ? 'M' : g, wet[i]) + (g === 'D' ? 0 : TYRES[g].offset)) * (i < slow ? 0.12 : 1); // detrás del Safety Car casi no se nota
+    const stop = X.circuit.pit_loss_ms + 2900, cur = DRY.includes(c.tyre) ? 'D' : c.tyre;
+    let V = { D: 0, I: 0, W: 0 };
+    for (let i = n - 1; i > 0; i--) { const run = Object.fromEntries(G.map((g) => [g, ms(g, i) + V[g]])), best = Math.min(...G.map((g) => run[g])); V = Object.fromEntries(G.map((g) => [g, Math.min(run[g], best + stop)])); }
+    const at = Object.fromEntries(G.map((g) => [g, ms(g, 0) + V[g]])), to = G.filter((g) => g !== cur).sort((a, b) => at[a] - at[b])[0], best = G.reduce((a, b) => (at[b] < at[a] ? b : a));
+    return { to, best, gain: at[cur] - at[to] - lossNow };
+  }
+  /** Puestos que pierde si para ahora: los que vienen cerca y ya tienen esa goma cuentan enteros; los que también tendrían que parar, la mitad. */
+  function rainTraffic(c, to, loss) {
+    const at = (x) => x.laps + PROG[x.k], me = at(c); let n = 0;
+    for (const o of running()) { const gap = (me - at(o)) * X.base; if (o.id !== c.id && gap >= 0 && gap < loss && !o.pitThisLap) n += (to === 'D' ? DRY.includes(o.tyre) : o.tyre === to) ? 1 : 0.5; }
     return n;
   }
   function setRest(c, lap, stints, inc) { c.plan = [...c.plan.slice(0, c.stint), ...(inc ? [{ ...(c.plan[c.stint] ?? { tyre: c.tyre }), until: lap }] : []), ...toPlan(stints, lap)]; }
@@ -449,14 +475,20 @@ function advanceRace(S, input, R, decisions, horizon) {
   function pitEntry(c, cc, dec, lap, w, tArrive, t0, add) {
     let due = !!dec.box && dec.boxT !== c.usedBoxT;
     if (due && c.lastPitT != null && dec.boxT <= c.lastPitT + 8000 && !dec.box.again) { c.usedBoxT = dec.boxT; due = false; } // es la misma parada que ya hizo
-    const need = bestTyreFor(w.wet), auto = !dec.manual, next = c.plan[c.stint + 1], kind = S.flag.kind;
+    const lossIn = X.circuit.pit_loss_ms * (S.flag.kind === 'SC' ? 0.45 : S.flag.kind === 'VSC' ? 0.65 : 1), rain = w.wet > 0.05 || w.rain > 0 || !DRY.includes(c.tyre) ? rainPlan(c, lap, w, lossIn + 2900) : null;
+    const need = bestTyreFor(w.wet) && (rain && rain.best !== 'D' ? rain.best : bestTyreFor(w.wet)), auto = !dec.manual, next = c.plan[c.stint + 1], kind = S.flag.kind;
     const mate = running().find((o) => o.id !== c.id && X.cars[o.id].team_id === cc.team_id), mateIn = !!mate?.pitThisLap || (S.box?.[cc.team_id] ?? 0) > tArrive;
     let want = null, brain = null, early = false;
     if (c.limp) want = (due ? dec.box.tyre : null) ?? need ?? (DRY.includes(c.tyre) ? c.tyre : 'M');
     else if (due) want = dec.box.tyre ?? need ?? (next && DRY.includes(next.tyre) ? next.tyre : DRY.find((x) => x !== c.tyre));
     else if (!auto) want = null;
-    else if (need && c.tyre !== need && (DRY.includes(c.tyre) || (need === 'W' && c.tyre === 'I'))) { c.rainCall += 1; if (c.rainCall >= 2 || R.chance(0.35 + cc.car.pit_crew / 200)) want = need; }
-    else if (!need && !DRY.includes(c.tyre)) want = w.wet < 0.08 ? (lap > L * 0.6 ? 'S' : 'M') : null;
+    else if (need || !DRY.includes(c.tyre) || (rain && rain.to !== 'D' && w.wet > 0.05 && rain.gain > 0)) {
+      const wait = mateIn ? 5000 : 0, ask = rain ? RAIN_PIT.min + wait + rainTraffic(c, rain.to, lossIn) * RAIN_PIT.place * (1.5 - X.circuit.overtaking / 100) + (c.lastPitLap != null && c.lastPitLap >= lap - 1 ? RAIN_PIT.again : 0) : 0;
+      if (rain && rain.gain > ask && (rain.to !== 'D' || w.wet < 0.2)) {
+        c.rainCall += 1;
+        if (rain.to === 'D') want = lap > L * 0.6 ? 'S' : 'M'; else if (c.rainCall >= 2 || R.chance(0.35 + cc.car.pit_crew / 200)) want = rain.to;
+      }
+    }
     else if (!need) {
       if ((kind !== 'verde' || (c.wear > 70 && !next)) && c.lastPitLap !== lap - 1) {
         const cost = X.circuit.pit_loss_ms * (kind === 'SC' ? 0.45 : kind === 'VSC' ? 0.65 : 1) + 2900, floor = mateIn ? 5000 : 0;
@@ -478,7 +510,7 @@ function advanceRace(S, input, R, decisions, horizon) {
       // La nube está encima: si falta una vuelta o dos para que llueva, no estrena gomas de seco
       if (want && !due && !c.limp && c.wear < 78 && S.wx.cells.some((x) => x.at > S.wx.t && x.at - S.wx.t < X.base * 2)) { want = null; brain = null; }
     }
-    if (auto && want && !due && !brain && !need && (c.limp || !DRY.includes(c.tyre))) { const b = thinkPit(c, cc, lap, w, 0); if (b) { brain = b; want = b.stints[0].tyre; } }
+    if (auto && want && DRY.includes(want) && !due && !brain && !need && (c.limp || !DRY.includes(c.tyre))) { const b = thinkPit(c, cc, lap, w, 0); if (b) { brain = b; want = b.stints[0].tyre; } }
     if (brain) setRest(c, lap, brain.stints, true);
     if (!want || !TYRES[want]) return;
     const crew = cc.car.pit_crew, team = cc.team_id, loss = (kind === 'SC' ? 0.45 : kind === 'VSC' ? 0.65 : 1) * X.circuit.pit_loss_ms;
@@ -616,7 +648,7 @@ function advanceRace(S, input, R, decisions, horizon) {
       const last = c.tr.at(-1);
       if (last && c.b !== null) { const p = r4(last[0] + (c.laps + PROG[c.k + 1] - last[0]) * clamp((t - last[1]) / Math.max(1, c.b - last[1]), 0, 1)); c.tr = [...c.tr.slice(-5), [p, Math.round(t), 0], [p, S.rfUntil]]; c.nx = [c.nx[0], c.b + dur]; }
       c.a += dur; if (c.b !== null) c.b += dur; c.tStart += dur; if (c.tEnd !== null) c.tEnd += dur; c.lapStart += dur; if (c.lastPitT != null) c.lastPitT += dur;
-      const dec = activeDecisions(decisions, c.id, t), cc = X.cars[c.id], cl = Math.min(L - 1, c.laps), need = bestTyreFor(w.wet);
+      const dec = activeDecisions(decisions, c.id, t), cc = X.cars[c.id], cl = Math.min(L - 1, c.laps), rain = bestTyreFor(w.wet) || !DRY.includes(c.tyre) ? rainPlan(c, cl, w, 0) : null, need = rain && rain.best !== 'D' ? rain.best : bestTyreFor(w.wet);
       let want = null;
       if (dec.box && dec.boxT !== c.usedBoxT) { want = dec.box.tyre ?? null; c.usedBoxT = dec.boxT; }
       else if (!dec.manual) { if (need) want = need === c.tyre ? null : need; else if (cl > 0) { const b = thinkPit(c, cc, cl, w, 0); if (b && b.gain > 800) { want = b.stints[0].tyre; setRest(c, cl, b.stints, false); } } }
