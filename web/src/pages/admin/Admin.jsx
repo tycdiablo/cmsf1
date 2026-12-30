@@ -1,4 +1,4 @@
-import { NavLink, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Link, NavLink, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
 import { useQuery, must } from '../../lib/useQuery';
 import { supabase } from '../../lib/supabase';
@@ -68,7 +68,7 @@ export default function Admin() {
   ];
   return (
     <>
-      <PageHead title="Panel" ><p className="lede">Hola, {me.display_name}. Todo lo que hagas acá queda en el registro público.</p><p style={{ margin: '12px 0 0' }}><a className="btn small ghost" href={OTRA_LIGA}>Ir a CM&#8217;S F2</a></p></PageHead>
+      <PageHead title="Panel" ><p className="lede">Hola, {me.display_name}. Todo lo que hagas acá queda en el registro público.</p><p style={{ margin: '12px 0 0', display: 'flex', flexWrap: 'wrap', gap: 8 }}><Link className="btn small" to="/admin/placas">Placas para redes</Link><a className="btn small ghost" href={OTRA_LIGA}>Ir a CM&#8217;S F2</a></p></PageHead>
       <div className="wrap admin">
         <ScrollTabs className="admin-nav" label="Secciones del panel" deps={[location.pathname]}>
           {tabs.map(([to, label, n]) => <NavLink key={to} to={`/admin/${to}`}>{label}{n ? <span className="badge" aria-label={`${n} pendientes`}>{n}</span> : null}</NavLink>)}
