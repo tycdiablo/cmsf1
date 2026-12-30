@@ -1,0 +1,12 @@
+User-agent: *
+Disallow: /admin
+Disallow: /cuenta
+Disallow: /mi-equipo
+Disallow: /mi-piloto
+Disallow: /recuperar
+Disallow: /restablecer
+Disallow: /laboratorio-3d
+Disallow: /dev/
+Disallow: /simulador-juego/
+
+Sitemap: https://cms-f1.netlify.app/sitemap.xml

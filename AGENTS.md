@@ -497,6 +497,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   vista en plantillas de Discord, dibujo propio (sin PSD ni sus fuentes); los créditos pedidos por los autores están al principio del archivo. Marcas del registro: `pair` (compañero), `mine` (datos del piloto elegido), `next`, `sprint`, `qual`, `photos`. Sin foto, las de
   transmisión salen con fondo transparente. En la fuente `F1` negrita los dos puntos se ven como un punto: las horas van con peso 400 o con `F1 Display`.
 
+- **Buscadores** (30/12): `/sitemap.xml` lo arma `web/netlify/functions/sitemap.mjs` (páginas fijas + noticias, pilotos, equipos y carreras públicas; 6 h en el CDN) y `public/robots.txt` deja afuera las páginas privadas. Título, descripción (sale de `.lede`),
+  dirección canónica y `noindex` los pone `lib/title.js`; una página que no se deba guardar lleva `data-noindex`. Una página pública nueva se suma a `PAGES` del sitemap y una privada a `PRIVATE` y a robots. Google se verifica por «Prefijo de la URL» (el DNS de netlify.app no es nuestro).
+- **Supabase Pro** (30/12): la organización pasó a Pro (tope de gasto prendido) y la base a Micro. El usuario piensa volver al plan gratis cerca del 10/2/2027: seguir cuidando el consumo como si fuera el plan gratis.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.
