@@ -138,7 +138,7 @@ export function driven(c, i, t, win) {
 }
 /** Cuánto puede seguir manejando (s): 4 h cada 6 (3 en Nürburgring) y 14 h en total */
 export function canDrive(X, c, i, t) {
-  const cap = X.dur >= 20 * 3600 ? 14 * 3600 : X.dur * 0.6;
+  const cap = X.dur >= 20 * 3600 ? 14 * 3600 : X.dur > 7200 ? X.dur * 0.6 : 1e9;
   if (c.dr.length === 1) return 1e9;
   const run = c.dr.length === 2 ? Math.max(3.6, X.C.maxRun) : X.C.maxRun; // con dos pilotos no se puede descansar más
   return Math.min(run * 3600 - driven(c, i, t, 6 * 3600), Math.max(0, cap - c.dr[i].t - (c.d === i && c.s === 'run' ? t - c.from : 0)));
