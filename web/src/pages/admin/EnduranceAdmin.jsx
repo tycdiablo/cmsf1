@@ -61,7 +61,7 @@ function EntryForm({ race, start, saver, base, onDone }) {
       <h4 style={{ margin: '18px 0 6px' }}>Pilotos (de 2 a 6) y valoración</h4>
       <div style={{ display: 'grid', gap: 8 }}>{f.drivers.map((d, i) => <div key={i} className="en-drv"><select aria-label={`Piloto ${i + 1} de la liga`} value={d.id ?? ''} onChange={(e) => { const x = base.driver[e.target.value]; setD(i, x ? { id: x.id, n: x.name, r: x.rating ?? 80 } : { id: undefined }); }}><option value="">Otro (escribir el nombre)</option>{base.drivers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select><input aria-label={`Nombre del piloto ${i + 1}`} placeholder={`Piloto ${i + 1}`} value={d.n ?? ''} onChange={(e) => setD(i, { n: e.target.value })} /><input aria-label={`Valoración del piloto ${i + 1}`} inputMode="numeric" placeholder="80" value={d.r ?? ''} onChange={(e) => setD(i, { r: e.target.value })} /></div>)}</div>
       {f.drivers.length < 6 && <button className="btn small ghost" style={{ marginTop: 8 }} onClick={() => set({ drivers: [...f.drivers, {}] })}>Sumar piloto</button>}
-      <div className="btn-row" style={{ marginTop: 14 }}><button className="btn small" disabled={saver.busy || f.num === '' || !f.team.trim()} onClick={save}>Guardar auto</button><button className="btn small ghost" onClick={onDone}>Cerrar</button></div>
+      <div className="btn-row" style={{ marginTop: 14 }}><button className="btn small" disabled={saver.busy || f.num === '' || f.team.trim().length < 2} onClick={save}>Guardar auto</button><button className="btn small ghost" onClick={onDone}>Cerrar</button></div>
     </section>
   );
 }

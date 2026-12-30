@@ -66,11 +66,15 @@ async function castTick(sim_id: number, prev: number, h: number, state: any, got
 }
 
 // ── Motor siempre prendido ───────────────────────────────────────────────────────────────────────────────────────────
-const BOOT = Date.now();          // el tiempo máximo (150 s) se cuenta desde que arranca este proceso, no desde el pedido
+const BOOT = Date.now();          // el tiempo máximo se cuenta desde que arranca este proceso, no desde el pedido (ver lifeEnd)
 const LIFE_MS = 118000;           // después pasa la posta a otro
 const STEP_MS = 3000;
 const HOLD_MS = 45000;            // lo máximo que se transmite sin haber podido guardar
 const REPEAT = 10;                // cada mensaje repite las vueltas y eventos de los últimos pasos: el que se cortó no pregunta nada
+/** Hasta cuándo trabaja este pedido. Un proceso vive 150 s en el plan gratis y 400 s en Pro, y Supabase le puede mandar otro pedido mientras no pasó la mitad:
+ *  si llega con más de 100 s de vida es un proceso de los largos, y tiene otra vuelta entera por delante. 0 = ya no alcanza, que lo tome otro. */
+function lifeEnd() { const age = Date.now() - BOOT; return age < LIFE_MS - 15000 ? BOOT + LIFE_MS : age < 260000 ? Date.now() + LIFE_MS : 0; }
+let END = BOOT + LIFE_MS;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const limit = <T,>(p: PromiseLike<T>, ms: number): Promise<T | null> => Promise.race([Promise.resolve(p).catch(() => null), wait(ms).then(() => null)]);
 let looping = false;
@@ -155,7 +159,7 @@ async function finish(admin: any, S: any, out: any) {
     await save(admin, S, extra);
     if (!S.err && S.saved === S.h) break;
     await wait(1500);
-    if (Date.now() - BOOT > 142000) break; // el que sigue retoma desde lo último guardado
+    if (Date.now() > END + 24000) break; // el que sigue retoma desde lo último guardado
   }
   if (S.saved !== S.h) return;
   if (full.tyres?.length) await admin.rpc('live_save_tyres', { p_sim: S.id, p_tyres: full.tyres });
@@ -211,8 +215,9 @@ async function tickSim(admin: any, S: any, worker: string, tx: any) {
 }
 
 async function runLoop(admin: any, secret: string) {
-  if (looping || Date.now() - BOOT > LIFE_MS - 15000) return; // este proceso ya está ocupado o por terminar: lo toma otro
-  looping = true;
+  const end = lifeEnd();
+  if (looping || !end) return; // este proceso ya está ocupado o por terminar: lo toma otro
+  looping = true; END = end;
   const worker = crypto.randomUUID(), sims: any[] = []; let tx: any = null, chain = false, steps = 0;
   try {
     const { data: c, error } = await admin.rpc('live_claim', { p_worker: worker });
@@ -223,13 +228,13 @@ async function runLoop(admin: any, secret: string) {
     if (!ids.length) return;
     tx = sender(); ids.forEach((id) => tx.join(`live:${id}`));
     for (const id of ids) { try { sims.push(await openSim(admin, id)); } catch (e) { await admin.rpc('live_error', { p_sim: id, p_msg: (e as Error).message }); } }
-    while (sims.some((S) => !S.over) && Date.now() - BOOT < LIFE_MS) {
+    while (sims.some((S) => !S.over) && Date.now() < END) {
       const t0 = Date.now(); steps++;
       for (const S of sims) if (!S.over) { tx.join(`live:${S.id}`); try { await tickSim(admin, S, worker, tx); } catch (e) { S.over = true; S.err = (e as Error).message; limit(admin.rpc('live_error', { p_sim: S.id, p_msg: S.err }), 3000); } }
       await wait(Math.max(200, STEP_MS - (Date.now() - t0)));
     }
     // Antes de pasar la posta queda todo guardado
-    for (const S of sims) { for (let i = 0; i < 12 && !S.over && S.saved !== S.h && Date.now() - BOOT < 140000; i++) { await save(admin, S); if (S.err) await wait(1000); } if (S.job) await S.job; }
+    for (const S of sims) { for (let i = 0; i < 12 && !S.over && S.saved !== S.h && Date.now() < END + 22000; i++) { await save(admin, S); if (S.err) await wait(1000); } if (S.job) await S.job; }
     chain = sims.some((S) => !S.over);
   } finally {
     await limit(admin.rpc('live_release', { p_worker: worker }), 4000);

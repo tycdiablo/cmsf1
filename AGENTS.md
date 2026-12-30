@@ -512,6 +512,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   de la F1. Motor propio `web/src/sim/endurance.js` (pasos de 1 s, tiempo en segundos; el azar viaja en el estado: si se corta, recalcula lo mismo; `npm run sync:engine` después de tocarlo, prueba `endurance.test.mjs [circuito] [carreras]`). Está calibrado contra carreras reales
   (Daytona ~780–800 vueltas del ganador, Le Mans ~370–385 con ~45 min en boxes, Nürburgring ~160 de GT3): si se toca el ritmo, volver a comparar. Lo corre la Edge Function `endurance-tick` (se encadena sola cada ~2 min; si se corta, el cron `cmsf1-endurance` la prende en menos de un minuto); canal `enduro:<id>` con
   una foto pública cada 5 s, y la base se escribe cada 15 s. **No desplegar funciones ni cambiar ese motor con una carrera de resistencia en vivo** (`select slug, status from endurance_races where status = 'en_vivo'`). Nafta, desgaste, plan y ritmo cargado de cada auto son privados (`endurance_wall`, sólo su equipo o quien cargó el código del auto).
+  **Duración de los procesos** (30/12): un proceso de Edge Functions vive 150 s en el plan gratis y 400 s en Pro, y en Pro recibe el pedido siguiente en el mismo proceso. `lifeEnd()` (en `live-tick` y `endurance-tick`) sirve para los dos planes: no volver a cortar por «150 s desde que arrancó».
   Trazados reales en `public/resistencia/*.json`, sacados de OpenStreetMap (crédito obligatorio).
 
 ## Pendientes pedidos

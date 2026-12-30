@@ -8,6 +8,9 @@ import { init, advance, results, snapshot, wall } from './endurance.js';
 const BOOT = Date.now(), LIFE_MS = 118000, STEP_MS = 5000, SAVE_S = 15, RING_S = 60;
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Hasta cuándo trabaja este pedido. Un proceso vive 150 s en el plan gratis y 400 s en Pro, y Supabase le puede mandar otro pedido mientras no pasó la mitad:
+ *  si llega con más de 100 s de vida es un proceso de los largos, y tiene otra vuelta entera por delante. 0 = ya no alcanza, que lo tome otro. */
+function lifeEnd() { const age = Date.now() - BOOT; return age < LIFE_MS - 15000 ? BOOT + LIFE_MS : age < 260000 ? Date.now() + LIFE_MS : 0; }
 let busy = false;
 
 /** Un WebSocket para mandar; si no está listo, por HTTP. */
@@ -42,7 +45,8 @@ function sender(topic: string) {
 }
 
 async function run(admin: any, secret: string) {
-  if (busy || Date.now() - BOOT > LIFE_MS - 15000) return;
+  const end = lifeEnd();
+  if (busy || !end) return;
   busy = true;
   const worker = crypto.randomUUID(); let id: number | null = null, tx: any = null, chain = false, err: string | null = null, h = 0, late = 0;
   try {
@@ -70,7 +74,7 @@ async function run(admin: any, secret: string) {
     if (fresh) { await save({ grid: st.grid }); if (err) throw new Error(err); }
     if (Date.now() - zero < -80000) return; // sólo armó la grilla: falta para largar
     tx = sender(`enduro:${L.id}`);
-    while (id != null && !st.done && Date.now() - BOOT < LIFE_MS) {
+    while (id != null && !st.done && Date.now() < end) {
       const t0 = Date.now(), after = Math.max(st.lastOrder ?? 0, 0, ...orders.keys());
       const s: any = await Promise.race([admin.rpc('endurance_sync', { p_race: L.id, p_worker: worker, p_after: after }).then((x: any) => x, () => null), wait(2000).then(() => null)]);
       if (s?.data) { if (!s.data.ok) { id = null; break; } zero = Math.min(zero, Date.now() - Number(s.data.now_s) * 1000); for (const o of s.data.orders) orders.set(o.id, o); }
