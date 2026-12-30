@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261229000160_fabrica_en_marcha.sql`, aplicada el 29/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261230000161_datos_temporadas_anteriores.sql`, aplicada el 30/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -501,6 +501,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   dirección canónica y `noindex` los pone `lib/title.js`; una página que no se deba guardar lleva `data-noindex`. Una página pública nueva se suma a `PAGES` del sitemap y una privada a `PRIVATE` y a robots. Google se verifica por «Prefijo de la URL» (el DNS de netlify.app no es nuestro).
 - **Supabase Pro** (30/12): la organización pasó a Pro (tope de gasto prendido) y la base a Micro. El usuario piensa volver al plan gratis cerca del 10/2/2027: seguir cuidando el consumo como si fuera el plan gratis.
 - **Pasadas en las frenadas reales** (30/12, `PASS` en `rt.js`): cada circuito tiene sus tres sectores de pasada, los de sus frenadas más fuertes medidas en la pista 3D; el que no está en la lista usa los de su tipo. Al sumar un circuito, agregarlo ahí.
+- **Temporadas 1, 2 y 3 completas** (30/12, mig 161, exportación de Formula Game Companion): grillas, tiempos, sprints que faltaban, piloto del día y sanciones en las notas. Tablas nuevas de sólo lectura: `historic_quali`, `historic_race_info` (tiempos de
+  pole y vuelta rápida) y `historic_numbers`. La clasificación histórica NO va en `race_results` (muchas consultas no filtran la sesión). Se ven en la carrera, Historia y el perfil del piloto. No se importaron las nacionalidades (eran banderas en broma) ni la clasificación de China T2 (mal cargada en la app).
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

@@ -65,13 +65,14 @@ export default function DriverDetail() {
       : [];
     const tag = (r) => ({ ...r, season_id: raceById[r.race_id]?.season_id });
     const real = (r) => !!raceById[r.race_id];
-    const [flair, dotd, market] = await Promise.all([
+    const [flair, dotd, market, numbers] = await Promise.all([
       supabase.from('driver_flair').select('*').eq('driver_id', driver.id).maybeSingle().then((r) => r.data),
       supabase.from('races').select('id', { count: 'exact', head: true }).eq('driver_of_day_id', driver.id).then((r) => r.count ?? 0),
       supabase.from('driver_market').select('*').eq('driver_id', driver.id).eq('published', true).order('updated_at', { ascending: false }).limit(1).maybeSingle().then((r) => r.data ?? null, () => null),
+      supabase.from('historic_numbers').select('season_id, number').eq('driver_id', driver.id).then((r) => Object.fromEntries((r.data ?? []).map((x) => [x.season_id, x.number]))),
     ]);
     const rivalResults = flair?.rival_id ? await supabase.from('race_results').select('*').eq('driver_id', flair.rival_id).then((r) => (r.data ?? []).filter(real)) : [];
-    return { history, standings, entries, results: myResults.filter(real).map(tag), h2h: [...mateResults.filter(real).map(tag)], raceById, flair, dotd, rivalResults, market };
+    return { history, standings, entries, results: myResults.filter(real).map(tag), h2h: [...mateResults.filter(real).map(tag)], raceById, flair, dotd, rivalResults, market, numbers };
   }, [driver?.id]);
   useReveal(!!q.data);
 
@@ -118,7 +119,7 @@ export default function DriverDetail() {
                   <tbody>
                     {seasons.map(({ s, row, pos, team: t }) => (
                       <tr key={s.id}>
-                        <td><Link to={`/clasificacion?temporada=${s.id}`}>{s.name}</Link></td>
+                        <td><Link to={`/clasificacion?temporada=${s.id}`}>{s.name}</Link>{q.data.numbers[s.id] != null && <span className="faint tnum" title="Número que usó esa temporada"> #{q.data.numbers[s.id]}</span>}</td>
                         <td><Pos n={pos} /></td>
                         <td className="hide-sm"><div className="who"><Stripe team={t} />{t?.name ?? '—'}</div></td>
                         <td className="num">{row.wins}</td>

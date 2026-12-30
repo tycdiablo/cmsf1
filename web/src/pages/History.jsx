@@ -8,12 +8,14 @@ import { Loading, ErrorBox, PageHead, Pos } from '../components/ui';
 export default function History() {
   const base = useBase();
   const q = useQuery('history', async () => {
-    const [ds, cs, races] = await Promise.all([
+    const [ds, cs, races, info, fl] = await Promise.all([
       supabase.from('driver_standings').select('*').then(must),
       supabase.from('constructor_standings').select('*').then(must),
-      supabase.from('races').select('id, season_id, status').then(must),
+      supabase.from('races').select('id, season_id, status, round, name, pole_driver_id').then(must),
+      supabase.from('historic_race_info').select('race_id, pole_time, fastest_lap_time').then((r) => r.data ?? []),
+      supabase.from('race_results').select('race_id, driver_id, races!inner(seasons!inner(source))').eq('races.seasons.source', 'fgc').eq('session', 'carrera').eq('fastest_lap', true).then((r) => r.data ?? []),
     ]);
-    return { ds, cs, races };
+    return { ds, cs, races, info: Object.fromEntries(info.map((x) => [x.race_id, x])), fl: Object.fromEntries(fl.map((x) => [x.race_id, x.driver_id])) };
   });
   if (base.error || q.error) return <div className="wrap section"><ErrorBox error={base.error || q.error} /></div>;
   if (!base.data || !q.data) return <div className="wrap section"><Loading rows={6} /></div>;
@@ -52,6 +54,23 @@ export default function History() {
                 </table>
                 </div>
                 {c && <p style={{ margin: '12px 0' }}>Constructores: <Link to={`/equipos/${b.team[c.team_id].slug}`} style={{ fontWeight: 700 }}>{teamIn(b.team[c.team_id], s.number).name}</Link> <span className="muted">{s.champion_team_id ? '(campeón decretado' : '('}{cRow?.official_total ? `${s.champion_team_id ? ', ' : ''}${fmtPts(cRow.points)} pts oficiales)` : `${s.champion_team_id ? ', ' : ''}recalculado con los resultados)`}</span></p>}
+                <details style={{ margin: '12px 0' }}>
+                  <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Poles y vueltas rápidas</summary>
+                  <div className="table-scroll">
+                    <table className="tower">
+                      <thead><tr><th scope="col">Carrera</th><th scope="col">Pole</th><th scope="col">Vuelta rápida</th></tr></thead>
+                      <tbody>
+                        {q.data.races.filter((r) => r.season_id === s.id && r.status === 'terminada').sort((x, y) => x.round - y.round).map((r) => (
+                          <tr key={r.id}>
+                            <td><Link to={`/carreras/${r.id}`}>{r.name}</Link></td>
+                            <td>{b.driver[r.pole_driver_id]?.name ?? '—'}<span className="muted tnum" style={{ display: 'block' }}>{q.data.info[r.id]?.pole_time}</span></td>
+                            <td>{b.driver[q.data.fl[r.id]]?.name ?? '—'}<span className="muted tnum" style={{ display: 'block' }}>{q.data.info[r.id]?.fastest_lap_time}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
                 <div className="btn-row">
                   <Link className="btn small" to={`/clasificacion?temporada=${s.id}`}>Tabla completa</Link>
                   <Link className="btn small ghost" to={`/calendario?temporada=${s.id}`}>Carrera por carrera</Link>
