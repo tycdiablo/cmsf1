@@ -22,6 +22,7 @@ const LINKS = [
   ['/simulador', 'Simulador'],
 ];
 const MORE = [
+  ['/resistencia', 'Resistencia'],
   ['/comunidad', 'Comunidad'],
   ['/tienda', 'Tienda'],
   ['/expedientes', 'Expedientes'],
@@ -137,6 +138,7 @@ export default function Layout() {
             <Link to="/guias/por-que-no-se-puede-amanar">¿Se puede amañar?</Link>
             <Link to="/transparencia">Transparencia</Link>
             <Link to="/motores">Motores</Link>
+            <Link to="/resistencia">Resistencia</Link>
             <Link to="/comparar">Cara a cara</Link>
             <Link to="/incidentes">Incidentes</Link>
             <Link to="/sanciones">Sanciones</Link>

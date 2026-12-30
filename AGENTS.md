@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261230000163_nachoklz_inferno_t2.sql`, aplicada el 30/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261230000164_resistencia.sql`, aplicada el 30/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -507,6 +507,12 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Cara a cara** (30/12): `/comparar` (`pages/Compare.jsx`, cuentas en `lib/h2h.js`, prueba `h2h.test.mjs`; reemplaza al comparador de Herramientas). Dos pilotos con `?a=slug&b=slug&temporada=id` y «Compañeros de equipo»
   (`ver=companeros`). Sólo datos públicos. En el duelo de carrera, si uno abandona gana el que llegó; si abandonan los dos no cuenta. La temporada 2 no tiene clasificación: usa la grilla. Un piloto puede tener dos equipos en una temporada
   (`season_entries`): para saber con quién corrió, mirar `race_results.team_id`.
+
+- **Resistencia** (30/12, mig 164): `/resistencia` y `/resistencia/:slug` (`pages/Endurance.jsx`, `components/EnduroMap.jsx` y `EnduroWall.jsx`, `lib/enduro.js`, `enduro.css`); Panel → Resistencia. Carreras de 24 h reales (Daytona, Le Mans, Nürburgring), campeonato aparte: no toca nada
+  de la F1. Motor propio `web/src/sim/endurance.js` (pasos de 1 s, tiempo en segundos; el azar viaja en el estado: si se corta, recalcula lo mismo; `npm run sync:engine` después de tocarlo, prueba `endurance.test.mjs [circuito] [carreras]`). Está calibrado contra carreras reales
+  (Daytona ~780–800 vueltas del ganador, Le Mans ~370–385 con ~45 min en boxes, Nürburgring ~160 de GT3): si se toca el ritmo, volver a comparar. Lo corre la Edge Function `endurance-tick` (se encadena sola cada ~2 min; si se corta, el cron `cmsf1-endurance` la prende en menos de un minuto); canal `enduro:<id>` con
+  una foto pública cada 5 s, y la base se escribe cada 15 s. **No desplegar funciones ni cambiar ese motor con una carrera de resistencia en vivo** (`select slug, status from endurance_races where status = 'en_vivo'`). Nafta, desgaste, plan y ritmo cargado de cada auto son privados (`endurance_wall`, sólo su equipo o quien cargó el código del auto).
+  Trazados reales en `public/resistencia/*.json`, sacados de OpenStreetMap (crédito obligatorio).
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

@@ -33,6 +33,10 @@ jobs:
         run: supabase functions deploy live-tick --project-ref ksbhhczhjxorextqynjc --no-verify-jwt --yes
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      - name: "Deploy endurance-tick (carreras de resistencia; se valida adentro)"
+        run: supabase functions deploy endurance-tick --project-ref ksbhhczhjxorextqynjc --no-verify-jwt --yes
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       - name: "Deploy ai-assist y press-room"
         run: supabase functions deploy ai-assist press-room --project-ref ksbhhczhjxorextqynjc --yes
         env:

@@ -6,7 +6,7 @@ const SITE = 'https://cms-f1.netlify.app';
 const API = 'https://ksbhhczhjxorextqynjc.supabase.co/rest/v1/';
 const KEY = 'sb_publishable_RgHF1O1bF8y4jCyQ1-Yvng_pUOAS5P_'; // publicable: es la misma que usa la página
 const PAGES = ['', 'calendario', 'clasificacion', 'equipos', 'pilotos', 'noticias', 'vivo', 'dashboard', 'historia', 'reglamento', 'comunidad', 'tienda', 'prode',
-  'mercado', 'prensa', 'simulador', 'motores', 'sanciones', 'incidentes', 'comparar', 'expedientes', 'herramientas', 'transparencia', 'telemetria'];
+  'mercado', 'prensa', 'simulador', 'motores', 'sanciones', 'incidentes', 'comparar', 'resistencia', 'resistencia/24-horas-de-daytona', 'resistencia/24-horas-de-le-mans', 'resistencia/24-horas-de-nurburgring', 'expedientes', 'herramientas', 'transparencia', 'telemetria'];
 const get = async (q) => {
   const r = await fetch(API + q, { headers: { apikey: KEY }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error(`${r.status} ${q}`);

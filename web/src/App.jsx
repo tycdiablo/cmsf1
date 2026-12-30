@@ -30,6 +30,8 @@ const Account = lazyPage(() => import('./pages/Account'));
 const Engines = lazyPage(() => import('./pages/Engines'));
 const Sanctions = lazyPage(() => import('./pages/Sanctions'));
 const Incidents = lazyPage(() => import('./pages/Incidents'));
+const Endurance = lazyPage(() => import('./pages/Endurance'));
+const EnduranceRace = lazyPage(() => import('./pages/Endurance').then((m) => ({ default: m.EnduranceRace })));
 const Compare = lazyPage(() => import('./pages/Compare'));
 const Tools = lazyPage(() => import('./pages/Tools'));
 const Simulator = lazyPage(() => import('./pages/Simulator'));
@@ -88,6 +90,8 @@ export default function App() {
         <Route path="motores" element={<Engines />} />
         <Route path="sanciones" element={<Sanctions />} />
         <Route path="incidentes" element={<Incidents />} />
+        <Route path="resistencia" element={<Endurance />} />
+        <Route path="resistencia/:slug" element={<EnduranceRace />} />
         <Route path="comparar" element={<Compare />} />
         <Route path="herramientas" element={<Tools />} />
         <Route path="cuenta" element={<Account />} />

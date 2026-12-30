@@ -28,6 +28,7 @@ import ExpedientesAdmin from './ExpedientesAdmin';
 import PlacasAdmin from './PlacasAdmin';
 import OrgAccounts from './OrgAccounts';
 import RatingProposals from './RatingProposals';
+import EnduranceAdmin from './EnduranceAdmin';
 
 export default function Admin() {
   const { loading, session, isAdmin, me } = useAuth();
@@ -48,6 +49,7 @@ export default function Admin() {
     ['pilotos', 'Pilotos'],
     ['equipos', 'Equipos'],
     ['simulacion', 'Simulación'],
+    ['resistencia', 'Resistencia'],
     ['tests', 'Tests'],
     ['motores', 'Motores'],
     ['sanciones', 'Sanciones y cobros'],
@@ -82,6 +84,7 @@ export default function Admin() {
           <Route path="pilotos" element={<DriversAdmin />} />
           <Route path="equipos" element={<TeamsAdmin />} />
           <Route path="simulacion" element={<SimAdmin />} />
+          <Route path="resistencia" element={<EnduranceAdmin />} />
           <Route path="tests" element={<PretestsAdmin />} />
           <Route path="motores" element={<EnginesAdmin />} />
           <Route path="sanciones" element={<SanctionsAdmin />} />
