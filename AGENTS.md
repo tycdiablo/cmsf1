@@ -497,6 +497,8 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   vista en plantillas de Discord, dibujo propio (sin PSD ni sus fuentes); los créditos pedidos por los autores están al principio del archivo. Marcas del registro: `pair` (compañero), `mine` (datos del piloto elegido), `next`, `sprint`, `qual`, `photos`. Sin foto, las de
   transmisión salen con fondo transparente. En la fuente `F1` negrita los dos puntos se ven como un punto: las horas van con peso 400 o con `F1 Display`.
 
+- **Pasadas en las frenadas reales** (30/12, `PASS` en `rt.js`): cada circuito tiene sus tres sectores de pasada, los de sus frenadas más fuertes medidas en la pista 3D; el que no está en la lista usa los de su tipo. Al sumar un circuito, agregarlo ahí.
+
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).
 - Multiviewer: ver dos onboards o dos cámaras TV a la vez.

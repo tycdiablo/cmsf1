@@ -49,6 +49,18 @@ const LAYOUT = {
   mixto: { straight: [19, 0, 5, 10, 16], zones: [[0], [10], [5], [16]], pass: [1, 6, 11] },
   lento: { straight: [19, 0, 10], zones: [[0], [10]], pass: [1, 6, 11] },
 };
+/** Dónde se pasa de verdad en cada circuito: sus tres frenadas más fuertes, medidas en la pista 3D. Los que no están usan las del tipo de circuito. */
+const PASS = {
+  'albert-park': [3, 14, 16], 'austin': [0, 8, 11], 'autodromo-oscar-y-juan-galvez': [9, 12, 17], 'baku': [0, 4, 9],
+  'barcelona': [1, 8, 14], 'barcelona-catalunya': [1, 8, 14], 'buenos-aires-callejero': [3, 11, 17], 'circuito-callejero-de-buenos-aires': [3, 11, 17],
+  'gilles-villeneuve': [0, 6, 13], 'hermanos-rodriguez': [2, 7, 15], 'hockenheim': [2, 7, 11], 'hungaroring': [1, 4, 15],
+  'imola': [0, 6, 16], 'interlagos': [0, 5, 15], 'istanbul-park': [7, 12, 16], 'jeddah': [0, 7, 17],
+  'jeddah-corniche': [0, 7, 17], 'las-vegas': [0, 5, 16], 'losail': [1, 7, 17], 'madrid': [0, 5, 16],
+  'marina-bay': [6, 14, 17], 'miami-autodrome': [0, 10, 17], 'montecarlo': [0, 5, 12], 'montreal': [0, 6, 13],
+  'monza': [1, 6, 13], 'oscar-y-juan-galvez': [9, 12, 17], 'portimao': [2, 6, 14], 'red-bull-ring': [1, 5, 9],
+  'sakhir': [1, 4, 17], 'sepang': [1, 11, 18], 'shanghai': [0, 5, 16], 'silverstone': [2, 6, 17],
+  'spa-francorchamps': [0, 6, 18], 'suzuka': [9, 15, 17], 'yas-marina': [4, 8, 15], 'zandvoort': [0, 10, 14],
+};
 export const TUNE = {
   pace: { push: -430, normal: 0, conserve: 380 },
   ers: { attack: { ms: -560, bat: -17 }, balanced: { ms: 0, bat: 1.5 }, recharge: { ms: 340, bat: 19 } },
@@ -87,7 +99,7 @@ export function context(input) {
   // Zonas de DRS cargadas en el circuito, repartidas en las rectas
   const z = circuit.drs_zones ?? 1, nz = Math.min(lay.zones.length, Array.isArray(z) ? z.length : Number(z) || 0), drs = {};
   lay.zones.slice(0, nz).forEach((list, i) => { for (const x of list) drs[x] = i + 1; });
-  return { circuit, L, base, k, FR, cars, teamName, sprint: !!input.race?.sprint, degScale: (circuit.real_laps || L) / L, isStraight, drs, zoneLen: (i) => lay.zones[i - 1].length, pass: lay.pass, corners: M - lay.straight.length };
+  return { circuit, L, base, k, FR, cars, teamName, sprint: !!input.race?.sprint, degScale: (circuit.real_laps || L) / L, isStraight, drs, zoneLen: (i) => lay.zones[i - 1].length, pass: PASS[circuit.slug] ?? lay.pass, corners: M - lay.straight.length };
 }
 
 // ───────────────────────── Clima: se decide mientras pasa ─────────────────────────
