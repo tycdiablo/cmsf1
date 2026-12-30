@@ -6,10 +6,10 @@ import { useMemo, useRef, useState } from 'react';
  *  series: [{ key, label, color, dash?, points: [{ x, y, tip?, mark? }] }]
  *  bands:  [{ from, to, label, color }]   refs: [{ y, label, color }]
  */
-export default function LineChart({ series, bands = [], refs = [], height = 240, xLabel = '', yLabel = '', xFmt = (x) => x, yFmt = (y) => y, yInvert = false, yMin, yMax, title }) {
+export default function LineChart({ series, bands = [], refs = [], height = 240, xLabel = '', yLabel = '', xFmt = (x) => x, yFmt = (y) => y, yInvert = false, yMin, yMax, title, width = 720 }) {
   const box = useRef(null);
   const [hover, setHover] = useState(null);
-  const W = 720, H = height, L = 52, R = 14, T = 12, B = 30;
+  const W = width, H = height, L = 52, R = 14, T = 12, B = 30;
   const all = series.flatMap((s) => s.points).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
   const ext = useMemo(() => {
     if (!all.length) return null;
@@ -25,7 +25,7 @@ export default function LineChart({ series, bands = [], refs = [], height = 240,
   const sx = (x) => L + ((x - ext.x0) / (ext.x1 - ext.x0)) * (W - L - R);
   const sy = (y) => { const f = (y - ext.y0) / (ext.y1 - ext.y0); return yInvert ? T + f * (H - T - B) : H - B - f * (H - T - B); };
   const ticks = (a, b, n) => { if (!(b > a) || !Number.isFinite(b - a)) return []; const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const step = [1, 2, 5, 10].map((m) => m * st).find((s) => (b - a) / s <= n) ?? st * 10; const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(6)); return out; };
-  const xs = ticks(ext.x0, ext.x1, 10), ys = ticks(ext.y0, ext.y1, 6);
+  const xs = ticks(ext.x0, ext.x1, Math.max(3, Math.round(W / 72))), ys = ticks(ext.y0, ext.y1, 6);
   const move = (e) => {
     const r = box.current.getBoundingClientRect();
     const px = ((e.clientX - r.left) / r.width) * W;

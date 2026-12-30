@@ -96,9 +96,9 @@ export async function resultsImage(spec) {
     ctx.textAlign = 'right';
     (r.values ?? []).forEach((v, k) => {
       const x = colX[k] ?? W - PAD - ((r.values.length - 1 - k) * 190);
-      ctx.fillStyle = k === (r.values.length - 1) && cols.length > 1 ? '#ffffff' : '#e8e8ee';
+      ctx.fillStyle = spec.even || (k === (r.values.length - 1) && cols.length > 1) ? '#ffffff' : '#e8e8ee';
       // Los tiempos con una fuente común (la del sitio dibuja los dos puntos como puntos)
-      ctx.font = k === 0 ? '700 26px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif' : `800 26px ${display}`;
+      ctx.font = k === 0 || spec.even ? '700 26px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif' : `800 26px ${display}`;
       ctx.fillText(String(v ?? ''), x, y + 42);
     });
     ctx.textAlign = 'left';

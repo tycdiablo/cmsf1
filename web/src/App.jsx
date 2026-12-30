@@ -30,6 +30,7 @@ const Account = lazyPage(() => import('./pages/Account'));
 const Engines = lazyPage(() => import('./pages/Engines'));
 const Sanctions = lazyPage(() => import('./pages/Sanctions'));
 const Incidents = lazyPage(() => import('./pages/Incidents'));
+const Compare = lazyPage(() => import('./pages/Compare'));
 const Tools = lazyPage(() => import('./pages/Tools'));
 const Simulator = lazyPage(() => import('./pages/Simulator'));
 const Market = lazyPage(() => import('./pages/Market'));
@@ -87,6 +88,7 @@ export default function App() {
         <Route path="motores" element={<Engines />} />
         <Route path="sanciones" element={<Sanctions />} />
         <Route path="incidentes" element={<Incidents />} />
+        <Route path="comparar" element={<Compare />} />
         <Route path="herramientas" element={<Tools />} />
         <Route path="cuenta" element={<Account />} />
         <Route path="admin/*" element={<Suspense fallback={<div className="wrap section"><Loading /></div>}><Admin /></Suspense>} />

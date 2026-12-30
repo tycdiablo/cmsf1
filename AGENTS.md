@@ -19,7 +19,7 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
   - `public/tracks/` — circuitos en 3D (`tracks.json` + `sakhir.glb`). Scripts para agregar otro: `scripts/circuito-3d/LEEME.md`.
   - `public/models/` — modelo 3D del auto y plantilla de livery.
   - `public/sounds/engine/` — sonido de motor real (V8). Ver `LEEME.md` ahí: `engine.json` + loops `.ogg`.
-- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261230000162_temporada2_duki_y_pancho.sql`, aplicada el 30/12).
+- `supabase/migrations/` — migraciones SQL numeradas (la última es `20261230000163_nachoklz_inferno_t2.sql`, aplicada el 30/12).
 - `supabase/functions/` — Edge Functions: `live-tick`, `simulate-race`, `generate-news`, `press-room`, `ai-assist`.
   Se despliegan con un `index.ts` mínimo que importa el código del repo desde jsdelivr fijado a un commit.
 - Proyecto de Supabase: `ksbhhczhjxorextqynjc`.
@@ -503,6 +503,10 @@ de la página y las respuestas al usuario van en **español rioplatense** (vos, 
 - **Pasadas en las frenadas reales** (30/12, `PASS` en `rt.js`): cada circuito tiene sus tres sectores de pasada, los de sus frenadas más fuertes medidas en la pista 3D; el que no está en la lista usa los de su tipo. Al sumar un circuito, agregarlo ahí.
 - **Temporadas 1, 2 y 3 completas** (30/12, mig 161, exportación de Formula Game Companion): grillas, tiempos, sprints que faltaban, piloto del día y sanciones en las notas. Tablas nuevas de sólo lectura: `historic_quali`, `historic_race_info` (tiempos de
   pole y vuelta rápida) y `historic_numbers`. La clasificación histórica NO va en `race_results` (muchas consultas no filtran la sesión). Se ven en la carrera, Historia y el perfil del piloto. No se importaron las nacionalidades (eran banderas en broma) ni la clasificación de China T2 (mal cargada en la app).
+
+- **Cara a cara** (30/12): `/comparar` (`pages/Compare.jsx`, cuentas en `lib/h2h.js`, prueba `h2h.test.mjs`; reemplaza al comparador de Herramientas). Dos pilotos con `?a=slug&b=slug&temporada=id` y «Compañeros de equipo»
+  (`ver=companeros`). Sólo datos públicos. En el duelo de carrera, si uno abandona gana el que llegó; si abandonan los dos no cuenta. La temporada 2 no tiene clasificación: usa la grilla. Un piloto puede tener dos equipos en una temporada
+  (`season_entries`): para saber con quién corrió, mirar `race_results.team_id`.
 
 ## Pendientes pedidos
 - Overlay opcional de sectores en el mapa 3D (que el usuario elija verlo).

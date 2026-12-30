@@ -23,19 +23,19 @@ function HeadToHead({ b, driver, entries, results }) {
       for (const raceId of races) {
         const a = results.find((r) => r.race_id === raceId && r.driver_id === driver.id && r.session === 'carrera');
         const c = results.find((r) => r.race_id === raceId && r.driver_id === m.driver_id && r.session === 'carrera');
-        if (!a || !c || a.season_id !== e.season_id) continue;
+        if (!a || !c || a.season_id !== e.season_id || a.team_id !== e.team_id || c.team_id !== e.team_id) continue; // sólo cuando corrieron para el mismo equipo
         const pa = a.position ?? 999, pc = c.position ?? 999;
         if (pa === pc) continue;
         if (pa < pc) me++; else them++;
       }
-      if (me + them) rows.push({ season: b.season[e.season_id], mate: b.driver[m.driver_id], me, them });
+      if (me + them) rows.push({ team: e.team_id, season: b.season[e.season_id], mate: b.driver[m.driver_id], me, them });
     }
   }
   if (!rows.length) return <Empty title="Sin duelos todavía">Se calcula cuando comparte equipo y carreras con un compañero.</Empty>;
   return (
     <div className="list-admin">
       {rows.map((r) => (
-        <div key={r.season.id + '-' + r.mate.id}>
+        <div key={r.season.id + '-' + r.team + '-' + r.mate.id}>
           <span><strong>{r.season.name}</strong> <span className="muted">vs. <Link to={`/pilotos/${r.mate.slug}`}>{r.mate.name}</Link></span></span>
           <span className="display tnum" style={{ fontSize: '1.4rem' }}>{r.me}<span className="faint"> – </span>{r.them}</span>
         </div>
@@ -86,7 +86,9 @@ export default function DriverDetail() {
     const table = q.data.standings.filter((x) => x.season_id === s.id).sort((a, c) => c.points - a.points);
     const idx = table.findIndex((x) => x.driver_id === driver.id);
     if (idx < 0) return null;
-    const e = q.data.entries.find((x) => x.season_id === s.id && x.driver_id === driver.id);
+    // Si pasó por más de un equipo, el de más carreras
+    const runs = (t) => q.data.results.filter((r) => r.season_id === s.id && r.team_id === t && r.session === 'carrera').length;
+    const e = q.data.entries.filter((x) => x.season_id === s.id && x.driver_id === driver.id).sort((x, y) => runs(y.team_id) - runs(x.team_id))[0];
     return { s, row: table[idx], pos: idx + 1, team: teamIn(b.team[e?.team_id], s.number) };
   }).filter(Boolean).reverse() : [];
 
@@ -212,6 +214,7 @@ export default function DriverDetail() {
             <div className="panel pad reveal">
               <h2 className="h3" style={{ marginBottom: 10 }}>Contra el compañero</h2>
               {q.data ? <HeadToHead b={b} driver={driver} entries={q.data.entries} results={[...q.data.results, ...q.data.h2h]} /> : <Loading rows={2} />}
+              <p style={{ margin: '14px 0 0' }}><Link className="btn small ghost" to={`/comparar?a=${driver.slug}`}>Comparar con otro piloto</Link></p>
             </div>
           </aside>
         </div>

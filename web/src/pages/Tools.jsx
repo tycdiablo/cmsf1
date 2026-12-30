@@ -1,13 +1,9 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useBase } from '../lib/data';
 import { useQuery, must } from '../lib/useQuery';
 import { supabase } from '../lib/supabase';
-import { fmtPts } from '../lib/format';
-import { ATTRS, attrsOf } from '../lib/attrs';
 import { Loading, ErrorBox, Empty, PageHead } from '../components/ui';
-import AttrBars from '../components/AttrBars';
-
-const COLORS = ['#e10600', '#3aa0ff'];
 
 /** Gráfico de líneas simple en SVG. series: [{ name, color, points: [[x, y]] }], xLabels: etiquetas por índice de x */
 function LineChart({ series, xLabels, height = 220, yLabel }) {
@@ -35,77 +31,6 @@ function LineChart({ series, xLabels, height = 220, yLabel }) {
         {yLabel && <span>· {yLabel}</span>}
       </figcaption>
     </figure>
-  );
-}
-
-function DriverCompare({ b }) {
-  const drivers = [...b.drivers].sort((x, y) => x.name.localeCompare(y.name, 'es'));
-  const [ids, setIds] = useState([null, null]);
-  const ready = ids[0] && ids[1];
-  const q = useQuery(ready ? `cmp:${ids.join('-')}` : null, async () => {
-    const [st, rr, hist] = await Promise.all([
-      supabase.from('driver_standings').select('*').in('driver_id', ids).then(must),
-      supabase.from('race_results').select('race_id, driver_id, position, grid, status, session, races!inner(round, season_id, name, seasons!inner(hidden))').in('driver_id', ids).eq('session', 'carrera').eq('races.seasons.hidden', false).then(must),
-      supabase.from('driver_rating_history').select('driver_id, new_rating, changed_at').in('driver_id', ids).order('changed_at').then(must),
-    ]);
-    return { st, rr, hist };
-  }, [ids.join('-')]);
-
-  const seasons = b.seasons.filter((s) => q.data?.st.some((x) => x.season_id === s.id));
-  const sum = (id, k) => (q.data?.st ?? []).filter((x) => x.driver_id === id).reduce((a, x) => a + Number(x[k] ?? 0), 0);
-  const rows = [['Temporadas', (id) => q.data.st.filter((x) => x.driver_id === id).length], ['Puntos', (id) => fmtPts(sum(id, 'points'))], ['Carreras', (id) => sum(id, 'starts')],
-    ['Victorias', (id) => sum(id, 'wins')], ['Podios', (id) => sum(id, 'podiums')], ['Poles', (id) => sum(id, 'poles')], ['Abandonos', (id) => sum(id, 'dnfs')],
-    ['Vueltas rápidas', (id) => sum(id, 'fastest_laps')]];
-
-  // Duelo directo: carreras donde corrieron los dos
-  const duel = (() => {
-    if (!q.data) return null;
-    const byRace = {};
-    for (const r of q.data.rr) (byRace[r.race_id] ??= {})[r.driver_id] = r;
-    const both = Object.values(byRace).filter((x) => x[ids[0]] && x[ids[1]]);
-    let a = 0, c = 0;
-    for (const x of both) { const pa = x[ids[0]].position ?? 99, pc = x[ids[1]].position ?? 99; if (pa < pc) a++; else if (pc < pa) c++; }
-    return { n: both.length, a, c };
-  })();
-
-  return (
-    <section className="section" aria-labelledby="cmp-d">
-      <h2 id="cmp-d" className="display h2" style={{ marginBottom: 12 }}>Comparador de pilotos</h2>
-      <div className="btn-row" style={{ marginBottom: 16 }}>
-        {[0, 1].map((i) => (
-          <label key={i}><span className="sr-only">Piloto {i + 1}</span>
-            <select className="inline" value={ids[i] ?? ''} onChange={(e) => setIds(ids.map((x, j) => (j === i ? Number(e.target.value) || null : x)))}>
-              <option value="">Elegí piloto {i + 1}</option>
-              {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-          </label>
-        ))}
-      </div>
-      {!ready ? <Empty title="Elegí dos pilotos">Se comparan sus números, atributos y su evolución.</Empty> : !q.data ? <Loading rows={5} /> : (
-        <div className="grid">
-          <div className="table-scroll">
-            <table className="tower">
-              <thead><tr><th scope="col"></th>{ids.map((id, i) => <th key={id} className="num" style={{ color: COLORS[i] }}>{b.driver[id].name}</th>)}</tr></thead>
-              <tbody>{rows.map(([l, f]) => <tr key={l}><td>{l}</td>{ids.map((id) => <td key={id} className="num">{f(id)}</td>)}</tr>)}</tbody>
-            </table>
-          </div>
-          {duel?.n > 0 && <p className="muted">Cara a cara en {duel.n} carreras: <strong style={{ color: COLORS[0] }}>{b.driver[ids[0]].name} {duel.a}</strong> · <strong style={{ color: COLORS[1] }}>{b.driver[ids[1]].name} {duel.c}</strong>.</p>}
-          <div className="cmp-grid">
-            {ids.map((id, i) => (
-              <div key={id} className="panel pad">
-                <h3 className="h3" style={{ marginTop: 0, color: COLORS[i] }}>{b.driver[id].name}</h3>
-                <AttrBars items={ATTRS.map(([k, l, h]) => [l, attrsOf(b.driver[id])[k], h])} color={COLORS[i]} />
-              </div>
-            ))}
-          </div>
-          <div>
-            <h3 className="h3">Puntos por temporada</h3>
-            <LineChart xLabels={seasons.map((s) => s.name.replace(/temporada\s*/i, 'T'))} yLabel="Puntos"
-              series={ids.map((id, i) => ({ name: b.driver[id].name, color: COLORS[i], points: seasons.map((s, x) => [x, Number(q.data.st.find((r) => r.driver_id === id && r.season_id === s.id)?.points ?? 0)]) }))} />
-          </div>
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -145,7 +70,7 @@ export default function Tools() {
       <PageHead title="Herramientas"><p className="lede">Comparadores y gráficos con los datos del campeonato.</p></PageHead>
       <div className="wrap" style={{ paddingTop: 8 }}>
         <ErrorBox error={base.error} />
-        {!base.data ? <Loading rows={6} /> : <><DriverCompare b={base.data} /><TeamChart b={base.data} /></>}
+        {!base.data ? <Loading rows={6} /> : <><p><Link className="btn" to="/comparar">Cara a cara entre dos pilotos</Link></p><TeamChart b={base.data} /></>}
       </div>
     </>
   );
